@@ -5,7 +5,7 @@ import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { CleanPositionContext, CleanPositionError } from "../../src/application/actions/clean-position.js";
+import { AddCleanPositionContext, CleanPositionError } from "../../src/application/actions/clean-position.js";
 import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -26,7 +26,7 @@ describe("添加后置清洗首次废液位定位候选", () => {
     const draft = preparePostCleanPositionAdvance(input, fixtureId(7510), { operation_id: fixtureId(7511) });
     expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(context.dependencies().sources).toEqual(context.progress.dependency_versions.sources);
     expect(PostCleanPositionContext.create(fixture(CleanStage.Lift)).decide()).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { clean_progress: { stage: CleanStage.Waste } } });
-    expect(input).toEqual(before); expect(Object.isFrozen(context.progress)).toBe(true); expect(() => CleanPositionContext.create(input)).toThrow(CleanPositionError);
+    expect(input).toEqual(before); expect(Object.isFrozen(context.progress)).toBe(true); expect(() => AddCleanPositionContext.create(input)).toThrow(CleanPositionError);
   });
   it.each([CleanStage.Waste, CleanStage.Lower])("%s 使用独立后置废液位并保留已结算预算", stage => {
     const input = fixture(stage), context = PostCleanPositionContext.create(input), target = context.definition.resolvePosition(context.request);

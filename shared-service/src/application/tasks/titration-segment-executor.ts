@@ -11,7 +11,7 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
 import type { DeviceEvidence, DeviceTicket, Registered } from "../../ports/device.js";
-import { WaterPumpError, WaterPumpErrorCode } from "../actions/pump-context-support.js";
+import { PumpContextError, PumpContextErrorCode } from "../actions/pump-context-support.js";
 import { watchRegisteredTitrationBrake } from "./titration-brake-dispatch.js";
 import { TitrationSegmentError } from "./titration-segment-context.js";
 import type { TitrationSegmentInput } from "./titration-segment-context.js";
@@ -100,7 +100,7 @@ export class TitrationSegmentExecutor {
     catch (error) {
       if (error instanceof TitrationSegmentError) return { status: Status.Rejected, code: error.code,
         max_available_volume_ml: error.max_available_volume_ml, suggested_volume_ml: error.suggested_volume_ml };
-      if (error instanceof WaterPumpError) return { status: Status.Rejected, code: error.code };
+      if (error instanceof PumpContextError) return { status: Status.Rejected, code: error.code };
       throw error;
     }
     if ("status" in stage) return stage;
@@ -203,7 +203,7 @@ export class TitrationSegmentExecutor {
     const build = () => {
       const task = store.readTask(stage.binding.task_id), segment = store.readTitrationSegment(stage.input.request.request_id);
       const draft = task && segment && pauseUnknownTitrationDose(task, segment, fact, { ...identity, now_ms: now() });
-      if (!draft) throw new WaterPumpError(WaterPumpErrorCode.InvalidState);
+      if (!draft) throw new PumpContextError(PumpContextErrorCode.InvalidState);
       return draft;
     };
     const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await store.commit(build());
@@ -231,7 +231,7 @@ export class TitrationSegmentExecutor {
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
       if (error instanceof SegmentGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
-      if (error instanceof WaterPumpError || error instanceof TitrationSegmentError) return this.block(error.code);
+      if (error instanceof PumpContextError || error instanceof TitrationSegmentError) return this.block(error.code);
       return this.block(Code.SettleNotDurable);
     }
   }

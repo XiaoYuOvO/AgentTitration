@@ -12,7 +12,7 @@ import { TitrationConclusion } from "../../../../contracts/src/titration-progres
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { PositionMotionContext, TransferPositionDecisionKind } from "../actions/position-motion.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { positionAdvanceDraft } from "./position-effect-draft.js";
 import { settleControlledPosition } from "./controlled-position-settlement.js";
@@ -60,7 +60,7 @@ export class TitrationEndpointLiftReservation {
   }
   settle(current: PositionTransitionInput, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
     const baseline = { device: this.before.device, dependencies: (device: PositionTransitionInput["device"]) => {
-      check(valveAt(device, DeviceResource.Z, 0), Code.InvalidFact);
+      check(isAxisAtPosition(device, DeviceResource.Z, 0), Code.InvalidFact);
       return intakeDependencyVersions(device, this.before.dependencies.sources);
     } };
     return settleControlledPosition(this, baseline, current, binding, saved, commit_id);

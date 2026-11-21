@@ -15,11 +15,11 @@ import { VisionWindowDraftSchema } from "../../../../contracts/src/vision-window
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { executableAllowance, remainingBudgetSteps } from "../../domain/dose-allowance.js";
-import type { DoseAllowance } from "../../domain/dose-allowance.js";
+import type { ExecutableDoseLimit } from "../../domain/dose-allowance.js";
 import { adjustVolumeNl, nominalVolumeNl, NumericError, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
-import { WaterPumpError } from "../actions/pump-context-support.js";
+import { PumpContextError } from "../actions/pump-context-support.js";
 import { fixedTitrationProject, TitrationInspectionError } from "../actions/titration-inspection-context.js";
 import { atDispenseTarget, syringeDispenseCommand } from "../actions/syringe-dispense-command.js";
 import type { TitrationVisionInput } from "../actions/titration-vision-context.js";
@@ -29,7 +29,7 @@ export enum TitrationSegmentErrorCode { InvalidInput = "invalid_input", InvalidS
 export class TitrationSegmentError extends Error {
   readonly max_available_volume_ml: number | null;
   readonly suggested_volume_ml: number | null;
-  constructor(readonly code: TitrationSegmentErrorCode, allowance?: DoseAllowance) {
+  constructor(readonly code: TitrationSegmentErrorCode, allowance?: ExecutableDoseLimit) {
     super(code); this.name = "TitrationSegmentError";
     this.max_available_volume_ml = allowance ? Number(allowance.nominal_volume_nl.numerator) / Number(allowance.nominal_volume_nl.denominator) / 1e6 : null;
     this.suggested_volume_ml = allowance?.suggested_volume_nl === null || allowance === undefined ? null : Number(allowance.suggested_volume_nl) / 1e6;
@@ -73,7 +73,7 @@ function scopeMatches(input: TitrationSegmentRequestInput, { parent, transfer, a
     && binding.action_index === parent.action_index && binding.vision_session_id === parent.vision_session_id && binding.plan_revision === input.task.value.plan_revision);
   check(parent.plan_revision === input.task.value.plan_revision && parent.dose_epoch === request.dose_epoch
     && transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube && binding.target_tube === action.target_tube);
-  const project = fixedTitrationProject(input.task, definition, action);
+  const project = fixedTitrationProject(definition, action);
   check(binding.vision_project_id === project.vision_project_id && binding.vision_project_version === project.vision_project_version && binding.project_hash === project.content_hash);
 }
 function budgetFor(input: TitrationSegmentRequestInput, definition: ValidatedTaskDefinition, parent: TitrationSegmentParent) {
@@ -100,7 +100,7 @@ function requestedSteps(input: TitrationSegmentRequestInput, definition: Validat
     return quantizeVolumeNl(requested, definition.snapshot.calibrations.SYRINGE);
   } catch (error) { if (error instanceof NumericError) throw new TitrationSegmentError(TitrationSegmentErrorCode.InvalidInput); throw error; }
 }
-export function titrationSegmentAllowance(input: Pick<TitrationSegmentInput, "device">, definition: ValidatedTaskDefinition, parent: TitrationSegmentParent): DoseAllowance {
+export function titrationSegmentAllowance(input: Pick<TitrationSegmentInput, "device">, definition: ValidatedTaskDefinition, parent: TitrationSegmentParent): ExecutableDoseLimit {
   const calibration = definition.snapshot.calibrations.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE, position = input.device.value.resources.SYRINGE.position;
   check(position.knowledge === StateCertainty.Known, TitrationSegmentErrorCode.PreconditionFailed);
   const budget = remainingBudgetSteps(BigInt(parent.budget_nl), BigInt(parent.used_steps), 0n, calibration);
@@ -112,7 +112,7 @@ function commandFor(input: TitrationSegmentRequestInput, definition: ValidatedTa
   try {
     check(atDispenseTarget(input.device, definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: state.action.target_tube })), TitrationSegmentErrorCode.PreconditionFailed);
     return syringeDispenseCommand(definition, input.device, steps);
-  } catch (error) { if (error instanceof WaterPumpError || error instanceof TransferLocationError) throw new TitrationSegmentError(TitrationSegmentErrorCode.PreconditionFailed); throw error; }
+  } catch (error) { if (error instanceof PumpContextError || error instanceof TransferLocationError) throw new TitrationSegmentError(TitrationSegmentErrorCode.PreconditionFailed); throw error; }
 }
 export class TitrationSegmentRequestContext {
   private constructor(readonly input: TitrationSegmentRequestInput, readonly definition: ValidatedTaskDefinition, private readonly state: ReturnType<typeof stateFor>,

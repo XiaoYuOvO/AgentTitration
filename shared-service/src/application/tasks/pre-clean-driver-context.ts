@@ -2,8 +2,8 @@ import { isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { TransferPositionDecisionKind, TransferPositionError } from "../actions/position-motion.js";
 import type { PositionMotionDecision } from "../actions/position-motion.js";
-import { CleanPositionContext } from "../actions/clean-position.js";
-import { PreCleanContext, CleanPositionError } from "../actions/pre-clean-context.js";
+import { AddCleanPositionContext } from "../actions/clean-position.js";
+import { AddPreCleanContext, CleanPositionError } from "../actions/pre-clean-context.js";
 import type { PreCleanInput } from "../actions/pre-clean-context.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { CleanDriverError, CleanDriverCode as Code, requireCleanDriver as check } from "./clean-driver-execution.js";
@@ -12,14 +12,14 @@ import type { CleanDriverContext } from "./clean-driver-scope.js";
 import { CleanPositionQueryContext } from "./clean-position-query.js";
 import { WaterPositionError } from "./position-transition-support.js";
 
-type Captured = Pick<PreCleanContext, "definition" | "task" | "device" | "progress" | "clean">;
+type Captured = Pick<AddPreCleanContext, "definition" | "task" | "device" | "progress" | "clean">;
 class Reader {
-  capture(input: PreCleanInput, fixed: ValidatedTaskDefinition): Captured { return PreCleanContext.create(input, fixed); }
+  capture(input: PreCleanInput, fixed: ValidatedTaskDefinition): Captured { return AddPreCleanContext.create(input, fixed); }
   position(_context: Captured): PositionMotionDecision { throw new CleanDriverError(Code.InvalidState); }
 }
 class PositionReader extends Reader {
-  override capture(input: PreCleanInput, fixed: ValidatedTaskDefinition) { return CleanPositionContext.create(input, fixed); }
-  override position(context: Captured) { return CleanPositionContext.create(context, context.definition).decide(); }
+  override capture(input: PreCleanInput, fixed: ValidatedTaskDefinition) { return AddCleanPositionContext.create(input, fixed); }
+  override position(context: Captured) { return AddCleanPositionContext.create(context, context.definition).decide(); }
 }
 class DoneReader extends PositionReader {
   override capture(input: PreCleanInput, fixed: ValidatedTaskDefinition) {
@@ -47,7 +47,7 @@ export class PreCleanDriverContext implements CleanDriverContext {
   static read(options: CleanDriverOptions, request: CleanDriverRequest, fixed: ValidatedTaskDefinition): PreCleanDriverContext {
     const task = options.store.readTask(request.task_id), device = options.store.readDevice(options.device_id); check(task !== null && device !== null);
     let current: Captured;
-    try { const context = PreCleanContext.create({ task, device }, fixed); current = readers[context.clean.stage].capture(context, fixed); }
+    try { const context = AddPreCleanContext.create({ task, device }, fixed); current = readers[context.clean.stage].capture(context, fixed); }
     catch (error) { if (error instanceof CleanPositionError) throw new CleanDriverError(Code.InvalidState); throw error; }
     check(current.progress.action_id === request.identity.action_id
       && current.progress.action_index === request.identity.action_index && current.clean.node_id === request.identity.node_id);

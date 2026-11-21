@@ -1,10 +1,10 @@
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { Action, Plan } from "../../../contracts/src/plan.js";
 import type { DeepReadonly } from "../../../contracts/src/common.js";
-import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
+import type { FixedPlan as NormalizedPlan } from "../../../contracts/src/simulation-task.js";
 
 type ActionMap = { readonly [A in ActionType]: DeepReadonly<Extract<Action, { action: A }>> };
-type FixedActionMap = { readonly [A in ActionType]: Extract<FixedPlan["move_list"][number], { action: A }> };
+type FixedActionMap = { readonly [A in ActionType]: Extract<NormalizedPlan["move_list"][number], { action: A }> };
 
 abstract class ActionDefaults<A extends ActionType> {
   abstract fill(action: ActionMap[A]): FixedActionMap[A];
@@ -46,6 +46,6 @@ const defaults: { readonly [A in ActionType]: ActionDefaults<A> } = Object.freez
 });
 function fillAction<A extends ActionType>(kind: A, action: ActionMap[A]): FixedActionMap[A] { return defaults[kind].fill(action); }
 
-export function fillPlanDefaults(plan: DeepReadonly<Plan>): FixedPlan {
+export function fillPlanDefaults(plan: DeepReadonly<Plan>): NormalizedPlan {
   return { move_list: plan.move_list.map((action) => fillAction(action.action, action)), initial_volumes_ml: { ...(plan.initial_volumes_ml ?? {}) } };
 }

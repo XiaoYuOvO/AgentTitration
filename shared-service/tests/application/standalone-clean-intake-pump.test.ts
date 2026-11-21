@@ -15,7 +15,7 @@ import { cleanIntakeVolume } from "../../src/application/tasks/clean-intake-prep
 import { StandaloneCleanIntakePumpReservation } from "../../src/application/tasks/standalone-clean-intake-pump-transition.js";
 import { StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/standalone-clean-intake-pump-executor.js";
 import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -139,7 +139,7 @@ describe("独立清洗首次取液三实体提交", () => {
         observe(listener) { return env.port.observe(evidence => listener(evidence.observation.kind === ObservationKind.Terminal ? { ...evidence, observation: { ...evidence.observation, result: unknownPump(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownPump(result.result) } : result) }; },
       } });
-      expect(await actor.execute(env.pumpRequest())).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(await actor.execute(env.pumpRequest())).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact });
       expect(env.current().task.value.progress).toMatchObject({ stage: CleanStage.Aspirate, pending_unit_id: expect.any(String) });
       expect(stock(env).value.reserved).toEqual(amount); replay(env);
     } finally { await env.port.close(); }

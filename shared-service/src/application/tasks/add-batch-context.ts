@@ -5,7 +5,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddDispenseLiftContext } from "../actions/add-dispense-lift.js";
 import type { AddTargetInput } from "../actions/add-target-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check } from "./add-intake-context.js";
 
 export type AddBatchInput = AddTargetInput & Readonly<{ now_ms: number }>;
@@ -19,8 +19,8 @@ function ready(context: AddDispenseLiftContext): void {
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
     && device.armed.knowledge === StateCertainty.Known && device.armed.value, Code.PreconditionFailed);
   const target = context.definition.resolvePosition(context.request);
-  check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
-    && valveAt(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+  check(isAxisAtPosition(context.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(context.device, DeviceResource.Y, target.y_steps)
+    && isAxisAtPosition(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
   check(pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
     && capability.knowledge === StateCertainty.Known && capability.value && context.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion, Code.PreconditionFailed);
 }

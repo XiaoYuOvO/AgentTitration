@@ -1,14 +1,14 @@
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { CleanPositionContext } from "./clean-position.js";
+import { AddCleanPositionContext } from "./clean-position.js";
 import type { CleanPositionInput } from "./clean-position.js";
-import { PostCleanContext } from "./post-clean-position.js";
+import { AddPostCleanContext } from "./post-clean-position.js";
 import { parallelPumpDependencyVersions } from "./water-transfer-dependencies.js";
 
-export class PostCleanLiftAfterContext extends CleanPositionContext {
+export class PostCleanLiftAfterContext extends AddCleanPositionContext {
   static override create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanLiftAfterContext {
-    const context = PostCleanContext.createLiftAfter(input, fixed);
+    const context = AddPostCleanContext.createLiftAfter(input, fixed);
     return new PostCleanLiftAfterContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.LiftAfter);
   }
   override get canLiftAfter(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }

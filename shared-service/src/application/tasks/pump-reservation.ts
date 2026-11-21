@@ -2,7 +2,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { DropwiseDispensePumpReservation } from "./dropwise-dispense-pump-transition.js";
 import { AddDispensePumpReservation } from "./add-dispense-pump-transition.js";
-import { requirePump, WaterPumpError, WaterPumpErrorCode } from "../actions/pump-context-support.js";
+import { requirePump, PumpContextError, PumpContextErrorCode } from "../actions/pump-context-support.js";
 import type { WaterPumpInput } from "../actions/water-pump-context.js";
 import { WaterPumpReservation } from "./water-pump-transition.js";
 
@@ -12,7 +12,7 @@ class WaterPumpFactory extends PumpReservationFactory {
   override create(input: WaterPumpInput): WaterPumpReservation { return WaterPumpReservation.create(input); }
 }
 class UnsupportedPumpFactory extends PumpReservationFactory {
-  override create(): never { throw new WaterPumpError(WaterPumpErrorCode.InvalidState); }
+  override create(): never { throw new PumpContextError(PumpContextErrorCode.InvalidState); }
 }
 const unsupported = new UnsupportedPumpFactory();
 class AddDispensePumpFactory extends PumpReservationFactory {

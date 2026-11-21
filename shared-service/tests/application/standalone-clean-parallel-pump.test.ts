@@ -11,7 +11,7 @@ import { EffectCommitPhase, SimulationCleanParallelDraftSchema, SimulationEffect
 import type { SimulationCleanParallelDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { CleanParallelPumpExecutor } from "../../src/application/tasks/clean-parallel-pump-executor.js";
 import { StandaloneCleanParallelPumpExecutor } from "../../src/application/tasks/standalone-clean-parallel-pump-executor.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../src/domain/numeric.js";
@@ -153,7 +153,7 @@ describe("独立清洗首次双泵", () => {
           if (observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.Parallel && observation.result.result_code !== TerminalCode.Rejected)
             return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown } } }, correlation);
           return env.policy.recordObservation(evidence, correlation); } } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact }); reserved(env, before); replay(env);
+      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact }); reserved(env, before); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it("恢复保留单层在途及 WATER 未决占用，清洗库存不变且旧结算拒绝", async () => {

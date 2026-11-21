@@ -5,7 +5,7 @@ import { DropwiseIntakePumpReservation } from "./dropwise-intake-pump-transition
 import { TitrationIntakePumpReservation } from "./titration-intake-pump-transition.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ActionContext } from "../actions/action-command.js";
-import { WaterPumpError, WaterPumpErrorCode, requirePump } from "../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode, requirePump } from "../actions/water-pump-context.js";
 import { CleanIntakePumpReservation } from "./clean-intake-pump-transition.js";
 import { WaterIntakePumpReservation } from "./water-intake-pump-transition.js";
 import { StandaloneCleanIntakePumpReservation } from "./standalone-clean-intake-pump-transition.js";
@@ -26,7 +26,7 @@ class PostCleanIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): CleanIntakePumpReservation { return CleanIntakePumpReservation.createPost(input); }
 }
 class UnsupportedIntakePumpFactory extends IntakePumpFactory {
-  override create(): never { throw new WaterPumpError(WaterPumpErrorCode.InvalidState); }
+  override create(): never { throw new PumpContextError(PumpContextErrorCode.InvalidState); }
 }
 class AddSourceIntakePumpFactory extends IntakePumpFactory {
   override create(input: IntakePumpInput): AddIntakePumpReservation { return AddIntakePumpReservation.create(input); }

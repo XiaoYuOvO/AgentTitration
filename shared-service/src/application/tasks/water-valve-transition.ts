@@ -4,7 +4,7 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { WaterValveContext, WaterValveErrorCode, requireValve } from "../actions/water-valve-context.js";
+import { WaterValveContext, ValveContextErrorCode, requireValve } from "../actions/water-valve-context.js";
 import type { WaterValveInput, WaterValveParent } from "../actions/water-valve-context.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "./valve-transition-support.js";
 import type { ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "./valve-transition-support.js";
@@ -18,7 +18,7 @@ export class WaterValveReservation {
   get resources(): readonly [DeviceResource.Valve] { return Object.freeze([DeviceResource.Valve] as const); }
   static create(input: WaterValveInput, fixed?: ValidatedTaskDefinition): WaterValveReservation {
     const context = WaterValveContext.create(input, fixed), { task, device, parent, transfer } = context, identity = input.execution_identity;
-    requireValve(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), WaterValveErrorCode.InvalidIdentity);
+    requireValve(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), ValveContextErrorCode.InvalidIdentity);
     const dependencies = context.dependencies(), next: WaterValveParent = { ...parent, stage: context.nextStage, node_index: nextValveVersion(parent.node_index),
       pending_unit_id: null, transfer_progress: { ...transfer, stage: TransferStage.Pump }, dependency_versions: dependencies };
     const unit = createValveUnit({ task, node_id: transfer.node_id, command: context.command, next_progress: next, dependency_versions: dependencies }, identity);

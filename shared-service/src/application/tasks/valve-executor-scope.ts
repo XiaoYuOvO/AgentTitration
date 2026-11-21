@@ -7,12 +7,12 @@ import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { CleanPositionError } from "../actions/pre-clean-context.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
 import { DropwiseIntakeError } from "./dropwise-intake-context.js";
-import { WaterValveError, WaterValveErrorCode } from "../actions/valve-context-support.js";
+import { ValveContextError, ValveContextErrorCode } from "../actions/valve-context-support.js";
 import type { ValveAction, ValveIdentityRequest } from "./valve-execution.js";
 
 export abstract class ValveExecutorScope<A extends ValveAction> {
   abstract matches(task: SimulationTaskEntity, request: ValveIdentityRequest<A>): boolean;
-  errorCode(error: unknown) { return error instanceof WaterValveError ? error.code : null; }
+  errorCode(error: unknown) { return error instanceof ValveContextError ? error.code : null; }
 }
 class WaterValveScope extends ValveExecutorScope<ActionType.Water> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Water>): boolean {
@@ -29,7 +29,7 @@ class StandaloneCleanIntakeValveScope extends ValveExecutorScope<ActionType.Clea
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
   }
-  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof StandaloneCleanError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class StandaloneCleanDispenseValveScope extends ValveExecutorScope<ActionType.Clean> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Clean>): boolean {
@@ -39,7 +39,7 @@ class StandaloneCleanDispenseValveScope extends ValveExecutorScope<ActionType.Cl
       && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
   }
   override errorCode(error: unknown) {
-    return error instanceof StandaloneCleanError || error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error);
+    return error instanceof StandaloneCleanError || error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error);
   }
 }
 class PreCleanValveScope extends ValveExecutorScope<ActionType.Add> {
@@ -49,7 +49,7 @@ class PreCleanValveScope extends ValveExecutorScope<ActionType.Add> {
       && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id;
   }
-  override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class PostCleanIntakeValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
@@ -59,7 +59,7 @@ class PostCleanIntakeValveScope extends ValveExecutorScope<ActionType.Add> {
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
       && progress.clean_progress?.stage === CleanStage.IntakeValve;
   }
-  override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class PostCleanDispenseValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
@@ -69,7 +69,7 @@ class PostCleanDispenseValveScope extends ValveExecutorScope<ActionType.Add> {
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
       && progress.clean_progress?.stage === CleanStage.DispenseValve;
   }
-  override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class AddIntakeValveScope extends ValveExecutorScope<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
@@ -104,7 +104,7 @@ class DropwisePostCleanIntakeValveScope extends ValveExecutorScope<ActionType.Dr
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
       && progress.clean_progress?.stage === CleanStage.IntakeValve;
   }
-  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class DropwisePostCleanDispenseValveScope extends ValveExecutorScope<ActionType.Dropwise> {
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Dropwise>): boolean {
@@ -114,7 +114,7 @@ class DropwisePostCleanDispenseValveScope extends ValveExecutorScope<ActionType.
       && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
       && progress.clean_progress?.stage === CleanStage.DispenseValve;
   }
-  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError || error instanceof CleanPositionError ? WaterValveErrorCode.InvalidState : super.errorCode(error); }
+  override errorCode(error: unknown) { return error instanceof DropwiseIntakeError || error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
 export const dropwisePostCleanDispenseValveScope = Object.freeze(new DropwisePostCleanDispenseValveScope());
 export const dropwisePostCleanIntakeValveScope = Object.freeze(new DropwisePostCleanIntakeValveScope());

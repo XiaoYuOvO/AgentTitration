@@ -58,7 +58,7 @@ class PlanAnalysisContext {
     }
   }
 
-  add(path: string, code: PlanIssueCode, message: string, fields: IssueFields = {}): void {
+  addIssue(path: string, code: PlanIssueCode, message: string, fields: IssueFields = {}): void {
     this.issues.push({ path, code, message, ...fields });
   }
 
@@ -66,17 +66,17 @@ class PlanAnalysisContext {
     try { return volumeMlToNl(value); }
     catch (error) {
       if (!(error instanceof NumericError)) throw error;
-      this.add(path, PlanIssueCode.InvalidPrecision, "体积必须能精确转换为整数纳升。", fields);
+      this.addIssue(path, PlanIssueCode.InvalidPrecision, "体积必须能精确转换为整数纳升。", fields);
       return null;
     }
   }
 
   gridLiquid(volume_ml: number, target_tube: number, sourcePosition: DeepReadonly<Source>, action_index: number,
     dropwise = false): GridLiquidCommon | null {
-    const { requested, target } = this.liquidRequest(volume_ml, target_tube, action_index);
+    const { requested, target } = this.recordLiquidRequest(volume_ml, target_tube, action_index);
     const source = this.#gridSources.get(`${sourcePosition.x},${sourcePosition.y}`);
     if (source === undefined) {
-      this.add(`/move_list/${action_index}/source`, PlanIssueCode.InvalidReference, "来源格位没有活跃容器。", { action_index });
+      this.addIssue(`/move_list/${action_index}/source`, PlanIssueCode.InvalidReference, "来源格位没有活跃容器。", { action_index });
     }
     this.depth(sourcePosition.depth_z, `/move_list/${action_index}/source/depth_z`, action_index);
     const common = this.quantizeLiquid(requested, source, DeviceResource.Syringe, action_index, dropwise);
@@ -95,11 +95,11 @@ class PlanAnalysisContext {
     const parsed = this.#z.parseCoordinate(value);
     const result = parsed.valid ? this.#z.validateDepth(parsed.value) : parsed;
     if (!result.valid) for (const issue of result.issues) {
-      this.add(path, depthIssueCodes[issue.code], depthIssueMessages[issue.code], { action_index });
+      this.addIssue(path, depthIssueCodes[issue.code], depthIssueMessages[issue.code], { action_index });
     }
   }
 
-  private liquidRequest(value: number, target_tube: number | null, action_index: number): Readonly<{
+  private recordLiquidRequest(value: number, target_tube: number | null, action_index: number): Readonly<{
     requested: bigint | null; target: TargetState | undefined;
   }> {
     const path = `/move_list/${action_index}`;
@@ -108,11 +108,11 @@ class PlanAnalysisContext {
     if (target_tube !== null) {
       target = this.targets.get(String(target_tube));
       const fields = { action_index, target_tube };
-      if (target === undefined) this.add(`${path}/target_tube`, PlanIssueCode.InvalidReference, "目标管不存在。", fields);
+      if (target === undefined) this.addIssue(`${path}/target_tube`, PlanIssueCode.InvalidReference, "目标管不存在。", fields);
       else {
         if (!target.declared && !this.#missing.has(target.tube_id)) {
           this.#missing.add(target.tube_id);
-          this.add(`/initial_volumes_ml/${target.tube_id}`, PlanIssueCode.MissingInitialVolume, "目标管缺少初始液量声明。", fields);
+          this.addIssue(`/initial_volumes_ml/${target.tube_id}`, PlanIssueCode.MissingInitialVolume, "目标管缺少初始液量声明。", fields);
         }
         if (requested === null) target.invalid_volume = true;
         else target.planned_nl += requested;
@@ -123,10 +123,10 @@ class PlanAnalysisContext {
 
   private boundLiquid(value: number, target_tube: number | null, source_id: string,
     pump: DeviceResource.Syringe | DeviceResource.Uv, action_index: number): LiquidCommon | null {
-    const { requested, target } = this.liquidRequest(value, target_tube, action_index);
+    const { requested, target } = this.recordLiquidRequest(value, target_tube, action_index);
     const source = this.#sources.get(source_id);
     if (source === undefined || !source.active) {
-      this.add(`/move_list/${action_index}`, PlanIssueCode.InvalidReference, "入口没有活跃来源。", { action_index });
+      this.addIssue(`/move_list/${action_index}`, PlanIssueCode.InvalidReference, "入口没有活跃来源。", { action_index });
     }
     const common = this.quantizeLiquid(requested, source, pump, action_index);
     return target_tube === null || target !== undefined ? common : null;
@@ -141,13 +141,13 @@ class PlanAnalysisContext {
       catch (error) {
         if (!(error instanceof NumericError) || error.code !== NumericErrorCode.ZeroSteps) throw error;
         steps = 0n;
-        this.add(path, PlanIssueCode.ZeroSteps, "请求体积量化后不足 1 脉冲。", {
+        this.addIssue(path, PlanIssueCode.ZeroSteps, "请求体积量化后不足 1 脉冲。", {
           action_index, minimum_request_nl: minimumRequestNl(calibration).toString(),
         });
       }
     }
     if (dropwise && steps !== null && steps < BigInt(this.snapshot.actions.dropwise_portions)) {
-      this.add(path, PlanIssueCode.InsufficientSteps, "总脉冲不足以按配置份数分配。", { action_index, maximum_portions: steps.toString() });
+      this.addIssue(path, PlanIssueCode.InsufficientSteps, "总脉冲不足以按配置份数分配。", { action_index, maximum_portions: steps.toString() });
     }
     if (requested === null || steps === null || steps === 0n || source === undefined || !source.active) return null;
     return { action_index, source_id: source.source_id, batch_id: source.batch_id,
@@ -163,7 +163,7 @@ abstract class PlanActionAnalyzer<A extends ActionType> {
 class StartPlanAnalyzer extends PlanActionAnalyzer<ActionType.Start> {
   override analyze(_action: FixedActionMap[ActionType.Start], action_index: number, context: PlanAnalysisContext): void {
     if (action_index !== 0) {
-      context.add(`/move_list/${action_index}/action`, PlanIssueCode.InvalidActionOrder, "启动只能位于首条。", { action_index });
+      context.addIssue(`/move_list/${action_index}/action`, PlanIssueCode.InvalidActionOrder, "启动只能位于首条。", { action_index });
     }
   }
 }
@@ -226,17 +226,17 @@ class WaitPlanAnalyzer extends PlanActionAnalyzer<ActionType.Wait> {
     try { duration = secondsToMs(action.seconds); }
     catch (error) {
       if (!(error instanceof NumericError)) throw error;
-      context.add(path, PlanIssueCode.InvalidPrecision, "等待时长必须能精确转换为整数毫秒。", fields);
+      context.addIssue(path, PlanIssueCode.InvalidPrecision, "等待时长必须能精确转换为整数毫秒。", fields);
       return;
     }
-    if (duration > BigInt(context.limits.max_wait_ms)) context.add(path, PlanIssueCode.OutOfRange, "等待时长超过配置上限。", fields);
+    if (duration > BigInt(context.limits.max_wait_ms)) context.addIssue(path, PlanIssueCode.OutOfRange, "等待时长超过配置上限。", fields);
     else context.wait_actions.push({ action_index, duration_ms: duration.toString() });
   }
 }
 
 function validateCycles(cycles: number, action_index: number, context: PlanAnalysisContext): void {
   if (cycles > context.limits.max_count) {
-    context.add(`/move_list/${action_index}/cycles`, PlanIssueCode.OutOfRange, "次数超过配置上限。", { action_index });
+    context.addIssue(`/move_list/${action_index}/cycles`, PlanIssueCode.OutOfRange, "次数超过配置上限。", { action_index });
   }
 }
 
@@ -265,17 +265,17 @@ export function analyzeSimulationPlan(
     const path = `/initial_volumes_ml/${key}`, target = context.targets.get(key);
     const fields: IssueFields = target === undefined ? {} : { target_tube: target.tube_id };
     const initial = context.volume(value, path, fields);
-    if (target === undefined) context.add(path, PlanIssueCode.InvalidReference, "液量声明的目标管不存在。", fields);
+    if (target === undefined) context.addIssue(path, PlanIssueCode.InvalidReference, "液量声明的目标管不存在。", fields);
     else {
       target.declared = true;
       target.initial_nl = initial;
-      if (initial !== null && initial > target.capacity_nl) context.add(path, PlanIssueCode.CapacityExceeded, "初始液量超过目标管容量。", fields);
+      if (initial !== null && initial > target.capacity_nl) context.addIssue(path, PlanIssueCode.CapacityExceeded, "初始液量超过目标管容量。", fields);
     }
   }
-  if (fixed_plan.move_list.length > limits.max_actions) context.add("/move_list", PlanIssueCode.OutOfRange, "动作数量超过配置上限。");
+  if (fixed_plan.move_list.length > limits.max_actions) context.addIssue("/move_list", PlanIssueCode.OutOfRange, "动作数量超过配置上限。");
   fixed_plan.move_list.forEach((action, action_index) => {
     if ("post_clean_count" in action && action.post_clean_count > limits.max_count) {
-      context.add(`/move_list/${action_index}/post_clean_count`, PlanIssueCode.OutOfRange, "后置清洗次数超过配置上限。", { action_index });
+      context.addIssue(`/move_list/${action_index}/post_clean_count`, PlanIssueCode.OutOfRange, "后置清洗次数超过配置上限。", { action_index });
     }
     analyzeAction(action.action, action, action_index, context);
   });
@@ -283,7 +283,7 @@ export function analyzeSimulationPlan(
     if (target.initial_nl === null || target.invalid_volume) continue;
     const maximum = target.initial_nl + target.planned_nl;
     if (target.initial_nl <= target.capacity_nl && maximum > target.capacity_nl) {
-      context.add("/move_list", PlanIssueCode.CapacityExceeded, "计划最大液量超过目标管容量。", { target_tube: target.tube_id });
+      context.addIssue("/move_list", PlanIssueCode.CapacityExceeded, "计划最大液量超过目标管容量。", { target_tube: target.tube_id });
     }
     target_totals.push({ tube_id: target.tube_id, capacity_nl: target.capacity_nl.toString(), initial_nl: target.initial_nl.toString(),
       planned_nl: target.planned_nl.toString(), maximum_nl: maximum.toString() });

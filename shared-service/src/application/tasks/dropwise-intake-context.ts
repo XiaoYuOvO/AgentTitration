@@ -99,9 +99,9 @@ export class DropwiseIntakeContext {
     readonly parent: Parent, readonly source: Source, readonly inventory: Inventory, readonly target: ResolvedTransferPosition,
     readonly selected_steps: bigint, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: DropwiseIntakeInput, fixed?: ValidatedTaskDefinition): DropwiseIntakeContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), { parent, action } = currentParent(copied.task, definition); currentPortion(parent, definition, action);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, { parent, action } = currentParent(copied.task, definition); currentPortion(parent, definition, action);
     const source = sourceBudget(copied.task, definition, parent, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
     const contents = path.syringe_contents.value, one_step = nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE);

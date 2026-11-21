@@ -21,7 +21,7 @@ import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "../actions/action-command.js";
-import { initialTitrationProgress, TitrationInspectionContext, TitrationInspectionError } from "../actions/titration-inspection-context.js";
+import { initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError } from "../actions/titration-inspection-context.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 
 export enum TitrationIntakeErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed" }
@@ -39,20 +39,20 @@ type Source = Extract<SourceContainer, { kind: SourceContainerKind.Grid }>;
 type Inventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema), validInventory = createValidator(SimulationInventoryEntitySchema);
 const check: typeof requireTitrationIntake = requireTitrationIntake, Code = TitrationIntakeErrorCode;
-function firstSource(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, parent: Parent): void {
+function firstSource(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: Parent): void {
   try {
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
       node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
     check(sameValue(parent, { ...initial, stage: TitrationStage.Source, node_index: 1, dependency_versions: parent.dependency_versions }));
-    TitrationInspectionContext.create({ task: { ...task, value: { ...task.value, progress: initial } }, device }, definition);
+    requireInitialTitrationBudget(task, definition, parent);
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
 }
-function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
+function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed);
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index);
-  firstSource(task, definition, device, parent); return { parent, action };
+  firstSource(task, definition, parent); return { parent, action };
 }
 function sourceFor(definition: ValidatedTaskDefinition, action: Action): Source {
   const source = findUnique(definition.snapshot.sources, value => value.kind === SourceContainerKind.Grid && value.active && value.grid.x === action.source.x && value.grid.y === action.source.y);
@@ -94,9 +94,9 @@ export class TitrationIntakeContext {
     readonly parent: Parent, readonly source: Source, readonly inventory: Inventory, readonly target: ResolvedTransferPosition,
     readonly selected_steps: bigint, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: TitrationIntakeInput, fixed?: ValidatedTaskDefinition): TitrationIntakeContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), { parent, action } = currentParent(copied.task, definition, copied.device);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, { parent, action } = currentParent(copied.task, definition);
     const source = sourceFor(definition, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
     const contents = path.syringe_contents.value, one_step = nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE);

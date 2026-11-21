@@ -7,7 +7,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { CleanValveContext } from "../../src/application/actions/clean-valve-context.js";
+import { AddCleanValveContext } from "../../src/application/actions/clean-valve-context.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { DropwisePostCleanIntakeValveContext } from "../../src/application/actions/dropwise-post-clean-intake-valve-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -50,7 +50,7 @@ describe("滴加后置清洗首次取液阀候选", () => {
     expect(device.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents); expect(device.value.resources).toEqual(input.device.value.resources);
     expect(device.value.liquid_path.last_source).toEqual(input.device.value.liquid_path.last_source); expect(input).toEqual(before);
     expect(Object.isFrozen(task.value.progress)).toBe(true); expect(Object.isFrozen(context.device.value.liquid_path)).toBe(true);
-    expect(() => CleanValveContext.create(input)).toThrow(); expect(() => CleanValveContext.createPost(input)).toThrow();
+    expect(() => AddCleanValveContext.create(input)).toThrow(); expect(() => AddCleanValveContext.createPost(input)).toThrow();
   });
   const invalid: [string, (input: Input) => unknown][] = [
     ["阶段", input => Reflect.set(dropwiseParent(input).clean_progress!, "stage", CleanStage.DispenseValve)],

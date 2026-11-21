@@ -5,7 +5,7 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { CleanValveContext } from "../../src/application/actions/clean-valve-context.js";
+import { AddCleanValveContext } from "../../src/application/actions/clean-valve-context.js";
 import { DropwisePostCleanContext } from "../../src/application/actions/dropwise-post-clean-context.js";
 import { DropwisePostCleanDispenseValveContext } from "../../src/application/actions/dropwise-post-clean-dispense-valve-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
@@ -78,7 +78,7 @@ describe("滴加后置清洗首次排液阀候选", () => {
     expect(dropwiseParent(waiting).clean_progress).toMatchObject({ stage: CleanStage.Settle, deadline_at: "1970-01-01T00:00:34.750Z" });
     expect(() => DropwisePostCleanContext.createFilled(waiting)).not.toThrow(); expect(() => DropwisePostCleanDispenseValveReservation.create(waiting)).toThrow();
     const input = fixture(); expect(() => DropwisePostCleanContext.create(input)).toThrow(); expect(() => DropwisePostCleanContext.createFilled(input)).toThrow();
-    expect(() => DropwisePostCleanIntakeValveReservation.create(input)).toThrow(); expect(() => CleanValveContext.create(input)).toThrow(); expect(() => CleanValveContext.createPostDispense(input)).toThrow();
+    expect(() => DropwisePostCleanIntakeValveReservation.create(input)).toThrow(); expect(() => AddCleanValveContext.create(input)).toThrow(); expect(() => AddCleanValveContext.createPostDispense(input)).toThrow();
     Reflect.set(dropwiseParent(input).clean_progress!, "deadline_at", new Date(34750).toISOString());
     expect(() => DropwisePostCleanContext.createDispenseValve(input)).toThrow();
   });

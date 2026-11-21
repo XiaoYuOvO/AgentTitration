@@ -8,7 +8,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { CleanValveContext } from "../../src/application/actions/clean-valve-context.js";
+import { AddCleanValveContext } from "../../src/application/actions/clean-valve-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
 import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
@@ -35,7 +35,7 @@ describe("添加后置清洗首次取液阀候选", () => {
     expect(task.value.budgets).toEqual(input.task.value.budgets); expect(task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(device, parent(input).dependency_versions.sources));
     expect(device.value.liquid_path.valve.output_us.value).toBe(800); expect(device.value.liquid_path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     expect(device.value.resources).toEqual(input.device.value.resources); expect(device.value.liquid_path.last_source).toEqual(input.device.value.liquid_path.last_source);
-    expect(input).toEqual(before); expect(Object.isFrozen(task.value.progress)).toBe(true); expect(() => CleanValveContext.create(input)).toThrow();
+    expect(input).toEqual(before); expect(Object.isFrozen(task.value.progress)).toBe(true); expect(() => AddCleanValveContext.create(input)).toThrow();
   });
   it("阶段、次数、已用预算及药品来源失配拒绝", () => {
     for (const mutate of [(input: Input) => Reflect.set(parent(input).clean_progress!, "stage", CleanStage.DispenseValve),

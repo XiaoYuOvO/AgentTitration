@@ -5,7 +5,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PostCleanContext } from "../../src/application/actions/post-clean-position.js";
+import { AddPostCleanContext } from "../../src/application/actions/post-clean-position.js";
 import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
 import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -33,7 +33,7 @@ describe("添加后置清洗首次排液阀候选", () => {
     const path = result.changes[1].replacement.value.liquid_path;
     expect(path.knowledge).toBe(StateCertainty.Known); expect(path.valve.output_us.value).toBe(1900); expect(path.syringe_contents).toEqual(input.device.value.liquid_path.syringe_contents);
     expect(path.last_source).toEqual(input.device.value.liquid_path.last_source); expect(result.changes[1].replacement.value.resources).toEqual(input.device.value.resources);
-    expect(() => PostCleanContext.createFilled(input)).toThrow(); expect(() => CleanValveReservation.createPost(input)).toThrow(); expect(() => CleanValveReservation.create(input)).toThrow();
+    expect(() => AddPostCleanContext.createFilled(input)).toThrow(); expect(() => CleanValveReservation.createPost(input)).toThrow(); expect(() => CleanValveReservation.create(input)).toThrow();
   });
   it("阶段、期限、预算或来源失配阻止排液阀准备", () => {
     for (const mutate of [(input: ReturnType<typeof fixture>) => Reflect.set(input.task.value.budgets[0]!, "used_steps", "99"),

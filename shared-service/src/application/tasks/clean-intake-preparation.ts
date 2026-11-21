@@ -13,8 +13,8 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { valveAt } from "../actions/valve-context-support.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 
 type Configuration = ValidatedTaskDefinition["snapshot"]["actions"]["post_clean"];
@@ -40,8 +40,8 @@ function commandFor(context: Input, path: KnownPath, configuration: Configuratio
   const pump = readyPump(context), profile = context.definition.snapshot.resource_profiles.SYRINGE;
   check(path.valve.valve_version !== null && path.valve.output_us.value === configuration.intake_us, Code.PreconditionFailed);
   const target = context.definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: context.waste_id });
-  check(valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps)
-    && valveAt(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
+  check(isAxisAtPosition(context.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(context.device, DeviceResource.Y, target.y_steps)
+    && isAxisAtPosition(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
   const steps = BigInt(configuration.aspirate.delta_steps), delta = steps * BigInt(profile.direction), position = BigInt(pump.position), end = position + delta;
   check(steps > 0n && steps <= BigInt(profile.max_delta) && delta >= -2147483648n && delta <= 2147483647n
     && position >= BigInt(profile.min_position) && position <= BigInt(profile.max_position)

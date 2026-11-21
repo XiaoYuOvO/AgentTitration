@@ -20,7 +20,7 @@ import type { ResourcePhysicalState, SimulationDeviceEntity } from "../../../../
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import type { SavedActionFact } from "../actions/action-command.js";
-import { requirePump, WaterPumpError, WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import { requirePump, PumpContextError, PumpContextErrorCode } from "../actions/water-pump-context.js";
 import type { WaterPumpParent } from "../actions/water-pump-context.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../device/prepare-device-state.js";
 
@@ -68,16 +68,16 @@ export function reservedSyringeDevice(device: SimulationDeviceEntity, path: Extr
 }
 function checkedEvidence(unit: SyringePumpUnit, baseline: SimulationDeviceEntity, binding: PumpDispatchBinding, saved: SavedPumpObservation) {
   const { event_id, ...fact } = saved.fact, checked = validEvidence({ event_id, fact });
-  requirePump(checked.valid && event_id === saved.receipt.event_id, WaterPumpErrorCode.InvalidFact);
+  requirePump(checked.valid && event_id === saved.receipt.event_id, PumpContextErrorCode.InvalidFact);
   requirePump(binding.operation_id === unit.operation_id && binding.unit_id === unit.unit_id
-    && binding.communication_generation === baseline.value.communication_generation, WaterPumpErrorCode.InvalidIdentity);
+    && binding.communication_generation === baseline.value.communication_generation, PumpContextErrorCode.InvalidIdentity);
   requirePump(fact.operation_id === unit.operation_id && fact.originating_service_instance_id === binding.service_instance_id
     && fact.originating_communication_generation === binding.communication_generation && fact.observed_communication_generation === binding.communication_generation
-    && fact.pico_request_id === binding.pico_request_id, WaterPumpErrorCode.InvalidFact);
+    && fact.pico_request_id === binding.pico_request_id, PumpContextErrorCode.InvalidFact);
   const observation = checked.value.fact.observation;
   requirePump(observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.PumpMove
-    && observation.result.result_code === TerminalCode.Ok, WaterPumpErrorCode.InvalidFact);
-  requirePump(deviceStateCommandMatches(unit.command, observation, baseline.value), WaterPumpErrorCode.InvalidFact);
+    && observation.result.result_code === TerminalCode.Ok, PumpContextErrorCode.InvalidFact);
+  requirePump(deviceStateCommandMatches(unit.command, observation, baseline.value), PumpContextErrorCode.InvalidFact);
   return checked.value;
 }
 export function projectSyringeSuccess(before: SimulationDeviceEntity, current: SimulationDeviceEntity, unit: SyringePumpUnit,
@@ -86,5 +86,5 @@ export function projectSyringeSuccess(before: SimulationDeviceEntity, current: S
     device_state_version: current.value.device_state_version, liquid_path: { ...before.value.liquid_path, version: current.value.liquid_path.version } } };
   const evidence = checkedEvidence(unit, baseline, binding, saved);
   try { return { device: prepareDeviceStateCommit({ device: baseline, evidence, commit_id }).changes[0].replacement, evidence }; }
-  catch (cause) { throw new WaterPumpError(WaterPumpErrorCode.InvalidFact, { cause }); }
+  catch (cause) { throw new PumpContextError(PumpContextErrorCode.InvalidFact, { cause }); }
 }

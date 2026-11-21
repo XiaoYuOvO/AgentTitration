@@ -45,7 +45,7 @@ function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: Retu
   check(output.knowledge === StateCertainty.Known && output.value === mechanical.command.params.pulse_width_us, Code.PreconditionFailed);
   const { definition, target_tube } = mechanical.target, action = definition.plan.move_list[parent.action_index];
   check(action?.action === parent.action);
-  const project = fixedTitrationProject(input.task, definition, action), original = refill.commit.payload.binding;
+  const project = fixedTitrationProject(definition, action), original = refill.commit.payload.binding;
   check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === parent.action_id
     && original.action_index === parent.action_index && original.vision_session_id === parent.vision_session_id && original.plan_revision === parent.plan_revision);
   check(original.target_tube === target_tube && original.vision_project_id === project.vision_project_id

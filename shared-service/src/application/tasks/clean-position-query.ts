@@ -2,7 +2,7 @@ import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../domain/collections.js";
-import { CleanPositionContext } from "../actions/clean-position.js";
+import { AddCleanPositionContext } from "../actions/clean-position.js";
 import { PostCleanPositionContext } from "../actions/post-clean-position.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "./position-query-support.js";
@@ -11,7 +11,7 @@ import { requirePosition, WaterPositionErrorCode } from "./position-transition-s
 import type { PositionTransitionInput } from "./position-transition-support.js";
 
 type QueryStage = CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
-type Parent = CleanPositionContext["progress"];
+type Parent = AddCleanPositionContext["progress"];
 const selectors: Readonly<Record<QueryStage, PositionQuerySelector>> = Object.freeze({
   [CleanStage.Lift]: new ZQuerySelector(), [CleanStage.Waste]: new PlatformQuerySelector(), [CleanStage.Lower]: new ZQuerySelector(),
 });
@@ -19,9 +19,9 @@ function queryStage(stage: CleanStage): stage is QueryStage { return Object.hasO
 export class CleanPositionQueryContext extends PositionQueryContext<Parent> {
   private constructor(input: PositionTransitionInput, parent: Parent, selector: PositionQuerySelector) { super(input, parent, selector); }
   protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.parent.dependency_versions.sources); }
-  static create(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, CleanPositionContext.create(input)); }
+  static create(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, AddCleanPositionContext.create(input)); }
   static createPost(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, PostCleanPositionContext.create(input)); }
-  private static capture(input: PositionTransitionInput, context: CleanPositionContext): CleanPositionQueryContext {
+  private static capture(input: PositionTransitionInput, context: AddCleanPositionContext): CleanPositionQueryContext {
     const copied = positionQueryInput({ ...input, task: context.task, device: context.device });
     requirePositionQueryReady(copied);
     const contents = copied.device.value.liquid_path.syringe_contents;

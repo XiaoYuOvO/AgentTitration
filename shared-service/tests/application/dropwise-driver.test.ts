@@ -11,7 +11,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { DropwiseDriver } from "../../src/application/tasks/dropwise-driver.js";
 import { DropwiseExecutionCode as Code, DropwiseExecutionStatus as Status } from "../../src/application/tasks/dropwise-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -252,13 +252,13 @@ describe("零清洗完整滴加父驱动", () => {
             result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } } }, correlation);
         return env.policy.recordObservation(evidence, correlation);
       } } });
-      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact }); await env.pauseHeartbeat();
+      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact }); await env.pauseHeartbeat();
       expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, budgets: [{ used_steps: "0", reserved_steps: "0" }],
         progress: { stage: DropwiseStage.Aspirate, delivered_steps: "0", pending_unit_id: expect.any(String), transfer_progress: { stage: TransferStage.Pump, confirmed_steps: "0" } } });
       expect(env.writer.readInventory(fixtureId(41))?.value).toMatchObject({ remaining: { numerator: "10000000", denominator: "1" }, reserved: { numerator: "575", denominator: "1" } });
       expect(pumpSteps(env)).toEqual([23]); expect(intents(env).at(-1).payload.command.operation).toBe(NativeOperation.PumpMove);
       expect(lifecycle(env, DropwiseLifecycleOperation.PrepareTarget)).toHaveLength(0);
-      expect(actor.status()).toMatchObject({ active: false, blocked: true, code: WaterPumpErrorCode.InvalidFact }); replay(env);
+      expect(actor.status()).toMatchObject({ active: false, blocked: true, code: PumpContextErrorCode.InvalidFact }); replay(env);
     } finally { await env.close(); }
   }, 60000);
 

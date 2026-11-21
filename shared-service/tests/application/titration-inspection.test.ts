@@ -74,10 +74,7 @@ describe("滴定初始进度与首次检查", () => {
     const input = running(), action = input.task.value.plan.move_list[0];
     if (action?.action !== ActionType.Titrate) throw new Error("Titration required.");
     const invalid = withTask(input, { plan: { ...input.task.value.plan, move_list: [{ ...action, volume_ml: 0.0005751 }] } });
-    const definition = ValidatedTaskDefinition.create(invalid.task);
-    expect(definition).toBeDefined();
-    if (!definition) throw new Error("Structurally valid definition required.");
-    expect(() => initialTitrationProgress(definition, titrationInspectionIdentity, 1)).toThrow(TitrationInspectionError);
+    expect(ValidatedTaskDefinition.create(invalid.task)).toBeUndefined();
     expect(() => inspectTitration(invalid)).toThrow(TitrationInspectionError);
   });
 

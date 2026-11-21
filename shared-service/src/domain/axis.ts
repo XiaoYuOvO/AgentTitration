@@ -110,10 +110,12 @@ export type Axes = Readonly<{
 }>;
 
 export function createAxes(profiles: SimulationSnapshot["resource_profiles"]): Axes {
-  return Object.freeze({
+  const axes = {
     [DeviceResource.X]: new XAxis(profiles[DeviceResource.X]),
     [DeviceResource.Y]: new YAxis(profiles[DeviceResource.Y]),
     [DeviceResource.Z]: new ZAxis(profiles[DeviceResource.Z]),
     [DeviceResource.Camera]: new CameraAxis(profiles[DeviceResource.Camera]),
-  });
+  };
+  for (const axis of Object.values(axes)) Object.freeze(axis);
+  return Object.freeze(axes);
 }

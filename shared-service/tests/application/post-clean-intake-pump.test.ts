@@ -5,7 +5,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { PostCleanContext } from "../../src/application/actions/post-clean-position.js";
+import { AddPostCleanContext } from "../../src/application/actions/post-clean-position.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
 import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
 import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait } from "../../src/application/tasks/clean-wait.js";
@@ -33,13 +33,13 @@ describe("添加后置清洗首次取液和原期限等待候选", () => {
     expect(changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(input).toEqual(before);
   });
   it("完整成功确认清洗液、精确扣库存并保存后置原期限", () => {
-    const input = filled(), context = PostCleanContext.createFilled(input);
+    const input = filled(), context = AddPostCleanContext.createFilled(input);
     expect(input.task.value.progress).toMatchObject({ stage: AddStage.PostClean, delivered_steps: "100", clean_progress: { stage: CleanStage.Settle, deadline_at: "1970-01-01T00:00:34.750Z" } });
     expect(input.device.value.liquid_path.syringe_contents.value).toMatchObject({ volume_nl: { numerator: "250000", denominator: "1" }, source_id: stock(input).value.source_id });
     expect(stock(fixture()).value.remaining).toEqual({ numerator: "95000000", denominator: "1" });
     expect(stock(input).value).toMatchObject({ remaining: { numerator: "94750000", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
     expect(context.progress.dependency_versions.sources[0]).toMatchObject({ source_id: stock(input).value.source_id, inventory_version: stock(input).version });
-    expect(input.task.value.budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" }); expect(() => PostCleanContext.create(input)).toThrow();
+    expect(input.task.value.budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" }); expect(() => AddPostCleanContext.create(input)).toThrow();
     expect(preparePostCleanWait({ ...input, now_ms: 34749 }, fixtureId(7711), { operation_id: fixtureId(7712) })).toEqual({ kind: Kind.Waiting, deadline_at: "1970-01-01T00:00:34.750Z", remaining_ms: 1 });
     const decision = preparePostCleanWait({ ...input, now_ms: 34750 }, fixtureId(7711), { operation_id: fixtureId(7712) }); expect(prepareCleanWaitCommit({ ...input, now_ms: 34750 }, fixtureId(7711), { operation_id: fixtureId(7712) })).toEqual(decision);
     if (decision.kind !== Kind.Advance) throw new Error("Due post-clean wait required.");

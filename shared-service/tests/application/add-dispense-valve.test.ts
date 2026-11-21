@@ -8,7 +8,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddDispenseValveContext } from "../../src/application/actions/add-dispense-valve-context.js";
-import { WaterValveErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
 import { AddDispenseValveReservation } from "../../src/application/tasks/add-dispense-valve-transition.js";
 import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

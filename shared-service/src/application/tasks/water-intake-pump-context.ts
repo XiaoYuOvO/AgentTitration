@@ -12,7 +12,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { requirePump as check, WaterPumpError, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import type { WaterPumpInput } from "../actions/water-pump-context.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
@@ -27,7 +27,7 @@ function adjust(current: NonNegativeRationalValue, amount: NonNegativeRationalVa
 }
 function lifecycle(input: WaterIntakePumpInput, fixed?: ValidatedTaskDefinition): WaterLifecycleContext {
   try { return WaterLifecycleContext.create(input, fixed); }
-  catch (cause) { if (!(cause instanceof WaterLifecycleError)) throw cause; throw new WaterPumpError(lifecycleErrors[cause.code], { cause }); }
+  catch (cause) { if (!(cause instanceof WaterLifecycleError)) throw cause; throw new PumpContextError(lifecycleErrors[cause.code], { cause }); }
 }
 function transferFor(context: WaterLifecycleContext): TransferProgress {
   const { parent, source, definition } = context, transfer = parent.transfer_progress, calibration = definition.snapshot.calibrations.SYRINGE;

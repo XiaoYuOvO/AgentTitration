@@ -3,7 +3,7 @@ import type { SavedTitrationSegment, TitrationSegmentIdentity, TitrationSegmentR
 import type { SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
-import type { WaterPumpErrorCode } from "../actions/pump-context-support.js";
+import type { PumpContextErrorCode } from "../actions/pump-context-support.js";
 import type { TitrationSegmentErrorCode } from "./titration-segment-context.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
 import type { WaterPumpExecutionCode, WaterPumpExecutorOptions } from "./water-pump-execution.js";
@@ -21,7 +21,7 @@ export type TitrationSegmentExecutionRequest = Readonly<{ request: TitrationSegm
   reserve_commit_id: string; settle_commit_id: string }>;
 export enum TitrationSegmentExecutionStatus { Succeeded = "succeeded", Pending = "pending", Rejected = "rejected", Blocked = "blocked" }
 export enum TitrationSegmentExecutionCode { VisionUnavailable = "vision_unavailable", UnknownDose = "unknown_dose" }
-export type TitrationSegmentCode = WaterPumpExecutionCode | WaterPumpErrorCode | TitrationSegmentErrorCode | TitrationSegmentExecutionCode;
+export type TitrationSegmentCode = WaterPumpExecutionCode | PumpContextErrorCode | TitrationSegmentErrorCode | TitrationSegmentExecutionCode;
 export type TitrationSegmentExecutionResult = Readonly<{ status: TitrationSegmentExecutionStatus.Succeeded; receipt: DurableReceipt }>
   | Readonly<{ status: TitrationSegmentExecutionStatus.Pending; receipt: DurableReceipt }>
   | Readonly<{ status: TitrationSegmentExecutionStatus.Rejected; code: TitrationSegmentCode; max_available_volume_ml?: number | null; suggested_volume_ml?: number | null }>

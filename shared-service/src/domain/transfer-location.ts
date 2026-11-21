@@ -24,15 +24,14 @@ function available<T>(value: T | undefined): T {
   return value;
 }
 class LocationContext {
-  readonly axes: Axes;
-  private constructor(readonly snapshot: SimulationSnapshot, readonly request: TransferPositionRequest) {
-    this.axes = createAxes(snapshot.resource_profiles); Object.freeze(this);
+  private constructor(readonly snapshot: SimulationSnapshot, readonly request: TransferPositionRequest, readonly axes: Axes) {
+    Object.freeze(this);
   }
-  static create(snapshot: SimulationSnapshot, request: TransferPositionRequest): LocationContext {
+  static create(snapshot: SimulationSnapshot, request: TransferPositionRequest, axes: Axes): LocationContext {
     if (request.kind === TransferLocationKind.Source && !(Number.isFinite(request.depth_z) && request.depth_z >= 0)) {
       throw new TransferLocationError(TransferLocationErrorCode.InvalidRequest);
     }
-    return new LocationContext(snapshot, immutableCopy(request));
+    return new LocationContext(snapshot, immutableCopy(request), axes);
   }
   unwrap<T>(result: AxisValidationResult<T>): T {
     if (!result.valid) throw new TransferLocationError(TransferLocationErrorCode.InvalidPosition, result.issues);
@@ -81,8 +80,8 @@ const resolvers: { readonly [K in TransferLocationKind]: LocationResolver<K> } =
 function coordinates<K extends TransferLocationKind>(kind: K, request: Locations[K], context: LocationContext): Coordinates {
   return resolvers[kind].coordinates(request, context);
 }
-export function resolveTransferPosition(snapshot: SimulationSnapshot, request: TransferPositionRequest): ResolvedTransferPosition {
-  const context = LocationContext.create(snapshot, request), location = context.request;
+export function resolveTransferPosition(snapshot: SimulationSnapshot, request: TransferPositionRequest, axes: Axes = createAxes(snapshot.resource_profiles)): ResolvedTransferPosition {
+  const context = LocationContext.create(snapshot, request, axes), location = context.request;
   const target = coordinates(location.kind, location, context);
   return Object.freeze({ location, x_steps: context.position(context.axes[DeviceResource.X], target.x),
     y_steps: context.position(context.axes[DeviceResource.Y], target.y), z_steps: context.depth(target.z) });

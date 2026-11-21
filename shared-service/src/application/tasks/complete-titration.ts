@@ -15,7 +15,7 @@ import { TitrationConclusion } from "../../../../contracts/src/titration-progres
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { nextPositionVersion as next, requirePosition as check } from "./position-transition-support.js";
 
@@ -40,7 +40,7 @@ function emptyStoppedPath(device: SimulationDeviceEntity) {
   const { comm_state, communication_generation, mode, liquid_path, unresolved_effects, resources } = device.value;
   check(comm_state === CommunicationState.Synced && communication_generation !== null && mode === MotionMode.Idle && unresolved_effects.length === 0);
   const stopped = resources.SYRINGE.stopped;
-  check(stopped.knowledge === StateCertainty.Known && stopped.value && valveAt(device, DeviceResource.Z, 0));
+  check(stopped.knowledge === StateCertainty.Known && stopped.value && isAxisAtPosition(device, DeviceResource.Z, 0));
   check(liquid_path.knowledge === StateCertainty.Known && liquid_path.syringe_contents.value.volume_nl.numerator === "0");
   return liquid_path;
 }

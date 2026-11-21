@@ -6,7 +6,7 @@ import { sameValue } from "../../domain/collections.js";
 import { cleanLiftSourcesMatch } from "../actions/clean-position.js";
 import type { ActionContext } from "../actions/action-command.js";
 import { StandaloneCleanContext, requireStandaloneClean as check } from "../actions/standalone-clean-context.js";
-import { valveAt, valveReady } from "../actions/valve-context-support.js";
+import { isAxisAtPosition, valveReady } from "../actions/valve-context-support.js";
 import { parallelPumpDependencyVersions } from "../actions/water-transfer-dependencies.js";
 
 export type StandaloneCleanCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
@@ -31,7 +31,7 @@ export class StandaloneCleanCompletionContext {
       && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n);
     readyPumps(context);
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: progress.waste_id });
-    check(valveAt(device, DeviceResource.X, target.x_steps) && valveAt(device, DeviceResource.Y, target.y_steps) && valveAt(device, DeviceResource.Z, 0));
+    check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(device, DeviceResource.Z, 0));
     const date = new Date(input.now_ms); check(Number.isSafeInteger(input.now_ms) && Number.isFinite(date.getTime()));
     return new StandaloneCleanCompletionContext(context, path, date.toISOString());
   }

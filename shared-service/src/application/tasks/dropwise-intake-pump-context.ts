@@ -8,7 +8,7 @@ import { nominalVolumeNl } from "../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { DropwiseSourceContext } from "../actions/dropwise-source-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
-import { WaterPumpError, WaterPumpErrorCode as Code, requirePump as check } from "../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode as Code, requirePump as check } from "../actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import type { IntakePumpInput } from "./intake-pump-reservation.js";
 import { sourceIntakeCommand, sourceIntakeInventory, sourceIntakeVolume } from "./source-intake-pump-support.js";
@@ -16,7 +16,7 @@ import type { KnownSourceInventory, KnownSourcePath } from "./source-intake-pump
 
 function sourceContext(input: IntakePumpInput, fixed?: ValidatedTaskDefinition) {
   try { return DropwiseSourceContext.createAspirate(input, fixed); }
-  catch (cause) { if (cause instanceof TransferPositionError) throw new WaterPumpError(Code.InvalidState, { cause }); throw cause; }
+  catch (cause) { if (cause instanceof TransferPositionError) throw new PumpContextError(Code.InvalidState, { cause }); throw cause; }
 }
 export class DropwiseIntakePumpContext {
   private constructor(readonly before: DropwiseSourceContext, readonly path: KnownSourcePath, readonly inventory: KnownSourceInventory,

@@ -6,7 +6,7 @@ import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { DropwisePostCleanContext } from "./dropwise-post-clean-context.js";
 import { requireCleanContents } from "./pre-clean-context.js";
-import { requireValve as check, WaterValveErrorCode as Code, valveReady, valveAt } from "./valve-context-support.js";
+import { requireValve as check, ValveContextErrorCode as Code, valveReady, isAxisAtPosition } from "./valve-context-support.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
 export class DropwisePostCleanDispenseValveContext {
@@ -24,7 +24,7 @@ export class DropwisePostCleanDispenseValveContext {
     check(sameValue(parent.dependency_versions, intakeDependencyVersions(device, parent.dependency_versions.sources))
       && valveReady(device) && version !== null, Code.PreconditionFailed);
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: clean.waste_id });
-    check(valveAt(device, DeviceResource.X, target.x_steps) && valveAt(device, DeviceResource.Y, target.y_steps) && valveAt(device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
+    check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
     return new DropwisePostCleanDispenseValveContext(context, immutableCopy({ operation: NativeOperation.Valve,
       params: { pulse_width_us: configuration.dispense_us, settle_ms: configuration.valve_settle_ms, valve_version: version } }));
   }

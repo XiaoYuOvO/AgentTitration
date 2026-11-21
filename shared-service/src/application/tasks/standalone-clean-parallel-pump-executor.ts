@@ -2,7 +2,7 @@ import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { StandaloneCleanError } from "../actions/standalone-clean-context.js";
-import { WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../actions/water-pump-context.js";
 import { CleanParallelPumpExecutor } from "./clean-parallel-pump-executor.js";
 import type { CleanParallelPumpExecutionRequest } from "./clean-parallel-pump-executor.js";
 import { StandaloneCleanParallelReservation } from "./standalone-clean-parallel-transition.js";
@@ -16,5 +16,5 @@ export class StandaloneCleanParallelPumpExecutor extends CleanParallelPumpExecut
       && progress.action_index === request.identity.action_index && progress.node_id === request.identity.node_id;
   }
   protected override createReservation(input: CleanParallelInput): StandaloneCleanParallelReservation { return StandaloneCleanParallelReservation.create(input); }
-  protected override preparationCode(error: unknown) { return error instanceof StandaloneCleanError ? WaterPumpErrorCode.InvalidState : super.preparationCode(error); }
+  protected override preparationCode(error: unknown) { return error instanceof StandaloneCleanError ? PumpContextErrorCode.InvalidState : super.preparationCode(error); }
 }

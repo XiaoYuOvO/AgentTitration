@@ -6,7 +6,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
 import type { DeviceEvidence, DeviceTicket, Registered } from "../../ports/device.js";
-import { WaterPumpError } from "../actions/pump-context-support.js";
+import { PumpContextError } from "../actions/pump-context-support.js";
 import type { WaterPumpInput } from "../actions/water-pump-context.js";
 import { pumpEffectDraft } from "./pump-effect-draft.js";
 import { createPumpReservation } from "./pump-reservation.js";
@@ -53,7 +53,7 @@ export abstract class PumpExecutor<A extends PumpAction> {
       const draft = pumpEffectDraft(reservation.reservation, request.reserve_commit_id, correlation, context.now_ms);
       return { request, reservation, draft, epoch: gate.storage_epoch, generation };
     } catch (error) {
-      if (error instanceof WaterPumpError) return { status: Status.Rejected, code: error.code }; throw error;
+      if (error instanceof PumpContextError) return { status: Status.Rejected, code: error.code }; throw error;
     }
   }
   private authorized(epoch: number): boolean {
@@ -124,7 +124,7 @@ export abstract class PumpExecutor<A extends PumpAction> {
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
       if (error instanceof PumpGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
-      if (error instanceof WaterPumpError) return this.block(error.code);
+      if (error instanceof PumpContextError) return this.block(error.code);
       return this.block(Code.SettleNotDurable);
     }
   }

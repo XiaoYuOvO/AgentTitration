@@ -35,15 +35,15 @@ export class StartupInspectionContext {
     readonly device: SimulationDeviceEntity, readonly progress: Parent, readonly now_ms: number) { Object.freeze(this); }
   get required_resources() { return this.progress.required_resources; }
   static create(input: StartupInspectionInput, fixed?: ValidatedTaskDefinition): StartupInspectionContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const value = task.value, parent = value.progress;
     check(value.status === TaskStatus.Running && value.started_at !== null && value.action_index === 0 && value.pause === null
       && !value.cancel_intent && value.inflight_unit === null && value.finished_at === null && value.budgets.every(budget => budget.reserved_steps === "0"));
     check(parent?.action === ActionType.Start && !parent.completed);
     const progress = initialStartupProgress(definition, parent.node_id); check(sameValue(parent, progress));
     check(Number.isSafeInteger(input.now_ms) && Date.parse(value.updated_at) <= input.now_ms);
-    const copied = immutableCopy({ task, device: input.device });
+    const copied = { task, device: immutableCopy(input.device) };
     return new StartupInspectionContext(definition, copied.task, copied.device, progress, input.now_ms);
   }
 }

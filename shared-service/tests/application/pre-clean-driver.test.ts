@@ -9,7 +9,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { AddIntakeDriver } from "../../src/application/tasks/add-intake-driver.js";
 import { prepareAddIntakeCommit } from "../../src/application/tasks/add-lifecycle-draft.js";
 import { CleanPositionExecutor } from "../../src/application/tasks/clean-position-executor.js";
@@ -129,7 +129,7 @@ describe("添加前置清洗连续驱动", () => {
         if (observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.Parallel && observation.result.result_code !== TerminalCode.Rejected)
           return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown } } }, correlation);
         return env.policy.recordObservation(evidence, correlation); } } });
-      expect(await finish(env, driver)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(await finish(env, driver)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { operation_id: expect.any(String) }, progress: { stage: AddStage.PreClean, clean_progress: { stage: CleanStage.ParallelDispense } } });
       expect(env.current().device.value.resources.WATER.position.knowledge).toBe(StateCertainty.Unknown);
       expect(submit.mock.calls.filter(([value]) => value.command.operation === NativeOperation.MoveZ)).toHaveLength(2); replayCleanPump(env);

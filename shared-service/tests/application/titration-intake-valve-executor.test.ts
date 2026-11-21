@@ -16,7 +16,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { TitrationIntakeValveExecutor } from "../../src/application/tasks/titration-intake-valve-executor.js";
 import { AddIntakeValveExecutor } from "../../src/application/tasks/add-intake-valve-executor.js";
 import { DropwiseIntakeValveExecutor } from "../../src/application/tasks/dropwise-intake-valve-executor.js";
-import { WaterValveErrorCode } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -152,7 +152,7 @@ describe("滴定来源取液阀发送和持久化", () => {
         observe(listener) { return env.port.observe(evidence => listener(evidence.observation.kind === ObservationKind.Terminal ? { ...evidence, observation: { ...evidence.observation, result: unknownValve(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownValve(result.result) } : result) }; },
       } }), before = env.current(), request = env.request(), inventories = env.input.inventories.map(value => env.writer.readInventory(value.entity_id));
-      expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: WaterValveErrorCode.InvalidFact });
+      expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: ValveContextErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { unit_id: request.execution_identity.unit_id }, progress: { stage: TitrationStage.Source, pending_unit_id: request.execution_identity.unit_id,
         budget_nl: "575", used_steps: "0", reserved_steps: "0", vision_session_id: request.identity.vision_session_id,
         transfer_progress: { stage: TransferStage.Valve, pending_unit_id: request.execution_identity.unit_id, selected_steps: "199999", confirmed_steps: "0" } } });

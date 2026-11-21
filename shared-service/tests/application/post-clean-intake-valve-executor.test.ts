@@ -15,7 +15,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { CleanValveExecutor } from "../../src/application/tasks/clean-valve-executor.js";
 import { PostCleanIntakeValveExecutor } from "../../src/application/tasks/post-clean-intake-valve-executor.js";
-import { WaterValveErrorCode } from "../../src/application/actions/valve-context-support.js";
+import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -126,7 +126,7 @@ describe("添加后置清洗首次取液阀发送与重放", () => {
         observe(listener) { return env.port.observe(evidence => listener(evidence.observation.kind === ObservationKind.Terminal ? { ...evidence, observation: { ...evidence.observation, result: unknownValve(evidence.observation.result) } } : evidence)); },
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket, terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownValve(result.result) } : result) }; },
       } });
-      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: WaterValveErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
+      expect(await actor.execute(env.request())).toMatchObject({ status: Status.Blocked, code: ValveContextErrorCode.InvalidFact }); expectReserved(env, before); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
   it("正式恢复保留真实阀预留及原成功事实，拒绝旧成功结算", async () => {

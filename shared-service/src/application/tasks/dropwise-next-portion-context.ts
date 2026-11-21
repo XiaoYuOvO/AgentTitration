@@ -17,7 +17,7 @@ import { wholeStepsIn } from "../../domain/intake-volume.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import type { DropwiseBatchInput } from "./dropwise-batch-context.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
@@ -61,7 +61,7 @@ function stageFor(definition: ValidatedTaskDefinition, device: SimulationDeviceE
   try { target = definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube });
     definition.resolvePosition({ kind: TransferLocationKind.Source, source_id: source.source_id, depth_z: action.source.depth_z }); }
   catch (cause) { if (cause instanceof TransferLocationError) throw new DropwiseIntakeError(Code.PreconditionFailed); throw cause; }
-  check(valveAt(device, DeviceResource.X, target.x_steps) && valveAt(device, DeviceResource.Y, target.y_steps) && valveAt(device, DeviceResource.Z, 0), Code.PreconditionFailed);
+  check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(device, DeviceResource.Z, 0), Code.PreconditionFailed);
   const contents = path.syringe_contents.value, volume = contents.volume_nl;
   check(BigInt(volume.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(volume.denominator)
     && (BigInt(volume.numerator) === 0n || (contents.source_id === source.source_id && contents.batch_id === source.batch_id)), Code.PreconditionFailed);
@@ -71,9 +71,9 @@ export class DropwiseNextPortionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity, readonly progress: Parent,
     readonly stage: DropwiseStage.Source | DropwiseStage.Target, readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: DropwiseBatchInput, fixed?: ValidatedTaskDefinition): DropwiseNextPortionContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = currentParent(copied.task, definition), stage = stageFor(definition, copied.device, state), value = copied.task.value, date = new Date(input.now_ms);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = currentParent(copied.task, definition), stage = stageFor(definition, copied.device, state), value = copied.task.value, date = new Date(input.now_ms);
     check(Number.isSafeInteger(input.now_ms) && Number.isFinite(date.getTime()) && value.started_at !== null);
     check(Date.parse(value.created_at) <= Date.parse(value.started_at) && Date.parse(value.started_at) <= Date.parse(value.updated_at) && Date.parse(value.updated_at) <= input.now_ms);
     return new DropwiseNextPortionContext(definition, copied.task, copied.device, state.parent, stage, input.now_ms, date.toISOString());

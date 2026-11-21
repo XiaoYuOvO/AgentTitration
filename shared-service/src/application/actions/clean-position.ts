@@ -11,7 +11,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { PreCleanContext, requirePreClean as check } from "./pre-clean-context.js";
+import { AddPreCleanContext, requirePreClean as check } from "./pre-clean-context.js";
 import type { ActionContext } from "./action-command.js";
 import { PositionMotionContext, positionDependencyVersions, TransferPositionDecisionKind, TransferPositionError } from "./position-motion.js";
 import type { PositionMotionDecision, PositionStage } from "./position-motion.js";
@@ -24,13 +24,13 @@ type Parent = Extract<AddProgress, { completed: false }>;
 type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.LiftAfter | CleanStage.Done;
 const validProgress = createValidator(AddProgressSchema);
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
-export class CleanPositionContext {
+export class AddCleanPositionContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: Parent, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
-  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): CleanPositionContext {
-    const context = PreCleanContext.create(input, fixed); check(isStage(context.clean.stage));
+  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddCleanPositionContext {
+    const context = AddPreCleanContext.create(input, fixed); check(isStage(context.clean.stage));
     check(context.clean.cycle_index === 0 || context.clean.stage === CleanStage.LiftAfter || context.clean.stage === CleanStage.Done);
-    return new CleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, context.clean.stage);
+    return new AddCleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, context.clean.stage);
   }
   get request() { return { kind: TransferLocationKind.Waste, waste_id: this.clean.waste_id } as const; }
   get canLiftAfter(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
@@ -52,12 +52,12 @@ export class CleanPositionContext {
   }
 }
 abstract class CleanPositionHandler {
-  dependencies(_context: CleanPositionContext, device: SimulationDeviceEntity): DependencyVersions { return intakeDependencyVersions(device, []); }
-  unknown(_context: CleanPositionContext): boolean { return false; }
-  abstract next(context: CleanPositionContext): CleanPositionDecision;
+  dependencies(_context: AddCleanPositionContext, device: SimulationDeviceEntity): DependencyVersions { return intakeDependencyVersions(device, []); }
+  unknown(_context: AddCleanPositionContext): boolean { return false; }
+  abstract next(context: AddCleanPositionContext): CleanPositionDecision;
 }
 class InspectHandler extends CleanPositionHandler {
-  override next(context: CleanPositionContext): CleanPositionDecision {
+  override next(context: AddCleanPositionContext): CleanPositionDecision {
     try { context.definition.resolvePosition(context.request); }
     catch (error) { if (error instanceof TransferLocationError) return context.pause(PauseReason.PreconditionFailed); throw error; }
     return context.success({ kind: TransferPositionDecisionKind.Advance, dependency_versions: positionDependencyVersions(context.device) }, CleanStage.Lift);
@@ -66,7 +66,7 @@ class InspectHandler extends CleanPositionHandler {
 abstract class MotionHandler extends CleanPositionHandler {
   protected abstract readonly motion_stage: PositionStage;
   protected abstract readonly next_stage: CleanStage;
-  override next(context: CleanPositionContext): CleanPositionDecision {
+  override next(context: AddCleanPositionContext): CleanPositionDecision {
     let motion: PositionMotionContext;
     try { motion = PositionMotionContext.create(context.definition, { device: context.device, stage: this.motion_stage,
       request: context.request, expected_dependencies: positionDependencyVersions(context.device) }); }
@@ -78,7 +78,7 @@ abstract class MotionHandler extends CleanPositionHandler {
 class LiftHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lift; protected override readonly next_stage = CleanStage.Waste; }
 class WasteHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Move; protected override readonly next_stage = CleanStage.Lower; }
 class LowerHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lower; protected override readonly next_stage = CleanStage.IntakeValve; }
-export function cleanLiftSourcesMatch(context: Pick<CleanPositionContext, "definition"> & Readonly<{ progress: Readonly<{ dependency_versions: DependencyVersions }> }>): boolean {
+export function cleanLiftSourcesMatch(context: Pick<AddCleanPositionContext, "definition"> & Readonly<{ progress: Readonly<{ dependency_versions: DependencyVersions }> }>): boolean {
   const snapshot = context.definition.snapshot, ids = new Set([snapshot.bindings.syringe_clean, snapshot.bindings.water_pump]), captured = context.progress.dependency_versions.sources;
   return captured.length === ids.size && [...ids].every(id => {
     const source = findUnique(snapshot.sources, value => value.source_id === id), dependency = findUnique(captured, value => value.source_id === id);
@@ -86,32 +86,32 @@ export function cleanLiftSourcesMatch(context: Pick<CleanPositionContext, "defin
       && dependency.batch_id === source.batch_id && dependency.inventory_id === id;
   });
 }
-function cleanPumps(context: CleanPositionContext) { return [context.device.value.resources.SYRINGE, context.device.value.resources.WATER] as const; }
+function cleanPumps(context: AddCleanPositionContext) { return [context.device.value.resources.SYRINGE, context.device.value.resources.WATER] as const; }
 class LiftAfterHandler extends MotionHandler {
   protected override readonly motion_stage = TransferStage.LiftAfter;
   protected override readonly next_stage = CleanStage.Done;
-  override dependencies(context: CleanPositionContext, device: SimulationDeviceEntity): DependencyVersions {
+  override dependencies(context: AddCleanPositionContext, device: SimulationDeviceEntity): DependencyVersions {
     return parallelPumpDependencyVersions(device, context.progress.dependency_versions.sources);
   }
-  override unknown(context: CleanPositionContext): boolean {
+  override unknown(context: AddCleanPositionContext): boolean {
     return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown);
   }
-  override next(context: CleanPositionContext): CleanPositionDecision {
+  override next(context: AddCleanPositionContext): CleanPositionDecision {
     if (!context.canLiftAfter || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context)
       || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     return super.next(context);
   }
 }
 class DoneHandler extends CleanPositionHandler {
-  override dependencies(context: CleanPositionContext, device: SimulationDeviceEntity): DependencyVersions {
+  override dependencies(context: AddCleanPositionContext, device: SimulationDeviceEntity): DependencyVersions {
     return parallelPumpDependencyVersions(device, context.progress.dependency_versions.sources);
   }
-  override unknown(context: CleanPositionContext): boolean {
+  override unknown(context: AddCleanPositionContext): boolean {
     const z = context.device.value.resources.Z;
     return cleanPumps(context).some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown)
       || z.position.knowledge === StateCertainty.Unknown || z.stopped.knowledge === StateCertainty.Unknown;
   }
-  override next(context: CleanPositionContext): CleanPositionDecision {
+  override next(context: AddCleanPositionContext): CleanPositionDecision {
     const z = context.device.value.resources.Z;
     if (!context.canLiftAfter || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value !== 0
       || z.stopped.value !== true || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
@@ -125,5 +125,5 @@ const handlers: Readonly<Record<Stage, CleanPositionHandler>> = Object.freeze({
   [CleanStage.LiftAfter]: new LiftAfterHandler(), [CleanStage.Done]: new DoneHandler(),
 });
 export function nextPreCleanPosition(input: CleanPositionInput, definition?: ValidatedTaskDefinition): CleanPositionDecision {
-  return CleanPositionContext.create(input, definition).decide();
+  return AddCleanPositionContext.create(input, definition).decide();
 }

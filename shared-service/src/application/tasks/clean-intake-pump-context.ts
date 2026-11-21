@@ -4,16 +4,16 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import { sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "../actions/action-command.js";
-import { PreCleanContext } from "../actions/pre-clean-context.js";
-import { PostCleanContext } from "../actions/post-clean-position.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { AddPreCleanContext } from "../actions/pre-clean-context.js";
+import { AddPostCleanContext } from "../actions/post-clean-position.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { prepareCleanIntake } from "./clean-intake-preparation.js";
 import type { CleanIntakePrepared } from "./clean-intake-preparation.js";
 
 export { cleanIntakeVolume } from "./clean-intake-preparation.js";
 export type CleanIntakePumpInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
-type CleanContext = PreCleanContext | PostCleanContext;
+type CleanContext = AddPreCleanContext | AddPostCleanContext;
 type Configuration = ValidatedTaskDefinition["snapshot"]["actions"]["post_clean"];
 export class CleanIntakePumpContext {
   private constructor(readonly before: CleanContext, readonly configuration: Configuration,
@@ -21,13 +21,13 @@ export class CleanIntakePumpContext {
     readonly command: CleanIntakePrepared["command"], readonly amount: CleanIntakePrepared["amount"],
     readonly reserved_total: CleanIntakePrepared["reserved_total"], readonly remaining_after: CleanIntakePrepared["remaining_after"]) { Object.freeze(this); }
   static create(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpContext {
-    const context = PreCleanContext.create(input, fixed);
+    const context = AddPreCleanContext.create(input, fixed);
     const pump = CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.pre_clean, context.clean.cycle_index === 0 ? [] : context.progress.dependency_versions.sources);
     if (context.clean.cycle_index > 0) check(sameValue(context.progress.dependency_versions, pump.dependencies()), Code.PreconditionFailed);
     return pump;
   }
   static createPost(input: CleanIntakePumpInput, fixed?: ValidatedTaskDefinition): CleanIntakePumpContext {
-    const context = PostCleanContext.createIntake(input, fixed);
+    const context = AddPostCleanContext.createIntake(input, fixed);
     const pump = CleanIntakePumpContext.capture(input, context, context.definition.snapshot.actions.post_clean, context.progress.dependency_versions.sources);
     if (context.clean.cycle_index > 0) check(sameValue(context.progress.dependency_versions, pump.dependencies()), Code.PreconditionFailed);
     return pump;

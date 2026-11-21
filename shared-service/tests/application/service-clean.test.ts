@@ -13,7 +13,7 @@ import { SimulationEffectOperation } from "../../../contracts/src/simulation-com
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceCleanTaskCode } from "../../src/application/service-task-drivers.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { WaterPositionExecutionCode } from "../../src/application/tasks/water-position-execution.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -128,7 +128,7 @@ describe("单独立清洗服务受理", { timeout: 60000 }, () => {
     try {
       if (!unknown) env.files.beforeSync = async () => { if (records(env).at(-1)?.payload.operation === operation) env.files.throwSync = true; };
       const request = env.request(), accepted = await env.app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await env.app.drain();
-      const code = unknown ? WaterPumpErrorCode.InvalidFact : operation === SimulationEffectOperation.PositionAdvance ? WaterPositionExecutionCode.AdvanceNotDurable : ServiceCleanTaskCode.CompletionNotDurable;
+      const code = unknown ? PumpContextErrorCode.InvalidFact : operation === SimulationEffectOperation.PositionAdvance ? WaterPositionExecutionCode.AdvanceNotDurable : ServiceCleanTaskCode.CompletionNotDurable;
       expect(await env.app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: operation === SimulationEffectOperation.PositionAdvance ? TaskStatus.Accepted : TaskStatus.Running, execution_blocked: code } });
       if (unknown) { expect(env.writer.readTask(id)?.value).toMatchObject({ progress: { stage: CleanStage.ParallelDispense, completed: false }, inflight_unit: { unit_id: expect.any(String) } }); replay(env, id); }
       else if (operation === SimulationEffectOperation.PositionAdvance) expect(env.writer.readTask(id)?.value).toMatchObject({ started_at: null, progress: null });

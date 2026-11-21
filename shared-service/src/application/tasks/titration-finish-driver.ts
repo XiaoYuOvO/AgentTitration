@@ -10,7 +10,7 @@ import type { Clock } from "../../ports/clock.js";
 import { SendAuthorizationMode } from "../../ports/device.js";
 import { settledPumpControl } from "./dispense-driver.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import type { TitrationCompletionIdentity } from "./complete-titration.js";
 import type { TitrationResidueIdentity } from "./prepare-titration-residue.js";
 import type { FinalReviewResolutionInput } from "./resolve-titration-final-review.js";
@@ -117,7 +117,7 @@ export class TitrationFinishDriver {
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       identity: { action_id: parent.action_id, action_index: parent.action_index, node_id: parent.node_id, vision_session_id: parent.vision_session_id },
       correlation: { vision_session_id: parent.vision_session_id } };
-    const needsMotion = !valveAt(device, DeviceResource.Z, 0);
+    const needsMotion = !isAxisAtPosition(device, DeviceResource.Z, 0);
     const result = needsMotion
       ? await this.lift.execute({ ...request, execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() })
       : await this.lift.advance({ ...request, operation_id: id(), commit_id: id() });

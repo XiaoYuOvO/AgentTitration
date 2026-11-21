@@ -12,7 +12,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceAddTaskCode } from "../../src/application/service-task-drivers.js";
 import { AddDriver } from "../../src/application/tasks/add-driver.js";
@@ -141,7 +141,7 @@ describe("单添加服务受理与后台继续", { timeout: 90000 }, () => {
             return env.policy.recordObservation({ ...evidence, observation: { ...observation, result: { ...observation.result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } } }, correlation);
           return env.policy.recordObservation(evidence, correlation); } } }) });
       const request = env.request(), accepted = await app.submit(ServiceOperation.TaskSubmit, request, input), id = taskId(accepted); await app.drain();
-      expect(await app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Running, execution_blocked: WaterPumpErrorCode.InvalidFact, inflight_unit: { operation_id: expect.any(String) } } });
+      expect(await app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { status: TaskStatus.Running, execution_blocked: PumpContextErrorCode.InvalidFact, inflight_unit: { operation_id: expect.any(String) } } });
       expect(env.writer.readInventory(fixtureId(41))?.value.reserved).toEqual({ numerator: "2500", denominator: "1" });
       expect(await app.submit(ServiceOperation.TaskSubmit, env.request(ClientPurpose.Mcp), input)).toMatchObject({ error: { code: ApiErrorCode.ExperimentBusy } });
       expect(await app.query(ServiceOperation.RequestGet, request.principal, { purpose: request.principal.purpose, request_id: request.request_id })).toMatchObject({ data: accepted.status === AdmissionStatus.Rejected ? undefined : accepted.record }); replay(env, id);

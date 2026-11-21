@@ -8,7 +8,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { DropwiseIntakeLiftContext } from "../../src/application/actions/dropwise-intake-lift.js";
 import { DropwiseSourcePositionContext } from "../../src/application/actions/dropwise-source-position.js";
 import { DropwiseTargetPositionContext } from "../../src/application/actions/dropwise-target-position.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
 import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/dropwise-dispense-pump-context.js";
 import { DropwiseDispensePumpReservation } from "../../src/application/tasks/dropwise-dispense-pump-transition.js";
 import { DropwiseIntakeErrorCode } from "../../src/application/tasks/dropwise-intake-context.js";
@@ -83,8 +83,8 @@ describe("滴加下一份选择与排液期限", () => {
       expect(decision).toEqual({ kind: DropwiseIntervalDecisionKind.Ready }); expect(Object.isFrozen(decision)).toBe(true);
       expect(DropwiseDispensePumpContext.create({ ...input, now_ms })).toBeInstanceOf(DropwiseDispensePumpContext);
     }
-    expect(() => DropwiseDispensePumpContext.create({ ...input, now_ms: deadline - 1 })).toThrowError(expect.objectContaining({ code: WaterPumpErrorCode.PreconditionFailed }));
-    expect(() => createPumpReservation({ ...input, now_ms: deadline - 1 })).toThrowError(expect.objectContaining({ code: WaterPumpErrorCode.PreconditionFailed }));
+    expect(() => DropwiseDispensePumpContext.create({ ...input, now_ms: deadline - 1 })).toThrowError(expect.objectContaining({ code: PumpContextErrorCode.PreconditionFailed }));
+    expect(() => createPumpReservation({ ...input, now_ms: deadline - 1 })).toThrowError(expect.objectContaining({ code: PumpContextErrorCode.PreconditionFailed }));
     expect(input).toEqual(before);
   });
   it("原首份无期限直接Ready，首份或已有份内量携带期限均拒绝", () => {

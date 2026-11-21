@@ -10,7 +10,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { DropwiseDriver } from "../../src/application/tasks/dropwise-driver.js";
 import { DropwiseExecutionCode as Code, DropwiseExecutionStatus as Status } from "../../src/application/tasks/dropwise-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -134,7 +134,7 @@ describe("完整滴加父驱动装配正次数后置清洗", () => {
             result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown } } }, correlation);
         return env.policy.recordObservation(evidence, correlation);
       } } });
-      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact }); await env.ping(); await env.pauseHeartbeat();
+      expect(await finish(env, actor)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact }); await env.ping(); await env.pauseHeartbeat();
       expect(env.current().task.value).toMatchObject({ status: TaskStatus.Running, inflight_unit: { operation_id: expect.any(String) },
         budgets: [{ used_steps: "23", reserved_steps: "0" }], progress: { stage: DropwiseStage.PostClean, completed: false, delivered_steps: "23",
           pending_unit_id: expect.any(String), clean_progress: { stage: CleanStage.ParallelDispense, cycle_index: 0, pending_unit_id: expect.any(String) } } });
@@ -148,7 +148,7 @@ describe("完整滴加父驱动装配正次数后置清洗", () => {
         && record.payload.observation.result.operation === NativeOperation.Parallel && record.payload.observation.result.result_code === TerminalCode.Unknown)).toBe(true);
       const before = views(env), bytes = Buffer.from(env.files.bytes), submit = vi.spyOn(env.port, "submit");
       expect(await actor.execute(env.currentRequest())).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked });
-      expect(actor.status()).toMatchObject({ active: false, blocked: true, code: WaterPumpErrorCode.InvalidFact });
+      expect(actor.status()).toMatchObject({ active: false, blocked: true, code: PumpContextErrorCode.InvalidFact });
       expect(views(env)).toEqual(before); expect(env.files.bytes.equals(bytes)).toBe(true); expect(submit).not.toHaveBeenCalled(); replay(env);
     } finally { await env.close(); }
   }, 180000);

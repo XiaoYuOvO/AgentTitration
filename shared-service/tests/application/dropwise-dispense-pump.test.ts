@@ -9,7 +9,7 @@ import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
-import { WaterPumpErrorCode as Code } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode as Code } from "../../src/application/actions/pump-context-support.js";
 import { DropwiseDispensePumpContext } from "../../src/application/tasks/dropwise-dispense-pump-context.js";
 import { DropwiseDispensePumpReservation } from "../../src/application/tasks/dropwise-dispense-pump-transition.js";
 import { createPumpReservation } from "../../src/application/tasks/pump-reservation.js";

@@ -9,12 +9,12 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { CleanPositionContext, cleanLiftSourcesMatch } from "./clean-position.js";
+import { AddCleanPositionContext, cleanLiftSourcesMatch } from "./clean-position.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { requirePreClean as check } from "./pre-clean-context.js";
 import { intakeDependencyVersions } from "./water-transfer-dependencies.js";
 
-type Task = CleanPositionContext["task"];
+type Task = AddCleanPositionContext["task"];
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function currentState(task: Task, definition: ValidatedTaskDefinition) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
@@ -44,63 +44,63 @@ function currentClean(definition: ValidatedTaskDefinition, { parent, action }: R
     && clean.pending_unit_id === null && clean.node_id !== parent.node_id);
   return clean;
 }
-export class PostCleanContext {
+export class AddPostCleanContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: Task, readonly device: SimulationDeviceEntity,
-    readonly progress: CleanPositionContext["progress"], readonly clean: CleanPositionContext["clean"]) { Object.freeze(this); }
-  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.capture(input, fixed); requireSource(context.definition, currentState(context.task, context.definition));
+    readonly progress: AddCleanPositionContext["progress"], readonly clean: AddCleanPositionContext["clean"]) { Object.freeze(this); }
+  static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.capture(input, fixed); requireSource(context.definition, currentState(context.task, context.definition));
     check(context.clean.cycle_index === 0 && context.clean.deadline_at === null); return context;
   }
-  static createIntake(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.capture(input, fixed);
+  static createIntake(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.capture(input, fixed);
     if (context.clean.cycle_index === 0) requireSource(context.definition, currentState(context.task, context.definition));
-    else PostCleanContext.requireCleanSource(context);
+    else AddPostCleanContext.requireCleanSource(context);
     check((context.clean.stage === CleanStage.IntakeValve || context.clean.stage === CleanStage.Aspirate) && context.clean.deadline_at === null);
     return context;
   }
-  static createFilled(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.captureClean(input, fixed);
+  static createFilled(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.Settle && context.clean.deadline_at !== null); return context;
   }
-  static createDispenseValve(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.captureClean(input, fixed);
+  static createDispenseValve(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.DispenseValve && context.clean.deadline_at === null); return context;
   }
-  static createParallel(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.captureClean(input, fixed);
+  static createParallel(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.captureClean(input, fixed);
     check(context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null); return context;
   }
-  static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.capture(input, fixed);
+  static createLiftAfter(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.capture(input, fixed);
     check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 === context.clean.cycle_count && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
     return context;
   }
-  static createCycle(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.capture(input, fixed);
+  static createCycle(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.capture(input, fixed);
     check(context.clean.stage === CleanStage.LiftAfter && context.clean.cycle_index + 1 < context.clean.cycle_count && context.clean.deadline_at === null && cleanLiftSourcesMatch(context));
     return context;
   }
-  private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const context = PostCleanContext.capture(input, fixed); PostCleanContext.requireCleanSource(context); return context;
+  private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const context = AddPostCleanContext.capture(input, fixed); AddPostCleanContext.requireCleanSource(context); return context;
   }
-  private static requireCleanSource(context: PostCleanContext): void {
+  private static requireCleanSource(context: AddPostCleanContext): void {
     const { definition, progress: parent } = context;
     const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean);
     const sources = parent.dependency_versions.sources, captured = sources[0];
     check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && sources.length === 1 && captured !== undefined
       && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
   }
-  private static capture(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = currentState(copied.task, definition);
+  private static capture(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = currentState(copied.task, definition);
     requireBudget(copied.task, definition, state);
-    return new PostCleanContext(definition, copied.task, copied.device, state.parent, currentClean(definition, state));
+    return new AddPostCleanContext(definition, copied.task, copied.device, state.parent, currentClean(definition, state));
   }
 }
-export class PostCleanPositionContext extends CleanPositionContext {
+export class PostCleanPositionContext extends AddCleanPositionContext {
   static override create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanPositionContext {
-    const context = PostCleanContext.create(input, fixed), stage = context.clean.stage;
+    const context = AddPostCleanContext.create(input, fixed), stage = context.clean.stage;
     check(stage === CleanStage.Inspect || stage === CleanStage.Lift || stage === CleanStage.Waste || stage === CleanStage.Lower);
     return new PostCleanPositionContext(context.definition, context.task, context.device, context.progress, context.clean, stage);
   }

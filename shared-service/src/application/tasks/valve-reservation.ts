@@ -10,7 +10,7 @@ import { TitrationDispenseValveReservation } from "./titration-dispense-valve-tr
 import { TitrationIntakeValveReservation } from "./titration-intake-valve-transition.js";
 import { DropwiseDispenseValveReservation } from "./dropwise-dispense-valve-transition.js";
 import { AddDispenseValveReservation } from "./add-dispense-valve-transition.js";
-import { WaterValveError, WaterValveErrorCode, requireValve } from "../actions/valve-context-support.js";
+import { ValveContextError, ValveContextErrorCode, requireValve } from "../actions/valve-context-support.js";
 import { CleanValveReservation } from "./clean-valve-transition.js";
 import { WaterValveReservation } from "./water-valve-transition.js";
 import { StandaloneCleanIntakeValveReservation } from "./standalone-clean-intake-valve-transition.js";
@@ -51,7 +51,7 @@ class PostCleanValveFactory extends ValveReservationFactory {
   }
 }
 class UnsupportedValveFactory extends ValveReservationFactory {
-  override create(): never { throw new WaterValveError(WaterValveErrorCode.InvalidState); }
+  override create(): never { throw new ValveContextError(ValveContextErrorCode.InvalidState); }
 }
 class AddIntakeValveFactory extends ValveReservationFactory {
   override create(input: ValveInput): AddIntakeValveReservation { return AddIntakeValveReservation.create(input); }

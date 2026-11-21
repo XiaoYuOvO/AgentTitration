@@ -10,7 +10,7 @@ import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { DropwiseSourceContext } from "./dropwise-source-context.js";
 import type { DropwiseSourceInput, DropwiseSourcePositionDecision } from "./dropwise-source-context.js";
-import { positionDependencyVersions, TransferPositionError } from "./position-motion.js";
+import { TransferPositionError } from "./position-motion.js";
 import { nextTransferPosition } from "./transfer-position.js";
 
 const validProgress = createValidator(DropwiseProgressSchema);
@@ -42,7 +42,7 @@ export class DropwiseIntakeLiftContext extends DropwiseSourceContext {
     const failure = this.preconditionFailure(); if (failure !== null) return failure;
     let decision;
     try { decision = nextTransferPosition(this.definition, { device: this.device, progress: this.transfer,
-      request: this.request, expected_dependencies: positionDependencyVersions(this.device) }); }
+      request: this.request, expected_dependencies: null }); }
     catch (error) { if (error instanceof TransferPositionError) return this.pause(PauseReason.PreconditionFailed); throw error; }
     if (decision.kind === ActionDecisionKind.Pause) return this.pause(decision.reason);
     const checked = validProgress({ ...this.progress, node_index: this.progress.node_index + 1, dependency_versions: this.dependencies(), transfer_progress: decision.next_progress });

@@ -27,7 +27,7 @@ export class WaterPositionReservation {
   static create(input: WaterPositionInput, fixed?: ValidatedTaskDefinition): WaterPositionReservation {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); requirePosition(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); requirePosition(task !== undefined);
-    const before = immutableCopy({ task, device: input.device }), identity = positionIdentity(input.execution_identity);
+    const before = { task, device: immutableCopy(input.device) }, identity = positionIdentity(input.execution_identity);
     const { parent, transfer, decision } = waterPositionDecision({ ...before, now_ms: input.now_ms }, definition);
     requirePosition(decision.kind === ExecutionUnitKind.Device, WaterPositionErrorCode.PreconditionFailed);
     const next: WaterParent = { ...parent, node_index: nextPositionVersion(parent.node_index), dependency_versions: decision.dependency_versions,

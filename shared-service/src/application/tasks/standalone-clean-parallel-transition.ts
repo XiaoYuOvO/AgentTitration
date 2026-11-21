@@ -11,7 +11,7 @@ import { deviceBoundarySettlement } from "./device-boundary-task-control.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { StandaloneCleanParallelContext } from "../actions/standalone-clean-parallel-context.js";
-import { requirePump as check, WaterPumpErrorCode as Code } from "../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../actions/water-pump-context.js";
 import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import { CleanParallelContext } from "./clean-parallel-context.js";
 import { checkedParallelFacts, projectCleanParallel, cleanParallelTransition as transition } from "./clean-parallel-support.js";

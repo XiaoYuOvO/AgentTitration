@@ -2,7 +2,7 @@ import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { CleanPositionError } from "../actions/pre-clean-context.js";
-import { WaterPumpError, WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode } from "../actions/water-pump-context.js";
 import type { IntakePumpExecutionRequest, IntakePumpIdentityRequest } from "./intake-pump-execution.js";
 
 export type CleanPumpExecutionRequest = IntakePumpExecutionRequest<ActionType.Add>;
@@ -13,6 +13,6 @@ export function cleanPumpRequestMatches(task: SimulationTaskEntity, request: Int
     && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id;
 }
 export function cleanPumpPreparationCode(error: unknown) {
-  if (error instanceof CleanPositionError) return WaterPumpErrorCode.InvalidState;
-  return error instanceof WaterPumpError ? error.code : null;
+  if (error instanceof CleanPositionError) return PumpContextErrorCode.InvalidState;
+  return error instanceof PumpContextError ? error.code : null;
 }

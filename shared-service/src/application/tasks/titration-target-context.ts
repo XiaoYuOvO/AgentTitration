@@ -18,11 +18,11 @@ import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { TitrationIntakeLiftContext } from "../actions/titration-intake-lift.js";
-import { initialTitrationProgress, TitrationInspectionContext, TitrationInspectionError } from "../actions/titration-inspection-context.js";
+import { initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError } from "../actions/titration-inspection-context.js";
 import type { TitrationSourceInput } from "../actions/titration-source-context.js";
 import { TransferPositionError } from "../actions/position-motion.js";
 import { requireTitrationRefillSourceState } from "../actions/titration-refill-source-state.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { TitrationIntakeError, TitrationIntakeErrorCode as Code, requireTitrationIntake as check } from "./titration-intake-context.js";
 
@@ -30,22 +30,22 @@ export type TitrationTargetInput = TitrationSourceInput & Readonly<{ now_ms: num
 type Parent = Extract<TitrationProgress, { completed: false }>;
 type TargetPosition = ResolvedTransferPosition & Readonly<{ location: Extract<ResolvedTransferPosition["location"], { kind: TransferLocationKind.Target }> }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
-function fixedParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, parent: Parent): void {
+function fixedParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent: Parent): void {
   try {
     if (parent.stage === TitrationStage.Refill) { requireTitrationRefillSourceState(task, definition, parent); return; }
     const initial = initialTitrationProgress(definition, { action_id: parent.action_id, action_index: parent.action_index,
       node_id: parent.node_id, vision_session_id: parent.vision_session_id }, task.value.plan_revision);
     check(sameValue(parent, { ...initial, stage: parent.stage, node_index: parent.node_index,
       dependency_versions: parent.dependency_versions, transfer_progress: parent.transfer_progress }));
-    TitrationInspectionContext.create({ task: { ...task, value: { ...task.value, progress: initial } }, device }, definition);
+    requireInitialTitrationBudget(task, definition, parent);
   } catch (error) { if (error instanceof TitrationInspectionError || error instanceof TransferPositionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
 }
-function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
+function currentParent(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
   const value = task.value, parent = value.progress, action = definition.plan.move_list[value.action_index];
   check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(action?.action === ActionType.Titrate && parent?.action === ActionType.Titrate && !parent.completed);
   check(parent.action_id === value.action_ids[value.action_index] && parent.action_index === value.action_index && parent.pending_unit_id === null);
-  fixedParent(task, definition, device, parent); return { parent, action };
+  fixedParent(task, definition, parent); return { parent, action };
 }
 abstract class TargetEntry { abstract verify(input: TitrationTargetInput, definition: ValidatedTaskDefinition, parent: Parent): void; }
 class ExistingTargetEntry extends TargetEntry {
@@ -57,7 +57,7 @@ class CompletedIntakeEntry extends TargetEntry {
   override verify(input: TitrationTargetInput, definition: ValidatedTaskDefinition): void {
     try {
       const intake = TitrationIntakeLiftContext.createDone(input, definition);
-      check(intake.preconditionFailure() === null && valveAt(input.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+      check(intake.preconditionFailure() === null && isAxisAtPosition(input.device, DeviceResource.Z, 0), Code.PreconditionFailed);
     } catch (error) { if (error instanceof TransferPositionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
   }
 }
@@ -97,9 +97,9 @@ export class TitrationTargetContext {
     readonly parent: Parent, readonly source: ValidatedTaskDefinition["snapshot"]["sources"][number], readonly target: TargetPosition,
     readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: TitrationTargetInput, fixed?: ValidatedTaskDefinition): TitrationTargetContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), { parent, action } = currentParent(copied.task, definition, copied.device);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, { parent, action } = currentParent(copied.task, definition);
     check(isTargetStage(parent.stage)); entries[parent.stage].verify({ ...copied, now_ms: input.now_ms }, definition, parent);
     const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
     check(source !== undefined, Code.PreconditionFailed); readyDevice(copied.device); readyPump(copied.device, definition);

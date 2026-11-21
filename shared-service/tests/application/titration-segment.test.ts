@@ -13,7 +13,7 @@ import { ActiveSegmentPhase } from "../../../contracts/src/titration-progress.js
 import { TitrationSegmentRequestSchema } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
 import { TitrationSegmentContext, TitrationSegmentError, TitrationSegmentErrorCode as Code } from "../../src/application/tasks/titration-segment-context.js";
 import type { TitrationSegmentInput } from "../../src/application/tasks/titration-segment-context.js";
 import { TitrationSegmentReservation } from "../../src/application/tasks/titration-segment-transition.js";
@@ -38,7 +38,7 @@ describe("滴定有限加液段纯候选", () => {
     const context = TitrationSegmentContext.create(input), reservation = TitrationSegmentReservation.create(input), pending = segmentCurrent(reservation);
     expect(parent.dependency_versions.sources).toHaveLength(completed ? 1 : 0);
     expect(reservation.resources).toEqual([DeviceResource.Syringe]);
-    expect(() => createPumpReservation(input)).toThrowError(expect.objectContaining({ code: WaterPumpErrorCode.InvalidState }));
+    expect(() => createPumpReservation(input)).toThrowError(expect.objectContaining({ code: PumpContextErrorCode.InvalidState }));
     expect(reservation.unit).toMatchObject({ unit_id: input.execution_identity.unit_id, operation_id: input.execution_identity.operation_id,
       node_id: parent.node_id, plan_revision: input.request.plan_revision,
       command: { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe,
@@ -218,7 +218,7 @@ describe("滴定有限加液段纯候选", () => {
         payload: { ...terminal.payload, resource_version: reservation.unit.command.params.pump_version } } } } },
     ];
     for (const invalid of facts)
-      expect(() => reservation.settle(pending, binding, invalid, randomUUID())).toThrowError(expect.objectContaining({ code: WaterPumpErrorCode.InvalidFact }));
+      expect(() => reservation.settle(pending, binding, invalid, randomUUID())).toThrowError(expect.objectContaining({ code: PumpContextErrorCode.InvalidFact }));
     for (const invalid of [{ ...binding, service_instance_id: randomUUID() }, { ...binding, communication_generation: randomUUID() },
       { ...binding, operation_id: randomUUID() }, { ...binding, unit_id: randomUUID() }])
       expect(() => reservation.settle(pending, invalid, saved, randomUUID())).toThrow();

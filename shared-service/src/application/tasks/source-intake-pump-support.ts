@@ -12,8 +12,8 @@ import { TransferLocationError } from "../../domain/transfer-location.js";
 import type { AddSourceContext } from "../actions/add-source-context.js";
 import type { DropwiseSourceContext } from "../actions/dropwise-source-context.js";
 import type { TitrationSourceContext } from "../actions/titration-source-context.js";
-import { valveAt } from "../actions/valve-context-support.js";
-import { WaterPumpErrorCode as Code, requirePump as check } from "../actions/water-pump-context.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
+import { PumpContextErrorCode as Code, requirePump as check } from "../actions/water-pump-context.js";
 
 export type KnownSourcePath = Extract<LiquidPath, { knowledge: StateCertainty.Known }>;
 export type KnownSourceInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
@@ -30,7 +30,7 @@ export function sourceIntakeInventory(inventories: readonly SimulationInventoryE
 }
 function atSource(context: SourceContext): boolean {
   try { const target = context.definition.resolvePosition(context.request);
-    return valveAt(context.device, DeviceResource.X, target.x_steps) && valveAt(context.device, DeviceResource.Y, target.y_steps) && valveAt(context.device, DeviceResource.Z, target.z_steps);
+    return isAxisAtPosition(context.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(context.device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(context.device, DeviceResource.Z, target.z_steps);
   } catch (cause) { if (cause instanceof TransferLocationError) return false; throw cause; }
 }
 export function sourceIntakeCommand(context: SourceContext, path: KnownSourcePath): NativeCommandOf<NativeOperation.PumpMove> {

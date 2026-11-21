@@ -3,7 +3,7 @@ import type { ActionType } from "../../../../contracts/src/plan.js";
 import type { DurableReceipt, SendIntentPayload } from "../../../../contracts/src/journal.js";
 import type { DeviceFactRecorder, DevicePort, DeviceSendPolicy } from "../../ports/device.js";
 import type { SimulationBusinessPort } from "../../ports/storage.js";
-import type { WaterPumpErrorCode } from "../actions/water-pump-context.js";
+import type { PumpContextErrorCode } from "../actions/water-pump-context.js";
 
 export enum WaterPumpExecutionStatus { Succeeded = "succeeded", Rejected = "rejected", Blocked = "blocked" }
 export enum WaterPumpExecutionCode {
@@ -16,8 +16,8 @@ export enum WaterPumpExecutionCode {
 }
 export type WaterPumpExecutionRequest = PumpExecutionRequest<ActionType.Water>;
 export type WaterPumpRejectedCode = WaterPumpExecutionCode.ExecutorBusy | WaterPumpExecutionCode.InvalidState
-  | WaterPumpExecutionCode.CommunicationGenerationChanged | WaterPumpErrorCode;
-export type WaterPumpBlockedCode = Exclude<WaterPumpExecutionCode, WaterPumpExecutionCode.ExecutorBusy | WaterPumpExecutionCode.InvalidState> | WaterPumpErrorCode;
+  | WaterPumpExecutionCode.CommunicationGenerationChanged | PumpContextErrorCode;
+export type WaterPumpBlockedCode = Exclude<WaterPumpExecutionCode, WaterPumpExecutionCode.ExecutorBusy | WaterPumpExecutionCode.InvalidState> | PumpContextErrorCode;
 export type WaterPumpExecutionResult = Readonly<{ status: WaterPumpExecutionStatus.Succeeded; receipt: DurableReceipt }>
   | Readonly<{ status: WaterPumpExecutionStatus.Rejected; code: WaterPumpRejectedCode }>
   | Readonly<{ status: WaterPumpExecutionStatus.Blocked; code: WaterPumpBlockedCode }>;

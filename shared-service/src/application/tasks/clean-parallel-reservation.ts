@@ -1,6 +1,6 @@
 import { AddStage, DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
-import { WaterPumpError, WaterPumpErrorCode, requirePump } from "../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode, requirePump } from "../actions/water-pump-context.js";
 import { CleanParallelReservation } from "./clean-parallel-transition.js";
 import { StandaloneCleanParallelReservation } from "./standalone-clean-parallel-transition.js";
 import { DropwisePostCleanParallelReservation } from "./dropwise-post-clean-parallel-transition.js";
@@ -14,7 +14,7 @@ class PreCleanParallelFactory extends CleanParallelFactory {
 class PostCleanParallelFactory extends CleanParallelFactory {
   override create(input: CleanParallelInput): CleanParallelReservation { return CleanParallelReservation.createPost(input); }
 }
-class UnsupportedParallelFactory extends CleanParallelFactory { override create(): never { throw new WaterPumpError(WaterPumpErrorCode.InvalidState); } }
+class UnsupportedParallelFactory extends CleanParallelFactory { override create(): never { throw new PumpContextError(PumpContextErrorCode.InvalidState); } }
 const unsupported = new UnsupportedParallelFactory();
 const factories: Readonly<Record<AddStage, CleanParallelFactory>> = Object.freeze({
   [AddStage.Inspect]: unsupported, [AddStage.PreClean]: new PreCleanParallelFactory(), [AddStage.Source]: unsupported, [AddStage.Aspirate]: unsupported,

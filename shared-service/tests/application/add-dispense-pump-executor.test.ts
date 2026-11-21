@@ -14,7 +14,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { AddDispensePumpExecutor } from "../../src/application/tasks/add-dispense-pump-executor.js";
 import { WaterPumpExecutor } from "../../src/application/tasks/water-pump-executor.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { WaterPumpErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -136,7 +136,7 @@ describe("添加首次目标排液发送及持久化", () => {
         submit(descriptor) { const ticket = env.port.submit(descriptor); return { ...ticket,
           terminal: ticket.terminal.then(result => result.status === DeviceTicketStatus.Terminal ? { ...result, result: unknownPump(result.result) } : result) }; },
       } }), before = env.current(), request = env.request();
-      expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: WaterPumpErrorCode.InvalidFact });
+      expect(await actor.execute(request)).toMatchObject({ status: Status.Blocked, code: PumpContextErrorCode.InvalidFact });
       expect(env.current().task.value).toMatchObject({ inflight_unit: { unit_id: request.execution_identity.unit_id }, progress: { stage: AddStage.Dispense,
         pending_unit_id: request.execution_identity.unit_id, transfer_progress: { stage: TransferStage.Pump, pending_unit_id: request.execution_identity.unit_id } } });
       expect(env.current().task.value.budgets).toEqual(before.task.value.budgets); expect(env.current().device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);

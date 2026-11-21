@@ -6,7 +6,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
 import type { DeviceEvidence, DeviceFactRecorder, DeviceTicket, Registered } from "../../ports/device.js";
-import { WaterValveError } from "../actions/valve-context-support.js";
+import { ValveContextError } from "../actions/valve-context-support.js";
 import { valveEffectDraft } from "./valve-effect-draft.js";
 import { createValveReservation } from "./valve-reservation.js";
 import type { ValveReservation } from "./valve-reservation.js";
@@ -125,7 +125,7 @@ export abstract class ValveExecutor<A extends ValveAction> {
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
       if (error instanceof ValveGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
-      if (error instanceof WaterValveError) return this.block(error.code);
+      if (error instanceof ValveContextError) return this.block(error.code);
       return this.block(Code.SettleNotDurable);
     }
   }

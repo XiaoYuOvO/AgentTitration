@@ -8,7 +8,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { CleanPositionContext, CleanPositionError, nextPreCleanPosition } from "../../src/application/actions/clean-position.js";
+import { AddCleanPositionContext, CleanPositionError, nextPreCleanPosition } from "../../src/application/actions/clean-position.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
@@ -95,7 +95,7 @@ describe("前置清洗废液位定位", () => {
       progress: { ...parent, clean_progress: { ...clean, cycle_index: 1 } } } } })).toThrow(CleanPositionError);
   });
   it("专用上下文隔离调用方修改", () => {
-    const input = fixture(), context = CleanPositionContext.create(input);
+    const input = fixture(), context = AddCleanPositionContext.create(input);
     Reflect.set(input.device.value, "unresolved_effects", [fixtureId(280)]);
     expect(context.device.value.unresolved_effects).toEqual([]); expect(Object.isFrozen(context.clean)).toBe(true);
   });

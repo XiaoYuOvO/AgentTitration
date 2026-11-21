@@ -6,7 +6,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../ports/device.js";
 import type { DeviceEvidence, DeviceTicket, Registered } from "../../ports/device.js";
-import { WaterPumpError } from "../actions/water-pump-context.js";
+import { PumpContextError } from "../actions/water-pump-context.js";
 import { intakePumpEffectDraft } from "./intake-pump-effect-draft.js";
 import { createIntakePumpReservation } from "./intake-pump-reservation.js";
 import type { IntakePumpInput, IntakePumpReservation } from "./intake-pump-reservation.js";
@@ -132,7 +132,7 @@ export abstract class IntakePumpExecutor<A extends IntakePumpAction> {
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {
       if (error instanceof IntakeGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
-      if (error instanceof WaterPumpError) return this.block(error.code);
+      if (error instanceof PumpContextError) return this.block(error.code);
       throw error;
     }
   }

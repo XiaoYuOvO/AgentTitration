@@ -16,7 +16,7 @@ import { TransferLocationError } from "../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { cleanLiftSourcesMatch } from "../actions/clean-position.js";
 import type { ActionContext } from "../actions/action-command.js";
-import { valveAt } from "../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../actions/valve-context-support.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../actions/water-transfer-dependencies.js";
 import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check } from "./add-intake-context.js";
 
@@ -73,9 +73,9 @@ export class AddCompletionContext {
     readonly parent: Parent, readonly path: Extract<SimulationDeviceEntity["value"]["liquid_path"], { knowledge: StateCertainty.Known }>,
     readonly now_ms: number, readonly timestamp: string) { Object.freeze(this); }
   static create(input: AddCompletionInput, fixed?: ValidatedTaskDefinition): AddCompletionContext {
-    const definition = fixed ?? ValidatedTaskDefinition.create(input.task); check(definition instanceof ValidatedTaskDefinition);
-    const task = definition.current(input.task); check(task !== undefined && validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const copied = immutableCopy({ task, device: input.device }), state = currentState(copied.task, definition);
+    const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
+    const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
+    const copied = { task, device: immutableCopy(input.device) }, state = currentState(copied.task, definition);
     budget(copied.task, definition, state); const request = location(definition, state); readyDevice(copied.device);
     const path = copied.device.value.liquid_path;
     check(path.knowledge === StateCertainty.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
@@ -84,8 +84,8 @@ export class AddCompletionContext {
     if (state.parent.clean_progress !== null) readyPump(copied.device, definition, DeviceResource.Water);
     try {
       const target = definition.resolvePosition(request);
-      check(valveAt(copied.device, DeviceResource.X, target.x_steps) && valveAt(copied.device, DeviceResource.Y, target.y_steps)
-        && valveAt(copied.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+      check(isAxisAtPosition(copied.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(copied.device, DeviceResource.Y, target.y_steps)
+        && isAxisAtPosition(copied.device, DeviceResource.Z, 0), Code.PreconditionFailed);
     } catch (cause) { if (cause instanceof TransferLocationError) throw new AddIntakeError(Code.PreconditionFailed); throw cause; }
     const date = new Date(input.now_ms); check(Number.isSafeInteger(input.now_ms) && Number.isFinite(date.getTime()));
     const context = new AddCompletionContext(definition, copied.task, copied.device, state.parent, path, input.now_ms, date.toISOString());
