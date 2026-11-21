@@ -92,7 +92,7 @@ describe("ARM成功事实的运动许可投影", () => {
     } finally { await env.dispose(); }
   });
 
-  it("旧请求版本、缺登记和非ARM意图可构造候选但私存与重放拒绝", async () => {
+  it("旧请求版本、缺登记和非ARM意图可构造候选但持久化状态与重放拒绝", async () => {
     const env = await createArmStateStore(), before = env.current();
     const commands: readonly { command?: NativeCommandDescription; registered?: boolean }[] = [
       { command: { operation: NativeOperation.Arm, params: { state_version: 2, profile_version: 1 } } },
@@ -136,7 +136,7 @@ describe("ARM成功事实的运动许可投影", () => {
     } finally { await env.dispose(); }
   });
 
-  it("合法结构的替换值篡改在私存与合法hash重放均拒绝", async () => {
+  it("合法结构的替换值篡改在持久化状态与合法hash重放均拒绝", async () => {
     const env = await createArmStateStore(), { draft } = await armCandidate(env), before = env.current();
     const edits: readonly ((copy: DeviceStateDraft) => void)[] = [
       copy => { Reflect.set(copy.changes[0].replacement.value.armed, "value", false); },

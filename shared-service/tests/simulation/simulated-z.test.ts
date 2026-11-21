@@ -30,7 +30,7 @@ describe("模拟Z有限运动", () => {
     query(11, "STATE", "Z", 300);
     expect(take()[1]).toBe(reply(11, "OK", "NONE,N,SW,10,8,MANUAL,10,0,COMMAND,?,0,0,NONE"));
   });
-  it("许可参考和行程门禁拒绝后保持资源位置与版本", () => {
+  it("许可参考和行程前置检查拒绝后保持资源位置与版本", () => {
     const { query, take } = simulation();
     query(0, "SYNC", challenge); take();
     query(1, "MZ", "10,500,1,1000"); expect(take()[1]).toBe(reply(1, "REJECTED", "NOT_ARMED,N,SW"));

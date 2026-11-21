@@ -102,7 +102,7 @@ function expectReplayReject(state: Scenario, draft: SimulationPumpEffectDraft) {
   expect(() => source.consumeLine(encoded.bytes, segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
   expect([source.readTask(state.input.task.entity_id), source.readDevice(state.input.device.entity_id)]).toEqual(before);
 }
-describe("排液泵两实体提交的私存重算与重放", () => {
+describe("排液泵两实体提交的持久化状态重算与重放", () => {
   it.each([false, true])("完整事实链精确结算并累计预算，支持重放和同内容重试（后续批次=%s）", async later => {
     const state = await setup(later); expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable);
     const before = views(state), saved = await evidence(state), draft = settlement(state, saved);
@@ -196,7 +196,7 @@ describe("排液泵两实体提交的私存重算与重放", () => {
     for (const change of changes) { const forged = structuredClone(draft); change(forged); expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
       expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes); expectReplayReject(state, forged); }
   });
-  it("私存基值交接可重算，正式恢复保留在途并拒绝旧结算", async () => {
+  it("持久化状态基值交接可重算，正式恢复保留在途并拒绝旧结算", async () => {
     const state = await reserved(), draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes);
     const check = replay(original), boundary = check.status().last_verified_boundary!, copy = SimulationJournalReplay.takeRecoveryState(check.finalizeForRecovery(), 2, boundary, fixtureId(1801));
     const prepared = copy.business.prepare(snapshotBusinessCommit(draft, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);

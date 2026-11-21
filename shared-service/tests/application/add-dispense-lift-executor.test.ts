@@ -67,7 +67,7 @@ describe("添加排液后安全抬针发送及持久化", () => {
       expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -before.device.value.resources.Z.position.value! } }); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("声明的安全高度缺少 Z 版本时零发送推进，私存和重放保留已用预算", async () => {
+  it("声明的安全高度缺少 Z 版本时零发送推进，持久化状态和重放保留已用预算", async () => {
     const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec(), segment = randomUUID(), service_instance_id = waterPositionBinding.service_instance_id;
     const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, service_instance_id, segment_id: segment, enable_simulation_commits: true });
     const policy = new JournalDevicePolicy({ writer, service_instance_id }), input = await seedAddDispenseLiftAdvance(writer);

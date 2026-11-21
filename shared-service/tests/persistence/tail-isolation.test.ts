@@ -129,7 +129,7 @@ describe("尾隔离候选准备", () => {
     expect(env.files.maxAppend).toBeLessThanOrEqual(65536);
     expect(() => env.reader.recoverySource()).toThrow();
   });
-  it("公开报告修改不改变私存来源，成功认领后不能重用", async () => {
+  it("公开报告修改不改变持久化状态来源，成功认领后不能重用", async () => {
     const env = fixture(), read = await env.reader.read();
     if (read.status !== PublicationReadStatus.IncompleteTail) throw new Error("Expected incomplete tail.");
     read.publication.generation.active_segment.path = "journal/injected.jsonl";
@@ -321,7 +321,7 @@ describe("完整前缀换代", () => {
     expect(() => createCompletePublicationPlan(source, publicationTargets)).toThrowError(expect.objectContaining({ code: PublicationReadCode.PublicationLimit }));
     expect(env.files.calls).toHaveLength(calls);
   });
-  it("正常换代的不确定结果仍优先返回私存诊断", async () => {
+  it("正常换代的不确定结果仍优先返回持久化状态诊断", async () => {
     const env = await completeFixture(), prepared = await prepareCompletePublication(env.reader, env.files, publicationTargets);
     if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error(JSON.stringify(prepared));
     env.files.onPublish = () => ({ status: PublicationStatus.Uncertain, error: fault(CandidatePhase.Publish) });

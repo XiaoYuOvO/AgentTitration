@@ -184,7 +184,7 @@ export class BusinessCommitState {
     const refill = this.refillLedger.read(request_id);
     const valve = this.settlements.get(singleMemberSettlementKey(operation_id, EffectCommitPhase.Settle));
     if (!refill || !valve || !isValveEffect(valve.draft) || valve.draft.correlation.operation_id !== operation_id) return null;
-    return { refill, valve: structuredClone({ draft: valve.draft, receipt: valve.receipt }) };
+    return { refill, valve: structuredClone({ commit: valve.draft, receipt: valve.receipt }) };
   }
 
   readTitrationSegment(request_id: string) { return this.segmentLedger.read(request_id); }

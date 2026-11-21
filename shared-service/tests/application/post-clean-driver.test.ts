@@ -109,7 +109,7 @@ describe("添加后置清洗连续驱动", () => {
       expect(submit).not.toHaveBeenCalled(); expect(env.driver.status().blocked).toBe(false);
     } finally { await env.port.close(); }
   }, 60000);
-  it("同步前保持私存原值，拒绝忙碌调用并隔离请求及快照引用", async () => {
+  it("同步前保持持久化状态原值，拒绝忙碌调用并隔离请求及快照引用", async () => {
     const env = await setup(), entered = gate(), released = gate(), submit = vi.spyOn(env.port, "submit");
     try {
       const before = views(env), request = env.driverRequest(), original = structuredClone(request);

@@ -152,7 +152,7 @@ describe("滴加下一份闭合提交和真实排液门控", () => {
       expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable); replay(env);
     } finally { await env.port.close(); }
   }, 60000);
-  it("早到raw泵预留不能凭合法结构绕过门控，私存及合法哈希重放都拒绝", async () => {
+  it("早到raw泵预留不能凭合法结构绕过门控，持久化状态及合法哈希重放都拒绝", async () => {
     const env = await setup();
     try {
       await prepareNext(env); const input = env.current(), deadline = Date.parse(parent(input).deadline_at!), execution_identity = { unit_id: randomUUID(), operation_id: randomUUID() };

@@ -86,7 +86,7 @@ describe("滴定检查提交、发布与重放", () => {
     expect((await env.writer.commit(changed)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes); expect(env.current()).toEqual(after);
   });
 
-  it("完整重放及fork保留重算和幂等门禁，副本发布不改原索引", async () => {
+  it("完整重放及fork保留重算和幂等前置检查，副本发布不改原索引", async () => {
     const env = await createTitrationInspectionStore(), before = env.current(), candidate = draft(env), source = replay(env), boundary = source.status().last_verified_boundary!;
     const state = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork();
     const prepared = copy.prepare(snapshotBusinessCommit(candidate, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
@@ -128,7 +128,7 @@ describe("滴定检查提交、发布与重放", () => {
     expect(records(env).some(record => record.event_type === JournalEventType.SendIntent)).toBe(false);
   });
 
-  it("合法Schema的进度、预算、会话、固定资源、暂停及设备版本篡改在私存和合法hash重放拒绝", async () => {
+  it("合法Schema的进度、预算、会话、固定资源、暂停及设备版本篡改在持久化状态和合法hash重放拒绝", async () => {
     const env = await createTitrationInspectionStore(), candidate = draft(env), before = env.current(), bytes = Buffer.from(env.files.bytes);
     const edits: readonly ((copy: TitrationInspectionDraft) => void)[] = [
       copy => { Reflect.set(copy.changes[0].replacement.value.progress!, "stage", TitrationStage.Target); },

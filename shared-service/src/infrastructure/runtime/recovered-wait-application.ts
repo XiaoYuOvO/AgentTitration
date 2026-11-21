@@ -27,7 +27,7 @@ import { ReadOnlyApplicationHost, RuntimeApplicationHost, RuntimeApplicationStar
 import type { FailedRuntimeRecovery, RuntimeApplicationContext } from "./runtime-service-application.js";
 import { RuntimeClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
-import { RuntimeLayoutCursor } from "./runtime-layout-cursor.js";
+import { RuntimeLayoutCursorCodec } from "./runtime-layout-cursor.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
@@ -106,7 +106,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       occupied_task_ids: () => writer.unfinishedTaskIds(),
       reconciliation_writable: () => this.journalWritable(),
       ...(device ? { capture_reconciliation_state: () => device.captureReconciliationState() } : {}),
-      pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursor() },
+      pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursorCodec() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal,
       shutdown: { check: () => this.checkShutdown(), closeAdmission: () => { this.enabled = false; } },

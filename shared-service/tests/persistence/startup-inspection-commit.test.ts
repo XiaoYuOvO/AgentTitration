@@ -102,7 +102,7 @@ describe("启动检查纯持久化提交与重放", () => {
     } finally { await env.dispose(); }
   });
 
-  it("五类合法结构篡改均在私存及合法哈希重放中拒绝", async () => {
+  it("五类合法结构篡改均在持久化状态及合法哈希重放中拒绝", async () => {
     const ready = await createStartupInspectionStore();
     let paused: Environment | undefined;
     try {

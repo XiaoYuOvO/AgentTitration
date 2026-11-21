@@ -85,7 +85,7 @@ describe("清洗双泵发送", () => {
       expect((await actor.execute(request)).status).toBe(Status.Succeeded);
     } finally { await env.port.close(); }
   }, 30000);
-  it("预留同步前不发送，忙碌门禁和入口副本保留身份", async () => {
+  it("预留同步前不发送，忙碌检查和入口副本保留身份", async () => {
     const env = await setup(), actor = new CleanParallelPumpExecutor(env.options), entered = gate(), released = gate(), submit = vi.spyOn(env.port, "submit");
     try {
       env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Reserve) { entered.release(); await released.promise; } };

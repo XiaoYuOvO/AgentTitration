@@ -23,7 +23,7 @@ describe("逻辑轴坐标量化", () => {
     }
   });
 
-  it("保留请求微逻辑单位和精确逻辑误差，方向与比例分开", () => {
+  it("保留请求定点整数单位和精确逻辑误差，方向与比例分开", () => {
     const ratio = { numerator: "39729", denominator: "8" };
     const forward = quantizeAxisPosition(1, ratio, 1);
     expect(forward).toEqual({
@@ -73,7 +73,7 @@ describe("逻辑轴坐标量化", () => {
       .toThrowError(expect.objectContaining({ code: "INVALID_DIRECTION" }));
   });
 
-  it("直接量化微逻辑整数，不丢失大格位合成的最低位", () => {
+  it("直接量化定点整数整数，不丢失大格位合成的最低位", () => {
     const large = 9_007_199_254_740_993n;
     const ratio = { numerator: "1000000", denominator: "1" };
     for (const sign of [1n, -1n]) {
@@ -84,7 +84,7 @@ describe("逻辑轴坐标量化", () => {
     }
   });
 
-  it("微逻辑入口保留零和正负半脉冲的舍入规则", () => {
+  it("定点整数入口保留零和正负半脉冲的舍入规则", () => {
     for (const direction of [1, -1]) {
       expect(quantizeScaledAxisPosition(0n, identity, direction).target_steps).toBe(0n);
       expect(quantizeScaledAxisPosition(499_999n, identity, direction).target_steps).toBe(0n);

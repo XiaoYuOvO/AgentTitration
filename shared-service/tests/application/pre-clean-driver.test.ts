@@ -63,7 +63,12 @@ describe("添加前置清洗连续驱动", () => {
       const cursor = env.driverRequest(), handoffCalls = submit.mock.calls.length;
       expect((await new CleanPositionExecutor(env.options).advance({ ...cursor, operation_id: randomUUID(), commit_id: randomUUID() })).status).toBe(WaterPositionExecutionStatus.Succeeded);
       expect(submit).toHaveBeenCalledTimes(handoffCalls); expect(env.current().task.value.progress).toMatchObject({ stage: AddStage.Source, clean_progress: null });
-      expect(env.current().device).toEqual(cleaned.device); expect(views(env).inventories).toEqual(cleaned.inventories);
+      const path = cleaned.device.value.liquid_path;
+      expect(env.current().device).toEqual({ ...cleaned.device, version: cleaned.device.version + 1, value: {
+        ...cleaned.device.value, device_state_version: cleaned.device.value.device_state_version + 1,
+        liquid_path: { ...path, version: path.version + 1, invalidated_by: null, last_source: null, skip_basis: null },
+      } });
+      expect(views(env).inventories).toEqual(cleaned.inventories);
       const input = env.current(), parent = input.task.value.progress, transfer_node_id = randomUUID(); if (!parent) throw new Error("Source required.");
       const draft = prepareAddIntakeCommit({ ...input, now_ms: env.options.now(), inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) },
         { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, transfer_node_id, correlation: {} });

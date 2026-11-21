@@ -192,7 +192,7 @@ describe("滴加批次收尾提交与重放", () => {
       for (const inventory of before.inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(inventory);
     } finally { await env.port.close(); }
   }, 60000);
-  it("纯fixture真实泵与抬针的部分份Target/Source及最终PostClean走同一私存重算，不发布多份运行时", () => {
+  it("纯fixture真实泵与抬针的部分份Target/Source及最终PostClean走同一持久化状态重算，不发布多份运行时", () => {
     const reusable = fourth(), exhausted = fourth(true), remaining = final(), clean = final(true, 1);
     const cases = [
       { input: reusable, stage: DropwiseStage.Target, batch_index: 2, delivered_steps: "8", clean_node_id: null },

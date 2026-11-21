@@ -39,7 +39,7 @@ describe("STATE 原请求资源与完整字段", () => {
     expect(decodeNativeResult(NativeOperation.State, frame(system))).toEqual({ ok: false, code: "UNSUPPORTED_OPERATION" });
     expect(decodeNativeResult(NativeOperation.State, frame(platform))).toEqual({ ok: false, code: "UNSUPPORTED_OPERATION" });
   });
-  it("UNKNOWN/U 保留已知值，其他模式与参考关系不新增门禁", () => {
+  it("UNKNOWN/U 保留已知值，其他模式与参考关系不新增前置检查", () => {
     expect(decode(DeviceResource.System, empty, "UNKNOWN", "NONE,U,UNKNOWN")).toMatchObject({ ok: true, result: { payload: { active_id: 0, armed: false } } });
     expect(decode(DeviceResource.Platform, platform, "UNKNOWN", "NONE,U,UNKNOWN")).toMatchObject({ ok: true, result: { payload: { x_est: 100, z_est: null, z_safe: true } } });
     expect(decode(DeviceResource.Valve, single, "UNKNOWN", "NONE,U,UNKNOWN")).toMatchObject({ ok: true, result: { payload: { estimated_steps: 123, output_us: 1500 } } });

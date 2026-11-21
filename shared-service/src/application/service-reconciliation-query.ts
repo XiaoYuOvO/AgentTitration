@@ -24,11 +24,11 @@ export class ReconciliationListQuery extends ServiceQuery<ServiceOperation.Recon
     const tail = cases.at(-1);
     const key = JSON.stringify([ServiceOperation.ReconciliationsList, this.options.service_instance_id, principal.purpose,
       principal.credential_version, scope, cases.length, tail?.reconciliation_id, tail?.version]);
-    const offset = cursor === undefined ? 0 : config.cursor.read(key, cursor);
+    const offset = cursor === undefined ? 0 : config.cursor.decode(key, cursor);
     if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "核对案例游标无效或已失效。");
     const next = offset + limit;
     return { status: QueryStatus.Ok, data: { items: cases.slice(offset, next),
-      next_cursor: next < cases.length ? config.cursor.write(key, next) : null } };
+      next_cursor: next < cases.length ? config.cursor.encode(key, next) : null } };
   }
 }
 

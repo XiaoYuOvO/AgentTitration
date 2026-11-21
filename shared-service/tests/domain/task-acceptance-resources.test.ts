@@ -44,7 +44,7 @@ function freeze(value: object): void {
   Object.freeze(value);
 }
 
-describe("完整项目受理资源纯门禁", () => {
+describe("完整项目受理资源纯前置检查", () => {
   it("复用真实分析结果，多个终点仍共享一条液体额度", () => {
     const value = fixture();
     value.project.content.end_points.push({ ...value.endpoint, name: "第二终点", sample_volume_ml: null });

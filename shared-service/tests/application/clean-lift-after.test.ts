@@ -71,7 +71,7 @@ describe("默认单循环末次抬针", () => {
         const { content_hash: _hash, ...content } = input.task.value.snapshot; Reflect.set(input.task.value.snapshot, "content_hash", createHash("sha256").update(canonicalJson(content)).digest("hex")); }];
     for (const edit of edits) { const input = structuredClone(fixture()); edit(input); expect(nextPreCleanPosition(input)).toMatchObject({ kind: ActionDecisionKind.Pause, reason: PauseReason.PreconditionFailed }); }
   });
-  it("独立模拟清洗链完成末次 MZ，私存及重放保留库存和两份来源依据", async () => {
+  it("独立模拟清洗链完成末次 MZ，持久化状态及重放保留库存和两份来源依据", async () => {
     const env = await runtime(), actor = new CleanPositionExecutor(env.options), submit = vi.spyOn(env.port, "submit");
     try {
       const before = env.current(), inventories = env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id));

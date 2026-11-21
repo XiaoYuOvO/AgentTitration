@@ -109,7 +109,7 @@ function replay(env: Store) {
   return source;
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
-describe("清洗取液阀私存提交", () => {
+describe("清洗取液阀持久化状态提交", () => {
   it("实际下针成功后切阀，完整重放及重试保留清洗进度", async () => {
     const env = await reserved(true), draft = await settlement(env); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
     const after = env.current(), progress = after.task.value.progress;

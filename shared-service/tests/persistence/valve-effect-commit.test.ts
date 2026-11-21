@@ -80,7 +80,7 @@ function replay(bytes: Buffer) {
   return rebuilt;
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
-describe("阀两实体提交的私存重算与重放", () => {
+describe("阀两实体提交的持久化状态重算与重放", () => {
   it("完整阀事实链结算输出及泵阶段，完整重放保留去重身份", async () => {
     const state = await reserved(), before = views(state), saved = await evidence(state), draft = settlement(state, saved);
     expect((await state.writer.commit(draft)).status).toBe(WriteStatus.Durable);
@@ -123,7 +123,7 @@ describe("阀两实体提交的私存重算与重放", () => {
       if (draft.payload.observation.kind !== ObservationKind.Terminal) throw new Error("Terminal unavailable.");
       Reflect.set(draft.payload.observation.result, "result_code", TerminalCode.Unknown); Reflect.set(draft.payload.observation.result, "effect", Effect.Unknown);
     } } },
-  ])("$name 时只使用原私存事实并保留预留", async ({ edits }) => {
+  ])("$name 时只使用原持久化状态事实并保留预留", async ({ edits }) => {
     const state = await reserved(), saved = await evidence(state, edits), before = views(state), bytes = Buffer.from(state.files.bytes);
     expect((await state.writer.commit(settlement(state, saved))).status).toBe(WriteStatus.Rejected); expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes);
   });

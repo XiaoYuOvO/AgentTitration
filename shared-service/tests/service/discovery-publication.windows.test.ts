@@ -49,7 +49,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("at-discovery-publication-")) throw new Error("测试目录超出预期范围。");
     await rm(target, { recursive: true, force: true });
   }, 30000);
-  it("发布与原实例撤销成功，输入和公开副本不改变私存依据", async () => {
+  it("发布与原实例撤销成功，输入和公开副本不改变持久化状态依据", async () => {
     const original = structuredClone(discovery), publication = new DiscoveryPublication(session, discovery);
     discovery.service_instance_id = randomUUID();
     const exposed = publication.discovery;

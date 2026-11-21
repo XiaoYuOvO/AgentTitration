@@ -134,7 +134,7 @@ describe("滴定首次目标准备提交", () => {
     } finally { await env.close(); }
   });
 
-  it("合法Schema与hash的选量、预算、session、项目资源、目标及来源依赖篡改在私存和重放拒绝", async () => {
+  it("合法Schema与hash的选量、预算、session、项目资源、目标及来源依赖篡改在持久化状态和重放拒绝", async () => {
     const env = await setup(true);
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
@@ -162,7 +162,7 @@ describe("滴定首次目标准备提交", () => {
     } finally { await env.close(); }
   }, 60000);
 
-  it("同版本读取副本伪造内容与依赖仍由私存重算拒绝", async () => {
+  it("同版本读取副本伪造内容与依赖仍由持久化状态重算拒绝", async () => {
     const env = await setup();
     try {
       const before = views(env), input = env.current(), bytes = Buffer.from(env.files.bytes);

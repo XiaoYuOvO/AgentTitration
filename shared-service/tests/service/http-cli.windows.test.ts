@@ -45,7 +45,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实H
     expect((await env.records()).filter((record) => record.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
   }, 30_000);
 
-  it("真实HTTP认证及实例门禁先于登记，同请求复用原结果且跨用途共享实验名额", async () => {
+  it("真实HTTP认证及实例前置检查先于登记，同请求复用原结果且跨用途共享实验名额", async () => {
     const env = current(), request_id = randomUUID();
     const body = { ...env.plan, confirm: true, mock: true, request_id, service_instance_id: env.service_instance_id };
     const before = await businessHashes(env);

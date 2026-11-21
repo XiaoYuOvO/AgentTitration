@@ -13,7 +13,11 @@ import { createCleanDoneContext } from "./clean-done.js";
 
 export function createAddSourceContext(cleaned = true): ActionContext {
   const base = createCleanDoneContext(true);
-  if (cleaned) return { ...base, task: preCleanPositionPolicy.prepareAdvance(base, fixtureId(6100), { operation_id: fixtureId(6101) }).changes[0].replacement, now_ms: 10000 };
+  if (cleaned) {
+    const { changes: [task, device] } = preCleanPositionPolicy.prepareAdvance(base, fixtureId(6100), { operation_id: fixtureId(6101) });
+    if (!device) throw new Error("Pre-clean handoff requires a liquid path update.");
+    return { ...base, task: task.replacement, device: device.replacement, now_ms: 10000 };
+  }
   const definition = ValidatedTaskDefinition.create(base.task), parent = base.task.value.progress, path = base.device.value.liquid_path;
   if (!definition || !parent || path.knowledge !== StateCertainty.Known) throw new Error("Fixed empty add required.");
   const source = definition.snapshot.sources.find(value => value.kind === SourceContainerKind.Grid && value.grid.x === 0 && value.grid.y === 0);

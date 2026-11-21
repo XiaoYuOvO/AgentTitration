@@ -23,7 +23,7 @@ const cases = {
   mixedArgument: 'declare function candidateError(phase: number, code: string): void; candidateError(0, "KNOWN");',
   mixedMember: 'enum Code { Known = "KNOWN" }; declare function candidateError(phase: number, code: string): void; candidateError(0, Code.Known);',
   mixedAlias: 'declare function candidateError(phase: number, code: string): void; const value = "KNOWN"; candidateError(0, value);',
-  diagnostic: 'export function createNtRelativeFileApi() { const invalidate = (reason: string): void => { void reason; }; invalidate("原生调用失败。"); }',
+  unlistedReason: 'export function createFileSessionBackend() { const invalidate = (reason: string): void => { void reason; }; invalidate("读取失败。"); }',
   broad: 'enum Code { Known = "KNOWN" }; export type Failure = { code: Code | {} };',
   boxed: 'enum Code { Known = "KNOWN" }; export type Failure = { code: Code | String };',
   record: 'export type Failure = Record<"code", string>;',
@@ -89,7 +89,7 @@ describe("错误产生点与开放边界检查", () => {
     expect(inspect("objectCode", path)).toHaveLength(1);
     expect(inspect("annotatedObjectCode", path)).toHaveLength(1);
     expect(inspect("importedCode", path)).toHaveLength(1);
-    expect(inspect("diagnostic", "shared-service/src/infrastructure/platform/nt-relative-file.ts")).toEqual([]);
+    expect(inspect("unlistedReason", "shared-service/src/infrastructure/platform/file-session-backend.ts")).toHaveLength(2);
   });
   it("故障阶段的泛型约束也必须保持有限", () => {
     const path = "shared-service/src/infrastructure/platform/probe.ts";

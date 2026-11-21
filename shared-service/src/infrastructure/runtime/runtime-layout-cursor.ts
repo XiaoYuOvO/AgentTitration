@@ -1,14 +1,14 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import type { LayoutCursor } from "../../application/service-layout-query.js";
+import type { LayoutCursorCodec } from "../../application/service-layout-query.js";
 
-export class RuntimeLayoutCursor implements LayoutCursor {
+export class RuntimeLayoutCursorCodec implements LayoutCursorCodec {
   private readonly key = randomBytes(32);
 
-  write(scope: string, offset: number): string {
+  encode(scope: string, offset: number): string {
     return `${offset}.${this.signature(scope, offset)}`;
   }
 
-  read(scope: string, cursor: string): number | null {
+  decode(scope: string, cursor: string): number | null {
     const [raw, signature, extra] = cursor.split(".");
     const offset = Number(raw);
     if (extra !== undefined || !signature || !Number.isSafeInteger(offset) || offset < 1 || String(offset) !== raw) return null;

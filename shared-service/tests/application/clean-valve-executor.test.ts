@@ -128,7 +128,7 @@ describe("前置清洗取液阀发送执行器", () => {
       expect(actor.status().blocked).toBe(false); expect(submit).not.toHaveBeenCalled();
     } finally { await env.port.close(); }
   }, 30000);
-  it("预留同步前不发送，忙碌门禁及请求副本保持清洗身份", async () => {
+  it("预留同步前不发送，忙碌检查及请求副本保持清洗身份", async () => {
     const env = await setup(), actor = new CleanValveExecutor(env.options), submit = vi.spyOn(env.port, "submit"), entered = gate(), released = gate();
     try {
       const input = env.request(); env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Reserve) { entered.release(); await released.promise; } };

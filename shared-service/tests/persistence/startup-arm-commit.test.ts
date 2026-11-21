@@ -92,7 +92,7 @@ async function publishWithGate(env: StartupArmCommitStore, candidate: StartupArm
   } finally { released.release(); await pending; env.files.beforeSync = null; }
 }
 
-describe("启动ARM预留与结算的纯内存私存提交", () => {
+describe("启动ARM预留与结算的纯内存持久化状态提交", () => {
   it("Reserve与Settle均在sync后原子发布、同commit复用原回执，完整重放后交接原Inspect", async () => {
     const env = await createStartupArmCommitStore(), before = env.current();
     try {
@@ -183,7 +183,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
     } finally { await env.dispose(); }
   });
 
-  it("Reserve与Settle合法结构的预算、进度、设备、节点和键篡改均被私存与合法hash重放拒绝", async () => {
+  it("Reserve与Settle合法结构的预算、进度、设备、节点和键篡改均被持久化状态与合法hash重放拒绝", async () => {
     const env = await createStartupArmCommitStore();
     const edits: readonly ((copy: StartupArmDraft) => void)[] = [
       copy => { Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "1"); },

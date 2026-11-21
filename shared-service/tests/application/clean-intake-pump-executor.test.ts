@@ -223,7 +223,7 @@ describe("清洗原期限等待", () => {
       expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
     } finally { await env.port.close(); }
   }, 30000);
-  it("同步前保持原任务，忙碌门禁及请求副本保留身份", async () => {
+  it("同步前保持原任务，忙碌检查及请求副本保留身份", async () => {
     const env = await waitReady(), actor = new CleanWaitExecutor({ ...env.options, now: () => env.deadline }), entered = gate(), released = gate();
     try {
       const before = env.current(), request = env.waitRequest(); env.files.beforeSync = async () => { entered.release(); await released.promise; };
@@ -334,7 +334,7 @@ describe("清洗针筒取液发送执行器", () => {
       } finally { await water.port.close(); }
     } finally { await clean.port.close(); }
   }, 30000);
-  it("预留同步前不发送，忙碌门禁及请求副本保持清洗身份", async () => {
+  it("预留同步前不发送，忙碌检查及请求副本保持清洗身份", async () => {
     const env = await setup(), actor = new CleanIntakePumpExecutor(env.options), entered = gate(), released = gate(), submit = vi.spyOn(env.port, "submit");
     try {
       env.files.beforeSync = async () => { if (phase(env) === EffectCommitPhase.Reserve) { entered.release(); await released.promise; } };

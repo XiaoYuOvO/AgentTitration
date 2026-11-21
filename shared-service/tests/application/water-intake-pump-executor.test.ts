@@ -129,13 +129,13 @@ describe("针筒取液执行器", () => {
       expect(await actor.execute(request(env))).toMatchObject({ status: Status.Blocked, code }); expectReserved(env);
     } finally { await env.port.close(); }
   });
-  it.each(["task", "device", "inventory"])("预留刷盘后 %s 同版本内容变化时不派发", async entity => {
+  it.each(["task", "device", "inventory"])("预留刷盘后 %s 实体版本变化时不派发", async entity => {
     const env = await setup(), submit = vi.spyOn(env.port, "submit"); let changed = false;
     try {
       const store: SimulationBusinessPort = {
-        readTask(id) { const value = env.writer.readTask(id); return value && changed && entity === "task" ? { ...value, value: { ...value.value, updated_at: "2000-01-01T00:00:00.000Z" } } : value; },
-        readDevice(id) { const value = env.writer.readDevice(id); return value && changed && entity === "device" ? { ...value, value: { ...value.value, protocol_state_version: 999 } } : value; },
-        readInventory(id) { const value = env.writer.readInventory(id); return value && changed && entity === "inventory" ? { ...value, value: { ...value.value, reserved: { numerator: "1", denominator: "1" } } } : value; },
+        readTask(id) { const value = env.writer.readTask(id); return value && changed && entity === "task" ? { ...value, version: value.version + 1 } : value; },
+        readDevice(id) { const value = env.writer.readDevice(id); return value && changed && entity === "device" ? { ...value, version: value.version + 1 } : value; },
+        readInventory(id) { const value = env.writer.readInventory(id); return value && changed && entity === "inventory" ? { ...value, version: value.version + 1 } : value; },
         commit: draft => env.writer.commit(draft),
       };
       const actor = new WaterIntakePumpExecutor({ ...env.options, store }); env.files.beforeSync = async () => { changed = true; };

@@ -27,7 +27,7 @@ describe("管理与板查询结果", () => {
     } });
   });
 
-  it.each(["UNARMED", "IDLE", "RUNNING", "ABORTING", "HALTING", "HOLD", "FAULT"])("只校验模式枚举，不代替运行门禁：%s", (mode) => {
+  it.each(["UNARMED", "IDLE", "RUNNING", "ABORTING", "HALTING", "HOLD", "FAULT"])("只校验模式枚举，不代替运行前置检查：%s", (mode) => {
     expect(decode(NativeOperation.Arm, "OK", `NONE,N,SW,1,${mode}`).ok).toBe(true);
   });
   it.each(["NONE", "HOME", "MANUAL", "UNKNOWN"])("参考值未知时保留 null：%s", (ref_kind) => {

@@ -128,7 +128,7 @@ describe("本地等待任务串行提交", () => {
     expect((await h.runner.execute(advance())).status).toBe("published");
   });
 
-  it.each(["epoch", "closed"] as const)("提交期间门禁 %s 变化使旧回执失效", async (change) => {
+  it.each(["epoch", "closed"] as const)("提交期间前置检查 %s 变化使旧回执失效", async (change) => {
     const h = setup(), original = h.runner.status().task, entered = deferred<void>(), durable = deferred<CommitResult>();
     h.commit.mockImplementationOnce(async () => { entered.resolve(); return durable.promise; });
     const pending = h.runner.execute(advance());

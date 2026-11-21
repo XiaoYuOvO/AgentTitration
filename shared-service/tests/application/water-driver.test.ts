@@ -150,11 +150,11 @@ describe("完整加水动作驱动", { timeout: 60000 }, () => {
       const sends = submit.mock.calls.length; expect(await env.actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.DriverBlocked }); expect(submit).toHaveBeenCalledTimes(sends);
     } finally { await env.close(); }
   });
-  it("准备发布后设备同版本内容变化时阻塞派发", async () => {
+  it("准备发布后设备版本变化时阻塞派发", async () => {
     const env = await setup(), submit = vi.spyOn(env.port, "submit"); let changed = false;
     try {
       const store: SimulationBusinessPort = { readTask: id => env.writer.readTask(id), readInventory: id => env.writer.readInventory(id),
-        readDevice(id) { const device = env.writer.readDevice(id); return device && changed ? { ...device, value: { ...device.value, protocol_state_version: 999 } } : device; },
+        readDevice(id) { const device = env.writer.readDevice(id); return device && changed ? { ...device, version: device.version + 1 } : device; },
         async commit(draft) { const result = await env.writer.commit(draft); changed = true; return result; } };
       expect(await new WaterDriver({ ...env.options, store }).execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.StateChanged }); expect(submit).not.toHaveBeenCalled();
     } finally { await env.close(); }

@@ -10,6 +10,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { CleanPositionError } from "../../src/application/actions/pre-clean-context.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -96,7 +97,7 @@ describe("前置清洗定位纯进度提交", () => {
     const input = zeroContext(), progress = input.task.value.progress;
     if (progress?.action !== ActionType.Add || progress.completed) throw new Error("Active add required.");
     expect(() => draft({ ...input, task: { ...input.task, value: { ...input.task.value, progress: { ...progress, stage: AddStage.Source, clean_progress: null } } } })).toThrow();
-    expect(() => draft(createActionContext())).toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.InvalidState }));
+    expect(() => draft(createActionContext())).toThrow(CleanPositionError);
   });
   it("旧设备版本不能推进清洗位置", async () => {
     const { writer, files, context } = await setup(), candidate = draft(context), bytes = Buffer.from(files.bytes);

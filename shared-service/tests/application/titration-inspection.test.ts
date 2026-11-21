@@ -110,7 +110,7 @@ describe("滴定初始进度与首次检查", () => {
     }
   });
 
-  it("缺失资源、项目版本、模型标签或来源批次均在资源门禁拒绝", () => {
+  it("缺失资源、项目版本、模型标签或来源批次均在资源前置检查拒绝", () => {
     const input = running(), fixedResources = resources(input), project = fixedResources.projects[0]!, model = fixedResources.models[0]!, batch = fixedResources.batches[0]!;
     const { acceptance_resources: _resources, ...withoutResources } = input.task.value;
     const changed = [

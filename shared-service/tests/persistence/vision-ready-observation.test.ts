@@ -121,7 +121,7 @@ describe("可信视觉就绪事实持久化", () => {
     active.session.release(visionBindingId); wrong.session.release(wrong.request.binding_id);
   });
 
-  it("会话从已改设备版本完成真实就绪，writer私存原实体仍拒绝", async () => {
+  it("会话从已改设备版本完成真实就绪，writer持久化状态原实体仍拒绝", async () => {
     const env = await setup(), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);
     const changed = { ...env.current(), device: { ...before.device, version: before.device.version + 1 } };
     const observation = createVisionObservationSession(env, visionBindingId, {}, () => changed);
@@ -193,7 +193,7 @@ describe("可信视觉就绪事实持久化", () => {
     first.session.release(visionBindingId); next.session.release(nextId);
   });
 
-  it("recordFact和commit伪装视觉事实拒绝，公开结果与回执副本突变不影响私存", async () => {
+  it("recordFact和commit伪装视觉事实拒绝，公开结果与回执副本突变不影响持久化状态", async () => {
     const env = await setup(), observation = await prepared(env), candidate = draft(observation.ready), bytes = Buffer.from(env.files.bytes);
     expect(createValidator(VisionReadyObservationDraftSchema)(candidate).valid).toBe(true);
     expect((await env.writer.recordFact(candidate as unknown as Parameters<AuthoritativeJournalStore["recordFact"]>[0])).status).toBe(WriteStatus.Rejected);
@@ -247,7 +247,7 @@ describe("可信视觉就绪事实持久化", () => {
     expect(visionObservationViews(env)).toEqual(before); observation.session.release(visionBindingId);
   });
 
-  it("正式恢复保留就绪历史及空dose，恢复门和恢复后私存均拒绝旧真实会话", async () => {
+  it("正式恢复保留就绪历史及空dose，恢复门和恢复后持久化状态均拒绝旧真实会话", async () => {
     const env = await setup(), observation = await prepared(env);
     expect((await env.writer.recordVisionReady(observation.session, visionBindingId)).status).toBe(WriteStatus.Durable);
     const before = visionObservationViews(env), source = replayVisionObservation(env, env.files.bytes, 2);

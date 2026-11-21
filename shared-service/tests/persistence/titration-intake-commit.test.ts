@@ -136,7 +136,7 @@ describe("滴定首次来源准备提交", () => {
     expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable); expectReplay(env);
   });
 
-  it("同版本读取副本伪造库存仍由私存当前库存重算拒绝", async () => {
+  it("同版本读取副本伪造库存仍由持久化状态当前库存重算拒绝", async () => {
     const env = await setup(), before = env.current(), input = env.current(), inventory = input.inventories.find(value => value.entity_id === fixtureId(41))!;
     Reflect.set(inventory.value, "remaining", { numerator: "25", denominator: "1" }); const forged = draft(env, input), bytes = Buffer.from(env.files.bytes);
     expect(progress(forged).transfer_progress?.selected_steps).toBe("1"); expect(createValidator(TitrationIntakeDraftSchema)(forged).valid).toBe(true);

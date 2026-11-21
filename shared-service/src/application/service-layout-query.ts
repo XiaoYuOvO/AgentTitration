@@ -27,11 +27,11 @@ function page(snapshot: SimulationSnapshot, offset: number, limit: number) {
   return { sources: selectedSources, layout: selectedLayout, total: start };
 }
 
-export interface LayoutCursor {
-  write(scope: string, offset: number): string;
-  read(scope: string, cursor: string): number | null;
+export interface LayoutCursorCodec {
+  encode(scope: string, offset: number): string;
+  decode(scope: string, cursor: string): number | null;
 }
-export type LayoutQueryOptions = Readonly<{ page_default: number; page_max: number; cursor: LayoutCursor }>;
+export type LayoutQueryOptions = Readonly<{ page_default: number; page_max: number; cursor: LayoutCursorCodec }>;
 
 export class ServiceLayoutQuery extends ServiceQuery<ServiceOperation.LayoutGet> {
 
@@ -58,12 +58,12 @@ export class ServiceLayoutQuery extends ServiceQuery<ServiceOperation.LayoutGet>
     catch { return undefined; }
   }
 
-  private readPage(codec: LayoutCursor, principal: Principal, task_id: string | null, snapshot: SimulationSnapshot, limit: number,
+  private readPage(codec: LayoutCursorCodec, principal: Principal, task_id: string | null, snapshot: SimulationSnapshot, limit: number,
     cursor?: string): QueryResult<LayoutPage> {
     const scope = JSON.stringify([this.options.service_instance_id, principal.purpose, principal.credential_version, task_id, snapshot.content_hash]);
-    const offset = cursor === undefined ? 0 : codec.read(scope, cursor);
+    const offset = cursor === undefined ? 0 : codec.decode(scope, cursor);
     if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "布局游标无效或已失效。");
     const { total, ...data } = page(snapshot, offset, limit), next = offset + limit;
-    return { status: QueryStatus.Ok, data: { task_id, ...data, next_cursor: next < total ? codec.write(scope, next) : null } };
+    return { status: QueryStatus.Ok, data: { task_id, ...data, next_cursor: next < total ? codec.encode(scope, next) : null } };
   }
 }

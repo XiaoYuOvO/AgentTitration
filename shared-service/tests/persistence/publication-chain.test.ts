@@ -115,7 +115,7 @@ describe("连续不可变发布记录", () => {
     expect(() => readPublicationRecord(Buffer.alloc(PUBLICATION_RECORD_FILE_LIMIT + 1)))
       .toThrowError(expect.objectContaining({ code: PublicationReadCode.PublicationLimit }));
   });
-  it("输入字节和返回副本均不能修改私存链尾", () => {
+  it("输入字节和返回副本均不能修改持久化状态链尾", () => {
     const root = line(manifest(0)), cursor = new PublicationChainCursor(root), first = encodePublicationRecord(body(cursor.snapshot(), manifest(1))).bytes;
     root.fill(120);
     const selected = cursor.consume(first), second = encodePublicationRecord(body(selected, manifest(2))).bytes;

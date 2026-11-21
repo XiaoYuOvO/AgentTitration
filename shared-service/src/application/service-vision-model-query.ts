@@ -23,12 +23,12 @@ export class VisionModelsListQuery extends ServiceQuery<ServiceOperation.VisionM
     const { limit = pagination.page_default, cursor } = checked.value;
     if (limit > pagination.page_max) return rejected(ApiErrorCode.InvalidRequest, "模型目录页条数超出允许范围。");
     const scope = JSON.stringify([ServiceOperation.VisionModelsList, this.options.service_instance_id, principal.purpose, principal.credential_version]);
-    const offset = cursor === undefined ? 0 : pagination.cursor.read(scope, cursor);
+    const offset = cursor === undefined ? 0 : pagination.cursor.decode(scope, cursor);
     if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "模型目录游标无效或已失效。");
     const { models } = this.options.resources().resources;
     const end = offset + limit;
     const items = models.slice(offset, end).map(({ labels, ...model }) => ({ ...model, label_count: labels.length }));
-    return { status: QueryStatus.Ok, data: { items, next_cursor: end < models.length ? pagination.cursor.write(scope, end) : null } };
+    return { status: QueryStatus.Ok, data: { items, next_cursor: end < models.length ? pagination.cursor.encode(scope, end) : null } };
   }
 }
 

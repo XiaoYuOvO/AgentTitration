@@ -1224,6 +1224,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     else preload.searchParams.set("position-control", command === NativeOperation.MoveXy ? "move" : "intake-lift");
     const running = cli(["service", "run", "--runtime", runtime], true, preload.href), found = await discovery(runtime, running);
     await ready(found, token);
+    const vision = launchSimulatedVision(runtime, 5);
+    children.add(vision.child);
+    vision.child.once("close", () => children.delete(vision.child));
+    await vision.ready;
     const registration = once(running.child, "message", { signal: AbortSignal.timeout(40000) });
     const file = join(runtime, "titration-intake.json");
     await writeFile(file, JSON.stringify(plan));
@@ -1240,10 +1244,6 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(settled).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: "0", reserved_steps: "0" }],
       progress: { dose_epoch: null, transfer_progress: { stage, confirmed_steps } } });
     if (pausing) {
-      const vision = launchSimulatedVision(runtime, 5);
-      children.add(vision.child);
-      vision.child.once("close", () => children.delete(vision.child));
-      await vision.ready;
       await controlTask(runtime, found, "resume", settled, TaskStatus.Running);
       await task(found, token, task_id, TaskStatus.Succeeded, 35000);
     }

@@ -51,7 +51,7 @@ describe("NativeCommand 参数", () => {
     expect(registry().decode(operation, data)).toEqual({ ok: false, reason: "BAD_ARGUMENT" });
   });
 
-  it("结构解析不代替运动门禁、行程和已验证速度范围", () => {
+  it("结构解析不代替运动前置检查、行程和已验证速度范围", () => {
     expect(registry().decode("PMOVE", "UV,-2147483648,0,1,0,1").ok).toBe(true);
   });
 

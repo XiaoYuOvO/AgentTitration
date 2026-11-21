@@ -113,7 +113,7 @@ describe("首次视觉窗口持久化", () => {
     expect(env.writer.readLatestVisionWindow(before.task.entity_id)).toBeNull(); env.session.release(visionBindingId);
   });
 
-  it("缺少私存事实、旧绑定和已改变实体的真实会话均拒绝", async () => {
+  it("缺少持久化状态事实、旧绑定和已改变实体的真实会话均拒绝", async () => {
     const env = await restoreVisionObservationJournal(runtimes[0]!.seed), observation = createVisionObservationSession(env);
     await observation.session.prepare(observation.request);
     const identity = visionWindowIdentity(), bytes = Buffer.from(env.files.bytes);
@@ -228,7 +228,7 @@ describe("首次视觉窗口持久化", () => {
     expect(visionObservationViews(env)).toEqual(before); env.session.release(visionBindingId);
   });
 
-  it("私存只接受latest Ready，每binding结算一次、nonce唯一，fork复制窗口索引", async () => {
+  it("持久化状态只接受latest Ready，每binding结算一次、nonce唯一，fork复制窗口索引", async () => {
     const env = await setup(), input = env.current(), first = prepareVisionWindowCommit(input, env.saved, env.identity);
     const entities = new Map<string, SimulationBusinessEntity>([[`task/${input.task.entity_id}`, input.task], [`device/${input.device.entity_id}`, input.device]]);
     const ledger = new TitrationVisionState(), segments = new TitrationSegmentLedger();

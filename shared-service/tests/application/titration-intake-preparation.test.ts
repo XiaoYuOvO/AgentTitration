@@ -99,7 +99,7 @@ describe("滴定首次来源准备", () => {
     failure({ ...base, now_ms: base.now_ms - 1 }, Code.InvalidState);
   });
 
-  it("进度预算、修订、会话及固定项目资源门禁复用原检查规则", async () => {
+  it("进度预算、修订、会话及固定项目资源前置检查复用原检查规则", async () => {
     const base = await fixture();
     for (const patch of [{ budget_nl: "576" }, { used_steps: "1" }, { reserved_steps: "1" }, { plan_revision: 2 }, { vision_session_id: "invalid" }]) {
       const input = structuredClone(base); Object.assign(parent(input), patch); failure(input, Code.InvalidState);

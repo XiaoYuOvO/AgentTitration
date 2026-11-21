@@ -28,7 +28,7 @@ function rehash(value: ReturnType<typeof fixture>) {
 }
 
 describe("完整受理资源组合入口", () => {
-  it("串联结构、快照、资源哈希和纯门禁，预览通过不开放滴定受理", () => {
+  it("串联结构、快照、资源哈希和纯前置检查，预览通过不开放滴定受理", () => {
     const value = fixture();
     const result = prepareTaskAcceptanceResources(value);
     if (!result.valid) throw new Error(JSON.stringify(result.issues));

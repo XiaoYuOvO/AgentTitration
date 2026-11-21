@@ -21,13 +21,13 @@ import { TitrationSegmentError, TitrationSegmentErrorCode as Code } from "../tit
 import { nextTitrationIntakeVersion as next } from "../titration/titration-intake-context.js";
 
 type Input = Pick<TitrationVisionInput, "task" | "device">;
-export type SavedRefillValve = Readonly<{ draft: SimulationValveEffectDraft; receipt: DurableReceipt }>;
+export type SavedRefillValve = Readonly<{ commit: SimulationValveEffectDraft; receipt: DurableReceipt }>;
 const validCommit = createValidator(RefillVisionWindowDraftSchema);
 const validValve = createValidator(SimulationValveEffectDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
 function readyActionProgress(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
-  check(validValve(valve.draft).valid && valve.draft.payload.phase === EffectCommitPhase.Settle);
-  check(matchesPublishedEntity(input.task, valve.draft.changes[0].replacement) && matchesPublishedEntity(input.device, valve.draft.changes[1].replacement));
+  check(validValve(valve.commit).valid && valve.commit.payload.phase === EffectCommitPhase.Settle);
+  check(matchesPublishedEntity(input.task, valve.commit.changes[0].replacement) && matchesPublishedEntity(input.device, valve.commit.changes[1].replacement));
   check(valve.receipt.storage_epoch === refill.receipt.storage_epoch && valve.receipt.record_seq > refill.receipt.record_seq);
   const actionProgress = input.task.value.progress, started = refill.commit.changes[0].replacement.value.progress;
   check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.stage === TitrationStage.Refill && actionProgress.refill_stage === RefillStage.Done);
@@ -66,7 +66,7 @@ export function prepareRefillVisionWindowCommit(input: Input, refill: SavedTitra
   const checked = validCommit({ event_type: JournalEventType.VisionContextCommitted, commit_id: identity.commit_id,
     correlation: { task_id: task.entity_id, action_id: binding.action_id, vision_session_id: binding.vision_session_id, operation_id: identity.operation_id },
     payload: { operation: VisionContextOperation.RefillWindow, action_result: null, binding, refill_request_id: request.request_id,
-      refill_event_id: refill.receipt.event_id, valve_operation_id: valve.draft.correlation.operation_id, settlement_event_id: valve.receipt.event_id,
+      refill_event_id: refill.receipt.event_id, valve_operation_id: valve.commit.correlation.operation_id, settlement_event_id: valve.receipt.event_id,
       dose_epoch: identity.dose_epoch, now_ms: identity.now_ms }, input_event_ids: [refill.receipt.event_id, valve.receipt.event_id],
     settlement_keys: [refillVisionWindowSettlementKey(refill.receipt.event_id)], changes: [{ entity_kind: task.entity_kind, entity_id: task.entity_id,
       expected_version: task.version, replacement }] });

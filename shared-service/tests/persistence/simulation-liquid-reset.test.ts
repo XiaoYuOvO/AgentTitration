@@ -74,7 +74,7 @@ describe("模拟会话液路重置声明", () => {
     const bytes = Buffer.from(env.files.bytes); expect(await env.writer.commit(draft)).toMatchObject({ status: WriteStatus.AlreadyCommitted, receipt: result.receipt }); expect(env.files.bytes).toEqual(bytes);
     const repeated = prepareSimulationLiquidReset(input(env)); expect((await env.writer.commit(repeated)).status).toBe(WriteStatus.Rejected); expectReplayReject(env, repeated);
   });
-  it("同步前旧候选仍可见，刷盘后一起发布设备和代次门禁", async () => {
+  it("同步前旧候选仍可见，刷盘后一起发布设备和代次前置检查", async () => {
     const env = await setup(), before = views(env), entered = gate(), released = gate(), draft = prepareSimulationLiquidReset(input(env));
     env.files.beforeSync = async () => { entered.release(); await released.promise; };
     try { const pending = env.writer.commit(draft); await entered.promise; expect(views(env)).toEqual(before);
@@ -104,7 +104,7 @@ describe("模拟会话液路重置声明", () => {
     expect(records.some(record => record.event_type === JournalEventType.SimulationLiquidReset)).toBe(false);
     const source = replay(env); expect(source.readTask(accepted.entity_id)).toEqual(accepted); expect(source.readDevice(before.device.entity_id)).toEqual(before.device);
   });
-  it.each([false, true])("私存复核拒绝省略的占用前提（库存占用=%s）", async stock => {
+  it.each([false, true])("持久化状态复核拒绝省略的占用前提（库存占用=%s）", async stock => {
     const env = await setup(!stock, stock), current = input(env), before = views(env), bytes = Buffer.from(env.files.bytes);
     expect(() => prepareSimulationLiquidReset(current)).toThrow();
     const forged = prepareSimulationLiquidReset({ ...current, unfinished_task_ids: [], inventories: [] });
@@ -124,7 +124,7 @@ describe("模拟会话液路重置声明", () => {
     expect(() => encoded(env, draft, randomUUID())).toThrow(); expect(createValidator(SimulationLiquidResetDraftSchema)({ ...draft, correlation: { ...draft.correlation, pico_request_id: 7 } }).valid).toBe(false);
     expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });
-  it("同代次门禁经重放与fork保留，副本发布不改变原索引", async () => {
+  it("同代次前置检查经重放与fork保留，副本发布不改变原索引", async () => {
     const env = await setup(), source = replay(env), boundary = source.status().last_verified_boundary!;
     const state = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, randomUUID()).business, copy = state.fork(), draft = prepareSimulationLiquidReset(input(env));
     const prepared = copy.prepare(snapshotBusinessCommit(draft, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);

@@ -36,7 +36,7 @@ describe("CLI 参数消费与拒绝顺序", () => {
     expect(console.log).toHaveBeenLastCalledWith(JSON.stringify({ kind: "failure", code: "CONFIRMATION_REQUIRED" }));
     expect(createLocalServiceClient).not.toHaveBeenCalled();
   });
-  it.each([["--confirm"], ["--confirm", "true"], ["--confirm=true"]])("确认通过后保留模拟模式门禁：%j", async (...confirm) => {
+  it.each([["--confirm"], ["--confirm", "true"], ["--confirm=true"]])("确认通过后保留模拟模式前置检查：%j", async (...confirm) => {
     expect(await runCli(["task", "submit", "--runtime=.", ...confirm, "--mock=false"])).toBe(1);
     expect(console.log).toHaveBeenLastCalledWith(JSON.stringify({ kind: "failure", code: "UNSUPPORTED_MODE" }));
     expect(createLocalServiceClient).not.toHaveBeenCalled();

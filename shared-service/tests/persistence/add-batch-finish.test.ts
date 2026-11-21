@@ -74,7 +74,7 @@ describe("添加首次排液批次收尾提交与重放", () => {
       }
     } finally { await env.port.close(); }
   }, 60000);
-  it("设备版本、完成传输节点或清洗节点失配在私存及重放中拒绝", async () => {
+  it("设备版本、完成传输节点或清洗节点失配在持久化状态及重放中拒绝", async () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);

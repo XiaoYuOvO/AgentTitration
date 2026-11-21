@@ -107,7 +107,7 @@ describe("添加首次来源定位发送与重放", () => {
       expect(submit).not.toHaveBeenCalled(); expect(env.files.bytes).toEqual(bytes);
     } finally { await env.port.close(); }
   }, 60000);
-  it("使用当前任务版本的旧查询锚点仍被私存拒绝", async () => {
+  it("使用当前任务版本的旧查询锚点仍被写入器拒绝", async () => {
     const env = await setup();
     try {
       await env.advance(); const old = env.queryRequest(); expect((await env.query.execute(old)).status).toBe(Status.Succeeded); await env.motion();

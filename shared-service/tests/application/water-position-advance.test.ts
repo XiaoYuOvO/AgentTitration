@@ -120,7 +120,7 @@ describe("加水定位零位移推进", () => {
     expect(env.files.bytes).toEqual(bytes); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted);
   });
-  it("同步前保留旧任务并共用忙碌门禁，成功后发布", async () => {
+  it("同步前保留旧任务并共用忙碌检查，成功后发布", async () => {
     const env = await setup(), entered = gate(), released = gate(), before = env.context.task;
     env.files.beforeSync = async () => { entered.release(); await released.promise; };
     const pending = env.executor.advance(request(before));

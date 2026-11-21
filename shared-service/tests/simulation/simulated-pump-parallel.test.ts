@@ -52,7 +52,7 @@ describe("模拟同板双泵PAR", () => {
     ["-200000,1080,2,3,1000", "100000,1080,2,1,1000", "BAD_ARGUMENT"],
     ["-200000,1080,2,2,1000", "100000,1080,2,0,1000", "VERSION_MISMATCH"],
     ["-200001,1080,2,3,1000", "100000,1080,2,0,1000", "OUT_OF_RANGE"],
-  ])("成员门禁拒绝整组并保留两个泵：%s/%s", (syringe, water, reason) => {
+  ])("成员前置检查拒绝整组并保留两个泵：%s/%s", (syringe, water, reason) => {
     const { query, take } = ready(); query(5, "PAR", pair(syringe, water));
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 5, code: "REJECTED", data: `${reason},N,SW` }));
     query(6, "STATE", "SYRINGE");
@@ -60,7 +60,7 @@ describe("模拟同板双泵PAR", () => {
     query(7, "STATE", "WATER");
     expect(take()[1]).toBe(wire({ kind: FrameKind.R, id: 7, code: "OK", data: "NONE,N,SW,7,2,MANUAL,0,0,COMMAND,?,0,0,NONE" }));
   });
-  it("两成员为零步时仍通过门禁并返回各自无运动结果", () => {
+  it("两成员为零步时仍通过前置检查并返回各自无运动结果", () => {
     const { pico, query, take } = ready(); query(5, "PAR", pair("0,1080,2,3,1000", "0,1080,2,0,1000")); take(); pico.tick(100);
     expect(take()).toEqual([wire({ kind: FrameKind.R, id: 5, code: "OK", data: "NONE,N,SW;2;0,PMOVE,TERMINAL,OK,NONE,N,SW,4,0,0,0;1,PMOVE,TERMINAL,OK,NONE,N,SW,4,0,0,0" })]);
   });

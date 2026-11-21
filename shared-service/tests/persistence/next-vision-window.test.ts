@@ -387,7 +387,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
     } finally { env.session.release(env.binding_id); }
   });
 
-  it("合法DTO、公开段副本、伪造会话与失效连接不能代替私存因果链", async () => {
+  it("合法DTO、公开段副本、伪造会话与失效连接不能代替持久化状态因果链", async () => {
     const env = await settledPrefix(), nextIdentity = identity(env), before = visionObservationViews(env), bytes = Buffer.from(env.files.bytes);
     const draft = prepareNextVisionWindowCommit(env.current(), env.saved, nextIdentity), request_id = chains[0]!.first_input.request.request_id;
     try {
