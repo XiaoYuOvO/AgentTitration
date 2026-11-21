@@ -11,12 +11,12 @@ import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../co
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { AddDispenseValveExecutor } from "../../src/application/tasks/add-dispense-valve-executor.js";
-import { AddIntakeValveExecutor } from "../../src/application/tasks/add-intake-valve-executor.js";
-import { CleanValveExecutor } from "../../src/application/tasks/clean-valve-executor.js";
+import { AddDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { AddIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
+import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

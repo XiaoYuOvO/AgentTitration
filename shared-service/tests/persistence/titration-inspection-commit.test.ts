@@ -9,7 +9,7 @@ import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contract
 import { TitrationInspectionDraftSchema, TitrationInspectionRecordSchema } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationInspectionDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration-inspection-commit.js";
+import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration/titration-inspection-commit.js";
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

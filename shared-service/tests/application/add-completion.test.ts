@@ -7,8 +7,8 @@ import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { completeAddTaskCommit } from "../../src/application/tasks/add-completion.js";
-import { AddIntakeErrorCode as Code } from "../../src/application/tasks/add-intake-context.js";
+import { completeAddTaskCommit } from "../../src/application/tasks/transfer/add-completion.js";
+import { AddIntakeErrorCode as Code } from "../../src/application/tasks/transfer/add-intake-context.js";
 import { createAddCompletionContext as fixture, completionIdentity } from "../fixtures/add-completion.js";
 import { fixtureId } from "../fixtures/action-context.js";
 

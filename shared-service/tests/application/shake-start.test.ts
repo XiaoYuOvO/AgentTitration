@@ -5,11 +5,11 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
-import { ShakeDriver } from "../../src/application/tasks/shake-driver.js";
-import { ShakeDriverCode, ShakeDriverStatus } from "../../src/application/tasks/shake-driver-execution.js";
-import { WaterPositionExecutionCode } from "../../src/application/tasks/water-position-execution.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { shakePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { ShakeDriver } from "../../src/application/tasks/actions/shake-driver.js";
+import { ShakeDriverCode, ShakeDriverStatus } from "../../src/application/tasks/actions/shake-driver-execution.js";
+import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -71,7 +71,7 @@ describe("振荡Accepted首次预留原子启动", () => {
     const env = await setup();
     try {
       const before = views(env), identity = { unit_id: randomUUID(), operation_id: randomUUID() };
-      const reservation = createPositionReservation({ ...before, now_ms: 1500, execution_identity: identity, parent_node_id: fixtureId(202) });
+      const reservation = shakePositionPolicy.createReservation({ ...before, now_ms: 1500, execution_identity: identity, parent_node_id: fixtureId(202) });
       const draft = positionEffectDraft(reservation.reservation, randomUUID(), { task_id: before.task.entity_id, action_id: before.task.value.action_ids[0]!,
         ...identity, member_index: 0, communication_generation: before.device.value.communication_generation! }, 1500), forged = structuredClone(draft);
       if (origin) Reflect.set(forged.changes[0].replacement.value.progress!, "origin_steps", 201);

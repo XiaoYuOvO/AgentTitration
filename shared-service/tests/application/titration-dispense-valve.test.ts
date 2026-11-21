@@ -9,8 +9,8 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TitrationDispenseValveContext } from "../../src/application/actions/titration-dispense-valve-context.js";
 import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
-import { TitrationDispenseValveReservation } from "../../src/application/tasks/titration-dispense-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { TitrationDispenseValveReservation } from "../../src/application/tasks/titration/titration-dispense-valve-transition.js";
+import { titrationDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -31,7 +31,7 @@ describe("滴定目标排液阀候选", () => {
     const fixed = ValidatedTaskDefinition.create(input.task)!, context = TitrationDispenseValveContext.create(input, fixed), reservation = TitrationDispenseValveReservation.create(input, fixed), pending = current(input, reservation);
     expect(context.target.progress).toEqual(parent(input)); expect(context.task).toEqual(input.task); expect(context.device).toEqual(input.device);
     expect(context.dependencies()).toEqual(parent(input).dependency_versions); expect(parent(input).dependency_versions.sources).toHaveLength(completed ? 1 : 0);
-    expect(createValveReservation(input).reservation).toEqual(reservation.reservation); expect(reservation.resources).toEqual([DeviceResource.Valve]);
+    expect(titrationDispenseValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation); expect(reservation.resources).toEqual([DeviceResource.Valve]);
     expect(reservation.unit).toMatchObject({ command: { operation: NativeOperation.Valve, params: { pulse_width_us: 1600, settle_ms: 650 } },
       next_progress: { stage: TitrationStage.Vision, transfer_progress: { stage: TransferStage.Done, selected_steps: "0", confirmed_steps: "0", pending_unit_id: null } } });
     expect(pending.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: TitrationStage.Target, pending_unit_id: reservation.unit.unit_id,
@@ -57,7 +57,7 @@ describe("滴定目标排液阀候选", () => {
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "0", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "49", denominator: "2" }),
       (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1)]) {
-      const input = structuredClone(base); edit(input); expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      const input = structuredClone(base); edit(input); expect(() => titrationDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
   });
   it("固定初值拒绝非零selected、预算占用和已开放窗口", async () => {
@@ -66,19 +66,19 @@ describe("滴定目标排液阀候选", () => {
       (input: Input) => Reflect.set(input.task.value.budgets[0]!, "reserved_steps", "1"),
       (input: Input) => Reflect.set(parent(input), "budget_nl", "576"),
       (input: Input) => Reflect.set(parent(input), "dose_epoch", fixtureId(7202))]) {
-      const input = structuredClone(base); edit(input); expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+      const input = structuredClone(base); edit(input); expect(() => titrationDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     }
   });
   it("缺失或相同输出配置及非Target/Valve阶段拒绝切阀", async () => {
     const base = await fixture();
     for (const input of [configured(structuredClone(base), undefined), configured(structuredClone(base), { intake_us: 500, dispense_us: 500, settle_ms: 0 })])
-      expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      expect(() => titrationDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     for (const stage of [TitrationStage.Source, TitrationStage.Vision]) {
       const input = structuredClone(base); Reflect.set(parent(input), "stage", stage);
       expect(() => TitrationDispenseValveReservation.create(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
     }
     const input = structuredClone(base); Reflect.set(parent(input).transfer_progress!, "stage", TransferStage.Lower);
-    expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+    expect(() => titrationDispenseValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
   });
   it("错误输出、旧阀版本、稳定时长不足和UNKNOWN不能结算", async () => {
     const input = await fixture(), reservation = TitrationDispenseValveReservation.create(input), pending = current(input, reservation), good = saved(reservation), observation = good.fact.observation;

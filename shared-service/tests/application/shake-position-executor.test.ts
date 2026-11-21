@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ShakeStage } from "../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { PositionExecutionRequest } from "../../src/application/tasks/position-execution.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import type { PositionExecutionRequest } from "../../src/application/tasks/primitives/position-execution.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { shakeRuntime as setup, shakeSegment as segment } from "../fixtures/shake-runtime.js";

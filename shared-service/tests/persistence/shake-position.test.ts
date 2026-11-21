@@ -9,8 +9,8 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { shakePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { createShakePositionContext as fixture } from "../fixtures/shake-position.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -36,7 +36,7 @@ function current(state: State, now_ms = 1500) {
 }
 function candidate(state: State, ordinal = 1) {
   const input = current(state), execution_identity = { unit_id: fixtureId(9200 + ordinal), operation_id: fixtureId(9300 + ordinal) };
-  const reservation = createPositionReservation({ ...input, execution_identity }), unit = reservation.unit;
+  const reservation = shakePositionPolicy.createReservation({ ...input, execution_identity }), unit = reservation.unit;
   const correlation = { ...execution_identity, task_id: input.task.entity_id, action_id: unit.next_progress.action_id };
   const draft = positionEffectDraft(reservation.reservation, fixtureId(9400 + ordinal), correlation, input.now_ms);
   return { reservation, correlation, draft, ordinal };
@@ -91,8 +91,8 @@ describe("振荡固定起点与持久化往返", () => {
       expect(progress).toMatchObject({ stage: ShakeStage.Dwell, cycle_index: cycle, origin_steps: 200, pending_unit_id: null });
       const deadline = Date.parse(progress.deadline_at), advance_id = fixtureId(9700 + cycle), trace = { operation_id: fixtureId(9800 + cycle) };
       expect(deadline).toBe(2025 + cycle * 1000);
-      expect(() => preparePositionAdvance({ ...dwell, now_ms: deadline - 1 }, advance_id, trace)).toThrow();
-      const advance = preparePositionAdvance({ ...dwell, now_ms: deadline }, advance_id, trace);
+      expect(() => shakePositionPolicy.prepareAdvance({ ...dwell, now_ms: deadline - 1 }, advance_id, trace)).toThrow();
+      const advance = shakePositionPolicy.prepareAdvance({ ...dwell, now_ms: deadline }, advance_id, trace);
       expect((await state.writer.commit(advance)).status).toBe(WriteStatus.Durable);
       expect(current(state).device).toEqual(dwell.device);
       const back = candidate(state, cycle * 2 + 2);
@@ -136,8 +136,8 @@ describe("振荡固定起点与持久化往返", () => {
   it("旧进度可读取但缺少固定起点的活动阶段不能重新锚定", () => {
     const input = fixture(), { origin_steps: _origin, ...legacy } = input.task.value.progress;
     expect(createValidator(ShakeProgressSchema)(legacy).valid).toBe(true);
-    expect(createPositionReservation({ ...input, task: { ...input.task, value: { ...input.task.value, progress: legacy } } }).unit.next_progress).toMatchObject({ origin_steps: 200 });
-    expect(() => createPositionReservation({ ...input, task: { ...input.task, value: { ...input.task.value,
+    expect(shakePositionPolicy.createReservation({ ...input, task: { ...input.task, value: { ...input.task.value, progress: legacy } } }).unit.next_progress).toMatchObject({ origin_steps: 200 });
+    expect(() => shakePositionPolicy.createReservation({ ...input, task: { ...input.task, value: { ...input.task.value,
       progress: { ...legacy, stage: ShakeStage.Outward } } } })).toThrow();
   });
 });

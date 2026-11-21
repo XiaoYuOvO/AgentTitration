@@ -11,11 +11,11 @@ import { EffectCommitPhase, SimulationPumpEffectDraftSchema } from "../../../con
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { AddDispensePumpExecutor } from "../../src/application/tasks/add-dispense-pump-executor.js";
-import { WaterPumpExecutor } from "../../src/application/tasks/water-pump-executor.js";
+import { AddDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
+import { WaterPumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
+import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

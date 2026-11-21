@@ -8,7 +8,7 @@ import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { requireDropwiseIntake as check } from "../tasks/dropwise-intake-context.js";
+import { requireDropwiseIntake as check } from "../tasks/transfer/dropwise-intake-context.js";
 import type { CleanPositionInput } from "./clean-position.js";
 import { DropwisePostCleanContext } from "./dropwise-post-clean-context.js";
 import { PositionMotionContext, TransferPositionError } from "./position-motion.js";

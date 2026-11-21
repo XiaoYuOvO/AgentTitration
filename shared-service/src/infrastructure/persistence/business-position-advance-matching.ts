@@ -2,7 +2,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationPositionAdvanceDraft } from "../../../../contracts/src/simulation-commit.js";
-import { preparePositionAdvance } from "../../application/tasks/position-reservation.js";
+import { preparePositionAdvance } from "../../application/tasks/primitives/position-reservation.js";
 import { sameValue } from "../../domain/collections.js";
 
 export function isPositionAdvance(draft: SimulationBusinessDraft): draft is SimulationPositionAdvanceDraft {

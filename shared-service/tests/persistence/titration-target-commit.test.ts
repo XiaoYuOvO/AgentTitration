@@ -14,8 +14,8 @@ import { TitrationTargetDraftSchema, TitrationTargetRecordSchema, TitrationLifec
 import type { TitrationTargetDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { TitrationIntakeErrorCode as Code } from "../../src/application/tasks/titration-intake-context.js";
-import { prepareTitrationTargetCommit } from "../../src/application/tasks/titration-target-commit.js";
+import { TitrationIntakeErrorCode as Code } from "../../src/application/tasks/titration/titration-intake-context.js";
+import { prepareTitrationTargetCommit } from "../../src/application/tasks/titration/titration-target-commit.js";
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { publishedPositionAnchor } from "../../src/infrastructure/persistence/business-position-anchor.js";

@@ -4,7 +4,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
+import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createCleanPositionContext } from "./clean-position.js";

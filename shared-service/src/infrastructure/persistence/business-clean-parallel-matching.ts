@@ -5,9 +5,9 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import type { CleanParallelReservationLike } from "../../application/tasks/clean-parallel-reservation.js";
-import { createCleanParallelReservation } from "../../application/tasks/clean-parallel-reservation.js";
-import type { CleanParallelTransition } from "../../application/tasks/clean-parallel-support.js";
+import type { CleanParallelReservationLike } from "../../application/tasks/cleaning/clean-parallel-reservation.js";
+import { createCleanParallelReservation } from "../../application/tasks/cleaning/clean-parallel-reservation.js";
+import type { CleanParallelTransition } from "../../application/tasks/cleaning/clean-parallel-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, CleanParallelBefore, PublishedEffectSettlement, PublishedCleanParallelSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts.js";

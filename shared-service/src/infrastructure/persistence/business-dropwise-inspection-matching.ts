@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { DropwiseInspectionDraft } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { prepareDropwiseInspectionCommit } from "../../application/tasks/dropwise-inspection-commit.js";
+import { prepareDropwiseInspectionCommit } from "../../application/tasks/transfer/dropwise-inspection-commit.js";
 import { sameValue } from "../../domain/collections.js";
 
 export function dropwiseInspectionMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: DropwiseInspectionDraft): boolean {

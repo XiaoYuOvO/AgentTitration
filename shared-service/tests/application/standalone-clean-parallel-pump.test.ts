@@ -12,10 +12,10 @@ import type { SimulationCleanParallelDraft } from "../../../contracts/src/simula
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
-import { CleanParallelPumpExecutor } from "../../src/application/tasks/clean-parallel-pump-executor.js";
-import { StandaloneCleanParallelPumpExecutor } from "../../src/application/tasks/standalone-clean-parallel-pump-executor.js";
+import { CleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-pump-executor.js";
+import { StandaloneCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../src/domain/numeric.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
+import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";

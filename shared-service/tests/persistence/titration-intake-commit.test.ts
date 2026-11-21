@@ -10,7 +10,7 @@ import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validat
 import { TitrationIntakeDraftSchema, TitrationIntakeRecordSchema, TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationIntakeDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { prepareTitrationIntakeCommit } from "../../src/application/tasks/titration-intake-commit.js";
+import { prepareTitrationIntakeCommit } from "../../src/application/tasks/titration/titration-intake-commit.js";
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

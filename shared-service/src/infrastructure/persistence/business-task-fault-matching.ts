@@ -2,8 +2,8 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { preparePositionFaultPause } from "../../application/tasks/position-fault-pause.js";
-import { prepareUvFaultPause } from "../../application/tasks/uv-fault-pause.js";
+import { preparePositionFaultPause } from "../../application/tasks/primitives/position-fault-pause.js";
+import { prepareUvFaultPause } from "../../application/tasks/actions/uv-fault-pause.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 

@@ -1,7 +1,7 @@
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { AddTargetPositionReservation } from "../../src/application/tasks/add-target-position-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { AddTargetPositionReservation } from "../../src/application/tasks/transfer/add-target-position-transition.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { fixtureId } from "./action-context.js";
 import { createAddTargetPositionContext, createAddTargetPositionObservation, addTargetPositionRuntime } from "./add-target-position.js";
 import { waterPositionBinding } from "./water-position.js";

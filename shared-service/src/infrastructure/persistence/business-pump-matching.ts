@@ -4,8 +4,8 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationPumpEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { createPumpReservation } from "../../application/tasks/pump-reservation.js";
-import type { WaterPumpTransition } from "../../application/tasks/water-pump-transition.js";
+import { createPumpReservation } from "../../application/tasks/primitives/pump-reservation.js";
+import type { WaterPumpTransition } from "../../application/tasks/transfer/water-pump-transition.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedPumpSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts.js";

@@ -1,7 +1,7 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { TitrationInspectionDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { prepareTitrationInspectionCommit } from "../../application/tasks/titration-inspection-commit.js";
+import { prepareTitrationInspectionCommit } from "../../application/tasks/titration/titration-inspection-commit.js";
 import { sameValue } from "../../domain/collections.js";
 
 export function titrationInspectionMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, draft: TitrationInspectionDraft): boolean {

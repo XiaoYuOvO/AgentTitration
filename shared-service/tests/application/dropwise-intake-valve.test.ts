@@ -9,8 +9,8 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { DropwiseIntakeValveContext } from "../../src/application/actions/dropwise-intake-valve-context.js";
 import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
-import { DropwiseIntakeValveReservation } from "../../src/application/tasks/dropwise-intake-valve-transition.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { DropwiseIntakeValveReservation } from "../../src/application/tasks/transfer/dropwise-intake-valve-transition.js";
+import { dropwiseIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakeValveInput as fixture } from "../fixtures/dropwise-intake-valve.js";
@@ -43,7 +43,7 @@ describe("滴加来源取液阀候选", () => {
     for (const edit of [(input: Input) => Reflect.set(input.device.value.resources.X.position, "value", 999), (input: Input) => Reflect.set(input.device.value.resources.Z.stopped, "value", false),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "25", denominator: "1" }),
       (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1)]) {
-      const input = fixture(true); edit(input); expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      const input = fixture(true); edit(input); expect(() => dropwiseIntakeValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
   });
   it("缺失或相同输出配置拒绝，错误传输阶段使用InvalidState", () => {
@@ -52,7 +52,7 @@ describe("滴加来源取液阀候选", () => {
     const input = fixture(), progress = input.task.value.progress;
     if (progress?.action !== ActionType.Dropwise || progress.completed) throw new Error("Dropwise required.");
     Reflect.set(progress.transfer_progress!, "stage", TransferStage.Lower);
-    expect(() => createValveReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+    expect(() => dropwiseIntakeValvePolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
   });
   it("错误输出、旧阀版本、稳定时长不足及UNKNOWN拒绝结算并保留预留", () => {
     const input = fixture(true), reservation = DropwiseIntakeValveReservation.create(input), pending = current(input, reservation), good = saved(reservation), observation = good.fact.observation;

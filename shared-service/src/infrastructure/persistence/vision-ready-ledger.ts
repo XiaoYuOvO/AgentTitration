@@ -9,11 +9,11 @@ import type { SavedVisionReady, VisionReadyObservationDraft } from "../../../../
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import { VisionContextOperation, nextVisionWindowSettlementKey, refillVisionWindowSettlementKey, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
 import type { SavedVisionWindow, VisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
-import { prepareVisionWindowCommit } from "../../application/tasks/prepare-vision-window.js";
-import { isResumeVisionWindow, prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../application/tasks/prepare-titration-resume-window.js";
-import { prepareNextVisionWindowCommit } from "../../application/tasks/prepare-next-vision-window.js";
-import { prepareRefillVisionWindowCommit } from "../../application/tasks/prepare-refill-vision-window.js";
-import type { SavedRefillValve } from "../../application/tasks/prepare-refill-vision-window.js";
+import { prepareVisionWindowCommit } from "../../application/tasks/core/prepare-vision-window.js";
+import { isResumeVisionWindow, prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../application/tasks/titration/prepare-titration-resume-window.js";
+import { prepareNextVisionWindowCommit } from "../../application/tasks/core/prepare-next-vision-window.js";
+import { prepareRefillVisionWindowCommit } from "../../application/tasks/core/prepare-refill-vision-window.js";
+import type { SavedRefillValve } from "../../application/tasks/core/prepare-refill-vision-window.js";
 import type { SavedFinalReviewResolution, SavedFinalReviewStart, TitrationFinalReviewResolutionDraft, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
 import type { InitialVisionWindowDraft, NextVisionWindowDraft, RefillVisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";

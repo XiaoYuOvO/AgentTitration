@@ -12,10 +12,10 @@ import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextDropwiseIntakeLift } from "../../src/application/actions/dropwise-intake-lift.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { prepareDropwiseIntakeLiftAdvance } from "../../src/application/tasks/dropwise-intake-lift-advance.js";
-import { DropwiseIntakeLiftReservation } from "../../src/application/tasks/dropwise-intake-lift-transition.js";
-import { createPositionReservation, createPositionQueryContext, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionError } from "../../src/application/tasks/position-transition-support.js";
+import { prepareDropwiseIntakeLiftAdvance } from "../../src/application/tasks/transfer/dropwise-intake-lift-advance.js";
+import { DropwiseIntakeLiftReservation } from "../../src/application/tasks/transfer/dropwise-intake-lift-transition.js";
+import { dropwiseIntakeLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionError } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakeLiftInput as fixture } from "../fixtures/dropwise-intake-lift.js";
 import { createWaterPositionObservation, waterPositionBinding as binding } from "../fixtures/water-position.js";
@@ -33,7 +33,7 @@ function current(reservation: DropwiseIntakeLiftReservation) { return { task: re
 describe("滴加取液后安全抬针", () => {
   it.each([false, true])("真实取液后抬至0，保留固定份、原分数内容及库存（分数=%s）", fraction => {
     const input = fixture(fraction), before = structuredClone(input), reservation = DropwiseIntakeLiftReservation.create(input), state = current(reservation);
-    expect(createPositionReservation(input).reservation).toEqual(reservation.reservation);
+    expect(dropwiseIntakeLiftPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.Aspirate, pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "23", pending_unit_id: reservation.unit.unit_id } } });
@@ -63,8 +63,8 @@ describe("滴加取液后安全抬针", () => {
     Reflect.set(parent(input), "dependency_versions", intakeDependencyVersions(input.device, parent(input).dependency_versions.sources));
     expect(nextDropwiseIntakeLift(input)).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { transfer_progress: { stage: TransferStage.Done } } });
     const draft = prepareDropwiseIntakeLiftAdvance(input, fixtureId(6801), { operation_id: fixtureId(6802) });
-    expect(preparePositionAdvance(input, fixtureId(6801), { operation_id: fixtureId(6802) })).toEqual(draft); expect(draft.changes).toHaveLength(1);
-    expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(() => createPositionQueryContext(input)).toThrow(WaterPositionError);
+    expect(dropwiseIntakeLiftPolicy.prepareAdvance(input, fixtureId(6801), { operation_id: fixtureId(6802) })).toEqual(draft); expect(draft.changes).toHaveLength(1);
+    expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets); expect(() => dropwiseIntakeLiftPolicy.createQuery(input)).toThrow(WaterPositionError);
     Reflect.set(input.device.value.resources.Z, "resource_version", 2); Reflect.set(input.device.value.resources.Z, "stopped", createActionContext().device.value.resources.Z.stopped);
     Reflect.set(parent(input), "dependency_versions", intakeDependencyVersions(input.device, parent(input).dependency_versions.sources));
     expect(nextDropwiseIntakeLift(input)).toMatchObject({ kind: ExecutionUnitKind.Device, command: { operation: NativeOperation.MoveZ, params: { dz: 0 } } });

@@ -1,9 +1,9 @@
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import { DropwiseDispenseLiftExecutor } from "../../src/application/tasks/dropwise-dispense-lift-executor.js";
-import { DropwiseDispenseLiftReservation } from "../../src/application/tasks/dropwise-dispense-lift-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { DropwiseDispenseLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DropwiseDispenseLiftReservation } from "../../src/application/tasks/transfer/dropwise-dispense-lift-transition.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { fixtureId } from "./action-context.js";
 import { createDropwiseDispenseLiftInput, dropwiseDispenseLiftRuntime } from "./dropwise-dispense-lift.js";
 import { createWaterPositionObservation, waterPositionBinding } from "./water-position.js";

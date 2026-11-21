@@ -12,13 +12,13 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwiseTargetPositionExecutor, DropwiseTargetPositionQueryExecutor } from "../../src/application/tasks/dropwise-target-position-executor.js";
-import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/dropwise-source-position-executor.js";
-import { AddTargetPositionExecutor } from "../../src/application/tasks/add-target-position-executor.js";
-import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { DropwiseTargetPositionExecutor, DropwiseTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { dropwiseTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -146,7 +146,7 @@ describe("滴加目标定位发送与重放", () => {
   it("正式恢复保留目标预算并拒绝旧运动预留", async () => {
     const env = await setup();
     try {
-      await readyMove(env); const input = env.current(), request = env.request(), reservation = createPositionReservation({ ...input, execution_identity: request.execution_identity });
+      await readyMove(env); const input = env.current(), request = env.request(), reservation = dropwiseTargetPositionPolicy.createReservation({ ...input, execution_identity: request.execution_identity });
       const stale = positionEffectDraft(reservation.reservation, request.reserve_commit_id, { task_id: request.task_id, action_id: request.identity.action_id, unit_id: request.execution_identity.unit_id, operation_id: request.execution_identity.operation_id }, input.now_ms);
       const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });

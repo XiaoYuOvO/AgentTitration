@@ -9,7 +9,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { completeAddTaskCommit } from "../../src/application/tasks/add-completion.js";
+import { completeAddTaskCommit } from "../../src/application/tasks/transfer/add-completion.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addCompletionRuntime as setup, completionIdentity } from "../fixtures/add-completion.js";

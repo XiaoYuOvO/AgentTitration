@@ -1,8 +1,8 @@
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { AddSourcePositionReservation } from "../../src/application/tasks/add-source-position-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { AddSourcePositionReservation } from "../../src/application/tasks/transfer/add-source-position-transition.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { createAddSourcePositionContext } from "./add-source-position.js";
 import { addSourcePositionRuntime } from "./add-source-position-runtime.js";
 import { createWaterPositionObservation, waterPositionBinding } from "./water-position.js";

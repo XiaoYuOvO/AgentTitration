@@ -14,12 +14,12 @@ import type { TaskPositionRefreshDraft } from "../../../contracts/src/task-posit
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { prepareAddTargetPositionAdvance } from "../../src/application/tasks/add-target-position-advance.js";
-import { AddTargetPositionQueryExecutor } from "../../src/application/tasks/add-target-position-query-executor.js";
-import { AddTargetPositionExecutor } from "../../src/application/tasks/add-target-position-executor.js";
-import { AddSourcePositionExecutor } from "../../src/application/tasks/add-source-position-executor.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { prepareAddTargetPositionAdvance } from "../../src/application/tasks/transfer/add-target-position-advance.js";
+import { AddTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

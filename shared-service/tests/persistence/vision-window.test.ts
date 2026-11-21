@@ -9,8 +9,8 @@ import type { SimulationBusinessEntity } from "../../../contracts/src/simulation
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionWindowDraftSchema, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
-import { prepareVisionWindowCommit } from "../../src/application/tasks/prepare-vision-window.js";
-import { TitrationVisionSession } from "../../src/application/tasks/titration-vision-session.js";
+import { prepareVisionWindowCommit } from "../../src/application/tasks/core/prepare-vision-window.js";
+import { TitrationVisionSession } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus, SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

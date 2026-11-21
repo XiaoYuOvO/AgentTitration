@@ -3,7 +3,7 @@ import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { TitrationRefillDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
-import { isTitrationRefill, prepareTitrationRefillCommit } from "../../application/tasks/titration-refill-commit.js";
+import { isTitrationRefill, prepareTitrationRefillCommit } from "../../application/tasks/titration/titration-refill-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import type { VisionReadyLedger } from "./vision-ready-ledger.js";

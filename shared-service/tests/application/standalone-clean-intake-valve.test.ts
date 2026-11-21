@@ -9,11 +9,11 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { StandaloneCleanIntakeValveReservation } from "../../src/application/tasks/standalone-clean-intake-valve-transition.js";
-import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/standalone-clean-intake-valve-executor.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
+import { StandaloneCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/standalone-clean-intake-valve-transition.js";
+import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { standaloneCleanIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
+import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -35,7 +35,7 @@ function unknownValve(result: NativeResult): NativeResult { return result.operat
 describe("独立清洗首次取液阀", () => {
   it("独立参数构造单层预留，完整成功进入 Aspirate", () => {
     const input = fixture(), before = structuredClone(input), reservation = StandaloneCleanIntakeValveReservation.create(input);
-    expect(createValveReservation(input).reservation).toEqual(reservation.reservation);
+    expect(standaloneCleanIntakeValvePolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.Valve, params: { pulse_width_us: 850, settle_ms: 37 } });
     expect(input.task.value.snapshot.actions.pre_clean.intake_us).not.toBe(850); expect(input.task.value.snapshot.actions.post_clean.intake_us).not.toBe(850);
     const [task, device] = reservation.reservation.changes;

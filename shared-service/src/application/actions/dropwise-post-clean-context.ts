@@ -6,8 +6,8 @@ import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
-import { DropwiseDeliveredContext } from "../tasks/dropwise-delivered-context.js";
-import { requireDropwiseIntake as check } from "../tasks/dropwise-intake-context.js";
+import { DropwiseDeliveredContext } from "../tasks/transfer/dropwise-delivered-context.js";
+import { requireDropwiseIntake as check } from "../tasks/transfer/dropwise-intake-context.js";
 import { cleanLiftSourcesMatch } from "./clean-position.js";
 import type { CleanPositionInput } from "./clean-position.js";
 

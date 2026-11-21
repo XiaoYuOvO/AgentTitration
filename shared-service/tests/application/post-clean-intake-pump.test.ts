@@ -6,10 +6,10 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddPostCleanContext } from "../../src/application/actions/post-clean-position.js";
-import { CleanIntakePumpReservation } from "../../src/application/tasks/clean-intake-pump-transition.js";
-import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
-import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait } from "../../src/application/tasks/clean-wait.js";
-import { prepareCleanWaitCommit } from "../../src/application/tasks/clean-wait-factory.js";
+import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
+import { postCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
+import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
+import { prepareCleanWaitCommit } from "../../src/application/tasks/cleaning/clean-wait-factory.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanIntakePumpContext as fixture } from "../fixtures/post-clean-intake-pump.js";
 import { createWaterPumpObservation as saved, waterPumpBinding as binding } from "../fixtures/water-pump.js";
@@ -23,7 +23,7 @@ function filled() { const input = fixture(), reservation = CleanIntakePumpReserv
 describe("添加后置清洗首次取液和原期限等待候选", () => {
   it("按独立后置脉冲取液，三实体预留保持已送量及添加预算", () => {
     const input = fixture(), before = structuredClone(input), reservation = CleanIntakePumpReservation.createPost(input), changes = reservation.reservation.changes;
-    expect(createIntakePumpReservation(input).reservation).toEqual(reservation.reservation);
+    expect(postCleanIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: 10000, speed_raw: 900 } });
     expect(input.task.value.snapshot.actions.pre_clean.aspirate.delta_steps).toBe(200000);
     expect(changes).toHaveLength(3); expect(changes[0].replacement.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.PostClean, delivered_steps: "100",

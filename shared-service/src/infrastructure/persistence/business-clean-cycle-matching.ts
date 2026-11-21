@@ -2,7 +2,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationEffectOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationCleanCycleDraft } from "../../../../contracts/src/simulation-commit.js";
-import { prepareStandaloneCleanCycle } from "../../application/tasks/standalone-clean-cycle.js";
+import { prepareStandaloneCleanCycle } from "../../application/tasks/cleaning/standalone-clean-cycle.js";
 import { sameValue } from "../../domain/collections.js";
 
 export function isCleanCycle(draft: SimulationBusinessDraft): draft is SimulationCleanCycleDraft {

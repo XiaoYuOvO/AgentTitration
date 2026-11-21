@@ -12,10 +12,10 @@ import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextAddDispenseLift, AddDispenseLiftContext } from "../../src/application/actions/add-dispense-lift.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { prepareAddDispenseLiftAdvance } from "../../src/application/tasks/add-dispense-lift-advance.js";
-import { AddDispenseLiftReservation } from "../../src/application/tasks/add-dispense-lift-transition.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionError } from "../../src/application/tasks/position-transition-support.js";
+import { prepareAddDispenseLiftAdvance } from "../../src/application/tasks/transfer/add-dispense-lift-advance.js";
+import { AddDispenseLiftReservation } from "../../src/application/tasks/transfer/add-dispense-lift-transition.js";
+import { addDispenseLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionError } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddDispenseLiftContext as fixture } from "../fixtures/add-dispense-lift.js";
 import { createAddTargetPositionObservation as saved } from "../fixtures/add-target-position.js";
@@ -27,7 +27,7 @@ function current(reservation: AddDispenseLiftReservation) { return { task: reser
 describe("添加排液后安全抬针", () => {
   it("完整排液后抬至 0，保留已用预算、空针筒及完整来源依赖", () => {
     const input = fixture(), before = structuredClone(input), reservation = AddDispenseLiftReservation.create(input), state = current(reservation);
-    expect(createPositionReservation(input).reservation).toEqual(reservation.reservation);
+    expect(addDispenseLiftPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(state.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: AddStage.Dispense, delivered_steps: "100", pending_unit_id: reservation.unit.unit_id,
       transfer_progress: { stage: TransferStage.LiftAfter, confirmed_steps: "100", pending_unit_id: reservation.unit.unit_id } } });
@@ -46,7 +46,7 @@ describe("添加排液后安全抬针", () => {
     Reflect.set(parent(input), "dependency_versions", intakeDependencyVersions(input.device, parent(input).dependency_versions.sources));
     expect(nextAddDispenseLift(input)).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { transfer_progress: { stage: TransferStage.Done } } });
     const draft = prepareAddDispenseLiftAdvance(input, fixtureId(7302), { operation_id: fixtureId(7303) });
-    expect(preparePositionAdvance(input, fixtureId(7302), { operation_id: fixtureId(7303) })).toEqual(draft); expect(draft.changes).toHaveLength(1);
+    expect(addDispenseLiftPolicy.prepareAdvance(input, fixtureId(7302), { operation_id: fixtureId(7303) })).toEqual(draft); expect(draft.changes).toHaveLength(1);
     expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets);
     Reflect.set(input.device.value.resources.Z, "resource_version", 2); Reflect.set(input.device.value.resources.Z, "stopped", createActionContext().device.value.resources.Z.stopped);
     Reflect.set(parent(input), "dependency_versions", intakeDependencyVersions(input.device, parent(input).dependency_versions.sources));

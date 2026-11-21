@@ -13,12 +13,12 @@ import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import type { DispenseExecutionRequest } from "../../src/application/tasks/dispense-driver-scope.js";
-import { DropwiseIntakeDriver } from "../../src/application/tasks/dropwise-intake-driver.js";
-import { prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit } from "../../src/application/tasks/dropwise-lifecycle-draft.js";
-import { WaterDispenseExecutionCode as Code, WaterDispenseExecutionStatus as Status } from "../../src/application/tasks/water-dispense-execution.js";
-import { WaterPositionExecutionCode } from "../../src/application/tasks/water-position-execution.js";
-import { WaterPumpExecutionCode } from "../../src/application/tasks/water-pump-execution.js";
+import type { DispenseExecutionRequest } from "../../src/application/tasks/core/dispense-driver-scope.js";
+import { DropwiseIntakeDriver } from "../../src/application/tasks/transfer/dropwise-intake-driver.js";
+import { prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
+import { WaterDispenseExecutionCode as Code, WaterDispenseExecutionStatus as Status } from "../../src/application/tasks/transfer/water-dispense-execution.js";
+import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
 import { nominalVolumeNl } from "../../src/domain/numeric.js";

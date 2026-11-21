@@ -8,8 +8,8 @@ import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
-import type { PositionDispatchBinding, SavedPositionObservation } from "../../src/application/tasks/water-position-transition.js";
-import type { PositionUnit } from "../../src/application/tasks/position-transition-support.js";
+import type { PositionDispatchBinding, SavedPositionObservation } from "../../src/application/tasks/transfer/water-position-transition.js";
+import type { PositionUnit } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 
 export const waterPositionExecution = { unit_id: fixtureId(301), operation_id: fixtureId(302), pause_id: fixtureId(303) };

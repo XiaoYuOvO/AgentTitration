@@ -8,9 +8,9 @@ import { EffectDestinationKind, JournalEventType, LiquidPathEffect, MemberEffect
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { StartupArmExecutionCode as Code, StartupArmExecutionStatus as Status } from "../../src/application/tasks/startup-arm-execution.js";
-import { StartupArmExecutor } from "../../src/application/tasks/startup-arm-executor.js";
-import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
+import { StartupArmExecutionCode as Code, StartupArmExecutionStatus as Status } from "../../src/application/tasks/actions/startup-arm-execution.js";
+import { StartupArmExecutor } from "../../src/application/tasks/actions/startup-arm-executor.js";
+import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { RuntimeDeviceCommands } from "../../src/infrastructure/runtime/runtime-device-commands.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";

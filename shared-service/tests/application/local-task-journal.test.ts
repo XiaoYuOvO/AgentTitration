@@ -12,9 +12,9 @@ import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAccept
 import type { TaskAcceptedPayload } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ActionRegistry } from "../../src/application/actions/action-registry.js";
-import { LocalTaskRunner } from "../../src/application/tasks/local-task-runner.js";
-import type { LocalTaskRequest } from "../../src/application/tasks/local-task-runner.js";
-import type { LocalTaskOperation } from "../../src/application/tasks/local-task-transition.js";
+import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
+import type { LocalTaskRequest } from "../../src/application/tasks/actions/local-task-runner.js";
+import type { LocalTaskOperation } from "../../src/application/tasks/actions/local-task-transition.js";
 import { GENESIS_HASH, JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { RecordData } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { FixtureRecordValidator as RecordValidator } from "../fixtures/journal-codec.js";

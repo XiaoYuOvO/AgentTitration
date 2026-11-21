@@ -4,7 +4,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { ShakeCompletionDraft } from "../../../../contracts/src/shake-completion-commit.js";
 import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { completeShakeTaskCommit } from "../../application/tasks/shake-completion.js";
+import { completeShakeTaskCommit } from "../../application/tasks/actions/shake-completion.js";
 import { sameValue } from "../../domain/collections.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
 import type { PublishedEffectSettlement } from "./business-commit-state.js";

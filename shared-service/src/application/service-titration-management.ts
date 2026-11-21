@@ -18,11 +18,11 @@ import type { AdmissionExecution, SerialCoordinator } from "../ports/admission.j
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
 import { titrationResumeState } from "./actions/titration-resume-state.js";
-import { prepareTitrationBudgetRevision } from "./tasks/titration-budget-revision.js";
-import type { ReadyTitrationRun } from "./tasks/titration-run-driver.js";
-import { TitrationStartStatus } from "./tasks/titration-start-driver.js";
-import type { TitrationStartResult } from "./tasks/titration-start-driver.js";
-import { previewAtomicBudgetRevision } from "./tasks/prepare-atomic-budget-revision.js";
+import { prepareTitrationBudgetRevision } from "./tasks/titration/titration-budget-revision.js";
+import type { ReadyTitrationRun } from "./tasks/titration/titration-run-driver.js";
+import { TitrationStartStatus } from "./tasks/titration/titration-start-driver.js";
+import type { TitrationStartResult } from "./tasks/titration/titration-start-driver.js";
+import { previewAtomicBudgetRevision } from "./tasks/core/prepare-atomic-budget-revision.js";
 
 const validateRevision = createValidator(TitrationBudgetManagementInputSchema);
 const validateResume = createValidator(TitrationResumeInputSchema);

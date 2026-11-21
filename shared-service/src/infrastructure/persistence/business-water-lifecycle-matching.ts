@@ -2,8 +2,8 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import type { WaterLifecycleDraft } from "../../../../contracts/src/water-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { WaterBatchDecisionKind } from "../../application/tasks/water-lifecycle-types.js";
-import { prepareWaterBatchCommit, prepareWaterIntakeCommit, completeWaterTaskCommit } from "../../application/tasks/water-lifecycle-draft.js";
+import { WaterBatchDecisionKind } from "../../application/tasks/transfer/water-lifecycle-types.js";
+import { prepareWaterBatchCommit, prepareWaterIntakeCommit, completeWaterTaskCommit } from "../../application/tasks/transfer/water-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
 

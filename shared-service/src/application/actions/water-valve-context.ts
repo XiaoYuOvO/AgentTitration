@@ -17,8 +17,8 @@ import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { ActionContext } from "./action-command.js";
 import { positionDependencyVersions } from "./transfer-position.js";
 import { intakeDependencyVersions, valveDependencyVersions } from "./water-transfer-dependencies.js";
-import { WaterLifecycleContext } from "../tasks/water-lifecycle-context.js";
-import { WaterLifecycleError, WaterLifecycleErrorCode } from "../tasks/water-lifecycle-types.js";
+import { WaterLifecycleContext } from "../tasks/transfer/water-lifecycle-context.js";
+import { WaterLifecycleError, WaterLifecycleErrorCode } from "../tasks/transfer/water-lifecycle-types.js";
 export { valveDependencyVersions } from "./water-transfer-dependencies.js";
 
 export { ValveContextError, ValveContextErrorCode, requireValve } from "./valve-context-support.js";

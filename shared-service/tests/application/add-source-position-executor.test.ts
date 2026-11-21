@@ -10,18 +10,18 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
-import { AddSourcePositionExecutor } from "../../src/application/tasks/add-source-position-executor.js";
-import { AddSourcePositionQueryExecutor } from "../../src/application/tasks/add-source-position-query-executor.js";
+import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { AddSourcePositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/clean-position-executor.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { addSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -40,7 +40,7 @@ function replay(env: Runtime) {
 async function readyMove(env: Runtime) { await env.advance(); expect((await env.query.execute(env.queryRequest())).status).toBe(Status.Succeeded); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function motionDraft(env: Runtime) {
-  const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = createPositionReservation(input);
+  const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = addSourcePositionPolicy.createReservation(input);
   return positionEffectDraft(original.reservation, request.reserve_commit_id, { task_id: request.task_id, action_id: request.identity.action_id,
     unit_id: original.unit.unit_id, operation_id: original.unit.operation_id }, input.now_ms);
 }
@@ -48,7 +48,7 @@ function unknownMove(result: NativeResult): NativeResult {
   if (result.operation !== NativeOperation.MoveXy || result.result_code !== TerminalCode.Ok) return result;
   return { ...result, result_code: TerminalCode.Unknown, effect: Effect.Unknown, basis: EvidenceBasis.Unknown };
 }
-function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof preparePositionAdvance> | TaskPositionRefreshDraft) {
+function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof addSourcePositionPolicy.prepareAdvance> | TaskPositionRefreshDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -110,7 +110,7 @@ describe("添加首次来源定位发送与重放", () => {
   it("私存与合法哈希重放拒绝纯进度和预留中的伪造来源依赖", async () => {
     const env = await setup();
     try {
-      const advance = structuredClone(preparePositionAdvance(env.current(), randomUUID(), { operation_id: randomUUID() }));
+      const advance = structuredClone(addSourcePositionPolicy.prepareAdvance(env.current(), randomUUID(), { operation_id: randomUUID() }));
       Reflect.set(advance.changes[0].replacement.value.progress!.dependency_versions.sources[0]!, "inventory_version", 2);
       const bytes = Buffer.from(env.files.bytes), before = env.current();
       expect((await env.writer.commit(advance)).status).toBe(WriteStatus.Rejected); expect(env.files.bytes).toEqual(bytes); expect(env.current().task).toEqual(before.task); rejectReplay(env, advance);

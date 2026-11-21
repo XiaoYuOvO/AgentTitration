@@ -4,9 +4,9 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationPositionEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { createPositionReservation } from "../../application/tasks/position-reservation.js";
-import type { PositionReservation } from "../../application/tasks/position-reservation.js";
-import type { PositionDispatchBinding, SavedPositionObservation, PositionTransition } from "../../application/tasks/position-transition-support.js";
+import { createPositionReservation } from "../../application/tasks/primitives/position-reservation.js";
+import type { PositionReservation } from "../../application/tasks/primitives/position-reservation.js";
+import type { PositionDispatchBinding, SavedPositionObservation, PositionTransition } from "../../application/tasks/primitives/position-transition-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedPositionSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts.js";

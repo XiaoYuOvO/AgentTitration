@@ -9,7 +9,7 @@ import { StartupInspectionDraftSchema } from "../../../contracts/src/startup-lif
 import type { StartupInspectionDraft } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
+import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

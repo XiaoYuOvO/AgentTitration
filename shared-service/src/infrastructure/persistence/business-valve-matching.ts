@@ -4,8 +4,8 @@ import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationValveEffectDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { createValveReservation } from "../../application/tasks/valve-reservation.js";
-import type { ValveTransition } from "../../application/tasks/valve-transition-support.js";
+import { createValveReservation } from "../../application/tasks/primitives/valve-reservation.js";
+import type { ValveTransition } from "../../application/tasks/primitives/valve-transition-support.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore, PublishedEffectSettlement, PublishedValveSettlement } from "./business-commit-state.js";
 import { sameMemberOwner, reservedEffectEvidence } from "./reserved-effect-facts.js";

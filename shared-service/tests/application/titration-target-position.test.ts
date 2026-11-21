@@ -10,8 +10,8 @@ import { TitrationTargetContext } from "../../src/application/actions/titration-
 import { TitrationTargetPositionContext, nextTitrationTargetPosition } from "../../src/application/actions/titration-target-position.js";
 import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { prepareTitrationTargetPositionAdvance } from "../../src/application/tasks/titration-target-position-transition.js";
+import { titrationTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { prepareTitrationTargetPositionAdvance } from "../../src/application/tasks/titration/titration-target-position-transition.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createTitrationTargetPositionInput as fixture } from "../fixtures/titration-target-position.js";
@@ -58,7 +58,7 @@ describe("滴定目标定位候选", () => {
     const input = await fixture(); Reflect.set(input.device.value.resources.Z.position, "value", 0);
     expect(nextTitrationTargetPosition(input)).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { transfer_progress: { stage: TransferStage.Move } } });
     const commit = fixtureId(7001), correlation = { operation_id: fixtureId(7002) }, draft = prepareTitrationTargetPositionAdvance(input, commit, correlation);
-    expect(preparePositionAdvance(input, commit, correlation)).toEqual(draft); expect(draft.changes).toHaveLength(1);
+    expect(titrationTargetPositionPolicy.prepareAdvance(input, commit, correlation)).toEqual(draft); expect(draft.changes).toHaveLength(1);
     expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets);
     expect(draft.changes[0].replacement.value.acceptance_resources).toEqual(input.task.value.acceptance_resources);
     Reflect.set(input.device.value.resources.Z, "stopped", createActionContext().device.value.resources.Z.stopped);

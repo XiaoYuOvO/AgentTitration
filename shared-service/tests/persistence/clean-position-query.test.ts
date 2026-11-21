@@ -10,9 +10,9 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { createPositionReservation, createPositionQueryContext, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -46,7 +46,7 @@ function inputFor(stage: Stage, motion: boolean): ActionContext {
   return { ...input, device, task: { ...input.task, value: { ...input.task.value, progress: { ...progress, dependency_versions: intakeDependencyVersions(device, []) } } } };
 }
 async function settlePosition(writer: JournalWriter, input: ActionContext) {
-  const reservation = createPositionReservation(input), unit = reservation.unit, snapshot = input.task.value.snapshot;
+  const reservation = preCleanPositionPolicy.createReservation(input), unit = reservation.unit, snapshot = input.task.value.snapshot;
   const correlation = { task_id: input.task.entity_id, action_id: fixtureId(201), unit_id: unit.unit_id, operation_id: unit.operation_id,
     communication_generation: binding.communication_generation, pico_request_id: binding.pico_request_id };
   expect((await writer.commit(positionEffectDraft(reservation.reservation, fixtureId(2750), correlation, input.now_ms))).status).toBe(WriteStatus.Durable);
@@ -69,13 +69,13 @@ async function setup(stage: Stage = CleanStage.Waste, motion = false) {
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const input = await seedWaterPosition(writer, inputFor(stage, motion)), position = motion ? await settlePosition(writer, input) : anchor;
-  if (!motion) expect((await writer.commit(preparePositionAdvance(input, position.position_commit_id, { operation_id: position.position_operation_id }))).status).toBe(WriteStatus.Durable);
+  if (!motion) expect((await writer.commit(preCleanPositionPolicy.prepareAdvance(input, position.position_commit_id, { operation_id: position.position_operation_id }))).status).toBe(WriteStatus.Durable);
   const current = () => ({ task: writer.readTask(input.task.entity_id)!, device: writer.readDevice(input.device.entity_id)!, now_ms: 1500 });
   return { files, writer, codec, input, current, anchor: position };
 }
 type Scenario = Awaited<ReturnType<typeof setup>>;
 async function candidate(env: Scenario, missingTerminal = false) {
-  const before = env.current(), context = createPositionQueryContext(before), snapshot = before.task.value.snapshot;
+  const before = env.current(), context = preCleanPositionPolicy.createQuery(before), snapshot = before.task.value.snapshot;
   const correlation = { task_id: before.task.entity_id, action_id: fixtureId(201), unit_id: identity.unit_id,
     operation_id, communication_generation: binding.communication_generation, pico_request_id: 9 };
   const factIdentity = { operation_id, originating_service_instance_id: binding.service_instance_id,
@@ -158,7 +158,7 @@ describe("前置清洗定位的新鲜查询", () => {
     const paths: ActionContext["device"]["value"]["liquid_path"][] = [{ ...path, syringe_contents: { ...path.syringe_contents, value: { ...path.syringe_contents.value, volume_nl: { numerator: "1", denominator: "1000" } } } },
       { ...path, knowledge: StateCertainty.Unknown as const, syringe_contents: unknown },
       { ...path, version: path.version + 1 }];
-    for (const liquid_path of paths) expect(() => createPositionQueryContext({ ...input, device: { ...input.device, value: { ...input.device.value, liquid_path } } }))
+    for (const liquid_path of paths) expect(() => preCleanPositionPolicy.createQuery({ ...input, device: { ...input.device, value: { ...input.device.value, liquid_path } } }))
       .toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.PreconditionFailed }));
   });
   it("同步前保留旧两实体，成功后同时发布", async () => {

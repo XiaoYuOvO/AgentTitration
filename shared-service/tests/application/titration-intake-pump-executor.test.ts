@@ -16,12 +16,12 @@ import { TitrationLifecycleOperation } from "../../../contracts/src/titration-li
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { TitrationIntakePumpExecutor } from "../../src/application/tasks/titration-intake-pump-executor.js";
-import { AddIntakePumpExecutor } from "../../src/application/tasks/add-intake-pump-executor.js";
-import { DropwiseIntakePumpExecutor } from "../../src/application/tasks/dropwise-intake-pump-executor.js";
+import { TitrationIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { AddIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { DropwiseIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/water-pump-execution.js";
+import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { titrationIntakePumpRuntime as setup } from "../fixtures/titration-intake-pump.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";

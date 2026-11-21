@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/action-command.js";
 import { initialTitrationProgress } from "../../src/application/actions/titration-inspection-context.js";
-import type { TitrationInspectionCommitIdentity } from "../../src/application/tasks/titration-inspection-commit.js";
+import type { TitrationInspectionCommitIdentity } from "../../src/application/tasks/titration/titration-inspection-commit.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createAddInspectionStore } from "./add-inspection.js";
 import { createTitrationInspectionInput } from "./titration-inspection.js";

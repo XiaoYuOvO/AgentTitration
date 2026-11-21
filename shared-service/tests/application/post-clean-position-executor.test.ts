@@ -13,11 +13,11 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/clean-position-executor.js";
-import { CleanPositionQueryExecutor } from "../../src/application/tasks/clean-position-query-executor.js";
-import { PostCleanPositionExecutor } from "../../src/application/tasks/post-clean-position-executor.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { CleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { PostCleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

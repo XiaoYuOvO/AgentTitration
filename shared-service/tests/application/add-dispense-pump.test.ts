@@ -9,9 +9,9 @@ import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
-import { AddDispensePumpReservation } from "../../src/application/tasks/add-dispense-pump-transition.js";
-import { AddDispensePumpContext } from "../../src/application/tasks/add-dispense-pump-context.js";
-import { createPumpReservation } from "../../src/application/tasks/pump-reservation.js";
+import { AddDispensePumpReservation } from "../../src/application/tasks/transfer/add-dispense-pump-transition.js";
+import { AddDispensePumpContext } from "../../src/application/tasks/transfer/add-dispense-pump-context.js";
+import { addDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
 import { PumpContextErrorCode as Code } from "../../src/application/actions/pump-context-support.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
@@ -26,7 +26,7 @@ function current(input: Input, reservation: AddDispensePumpReservation) { return
 describe("添加首次目标排液泵候选", () => {
   it("预留保持药品候选和预算，完整成功确认目标用量并排空本批", () => {
     const input = fixture(), before = structuredClone(input), reservation = AddDispensePumpReservation.create(input), context = AddDispensePumpContext.create(input), pending = current(input, reservation);
-    expect(createPumpReservation(input).reservation).toEqual(reservation.reservation);
+    expect(addDispensePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -100, speed_raw: 500 } });
     expect(reservation.unit.member_effects).toMatchObject([{ kind: MemberEffectKind.Dispense, requested_steps: "-100", source_id: context.before.transfer.source_id,
       batch_id: context.before.transfer.batch_id, destination: { kind: EffectDestinationKind.Target, tube_id: context.before.target_tube } }]);
@@ -54,7 +54,7 @@ describe("添加首次目标排液泵候选", () => {
       (input: Input) => Reflect.set(input.device.value.resources.SYRINGE, "resource_version", null),
       (input: Input) => Reflect.set(input.device.value.liquid_path, "version", input.device.value.liquid_path.version + 1)]) {
       const input = structuredClone(fixture()); expect(mutate(input)).toBe(true);
-      expect(() => createPumpReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      expect(() => addDispensePumpPolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
   });
   it("预算与父子阶段失配时使用 invalid_state", () => {

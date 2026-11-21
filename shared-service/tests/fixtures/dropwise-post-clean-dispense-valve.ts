@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import type { DropwisePostCleanDispenseValveExecutionRequest } from "../../src/application/tasks/dropwise-post-clean-dispense-valve-executor.js";
-import { DropwisePostCleanIntakePumpExecutor } from "../../src/application/tasks/dropwise-post-clean-intake-pump-executor.js";
-import { DropwisePostCleanIntakePumpReservation } from "../../src/application/tasks/dropwise-post-clean-intake-pump-transition.js";
-import { DropwisePostCleanWaitExecutor } from "../../src/application/tasks/dropwise-post-clean-wait-executor.js";
-import { CleanWaitStatus } from "../../src/application/tasks/clean-wait-executor.js";
-import { CleanWaitDecisionKind, prepareDropwisePostCleanWait } from "../../src/application/tasks/clean-wait.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/water-pump-execution.js";
+import type { DropwisePostCleanDispenseValveExecutionRequest } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DropwisePostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { DropwisePostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-pump-transition.js";
+import { DropwisePostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
+import { CleanWaitDecisionKind, prepareDropwisePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
+import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
 import type { DropwiseCompletionInitial } from "./dropwise-completion.js";

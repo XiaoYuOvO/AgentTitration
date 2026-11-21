@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { CleanValveReservation } from "../../src/application/tasks/clean-valve-transition.js";
-import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/post-clean-dispense-valve-executor.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/water-valve-execution.js";
+import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
+import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
 import { cleanParallelBinding } from "./clean-parallel-pump.js";

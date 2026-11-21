@@ -16,10 +16,10 @@ import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { seedWaterPosition } from "../fixtures/water-position-store.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import type { SavedPositionObservation } from "../../src/application/tasks/water-position-transition.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { waterPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import type { SavedPositionObservation } from "../../src/application/tasks/transfer/water-position-transition.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
@@ -36,7 +36,7 @@ async function setupPosition(input: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
   const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
-  const context = await seedWaterPosition(writer, input), reservation = createPositionReservation(context), unit = reservation.unit;
+  const context = await seedWaterPosition(writer, input), reservation = waterPositionPolicy.createReservation(context), unit = reservation.unit;
   const correlation = { task_id: context.task.entity_id, action_id: unit.next_progress.action_id, unit_id: unit.unit_id, operation_id: unit.operation_id };
   const reserve = positionEffectDraft(reservation.reservation, fixtureId(1207), correlation, input.now_ms);
   return { input: context, files, writer, codec, reservation, correlation, reserve };
@@ -277,11 +277,11 @@ describe("前置清洗定位的私存重算与重放", () => {
     const nonClean: ActionContext = { ...input, task: { ...input.task, value: { ...input.task.value,
       progress: { ...parent, stage: AddStage.Source, clean_progress: null } } } };
     const before = structuredClone(nonClean);
-    expect(() => createPositionReservation(nonClean)).toThrow(TransferPositionError);
+    expect(() => waterPositionPolicy.createReservation(nonClean)).toThrow(TransferPositionError);
     expect(nonClean.task.value.inflight_unit).toBeNull(); expect(nonClean).toEqual(before);
   });
   it("未支持动作不能建立定位预留", () => {
-    expect(() => createPositionReservation(createActionContext())).toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.InvalidState }));
+    expect(() => waterPositionPolicy.createReservation(createActionContext())).toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.InvalidState }));
   });
 });
 

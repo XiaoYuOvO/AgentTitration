@@ -11,12 +11,12 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { AddSourcePositionExecutor } from "../../src/application/tasks/add-source-position-executor.js";
-import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/dropwise-source-position-executor.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { dropwiseSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -35,11 +35,11 @@ function replay(env: Runtime) {
 async function readyMove(env: Runtime) { await env.advance(); expect((await env.query.execute(env.queryRequest())).status).toBe(Status.Succeeded); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function motionDraft(env: Runtime) {
-  const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = createPositionReservation(input);
+  const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = dropwiseSourcePositionPolicy.createReservation(input);
   return positionEffectDraft(original.reservation, request.reserve_commit_id, { task_id: request.task_id, action_id: request.identity.action_id,
     unit_id: original.unit.unit_id, operation_id: original.unit.operation_id }, input.now_ms);
 }
-function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof preparePositionAdvance>) {
+function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof dropwiseSourcePositionPolicy.prepareAdvance>) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -118,7 +118,7 @@ describe("滴加来源定位发送与重放", () => {
   it("纯推进份量与运动预留来源依赖篡改在私存和合法哈希重放中拒绝", async () => {
     const env = await setup();
     try {
-      const advance = structuredClone(preparePositionAdvance(env.current(), randomUUID(), { operation_id: randomUUID() }));
+      const advance = structuredClone(dropwiseSourcePositionPolicy.prepareAdvance(env.current(), randomUUID(), { operation_id: randomUUID() }));
       Reflect.set(advance.changes[0].replacement.value.progress!, "portion_steps", "3");
       const before = env.current(), bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(advance)).status).toBe(WriteStatus.Rejected);
       expect(env.current().task).toEqual(before.task); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, advance);

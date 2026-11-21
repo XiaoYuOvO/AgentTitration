@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { DropwisePostCleanIntakeValveExecutor } from "../../src/application/tasks/dropwise-post-clean-intake-valve-executor.js";
-import { DropwisePostCleanIntakeValveReservation } from "../../src/application/tasks/dropwise-post-clean-intake-valve-transition.js";
-import type { DropwisePostCleanIntakePumpExecutionRequest } from "../../src/application/tasks/dropwise-post-clean-intake-pump-executor.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/water-valve-execution.js";
+import { DropwisePostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DropwisePostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-intake-valve-transition.js";
+import type { DropwisePostCleanIntakePumpExecutionRequest } from "../../src/application/tasks/primitives/intake-pump-executors.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
 import type { DropwiseCompletionInitial } from "./dropwise-completion.js";

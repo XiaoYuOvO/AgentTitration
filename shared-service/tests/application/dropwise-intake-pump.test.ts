@@ -10,8 +10,8 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { PumpContextErrorCode as Code } from "../../src/application/actions/water-pump-context.js";
-import { DropwiseIntakePumpReservation } from "../../src/application/tasks/dropwise-intake-pump-transition.js";
-import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
+import { DropwiseIntakePumpReservation } from "../../src/application/tasks/transfer/dropwise-intake-pump-transition.js";
+import { dropwiseIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakePumpInput as fixture } from "../fixtures/dropwise-intake-pump.js";
@@ -28,7 +28,7 @@ function rehash(input: Input) { const { content_hash: _hash, ...content } = inpu
 describe("滴加来源取液泵候选", () => {
   it.each([false, true])("预留和成功只占用新取575nl，内容保留原分数（分数=%s）", fraction => {
     const input = fixture(fraction), before = structuredClone(input), reservation = DropwiseIntakePumpReservation.create(input), pending = current(reservation), result = settle(reservation);
-    expect(createIntakePumpReservation(input).reservation).toEqual(reservation.reservation);
+    expect(dropwiseIntakePumpPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(pending.task.value).toMatchObject({ inflight_unit: { unit_id: binding.unit_id }, progress: { stage: DropwiseStage.Aspirate, portion_index: 0, portion_steps: "2", portion_delivered_steps: "0", delivered_steps: "0",
       pending_unit_id: binding.unit_id, transfer_progress: { stage: TransferStage.Pump, selected_steps: "23", confirmed_steps: "0", pending_unit_id: binding.unit_id } } });
     expect(pending.inventory.value).toMatchObject({ remaining: inventory(input).value.remaining, reserved: { numerator: "575", denominator: "1" } });
@@ -79,12 +79,12 @@ describe("滴加来源取液泵候选", () => {
     for (const edit of [(input: Input) => Reflect.set(inventory(input), "version", inventory(input).version + 1), (input: Input) => Reflect.set(inventory(input).value, "reserved", inventory(input).value.remaining),
       (input: Input) => Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "source_id", fixtureId(42)), (input: Input) => Reflect.set(input.device.value.resources.Z.position, "value", 0),
       (input: Input) => Reflect.set(input.device.value.liquid_path.valve.output_us, "value", 1500)]) {
-      const input = fixture(true); edit(input); expect(() => createIntakePumpReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+      const input = fixture(true); edit(input); expect(() => dropwiseIntakePumpPolicy.createReservation(input)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     }
     const capacity = fixture(true); Reflect.set(capacity.task.value.snapshot.actions, "syringe_capacity_nl", "575"); rehash(capacity);
-    expect(() => createIntakePumpReservation(capacity)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+    expect(() => dropwiseIntakePumpPolicy.createReservation(capacity)).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
     const stage = fixture(); Reflect.set(parent(stage).transfer_progress!, "stage", TransferStage.Valve);
-    expect(() => createIntakePumpReservation(stage)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
+    expect(() => dropwiseIntakePumpPolicy.createReservation(stage)).toThrowError(expect.objectContaining({ code: Code.InvalidState }));
   });
   it("非完整执行、UNKNOWN及错误身份拒绝成功结算", () => {
     const reservation = DropwiseIntakePumpReservation.create(fixture(true)), state = current(reservation), good = saved(reservation), observation = good.fact.observation;

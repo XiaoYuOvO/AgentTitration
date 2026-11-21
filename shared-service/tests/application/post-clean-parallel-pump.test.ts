@@ -6,8 +6,7 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { MemberEffectKind } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { CleanParallelReservation } from "../../src/application/tasks/clean-parallel-transition.js";
-import { createCleanParallelReservation } from "../../src/application/tasks/clean-parallel-reservation.js";
+import { CleanParallelReservation } from "../../src/application/tasks/cleaning/clean-parallel-transition.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createCleanParallelFacts as saved, cleanParallelBinding as binding } from "../fixtures/clean-parallel-pump.js";
@@ -23,7 +22,7 @@ function hash(input: ReturnType<typeof fixture>) { const snapshot = input.task.v
 describe("添加后置清洗首次双泵候选", () => {
   it("独立后置配置创建同板 PAR，仅占用 WATER 新增量", () => {
     const input = fixture(), before = structuredClone(input), reservation = CleanParallelReservation.createPost(input), changes = reservation.reservation.changes;
-    expect(createCleanParallelReservation(input).reservation).toEqual(reservation.reservation); expect(() => CleanParallelReservation.create(input)).toThrow();
+    expect(CleanParallelReservation.createPost(input).reservation).toEqual(reservation.reservation); expect(() => CleanParallelReservation.create(input)).toThrow();
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.Parallel, params: { count: 2, members: [
       { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: -10000, speed_raw: 777 } },
       { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Water, delta_steps: 7000, speed_raw: 888, valve_version: 0 } }] } });

@@ -13,7 +13,7 @@ import { StandaloneCleanError } from "../../src/application/actions/standalone-c
 import { nextStandaloneCleanPosition, StandaloneCleanPositionContext } from "../../src/application/actions/standalone-clean-position.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
-import { createPositionUnit } from "../../src/application/tasks/position-transition-support.js";
+import { createPositionUnit } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { waterPositionExecution } from "../fixtures/water-position.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createStandaloneCleanPositionContext as fixture } from "../fixtures/standalone-clean-position.js";

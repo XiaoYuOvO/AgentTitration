@@ -6,10 +6,10 @@ import type { ActionContext } from "../../src/application/actions/action-command
 import { waterPositionRuntime } from "./water-position-runtime.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { prepareAddBatchFinish } from "../../src/application/tasks/add-batch-finish.js";
-import { prepareAddBatchFinishCommit } from "../../src/application/tasks/add-lifecycle-draft.js";
-import { PostCleanPositionExecutor, PostCleanPositionQueryExecutor } from "../../src/application/tasks/post-clean-position-executor.js";
-import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { prepareAddBatchFinish } from "../../src/application/tasks/transfer/add-batch-finish.js";
+import { prepareAddBatchFinishCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
+import { PostCleanPositionExecutor, PostCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

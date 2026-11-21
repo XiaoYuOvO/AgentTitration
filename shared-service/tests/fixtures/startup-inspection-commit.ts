@@ -6,7 +6,7 @@ import type { Action } from "../../../contracts/src/plan.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import type { StartupInspectionInput } from "../../src/application/actions/startup-inspection-context.js";
-import { buildResourceTaskAcceptance } from "../../src/application/tasks/task-acceptance.js";
+import { buildResourceTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createActionContext, fixtureId } from "./action-context.js";

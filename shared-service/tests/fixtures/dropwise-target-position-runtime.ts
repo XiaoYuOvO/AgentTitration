@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/dropwise-inspection-commit.js";
-import { DropwiseIntakeLiftExecutor } from "../../src/application/tasks/dropwise-intake-lift-executor.js";
-import { prepareDropwiseTargetCommit } from "../../src/application/tasks/dropwise-lifecycle-draft.js";
-import { DropwiseTargetPositionExecutor, DropwiseTargetPositionQueryExecutor } from "../../src/application/tasks/dropwise-target-position-executor.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/transfer/dropwise-inspection-commit.js";
+import { DropwiseIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { prepareDropwiseTargetCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
+import { DropwiseTargetPositionExecutor, DropwiseTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { createDropwiseInspectionInput, dropwiseInspectionIdentity } from "./dropwise-inspection.js";
 import { dropwiseIntakeLiftRuntime } from "./dropwise-intake-lift.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";

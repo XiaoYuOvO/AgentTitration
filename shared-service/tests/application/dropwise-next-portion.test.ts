@@ -9,15 +9,15 @@ import { DropwiseIntakeLiftContext } from "../../src/application/actions/dropwis
 import { DropwiseSourcePositionContext } from "../../src/application/actions/dropwise-source-position.js";
 import { DropwiseTargetPositionContext } from "../../src/application/actions/dropwise-target-position.js";
 import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
-import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/dropwise-dispense-pump-context.js";
-import { DropwiseDispensePumpReservation } from "../../src/application/tasks/dropwise-dispense-pump-transition.js";
-import { DropwiseIntakeErrorCode } from "../../src/application/tasks/dropwise-intake-context.js";
-import { DropwiseIntakePumpReservation } from "../../src/application/tasks/dropwise-intake-pump-transition.js";
-import { prepareDropwiseIntake } from "../../src/application/tasks/dropwise-intake-preparation.js";
-import { DropwiseNextPortionContext } from "../../src/application/tasks/dropwise-next-portion-context.js";
-import { prepareDropwiseNextPortion } from "../../src/application/tasks/dropwise-next-portion.js";
-import { prepareDropwiseTarget } from "../../src/application/tasks/dropwise-target-preparation.js";
-import { createPumpReservation } from "../../src/application/tasks/pump-reservation.js";
+import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";
+import { DropwiseDispensePumpReservation } from "../../src/application/tasks/transfer/dropwise-dispense-pump-transition.js";
+import { DropwiseIntakeErrorCode } from "../../src/application/tasks/transfer/dropwise-intake-context.js";
+import { DropwiseIntakePumpReservation } from "../../src/application/tasks/transfer/dropwise-intake-pump-transition.js";
+import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise-intake-preparation.js";
+import { DropwiseNextPortionContext } from "../../src/application/tasks/transfer/dropwise-next-portion-context.js";
+import { prepareDropwiseNextPortion } from "../../src/application/tasks/transfer/dropwise-next-portion.js";
+import { prepareDropwiseTarget } from "../../src/application/tasks/transfer/dropwise-target-preparation.js";
+import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseDispensePumpInput } from "../fixtures/dropwise-dispense-pump.js";
 import { createDropwiseIntakePumpInput } from "../fixtures/dropwise-intake-pump.js";
@@ -84,7 +84,7 @@ describe("滴加下一份选择与排液期限", () => {
       expect(DropwiseDispensePumpContext.create({ ...input, now_ms })).toBeInstanceOf(DropwiseDispensePumpContext);
     }
     expect(() => DropwiseDispensePumpContext.create({ ...input, now_ms: deadline - 1 })).toThrowError(expect.objectContaining({ code: PumpContextErrorCode.PreconditionFailed }));
-    expect(() => createPumpReservation({ ...input, now_ms: deadline - 1 })).toThrowError(expect.objectContaining({ code: PumpContextErrorCode.PreconditionFailed }));
+    expect(() => dropwiseDispensePumpPolicy.createReservation({ ...input, now_ms: deadline - 1 })).toThrowError(expect.objectContaining({ code: PumpContextErrorCode.PreconditionFailed }));
     expect(input).toEqual(before);
   });
   it("原首份无期限直接Ready，首份或已有份内量携带期限均拒绝", () => {

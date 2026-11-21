@@ -1,7 +1,7 @@
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/dropwise-inspection-commit.js";
-import { DropwiseIntakeLiftExecutor } from "../../src/application/tasks/dropwise-intake-lift-executor.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/water-position-execution.js";
+import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/transfer/dropwise-inspection-commit.js";
+import { DropwiseIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { createAddInspectionStore } from "./add-inspection.js";
 import { createDropwiseInspectionInput, dropwiseInspectionIdentity } from "./dropwise-inspection.js";
 import { dropwiseIntakeLiftRuntime } from "./dropwise-intake-lift.js";

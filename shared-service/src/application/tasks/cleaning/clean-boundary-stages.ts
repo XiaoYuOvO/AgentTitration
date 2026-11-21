@@ -1,0 +1,28 @@
+import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
+import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
+import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
+
+type Inflight = SimulationTaskEntity["value"]["inflight_unit"];
+export function cleanControlledUnit(unit: Inflight, stage: CleanStage | undefined): boolean {
+  if (stage === CleanStage.ParallelDispense) return unit?.kind === ExecutionUnitKind.Parallel;
+  if (unit?.kind !== ExecutionUnitKind.Device) return false;
+  if (stage === CleanStage.Aspirate) {
+    return unit.command.operation === NativeOperation.PumpMove && unit.command.params.pump === DeviceResource.Syringe;
+  }
+  if (stage === CleanStage.Waste) return unit.command.operation === NativeOperation.MoveXy;
+  if (stage === CleanStage.Lift || stage === CleanStage.Lower || stage === CleanStage.LiftAfter) {
+    return unit.command.operation === NativeOperation.MoveZ;
+  }
+  return unit.command.operation === NativeOperation.Valve && (stage === CleanStage.IntakeValve || stage === CleanStage.DispenseValve);
+}
+
+export function isCleanBoundaryStage(stage: CleanStage | undefined): boolean {
+  return stage === CleanStage.Waste || stage === CleanStage.Lower || stage === CleanStage.IntakeValve || stage === CleanStage.Done
+    || stage === CleanStage.Aspirate || stage === CleanStage.Settle || stage === CleanStage.ParallelDispense || stage === CleanStage.LiftAfter;
+}
+
+export function cleanSettlesControl(stage: CleanStage): boolean {
+  return stage === CleanStage.Lift || stage === CleanStage.Waste || stage === CleanStage.Lower || stage === CleanStage.LiftAfter
+    || stage === CleanStage.IntakeValve || stage === CleanStage.Aspirate || stage === CleanStage.DispenseValve || stage === CleanStage.ParallelDispense;
+}

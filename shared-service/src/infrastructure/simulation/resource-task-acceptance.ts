@@ -1,7 +1,7 @@
-import { TaskAcceptanceErrorCode } from "../../application/tasks/task-acceptance.js";
+import { TaskAcceptanceErrorCode } from "../../application/tasks/core/task-acceptance.js";
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import type { PlanLimits } from "../../../../contracts/src/snapshot-validation.js";
-import { buildResourceTaskAcceptance, TaskAcceptanceError } from "../../application/tasks/task-acceptance.js";
+import { buildResourceTaskAcceptance, TaskAcceptanceError } from "../../application/tasks/core/task-acceptance.js";
 import { validateSimulationSnapshotInput } from "./snapshot-validation.js";
 import { validateTaskAcceptanceResourcesInput } from "./task-resource-input.js";
 

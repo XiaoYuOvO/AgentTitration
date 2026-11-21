@@ -7,7 +7,7 @@ import { TitrationSegmentRequestSchema } from "../../../contracts/src/titration-
 import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../contracts/src/titration-segment.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
-import type { TitrationRunBrake, TitrationRunVision, TitrationRunWindow } from "../application/tasks/titration-run-driver.js";
+import type { TitrationRunBrake, TitrationRunVision, TitrationRunWindow } from "../application/tasks/titration/titration-run-driver.js";
 import { sameVisionScope } from "../domain/vision-binding.js";
 import { VisionConnectionState } from "../ports/vision.js";
 import type { VisionConnection, VisionPort, VisionProjectDelivery } from "../ports/vision.js";

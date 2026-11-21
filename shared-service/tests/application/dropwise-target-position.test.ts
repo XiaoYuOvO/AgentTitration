@@ -7,7 +7,7 @@ import { PauseReason } from "../../../contracts/src/task-state.js";
 import { DropwiseTargetPositionContext, nextDropwiseTargetPosition } from "../../src/application/actions/dropwise-target-position.js";
 import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
+import { dropwiseTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseTargetPositionInput as fixture } from "../fixtures/dropwise-target-position.js";
 
@@ -31,7 +31,7 @@ describe("滴加目标定位候选", () => {
   it("安全高度停止已确认时纯推进，未知停止仍发送MZ0", () => {
     const input = fixture(); Reflect.set(input.device.value.resources.Z.position, "value", 0);
     expect(nextDropwiseTargetPosition(input)).toMatchObject({ kind: TransferPositionDecisionKind.Advance, next_progress: { transfer_progress: { stage: TransferStage.Move } } });
-    const draft = preparePositionAdvance(input, fixtureId(7001), { operation_id: fixtureId(7002) }); expect(draft.changes).toHaveLength(1);
+    const draft = dropwiseTargetPositionPolicy.prepareAdvance(input, fixtureId(7001), { operation_id: fixtureId(7002) }); expect(draft.changes).toHaveLength(1);
     expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets);
     Reflect.set(input.device.value.resources.Z, "stopped", createActionContext().device.value.resources.Z.stopped);
     expect(nextDropwiseTargetPosition(input)).toMatchObject({ kind: ExecutionUnitKind.Device, command: { operation: NativeOperation.MoveZ, params: { dz: 0 } } });

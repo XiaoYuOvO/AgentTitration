@@ -15,11 +15,11 @@ import { DropwisePostCleanContext } from "../../src/application/actions/dropwise
 import { DropwisePostCleanLiftAfterContext } from "../../src/application/actions/dropwise-post-clean-lift-after.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwiseCompletionContext } from "../../src/application/tasks/dropwise-completion-context.js";
-import { completeDropwiseTaskCommit } from "../../src/application/tasks/dropwise-completion.js";
-import { DropwisePostCleanLiftAfterReservation, prepareDropwisePostCleanLiftAdvance } from "../../src/application/tasks/dropwise-post-clean-lift-after-transition.js";
-import { DropwisePostCleanPositionReservation } from "../../src/application/tasks/dropwise-post-clean-position-transition.js";
-import { createPositionQueryContext, createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
+import { DropwiseCompletionContext } from "../../src/application/tasks/transfer/dropwise-completion-context.js";
+import { completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise-completion.js";
+import { DropwisePostCleanLiftAfterReservation, prepareDropwisePostCleanLiftAdvance } from "../../src/application/tasks/cleaning/dropwise-post-clean-lift-after-transition.js";
+import { DropwisePostCleanPositionReservation } from "../../src/application/tasks/cleaning/dropwise-post-clean-position-transition.js";
+import { dropwisePostCleanLiftAfterPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { fixtureId, createActionContext } from "../fixtures/action-context.js";
 import { completionIdentity } from "../fixtures/dropwise-completion.js";
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";
@@ -46,7 +46,7 @@ describe("滴加两次后置清洗末次抬针与父完成候选", () => {
     expect(context.dependencies()).toEqual(parallelPumpDependencyVersions(input.device, parent(input).dependency_versions.sources));
     expect(context.progress.dependency_versions.sources).toHaveLength(independent ? 2 : 1);
     const { reservation, current, settled, after } = settleDropwisePostCleanLift(input);
-    expect(createPositionReservation(input).reservation).toEqual(reservation.reservation);
+    expect(dropwisePostCleanLiftAfterPolicy.createReservation(input).reservation).toEqual(reservation.reservation);
     expect(reservation.resources).toEqual([DeviceResource.Z]);
     expect(reservation.unit.command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: -input.device.value.resources.Z.position.value! } });
     expect(current.task.value).toMatchObject({ inflight_unit: reservation.unit, progress: { stage: DropwiseStage.PostClean,
@@ -96,7 +96,7 @@ describe("滴加两次后置清洗末次抬针与父完成候选", () => {
     expect(DropwisePostCleanLiftAfterContext.create(input).decide()).toMatchObject({ kind: TransferPositionDecisionKind.Advance,
       next_progress: { stage: DropwiseStage.PostClean, clean_progress: { stage: CleanStage.Done } } });
     const draft = prepareDropwisePostCleanLiftAdvance(input, fixtureId(8510), { operation_id: fixtureId(8511) });
-    expect(preparePositionAdvance(input, fixtureId(8510), { operation_id: fixtureId(8511) })).toEqual(draft);
+    expect(dropwisePostCleanLiftAfterPolicy.prepareAdvance(input, fixtureId(8510), { operation_id: fixtureId(8511) })).toEqual(draft);
     expect(draft.changes).toHaveLength(1); expect(draft.changes[0].replacement.value.budgets).toEqual(input.task.value.budgets);
     expect(draft.changes[0].replacement.value.progress?.dependency_versions).toEqual(parent(input).dependency_versions);
     expect(() => DropwisePostCleanLiftAfterReservation.create(input)).toThrow();
@@ -114,7 +114,7 @@ describe("滴加两次后置清洗末次抬针与父完成候选", () => {
     expect(() => completeDropwiseTaskCommit(middle, completionIdentity(middle))).toThrow();
     const input = fixture();
     expect(() => completed(input)).toThrow(); expect(() => DropwisePostCleanPositionReservation.create(input)).toThrow();
-    expect(() => createPositionQueryContext(input)).toThrow();
+    expect(() => dropwisePostCleanLiftAfterPolicy.createQuery(input)).toThrow();
   });
 
   it("独立WATER来源丢失或捕获身份不完整拒绝抬针与完成", () => {

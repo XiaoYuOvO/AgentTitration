@@ -13,13 +13,13 @@ import { EffectCommitPhase, SimulationBusinessDraftSchema, SimulationBusinessRec
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { AddSourcePositionExecutor } from "../../src/application/tasks/add-source-position-executor.js";
-import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/dropwise-source-position-executor.js";
-import { TitrationSourcePositionExecutor } from "../../src/application/tasks/titration-source-position-executor.js";
-import { positionEffectDraft } from "../../src/application/tasks/position-effect-draft.js";
-import { createPositionReservation, preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { TitrationSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
+import { titrationSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
@@ -36,11 +36,11 @@ function replay(env: Runtime) {
 async function readyMove(env: Runtime) { await env.advance(); expect((await env.query.execute(env.queryRequest())).status).toBe(Status.Succeeded); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function motionDraft(env: Runtime) {
-  const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = createPositionReservation(input);
+  const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, original = titrationSourcePositionPolicy.createReservation(input);
   return positionEffectDraft(original.reservation, request.reserve_commit_id, { task_id: request.task_id, action_id: request.identity.action_id,
     unit_id: original.unit.unit_id, operation_id: original.unit.operation_id }, input.now_ms);
 }
-function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof preparePositionAdvance>) {
+function rejectReplay(env: Runtime, candidate: ReturnType<typeof motionDraft> | ReturnType<typeof titrationSourcePositionPolicy.prepareAdvance>) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: new Date().toISOString() });
@@ -145,7 +145,7 @@ describe("滴定首次来源定位发送与重放", () => {
   it("合法Schema与hash的选量、progress预算、会话和来源依赖篡改在私存及replay拒绝", async () => {
     const env = await setup();
     try {
-      const original = preparePositionAdvance(env.current(), randomUUID(), { operation_id: randomUUID() });
+      const original = titrationSourcePositionPolicy.prepareAdvance(env.current(), randomUUID(), { operation_id: randomUUID() });
       for (const patch of [{ budget_nl: "576" }, { used_steps: "1" }, { vision_session_id: randomUUID() }]) {
         const candidate = structuredClone(original); Object.assign(candidate.changes[0].replacement.value.progress!, patch); await rejectCandidate(env, candidate);
       }

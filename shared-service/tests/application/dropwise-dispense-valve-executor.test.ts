@@ -12,13 +12,13 @@ import type { SimulationValveEffectDraft } from "../../../contracts/src/simulati
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwiseDispenseValveExecutor } from "../../src/application/tasks/dropwise-dispense-valve-executor.js";
-import { DropwiseIntakeValveExecutor } from "../../src/application/tasks/dropwise-intake-valve-executor.js";
-import { AddDispenseValveExecutor } from "../../src/application/tasks/add-dispense-valve-executor.js";
-import { createValveReservation } from "../../src/application/tasks/valve-reservation.js";
-import { valveEffectDraft } from "../../src/application/tasks/valve-effect-draft.js";
+import { DropwiseDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { DropwiseIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { AddDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { dropwiseDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
 import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/water-valve-execution.js";
+import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
@@ -135,7 +135,7 @@ describe("滴加目标排液阀发送与持久化", () => {
   it("正式恢复保留目标预留预算且拒绝旧切阀候选", async () => {
     const env = await setup();
     try {
-      const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, reservation = createValveReservation(input);
+      const request = env.request(), input = { ...env.current(), execution_identity: request.execution_identity }, reservation = dropwiseDispenseValvePolicy.createReservation(input);
       const stale = valveEffectDraft(reservation.reservation, request.reserve_commit_id, { task_id: request.task_id, action_id: request.identity.action_id, unit_id: request.execution_identity.unit_id, operation_id: request.execution_identity.operation_id }, input.now_ms);
       const source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });

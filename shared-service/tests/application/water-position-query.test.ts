@@ -8,10 +8,10 @@ import { TaskPositionRefreshDraftSchema } from "../../../contracts/src/task-posi
 import type { TaskPositionRefreshDraft } from "../../../contracts/src/task-position-refresh.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
-import { WaterPositionQueryContext } from "../../src/application/tasks/water-position-query.js";
-import type { SavedPositionObservation } from "../../src/application/tasks/water-position-transition.js";
-import { WaterPositionQueryExecutor } from "../../src/application/tasks/water-position-query-executor.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { WaterPositionQueryContext } from "../../src/application/tasks/transfer/water-position-query.js";
+import type { SavedPositionObservation } from "../../src/application/tasks/transfer/water-position-transition.js";
+import { WaterPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";

@@ -6,9 +6,9 @@ import type { StartupArmDraft, StartupArmReserveDraft, StartupLifecycleDraft } f
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { StartupArmReservation } from "../../application/tasks/startup-arm-transition.js";
-import type { StartupArmTransition } from "../../application/tasks/startup-arm-transition.js";
-import { startupArmCommit } from "../../application/tasks/startup-arm-commit.js";
+import { StartupArmReservation } from "../../application/tasks/actions/startup-arm-transition.js";
+import type { StartupArmTransition } from "../../application/tasks/actions/startup-arm-transition.js";
+import { startupArmCommit } from "../../application/tasks/actions/startup-arm-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { startupInspectionMatches } from "./business-startup-inspection-matching.js";
 import type { DurableFact } from "./business-commit-state.js";

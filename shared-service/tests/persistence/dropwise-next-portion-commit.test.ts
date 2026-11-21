@@ -11,12 +11,12 @@ import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulatio
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
-import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/dropwise-dispense-pump-context.js";
-import { DropwiseDispensePumpExecutor } from "../../src/application/tasks/dropwise-dispense-pump-executor.js";
-import { DropwiseNextPortionContext } from "../../src/application/tasks/dropwise-next-portion-context.js";
-import { createPumpReservation } from "../../src/application/tasks/pump-reservation.js";
-import { pumpEffectDraft } from "../../src/application/tasks/pump-effect-draft.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/water-pump-execution.js";
+import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";
+import { DropwiseDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
+import { DropwiseNextPortionContext } from "../../src/application/tasks/transfer/dropwise-next-portion-context.js";
+import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
+import { pumpEffectDraft } from "../../src/application/tasks/primitives/pump-effect-draft.js";
+import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseNextPortionRuntime as setup, dropwiseParent as parent, nextPortionCandidate as candidate } from "../fixtures/dropwise-next-portion.js";
@@ -162,7 +162,7 @@ describe("滴加下一份闭合提交和真实排液门控", () => {
     const env = await setup();
     try {
       await prepareNext(env); const input = env.current(), deadline = Date.parse(parent(input).deadline_at!), execution_identity = { unit_id: randomUUID(), operation_id: randomUUID() };
-      const reservation = createPumpReservation({ ...input, now_ms: deadline, execution_identity });
+      const reservation = dropwiseDispensePumpPolicy.createReservation({ ...input, now_ms: deadline, execution_identity });
       const good = pumpEffectDraft(reservation.reservation, randomUUID(), { task_id: input.task.entity_id, action_id: parent(input).action_id,
         unit_id: execution_identity.unit_id, operation_id: execution_identity.operation_id }, deadline);
       const forged = structuredClone(good); Reflect.set(forged.payload, "now_ms", deadline - 1);

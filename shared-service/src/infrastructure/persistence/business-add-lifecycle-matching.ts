@@ -2,12 +2,12 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import type { AddLifecycleDraft } from "../../../../contracts/src/add-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
-import { prepareAddIntakeCommit, prepareAddTargetCommit, prepareAddBatchFinishCommit } from "../../application/tasks/add-lifecycle-draft.js";
+import { prepareAddIntakeCommit, prepareAddTargetCommit, prepareAddBatchFinishCommit } from "../../application/tasks/transfer/add-lifecycle-draft.js";
 import { sameValue } from "../../domain/collections.js";
-import { preparePostCleanCycleCommit } from "../../application/tasks/post-clean-cycle.js";
-import { preparePreCleanCycleCommit } from "../../application/tasks/pre-clean-cycle.js";
-import { completeAddTaskCommit } from "../../application/tasks/add-completion.js";
-import { prepareAddInspectionCommit } from "../../application/tasks/add-inspection-commit.js";
+import { preparePostCleanCycleCommit } from "../../application/tasks/cleaning/post-clean-cycle.js";
+import { preparePreCleanCycleCommit } from "../../application/tasks/cleaning/pre-clean-cycle.js";
+import { completeAddTaskCommit } from "../../application/tasks/transfer/add-completion.js";
+import { prepareAddInspectionCommit } from "../../application/tasks/transfer/add-inspection-commit.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 abstract class AddLifecycleMatcher { abstract matches(entities: Entities, draft: AddLifecycleDraft): boolean; }

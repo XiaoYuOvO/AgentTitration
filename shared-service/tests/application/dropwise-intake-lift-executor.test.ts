@@ -12,11 +12,11 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { DropwiseIntakeLiftExecutor } from "../../src/application/tasks/dropwise-intake-lift-executor.js";
-import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/dropwise-source-position-executor.js";
-import { AddIntakeLiftExecutor } from "../../src/application/tasks/add-intake-lift-executor.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/water-position-execution.js";
+import { DropwiseIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { AddIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

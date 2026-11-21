@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { prepareWaterIntakeCommit } from "../../src/application/tasks/water-lifecycle-draft.js";
+import { prepareWaterIntakeCommit } from "../../src/application/tasks/transfer/water-lifecycle-draft.js";
 import { fixtureId } from "./action-context.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 

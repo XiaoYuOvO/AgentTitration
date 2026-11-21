@@ -13,7 +13,7 @@ import type { SimulationDevice } from "../../../contracts/src/simulation-device.
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../../src/application/device/prepare-device-state.js";
-import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
+import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { RuntimeDeviceCommands } from "../../src/infrastructure/runtime/runtime-device-commands.js";
 import { armCandidate, armObservation, createArmStateStore, recordArmFacts } from "../fixtures/arm-state-commit.js";
