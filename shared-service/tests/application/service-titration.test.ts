@@ -73,7 +73,7 @@ async function cancelBudgetPause(app: ServiceApplication, task: SimulationTaskEn
   expect(await app.controlTask(TaskCommitOperation.Cancel, call, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
 }
 
-it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束单滴定并释放实验名额，预算管理方式 %s", async mode => {
+it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束滴定并释放实验名额，预算管理方式 %s", async mode => {
   const revise = mode !== "unchanged";
   const seed = createTitrationInspectionInput(revise ? "1350" : "1150", "2");
   const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, device_only: true }, seed);
@@ -98,7 +98,8 @@ it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束单
     titration_factory: factory });
   const principal = { purpose: ClientPurpose.Management, session_id: randomUUID(), credential_version: 1 } as const;
   const request = { principal, service_instance_id: instance, request_id: randomUUID() };
-  const plan = { ...seed.task.value.plan, confirm: true } as const;
+  const suffix = mode === "explicit" ? [{ action: ActionType.Wait, seconds: 0.001 } as const] : [];
+  const plan = { ...seed.task.value.plan, move_list: [...seed.task.value.plan.move_list, ...suffix], confirm: true } as const;
   try {
     const accepted = await app.submit(ServiceOperation.TaskSubmit, request, structuredClone(plan));
     if (accepted.status === AdmissionStatus.Rejected || accepted.record.task_id === null) throw new Error(JSON.stringify(accepted));
@@ -115,6 +116,8 @@ it.each(["unchanged", "explicit", "atomic", "cancel"] as const)("应用结束单
     expect(factory).toHaveBeenCalledTimes(mode === "atomic" ? 3 : mode === "explicit" ? 2 : 1);
     const expected = mode === "cancel"
       ? { status: TaskStatus.Cancelled, progress: paused.value.progress, budgets: paused.value.budgets }
+      : mode === "explicit" ? { status: TaskStatus.Succeeded, action_index: 1, progress: { action: ActionType.Wait, completed: true },
+        budgets: [{ action_index: 0, used_steps: "27" }] }
       : { status: TaskStatus.Succeeded, progress: { stage: TitrationStage.Done, used_steps: revise ? "27" : "23" } };
     expect(await app.query(ServiceOperation.TaskGet, principal, { task_id })).toMatchObject({ status: QueryStatus.Ok,
       data: { ...expected, execution_blocked: null },
