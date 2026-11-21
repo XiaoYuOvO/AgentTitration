@@ -18,6 +18,19 @@ ActionType 的值为 start、add、dropwise、titrate、clean、water、uv、sha
 
 ## Schema 与类型约束
 
+TypeBox 描述跨进程协议、配置、持久化记录与快照。HTTP、WS、MCP 和 CLI 在接收外部输入时校验，日志在读取时校验。内部动作决策、运行操作、恢复参数和移液定位参数采用 TypeScript 只读类型。动作、状态与结果载荷通过枚举成员关联。已保存的动作结果、执行单元、依赖版本与子进度继续使用持久化 Schema。
+
+| 公开对象 | 契约名称 |
+|---|---|
+| 设备观测、观测记录、待写事实 | `DeviceObservationSchema`、`DeviceObservationRecordSchema`、`FactDraftSchema`。设备结果与服务入口均按职责命名，省略研发阶段前缀 |
+| 任务控制与写请求响应 | `TaskControlHttpSchema`、`TaskControlViewSchema`、`ApiWriteResponseSchema` |
+| 滴定终点、物理状态可信度 | `TitrationEndpointSchema`、`StateCertainty` |
+| 待核实的库存、资源配置 | `UnverifiedInventory`、`UnverifiedResourceConfiguration` |
+| 损坏日志尾部隔离 | `TailQuarantine` 系列类型。已保存的日志事件由其协议值识别 |
+| 轴量化诊断 | `requested_scaled_coordinate` 表示以百万分之一逻辑单位计数的定点整数坐标 |
+
+待写业务变更以 `Draft` 命名，带序号、前驱和哈希的日志记录以 `Record` 命名。查询已保存的视觉窗口、加液段、补取和终审结果时，`commit` 与 `receipt` 分别给出已提交内容和刷盘回执。
+
 TypeBox 从枚举成员生成约束。完整集合使用 Type.Enum，具体变体使用 Type.Literal(Enum.Member)。合法子集显式列出成员，不放宽为完整枚举。
 
 Schema 校验返回结构化问题，由外部输入边界调用。版本、格式和领域前置条件分别由对应契约定义。

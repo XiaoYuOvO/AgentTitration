@@ -51,7 +51,7 @@ dependency_versions 使用以下闭合字段。启动前尚无依赖时，可空
 
 来源项按 source_id/batch_id 唯一。batch_id 可为 null。source_version 是固定来源配置版本，inventory_id 与 inventory_version 指向实时库存实体。
 
-各动作补充以下进度。阶段枚举与字段由同一联合类型维护。stage 为 done 时，completed 必须为 true；其余阶段为 false。启动的 required_resources 使用需准备参考的 8 类资源枚举。
+各动作补充以下进度。阶段枚举与字段由同一联合类型维护。动作完成结果使用 `stage=done, completed=true`。独立清洗在末次抬针后先保存 `stage=done, completed=false`，随后在[动作收尾提交](<standalone-clean-completion.md>)中保存完成结果。其他动作的活动阶段使用 `completed=false`。启动的 required_resources 使用需准备参考的 8 类资源枚举。
 
 | action 值 | 中文名称 | 阶段 | 专有进度 |
 |---|---|---|---|
@@ -100,7 +100,7 @@ final_review 的 deadline_at 为带时区的 RFC 3339 文本。conclusion 为 ne
 
 device 的 command 使用非 PAR 原生描述，member_effects 固定 1 项，下标为 0。parallel 的 command 为 PAR，member_effects 固定 2 项，下标依次为 0、1。成员描述继续保存业务来源，不从结果字段推造泵身份。
 
-wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上下文。done 保存完整动作结果；pause 保存原因、pause_id、锁定标记、处置事项和允许操作。准备仍通过显式 device 节点执行。所有分支携带可提交的下一进度，设备成功前不能提前采用该进度。
+wait 保存 deadline_at，vision 保存固定项目引用、绑定和窗口上下文。done 在 result.progress 中保存完成进度。pause 保存原因、pause_id、锁定标记、处理事项和允许操作。设备成功并完成业务提交后采用下一进度。
 
 只读 ActionContext 是进程内应用类型，全部字段深只读。task、device 分别使用 SimulationTaskEntity、SimulationDeviceEntity；inventories 使用 SimulationInventoryEntity 数组。固定计划与快照从 task.value 取得。now_ms 为调用方提供的 Unix 毫秒；facts 为本节点已刷盘事实数组，每项保存 event_id、FactIdentity 的全部字段和 DeviceObservation。可选 execution_identity 保存调用方预分配的 unit_id、operation_id、pause_id。UV 在本次 inspect、pump 与完成提交期间沿用该身份。等待动作不要求该字段。上下文不提供设备、文件或网络句柄。执行器校验实体身份、版本与事实关联后建立上下文，再统一提交进度。
 
@@ -122,11 +122,11 @@ ActionRegistry 构造时接收静态只读动作表，按声明支持集合检�
 
 未支持动作的 resolve 抛出 ActionRegistryError，code=UNREGISTERED_ACTION。resolve<A> 保留动作、参数与进度关联。本地任务转换仅解析和执行 WaitAction。服务按显式支持集合装配全等待、单 UV 及[单加水驱动](<service-water.md>)。实例查询不推进任务，也不补用其他动作。
 
-非视觉决策先发布 device、parallel、wait、done、pause 联合。每个分支保存 schema_version=1、kind 和 next_progress。wait 的 deadline_at 必须为 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids；next_progress 与 result.progress 必须同值。完成进度只接受 stage=done、completed=true。pause 保存下述暂停对象。视觉分支在固定项目与窗口 DTO 发布后接入。
+非视觉决策是进程内只读判别联合。device、parallel、wait 和 pause 保存 next_progress，wait 的 deadline_at 使用 RFC 3339 文本。done 的 result 保存 schema_version、completed_at、完成进度 progress 和唯一 evidence_ids。任务记录中的完成结果按持久化 Schema 校验。
 
 等待截止时间使用纯领域规则计算。输入为已校验的等待动作、WaitProgress 与当前 Unix 毫秒。首次 deadline_at=null 时，以 secondsToMs 精确换算并加到当前时间，输出 wait。等待时保持节点身份与 node_index。后续计算使用已保存的截止时间；暂停后不重新起算。
 
-到达截止时间时，等待规则输出 done，node_index 加 1。result.progress 与 next_progress 同值，completed_at 为当前时间，evidence_ids 为空。执行器提交进度后再推进任务；等待规则不自行 sleep。
+到达截止时间时，等待规则输出 done，result.progress 的 node_index 加 1，completed_at 为当前时间，evidence_ids 为空。执行器提交进度后推进任务。
 
 已完成或 pending_unit_id 非空的等待进度返回 INVALID_PROGRESS。无法解析的截止时间或非法当前时间返回 INVALID_TIME。节点位置或截止时间耗尽返回 RESOURCE_EXHAUSTED；时间须能表达为 RFC 3339 的 0000–9999 年。错误由本模块 WaitDecisionError 携带 code；动作秒数继续使用数值规则校验。
 
