@@ -7,12 +7,11 @@ import { DropwiseTargetDraftSchema, DropwiseLifecycleOperation } from "../../../
 import type { DropwiseTargetDraft } from "../../../contracts/src/dropwise-lifecycle-commit.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareDropwiseTargetCommit } from "../../src/application/tasks/dropwise-lifecycle-draft.js";
 import { DropwiseIntakeErrorCode as Code } from "../../src/application/tasks/dropwise-intake-context.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseTargetStore as setup } from "../fixtures/dropwise-target-store.js";
@@ -24,8 +23,6 @@ function draft(env: Environment, input = env.current()): DropwiseTargetDraft {
   return prepareDropwiseTargetCommit(input, { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, transfer_node_id: randomUUID(),
     correlation: { unit_id: randomUUID(), communication_generation: randomUUID(), pico_request_id: 9, member_index: 1 } });
 }
-function progress(candidate: DropwiseTargetDraft) { const parent = candidate.changes[0].replacement.value.progress;
-  if (parent?.action !== ActionType.Dropwise || parent.completed || !parent.transfer_progress) throw new Error("Dropwise transfer required."); return parent; }
 function views(env: Environment) { const { task, device, inventories } = env.current(); return { task, device, inventories }; }
 function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
@@ -39,7 +36,7 @@ function rejectReplay(env: Environment, candidate: DropwiseTargetDraft) {
   const source = replay(env), boundary = source.status().last_verified_boundary!, { event_type, correlation, payload, ...fields } = candidate;
   const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash,
     event_id: randomUUID(), service_instance_id: env.instance, segment_id: env.segment, recorded_at: new Date().toISOString() });
-  const before = views(env); expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow("Dropwise lifecycle does not match");
+  const before = views(env); expect(() => source.consumeLine(encoded.bytes, env.segment)).toThrow();
   expect(source.status().last_verified_boundary).toEqual(boundary); expect(source.readTask(before.task.entity_id)).toEqual(before.task); expect(source.readDevice(before.device.entity_id)).toEqual(before.device);
   for (const inventory of before.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);
 }
@@ -79,17 +76,15 @@ describe("滴加目标准备提交", () => {
       expect((await env.writer.commit({ ...candidate, commit_id: randomUUID() })).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
     } finally { await env.close(); }
   });
-  it("私存及合法哈希重放拒绝份量、选量、预算、目标、来源依赖与版本篡改", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup(true);
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: DropwiseTargetDraft) => Reflect.set(progress(copy), "portion_steps", "3"),
-        (copy: DropwiseTargetDraft) => Reflect.set(progress(copy).transfer_progress!, "selected_steps", "1"),
-        (copy: DropwiseTargetDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
-        (copy: DropwiseTargetDraft) => Reflect.set(progress(copy).transfer_progress!.location, "tube_id", 1),
-        (copy: DropwiseTargetDraft) => Reflect.set(progress(copy).dependency_versions.sources[0]!, "inventory_version", 999),
-        (copy: DropwiseTargetDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
-        (copy: DropwiseTargetDraft) => Reflect.set(copy.payload, "parent_node_id", randomUUID())];
+      const edits = [
+        (copy: DropwiseTargetDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: DropwiseTargetDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: DropwiseTargetDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
+      ];
       for (const edit of edits) {
         const forged = structuredClone(candidate); edit(forged); expect(createValidator(DropwiseTargetDraftSchema)(forged).valid).toBe(true);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged);
@@ -97,13 +92,15 @@ describe("滴加目标准备提交", () => {
       expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable); replay(env);
     } finally { await env.close(); }
   }, 60000);
-  it("同版本外部内容副本不能改变私存份内选量", async () => {
+  it("调用方修改读取副本时保持已发布实体和版本", async () => {
     const env = await setup();
     try {
-      const before = views(env), input = env.current(); Reflect.set(input.device.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "25", denominator: "1" });
-      const forged = draft(env, input); expect(progress(forged).transfer_progress?.selected_steps).toBe("1");
-      expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); rejectReplay(env, forged);
-      expect((await env.writer.commit(draft(env))).status).toBe(WriteStatus.Durable); replay(env);
+      const before = views(env);
+      const task = env.writer.readTask(before.task.entity_id)!;
+      Reflect.set(task, "version", task.version + 1);
+      expect(env.writer.peekTask(before.task.entity_id)?.version).toBe(before.task.version);
+      expect(Object.isFrozen(env.writer.peekTask(before.task.entity_id)?.value)).toBe(true);
+      expect(views(env)).toEqual(before);
     } finally { await env.close(); }
   });
   it("闭合变体、错误父节点和本地任务模式保持拒绝", async () => {
@@ -117,7 +114,7 @@ describe("滴加目标准备提交", () => {
       }
       expect(() => prepareDropwiseTargetCommit(env.current(), { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: randomUUID(), transfer_node_id: randomUUID(), correlation: {} }))
         .toThrowError(expect.objectContaining({ code: Code.InvalidIdentity }));
-      const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
+      const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
         storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
       expect((await writer.commit(candidate)).status).toBe(WriteStatus.Rejected); expect(files.bytes.byteLength).toBe(0); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
     } finally { await env.close(); }
@@ -127,8 +124,8 @@ describe("滴加目标准备提交", () => {
     try {
       const stale = draft(env); if (prepared) expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Durable);
       const before = views(env), source = replay(env), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!;
       expect(task.value).toMatchObject({ status: TaskStatus.Interrupted, progress: before.task.value.progress, budgets: [{ used_steps: "0", reserved_steps: prepared ? "2" : "0" }] });

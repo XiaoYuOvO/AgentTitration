@@ -3,7 +3,7 @@ import { ObservationKind, WriteStatus, type DeviceObservation } from "../../../.
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { DiagnosticEvidenceKind, DiagnosticView, type DiagnosticEvidence, type StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
 import type { JournalDevicePolicy } from "../device/journal-device-policy.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 
 type Unpersisted = ReturnType<JournalDevicePolicy["unpersistedEvidence"]>[number];
 const empty = { operation: null, observation_kind: null, result_code: null, target_id: null,
@@ -35,7 +35,7 @@ function summarize(row: Unpersisted): DiagnosticEvidence[] {
     kind: observed ? DiagnosticEvidenceKind.Observation : DiagnosticEvidenceKind.Registered, operation_id, pico_request_id, communication_generation }];
 }
 
-export function storageDiagnostics(view: DiagnosticView, writer?: JournalWriter, policy?: JournalDevicePolicy): StorageDiagnostic {
+export function storageDiagnostics(view: DiagnosticView, writer?: AuthoritativeJournalStore, policy?: JournalDevicePolicy): StorageDiagnostic {
   const published = writer?.status(), buffer = policy?.status();
   const metrics = { storage_epoch: published?.storage_epoch ?? 1, unpersisted_records: buffer?.unpersisted_records ?? 0,
     unpersisted_bytes: buffer?.unpersisted_bytes ?? 0, dropped_records: buffer?.dropped_records ?? 0 };
@@ -46,7 +46,7 @@ export function storageDiagnostics(view: DiagnosticView, writer?: JournalWriter,
 }
 
 function summarizeFault(failure: ReturnType<JournalDevicePolicy["status"]>["fault"],
-  boundary: ReturnType<JournalWriter["status"]>["last_durable_boundary"]) {
+  boundary: ReturnType<AuthoritativeJournalStore["status"]>["last_durable_boundary"]) {
   if (!failure) return null;
   if (failure.status === WriteStatus.Rejected) {
     return { code: failure.code, phase: null, write_outcome: null, attempted_event_id: null, last_durable_boundary: boundary };

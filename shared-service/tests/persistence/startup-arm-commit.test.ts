@@ -18,7 +18,7 @@ import { createPositionReservation } from "../../src/application/tasks/position-
 import { startupArmCommit } from "../../src/application/tasks/startup-arm-commit.js";
 import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "../../src/application/tasks/startup-arm-transition.js";
 import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { armObservation } from "../fixtures/arm-state-commit.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -297,9 +297,9 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
     try {
       const reserved = await publishStartupArmReserve(env), raw = await recordStartupArmFacts(env), stale = startupArmSettlement(env, raw);
       const source = replay(env), original = env.current(), segment = randomUUID(), instance = randomUUID();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: instance, segment_id: segment,
-        enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+        enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(),
         now_ms: env.armInput.now_ms + 20 })).status).toBe(WriteStatus.Durable);
       const recovered = { ...original, task: writer.readTask(original.task.entity_id)!, device: writer.readDevice(original.device.entity_id)!,
@@ -356,7 +356,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
         expect(await rejectCommit(env, ordinary.value)).toMatchObject({ code: WriteRejectionCode.IdentityConflict, message: "Settlement identity already committed." });
       }
       const segment = randomUUID(), instance = randomUUID();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
         storage_epoch: 1, service_instance_id: instance, segment_id: segment, enable_simulation_commits: true });
       const input = await seedWaterPosition(writer, createWaterPositionContext()), reservation = createPositionReservation(input), unit = reservation.unit;
       const ordinary = positionEffectDraft(reservation.reservation, randomUUID(), { task_id: input.task.entity_id,
@@ -381,7 +381,7 @@ describe("启动ARM预留与结算的纯内存私存提交", () => {
     const env = await createStartupArmCommitStore(), files = new MemoryJournalFiles();
     try {
       await publishStartupArmReserve(env); const settle = startupArmSettlement(env, await recordStartupArmFacts(env));
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: null,
         storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
       for (const candidate of [env.reserve, settle]) expect((await writer.commit(candidate)).status).toBe(WriteStatus.Rejected);
       expect(files.bytes.length).toBe(0); expect(writer.readTask(env.armInput.task.entity_id)).toBeNull();

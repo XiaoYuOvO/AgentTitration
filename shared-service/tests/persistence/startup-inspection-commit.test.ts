@@ -10,7 +10,7 @@ import type { StartupInspectionDraft } from "../../../contracts/src/startup-life
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareStartupInspectionCommit } from "../../src/application/tasks/startup-inspection-commit.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -138,9 +138,9 @@ describe("启动检查纯持久化提交与重放", () => {
     const env = await createStartupInspectionStore(), files = new MemoryJournalFiles();
     try {
       const stale = draft(env), source = replay(env), segment = randomUUID(), instance = randomUUID();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
         last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: instance, segment_id: segment,
-        enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+        enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.input.now_ms })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(env.input.task.entity_id)!, device = writer.readDevice(env.input.device.entity_id)!, bytes = Buffer.from(files.bytes);
       expect(task.value.status).toBe(TaskStatus.Interrupted); expect(device.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);
@@ -167,7 +167,7 @@ describe("启动检查纯持久化提交与重放", () => {
 
   it("本地任务模式保持未支持语义", async () => {
     const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
-    const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null,
       storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_local_task_commits: true });
     try {
       const candidate = prepareStartupInspectionCommit(createStartupInspectionCommitInput(), startupInspectionIdentity());

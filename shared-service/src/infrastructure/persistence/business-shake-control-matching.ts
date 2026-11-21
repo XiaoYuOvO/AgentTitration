@@ -1,3 +1,4 @@
+import { LocalTaskTransitionError } from "../../application/tasks/local-task-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -39,5 +40,8 @@ export function deviceBoundaryControlMatches(entities: ReadonlyMap<string, Simul
     return sameValue(draft, prepareControls[action](task, operation, {
       commit_id: draft.commit_id, correlation: { purpose, session_id, request_id, operation_id }, now_ms: Date.parse(change.replacement.value.updated_at),
     }));
-  } catch { return false; }
+  } catch (error) {
+    if (error instanceof LocalTaskTransitionError) return false;
+    throw error;
+  }
 }

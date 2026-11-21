@@ -8,7 +8,7 @@ import { checked, publicationHash, publicationPath } from "./publication-validat
 
 export const PUBLICATION_RECORD_DIRECTORY = "journal/publications";
 export const PUBLICATION_RECORD_FILE_LIMIT = 65536;
-export const PUBLICATION_CHAIN_LIMITS = Object.freeze({ max_records: 1024, max_bytes: 16777216 });
+export const PUBLICATION_CHAIN_LIMITS = Object.freeze({ max_records: Number.MAX_SAFE_INTEGER, max_bytes: Number.MAX_SAFE_INTEGER });
 export const PublicationRecordBodySchema = Type.Object({ schema_version: SchemaVersion,
   publication_seq: Type.Integer({ minimum: 1, maximum: PUBLICATION_CHAIN_LIMITS.max_records }),
   previous_publication_hash: Sha256, previous_generation_id: Uuid, manifest: PublicationManifestSchema }, { additionalProperties: false });
@@ -21,7 +21,7 @@ function jsonLine(input: unknown): Buffer {
   catch (cause) { throw new PublicationReadFailure(PublicationReadCode.InvalidJson, cause instanceof Error ? cause.message : "Invalid publication JSON."); }
 }
 export function publicationRecordPath(sequence: number): string {
-  if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > PUBLICATION_CHAIN_LIMITS.max_records + 1) {
+  if (!Number.isSafeInteger(sequence) || sequence < 1) {
     throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Invalid publication record sequence.");
   }
   return `${PUBLICATION_RECORD_DIRECTORY}/${String(sequence).padStart(16, "0")}.json`;
@@ -39,13 +39,14 @@ function verifyBody(body: PublicationRecordBody): void {
     throw new PublicationReadFailure(PublicationReadCode.GenerationMismatch, "A publication must select a new generation.");
   }
 }
-export function encodePublicationRecord(input: unknown): Buffer {
+export function encodePublicationRecord(input: unknown): { bytes: Buffer; record: PublicationRecord } {
   const body = validateBody(input);
   if (!body.valid) throw new PublicationReadFailure(PublicationReadCode.InvalidSchema, "Invalid publication record fields.");
   verifyBody(body.value);
-  const bytes = jsonLine({ ...body.value, publication_hash: publicationHash(jsonLine(body.value)) });
+  const record = { ...body.value, publication_hash: publicationHash(jsonLine(body.value)) };
+  const bytes = jsonLine(record);
   if (bytes.length > PUBLICATION_RECORD_FILE_LIMIT) throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication record exceeds its byte limit.");
-  return bytes;
+  return { bytes, record };
 }
 export function readPublicationRecord(bytes: Buffer): PublicationRecord {
   if (bytes.length > PUBLICATION_RECORD_FILE_LIMIT) throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication record exceeds its byte limit.");

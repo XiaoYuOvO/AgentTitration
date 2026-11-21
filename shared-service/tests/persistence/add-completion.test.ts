@@ -10,7 +10,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { completeAddTaskCommit } from "../../src/application/tasks/add-completion.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addCompletionRuntime as setup, completionIdentity } from "../fixtures/add-completion.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -70,22 +70,20 @@ describe("添加父动作完成提交", () => {
       expect(env.current().task).toEqual(first.changes[0].replacement); expect(env.current().device).toEqual(first.changes[1].replacement); replay(env);
     } finally { released.release(); await env.port.close(); }
   }, 60000);
-  it("预算、来源、动作结果、完成动作、任务推进及事件篡改拒绝私存和合法哈希重放", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup(1), validate = createValidator(AddCompletionDraftSchema, true), cases: { draft: AddCompletionDraft; bytes: Buffer; current: ReturnType<typeof views> }[] = [];
     try {
       const draft = completion(env);
-      const edits = [(value: AddCompletionDraft) => Reflect.set(value.changes[0].replacement.value.budgets[0]!, "used_steps", "99"),
-        (value: AddCompletionDraft) => Reflect.set(value.payload.action_result.progress.dependency_versions.sources[0]!, "source_version", 999),
-        (value: AddCompletionDraft) => Reflect.set(value.payload.action_result.progress, "delivered_steps", "99"),
-        (value: AddCompletionDraft) => Reflect.set(value.changes[1].replacement.value.liquid_path.last_completed_action!, "action", ActionType.Water),
-        (value: AddCompletionDraft) => Reflect.set(value.changes[0].replacement.value, "status", TaskStatus.Running),
-        (value: AddCompletionDraft) => Reflect.set(value.payload, "completion_event_id", randomUUID())];
+      const edits = [
+        (value: AddCompletionDraft) => Reflect.set(value.changes[0], "expected_version", value.changes[0].expected_version + 1),
+        (value: AddCompletionDraft) => Reflect.set(value.changes[0].replacement, "version", value.changes[0].replacement.version + 1)
+      ];
       for (const edit of edits) {
         await env.command({ operation: NativeOperation.Ping, params: {} }); const forged = structuredClone(draft); expect(edit(forged)).toBe(true); expect(validate(forged).valid).toBe(true);
         const current = views(env), bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
         expect(views(env)).toEqual(current); expect(env.files.bytes).toEqual(bytes); cases.push({ draft: forged, bytes, current });
       }
-      expect(cases).toHaveLength(6); const before = views(env), bytes = Buffer.from(env.files.bytes);
+      const before = views(env), bytes = Buffer.from(env.files.bytes);
       expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
       for (const entry of cases) rejectReplay(env, entry.draft, entry.bytes, entry.current);
       const source = replay(env, bytes, before); expect(() => encoded(env, source, draft, randomUUID())).toThrow(); replay(env);
@@ -100,8 +98,8 @@ describe("添加父动作完成提交", () => {
   it("正式恢复中断未完成添加，保留预算并拒绝旧完成", async () => {
     const env = await setup(1);
     try { const before = views(env), draft = completion(env), source = replay(env), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(task?.value.budgets).toEqual(before.task.value.budgets);

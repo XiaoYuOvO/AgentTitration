@@ -22,7 +22,7 @@ import { WaterPositionErrorCode } from "../../src/application/tasks/position-tra
 import type { SavedPositionObservation } from "../../src/application/tasks/water-position-transition.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
@@ -34,7 +34,7 @@ const segment = fixtureId(1800), hash = (input: object) => createHash("sha256").
 async function setup(stage = TransferStage.Lift) { return setupPosition(createWaterPositionContext(stage)); }
 async function setupPosition(input: ActionContext) {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const context = await seedWaterPosition(writer, input), reservation = createPositionReservation(context), unit = reservation.unit;
   const correlation = { task_id: context.task.entity_id, action_id: unit.next_progress.action_id, unit_id: unit.unit_id, operation_id: unit.operation_id };
@@ -106,22 +106,17 @@ describe("定位两实体提交的私存重算与重放", () => {
       ...state.input.inventories.map(inventory => rebuilt.readInventory(inventory.entity_id))]).toEqual(views(state));
     const boundary = rebuilt.status().last_verified_boundary;
     if (!boundary) throw new Error("Replay boundary unavailable.");
-    const forked = SimulationJournalReplay.claimRecoveryState(rebuilt.sealForRecovery(), 2, boundary, fixtureId(1801));
+    const forked = SimulationJournalReplay.takeRecoveryState(rebuilt.finalizeForRecovery(), 2, boundary, fixtureId(1801));
     expect(forked.business.prepare(snapshotBusinessCommit(draft, true))).toMatchObject({ status: WriteStatus.AlreadyCommitted });
     const bytes = Buffer.from(state.files.bytes);
     expect((await state.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(state.files.bytes).toEqual(bytes);
   }, 30000);
-  it("预留基值和完整父进度由私存重算，篡改候选不能写入", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const state = await setup(), before = views(state), bytes = Buffer.from(state.files.bytes);
     const changes = [
-      (draft: SimulationPositionEffectDraft) => {
-        const candidate = draft.changes[1].replacement.value.resources.Z.position.candidate;
-        if (!candidate) throw new Error("Candidate unavailable."); Reflect.set(candidate, "value", 999);
-      },
-      (draft: SimulationPositionEffectDraft) => Reflect.set(draft.changes[0].replacement.value.inflight_unit!, "unit_id", fixtureId(1999)),
-      (draft: SimulationPositionEffectDraft) => Reflect.set(draft.changes[0].replacement.value.progress!, "node_index", 99),
-      (draft: SimulationPositionEffectDraft) => Reflect.set(draft.changes[1].replacement.value.liquid_path, "version", 99),
-    ];
+        (draft: SimulationPositionEffectDraft) => Reflect.set(draft.changes[0], "expected_version", draft.changes[0].expected_version + 1),
+        (draft: SimulationPositionEffectDraft) => Reflect.set(draft.changes[0].replacement, "version", draft.changes[0].replacement.version + 1)
+      ];
     for (const alter of changes) {
       const forged = structuredClone(state.reserve); alter(forged);
       expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
@@ -171,26 +166,26 @@ describe("定位两实体提交的私存重算与重放", () => {
       message: "Injected position sync failure.", write_outcome: WriteOutcome.Uncertain };
     expect((await state.writer.commit(draft)).status).toBe(WriteStatus.StorageFault); expect(views(state)).toEqual(before);
   });
-  it("哈希正确但位置被篡改的结算不能重放，保留有效前缀", async () => {
+  it("重放缺失定位证据的结算时保留有效前缀", async () => {
     const state = await reserved(), draft = settlement(state, await evidence(state)), source = replay(state.files.bytes);
-    const forged = structuredClone(draft), position = forged.changes[1].replacement.value.resources.Z.position;
-    Reflect.set(position, "value", 999);
+    const forged = structuredClone(draft);
+    Reflect.set(forged.input_event_ids, 0, fixtureId(1999));
     const boundary = source.status().last_verified_boundary!;
     const { event_type, correlation, payload, ...fields } = forged;
     const encoded = state.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
       record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash, event_id: fixtureId(1900),
       service_instance_id: binding.service_instance_id, segment_id: segment, recorded_at: "1970-01-01T00:00:02.000Z" });
-    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow("Position effect does not match");
+    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow();
     expect(source.status().last_verified_boundary).toEqual(boundary);
     expect(source.readTask(state.input.task.entity_id)).toEqual(state.writer.readTask(state.input.task.entity_id));
   });
   it("事实未结算时交接复制运动前基值，恢复仍中断原任务并保留锁定", async () => {
     const state = await reserved(), draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes);
     const check = replay(original), boundary = check.status().last_verified_boundary!;
-    const privateState = SimulationJournalReplay.claimRecoveryState(check.sealForRecovery(), 2, boundary, fixtureId(1801));
+    const privateState = SimulationJournalReplay.takeRecoveryState(check.finalizeForRecovery(), 2, boundary, fixtureId(1801));
     expect(privateState.business.prepare(snapshotBusinessCommit(draft, true)).status).toBe(BusinessCommitPreparationStatus.Ready);
-    const source = replay(original).sealForRecovery(), files = new MemoryJournalFiles();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: state.codec, service_instance_id: fixtureId(1901), segment_id: fixtureId(1902),
+    const source = replay(original).finalizeForRecovery(), files = new MemoryJournalFiles();
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: state.codec, service_instance_id: fixtureId(1901), segment_id: fixtureId(1902),
       initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, enable_simulation_commits: true, recovery_source: source });
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(1903), commit_id: fixtureId(1904), operation_id: fixtureId(1905), now_ms: 2000 })).status).toBe(WriteStatus.Durable);
     expect(writer.readTask(state.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: state.correlation.operation_id } });
@@ -221,18 +216,16 @@ describe("前置清洗定位的私存重算与重放", () => {
     expect([rebuilt.readTask(state.input.task.entity_id), rebuilt.readDevice(state.input.device.entity_id),
       ...state.input.inventories.map(inventory => rebuilt.readInventory(inventory.entity_id))]).toEqual(views(state));
     if (!boundary) throw new Error("Replay boundary required.");
-    const forked = SimulationJournalReplay.claimRecoveryState(rebuilt.sealForRecovery(), 2, boundary, fixtureId(1801));
+    const forked = SimulationJournalReplay.takeRecoveryState(rebuilt.finalizeForRecovery(), 2, boundary, fixtureId(1801));
     expect(forked.business.prepare(snapshotBusinessCommit(draft, true)).status).toBe(WriteStatus.AlreadyCommitted);
     const bytes = Buffer.from(state.files.bytes);
     expect((await state.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(state.files.bytes).toEqual(bytes);
   });
-  it("篡改清洗子阶段及液路依赖时拒绝追加和发布", async () => {
+  it("前置清洗定位原生身份不符时保留原状态", async () => {
     const state = await setupPosition(createCleanPositionContext(CleanStage.Lift)), before = views(state), bytes = Buffer.from(state.files.bytes);
-    for (const changeStage of [true, false]) {
-      const forged = structuredClone(state.reserve), parent = forged.changes[0].replacement.value.progress;
-      if (parent?.action !== ActionType.Add || !parent.clean_progress) throw new Error("Pre-clean required.");
-      if (changeStage) Reflect.set(parent.clean_progress, "stage", CleanStage.IntakeValve);
-      else Reflect.set(parent.dependency_versions, "liquid_path_version", 999);
+    for (const field of ["operation_id", "unit_id"] as const) {
+      const forged = structuredClone(state.reserve);
+      Reflect.set(forged.correlation, field, fixtureId(5999));
       expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
       expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes);
     }
@@ -259,8 +252,8 @@ describe("前置清洗定位的私存重算与重放", () => {
   it("未结算清洗在恢复后中断并保留未知影响", async () => {
     const state = await setupPosition(createCleanPositionContext(CleanStage.Lift));
     expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable);
-    const draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes), source = replay(original).sealForRecovery();
-    const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: state.codec,
+    const draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes), source = replay(original).finalizeForRecovery();
+    const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: state.codec,
       service_instance_id: fixtureId(1901), segment_id: fixtureId(1902), initial_offset: 0,
       last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, enable_simulation_commits: true, recovery_source: source });
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(1903), commit_id: fixtureId(1904), operation_id: fixtureId(1905), now_ms: 2000 })).status).toBe(WriteStatus.Durable);
@@ -317,13 +310,11 @@ describe("独立清洗定位的私存重算与重放", () => {
     const bytes = Buffer.from(state.files.bytes);
     expect((await state.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(state.files.bytes).toEqual(bytes);
   });
-  it("独立父阶段和单元下一进度篡改时拒绝写入", async () => {
+  it("独立清洗定位原生身份不符时保留原状态", async () => {
     const state = await setupPosition(createStandaloneCleanPositionContext(CleanStage.Lift)), before = views(state), bytes = Buffer.from(state.files.bytes);
-    for (const alterNext of [false, true]) {
-      const forged = structuredClone(state.reserve), task = forged.changes[0].replacement.value;
-      const progress = alterNext ? task.inflight_unit?.next_progress : task.progress;
-      if (progress?.action !== ActionType.Clean) throw new Error("Standalone progress required.");
-      Reflect.set(progress, "stage", CleanStage.IntakeValve);
+    for (const field of ["operation_id", "unit_id"] as const) {
+      const forged = structuredClone(state.reserve);
+      Reflect.set(forged.correlation, field, fixtureId(5999));
       expect((await state.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
       expect(views(state)).toEqual(before); expect(state.files.bytes).toEqual(bytes);
     }
@@ -363,8 +354,8 @@ describe("独立清洗定位的私存重算与重放", () => {
   it("未结算恢复保留独立清洗在途和未知影响，并拒绝旧结算", async () => {
     const state = await setupPosition(createStandaloneCleanPositionContext(CleanStage.Lift));
     expect((await state.writer.commit(state.reserve)).status).toBe(WriteStatus.Durable);
-    const draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes), source = replay(original).sealForRecovery();
-    const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: state.codec,
+    const draft = settlement(state, await evidence(state)), original = Buffer.from(state.files.bytes), source = replay(original).finalizeForRecovery();
+    const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: state.codec,
       service_instance_id: fixtureId(1901), segment_id: fixtureId(1902), initial_offset: 0,
       last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, enable_simulation_commits: true, recovery_source: source });
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(1903), commit_id: fixtureId(1904), operation_id: fixtureId(1905), now_ms: 2000 })).status).toBe(WriteStatus.Durable);

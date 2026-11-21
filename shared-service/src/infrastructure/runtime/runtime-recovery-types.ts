@@ -3,7 +3,7 @@ import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
 import type { RuntimeAppendSession } from "../platform/runtime-read-session.js";
 import type { JournalReadError } from "../persistence/journal-segment-types.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
 import type { TailQuarantinePreparation } from "../persistence/tail-isolation-types.js";
 import type { TailPublicationCommitResult, TailPublicationFiles, TailPublicationPreparation } from "../persistence/tail-publication-types.js";
@@ -21,7 +21,7 @@ export enum RuntimeRecoveryCode {
   CandidateFailed = "candidate_failed", PublicationFailed = "publication_failed", WriteFailed = "write_failed",
   VerificationFailed = "verification_failed", UnexpectedFailure = "unexpected_failure",
 }
-export type RuntimeRecoveryInput = Readonly<{ service_instance_id: string; storage_epoch: number; recorded_at?: () => string }>;
+export type RuntimeRecoveryInput = Readonly<{ authority?: CredentialAuthority; service_instance_id: string; storage_epoch: number; recorded_at?: () => string }>;
 export type RuntimeRecoveryFiles = TailPublicationFiles & Pick<RuntimeAppendSession, "ensureDirectory">;
 export type RuntimeRecoveryDetail = Readonly<{ platform_fault?: PlatformFault; read_fault?: JournalReadError; read_error?: PublicationReadError;
   isolation?: Extract<TailQuarantinePreparation, { status: CandidatePreparationStatus.Failed }>;
@@ -32,6 +32,6 @@ export class RuntimeRecoveryFailure extends Error {
 }
 export type RuntimeRecoveryResult =
   | Readonly<{ status: RuntimeRecoveryStatus.Ready; configuration: RuntimeConfiguration; authority: CredentialAuthority;
-    publication: PublicationView; receipt: DurableReceipt; writer: JournalWriter; handle: FileHandle }>
+    publication: PublicationView; receipt: DurableReceipt; writer: AuthoritativeJournalStore; handle: FileHandle }>
   | Readonly<{ status: RuntimeRecoveryStatus.Failed; phase: RuntimeRecoveryPhase; code: RuntimeRecoveryCode;
     detail: RuntimeRecoveryDetail; close_fault: PlatformFault | null }>;

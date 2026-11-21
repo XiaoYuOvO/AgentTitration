@@ -24,7 +24,7 @@ function canonicalJsonParts(input: unknown, limits: JsonLimits, fragments?: Map<
   const ancestors = new Set<object>();
   let bytes = 0;
   function emit(text: string): void {
-    bytes += Buffer.byteLength(text, "utf8");
+    bytes += text.length === 1 ? 1 : Buffer.byteLength(text, "utf8");
     if (bytes > limits.max_bytes) throw new Error("JSON byte limit exceeded.");
     parts.push(text);
   }
@@ -65,15 +65,15 @@ function canonicalJsonParts(input: unknown, limits: JsonLimits, fragments?: Map<
     const { array, descriptors, keys, value: container } = inspectContainer(value);
     ancestors.add(value);
     emit(array ? "[" : "{");
-    const entries = array ? Array.from({ length: container.length }, (_, index) => String(index)) : keys.sort();
-    let index = 0;
-    for (const key of entries) {
+    if (!array) keys.sort();
+    const length = array ? container.length : keys.length;
+    for (let index = 0; index < length; index += 1) {
+      const key = array ? String(index) : keys[index]!;
       const descriptor = descriptors[key];
       if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) throw new Error("Non-data JSON property.");
       if (index) emit(",");
       if (!array) { string(key); emit(":"); }
       visit(descriptor.value, depth + 1);
-      index += 1;
     }
     emit(array ? "]" : "}");
     ancestors.delete(value);

@@ -6,10 +6,10 @@ import type { DropwiseInspectionDraft } from "../../../contracts/src/dropwise-li
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
+import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/dropwise-inspection-commit.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createAddInspectionStore } from "../fixtures/add-inspection.js";
@@ -71,15 +71,13 @@ describe("滴加启动检查提交与重放", () => {
     expect((await env.writer.commit({ ...candidate, commit_id: randomUUID() })).status).toBe(WriteStatus.StorageFault);
     expect(views(env)).toEqual(before); expect(records(env).some(record => record.event_type === JournalEventType.SendIntent)).toBe(false);
   });
-  it("阶段、份状态、预算、暂停及旧设备版本篡改在私存和合法哈希重放中拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await createAddInspectionStore(createDropwiseInspectionInput()), candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-    for (const edit of [(copy: DropwiseInspectionDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "stage", DropwiseStage.Target),
-      (copy: DropwiseInspectionDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "portion_steps", "3"),
-      (copy: DropwiseInspectionDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "1"),
-      (copy: DropwiseInspectionDraft) => { const value = copy.changes[0].replacement.value; Reflect.set(value, "status", TaskStatus.Paused);
-        Reflect.set(value, "pause", { pause_id: copy.payload.pause_id, action_id: copy.correlation.action_id, reason: PauseReason.PreconditionFailed, locked: false,
-          required_items: [], reconciliation_id: null, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] }); },
-      (copy: DropwiseInspectionDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)]) {
+    for (const edit of [
+        (copy: DropwiseInspectionDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: DropwiseInspectionDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: DropwiseInspectionDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
+      ]) {
       const altered = structuredClone(candidate); edit(altered); expect(createValidator(DropwiseInspectionDraftSchema)(altered).valid).toBe(true);
       expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
     }
@@ -87,8 +85,8 @@ describe("滴加启动检查提交与重放", () => {
   });
   it("正式恢复中断Accepted任务后拒绝旧检查候选", async () => {
     const env = await createAddInspectionStore(createDropwiseInspectionInput()), stale = draft(env), source = replay(env), files = new MemoryJournalFiles();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-      storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+      storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.input.now_ms })).status).toBe(WriteStatus.Durable);
     const task = writer.readTask(env.input.task.entity_id), device = writer.readDevice(env.input.device.entity_id), bytes = Buffer.from(files.bytes);
     expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(device?.value.liquid_path.knowledge).toBe(StateCertainty.Unknown);

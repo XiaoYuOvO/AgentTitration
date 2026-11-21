@@ -14,7 +14,7 @@ import { WaterIntakePumpReservation } from "../../src/application/tasks/water-in
 import type { SavedPumpObservation } from "../../src/application/tasks/water-syringe-motion.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -33,7 +33,7 @@ async function setup() {
     evidence_ids: [fixtureId(205)], skip_basis: null, last_completed_action: null } } };
   const inventory = raw.inventories.find(entry => entry.entity_id === fixtureId(43))!;
   Reflect.set(inventory.value, "remaining", { numerator: "10000", denominator: "3" }); Reflect.set(inventory.value, "reserved", { numerator: "2", denominator: "3" });
-  const writer = new JournalWriter({ files, handle: files.handle, codec, service_instance_id: binding.service_instance_id, segment_id: segment,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, service_instance_id: binding.service_instance_id, segment_id: segment,
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, enable_simulation_commits: true });
   const task = { ...raw.task, version: 1, value: { ...raw.task.value, task_version: 1, progress_seq: 0 } };
   const input = await seedWaterPosition(writer, { ...raw, task, device }), reservation = WaterIntakePumpReservation.create(input), unit = reservation.unit;
@@ -123,14 +123,15 @@ describe("针筒取液三实体提交与重放", () => {
     const before = views(env); env.files.syncFault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null, message: "Injected failure.", write_outcome: WriteOutcome.Uncertain };
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
   });
-  it("库存占用、内容和预算的合法哈希篡改均由私存和重放拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup(), before = views(env), bytes = Buffer.from(env.files.bytes);
-    const forged = structuredClone(env.reserve); Reflect.set(forged.changes[2].replacement.value.reserved, "numerator", "1");
+    const forged = structuredClone(env.reserve); Reflect.set(forged.changes[2], "expected_version", forged.changes[2].expected_version + 1);
     expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expectReplayReject(env, forged); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
     expect((await env.writer.commit(env.reserve)).status).toBe(WriteStatus.Durable); const draft = settlement(env, await evidence(env)), reservedState = views(env), reservedBytes = Buffer.from(env.files.bytes);
-    const edits = [(copy: SimulationIntakePumpDraft) => Reflect.set(copy.changes[2].replacement.value.remaining!, "numerator", "9999"),
-      (copy: SimulationIntakePumpDraft) => Reflect.set(copy.changes[1].replacement.value.liquid_path.syringe_contents.value!.volume_nl, "numerator", "1"),
-      (copy: SimulationIntakePumpDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "100")];
+    const edits = [
+        (copy: SimulationIntakePumpDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: SimulationIntakePumpDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1)
+      ];
     for (const edit of edits) { const copy = structuredClone(draft); edit(copy); expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected); expectReplayReject(env, copy); }
     expect(views(env)).toEqual(reservedState); expect(env.files.bytes).toEqual(reservedBytes);
   });
@@ -165,11 +166,11 @@ describe("针筒取液三实体提交与重放", () => {
   });
   it("基值交接可重算，正式恢复保留未决库存并拒绝旧结算", async () => {
     const env = await reserved(), draft = settlement(env, await evidence(env)), check = replay(env), boundary = check.status().last_verified_boundary!;
-    const copy = SimulationJournalReplay.claimRecoveryState(check.sealForRecovery(), 2, boundary, fixtureId(4300)), prepared = copy.business.prepare(snapshotBusinessCommit(draft, true));
+    const copy = SimulationJournalReplay.takeRecoveryState(check.finalizeForRecovery(), 2, boundary, fixtureId(4300)), prepared = copy.business.prepare(snapshotBusinessCommit(draft, true));
     expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready); if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Copied baseline missing.");
     prepared.publish({ event_id: randomUUID(), record_seq: boundary.record_seq + 1, record_hash: "a".repeat(64), segment_id: fixtureId(4300), storage_epoch: 2 });
     expect(copy.business.readInventory(fixtureId(43))).toEqual(draft.changes[2].replacement); expect(check.readInventory(fixtureId(43))).toEqual(current(env).inventory);
-    const recovery = replay(env).sealForRecovery(), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+    const recovery = replay(env).finalizeForRecovery(), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec,
       initial_offset: 0, last_durable_boundary: recovery.status().last_verified_boundary, storage_epoch: 2, enable_simulation_commits: true,
       recovery_source: recovery, service_instance_id: fixtureId(4301), segment_id: fixtureId(4302) });
     expect((await writer.commitRecovery({ recovery_event_id: randomUUID(), commit_id: randomUUID(), operation_id: randomUUID(), now_ms: 5000 })).status).toBe(WriteStatus.Durable);

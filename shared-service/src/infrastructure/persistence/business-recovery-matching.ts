@@ -1,3 +1,4 @@
+import { RecoveryPreparationCode, RecoveryPreparationError } from "../../application/recovery/recovery-types.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { RecoveryOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { RecoveryDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
@@ -9,7 +10,7 @@ import { sameValue } from "../../domain/collections.js";
 export type RecoveryCommitRequest = Readonly<{ recovery_event_id: string; commit_id: string; operation_id: string; now_ms: number }>;
 function recoveryCandidate(entities: ReadonlyMap<string, SimulationBusinessEntity>, recovery_event_id: string, now_ms: number) {
   const current = [...entities.values()], devices = current.filter(entity => entity.entity_kind === EntityKind.Device);
-  if (devices.length !== 1) throw new Error("Recovery requires exactly one committed device.");
+  if (devices.length !== 1) throw new RecoveryPreparationError(RecoveryPreparationCode.InvalidInput, "Recovery requires exactly one committed device.");
   return prepareSimulationRecovery({ recovery_event_id, now_ms, device: devices[0]!,
     tasks: current.filter(entity => entity.entity_kind === EntityKind.Task), inventories: current.filter(entity => entity.entity_kind === EntityKind.Inventory) });
 }
@@ -27,5 +28,8 @@ export function recoveryMatches(entities: ReadonlyMap<string, SimulationBusiness
     return expected.recovered_at === draft.payload.recovered_at && sameValue(expected.changes, draft.changes)
       && sameValue(expected.interrupted_task_ids, draft.payload.interrupted_task_ids)
       && sameValue(expected.unresolved_operation_ids, draft.payload.unresolved_operation_ids);
-  } catch { return false; }
+  } catch (error) {
+    if (error instanceof RecoveryPreparationError) return false;
+    throw error;
+  }
 }

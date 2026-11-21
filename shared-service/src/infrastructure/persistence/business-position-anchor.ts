@@ -12,7 +12,6 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import type { TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { sameValue } from "../../domain/collections.js";
 
 export type PositionAnchor = Readonly<{ operation_id: string; commit_id: string; task: SimulationTaskEntity; device: SimulationDeviceEntity; receipt: DurableReceipt }>;
 type PositionCommit = SimulationPositionAdvanceDraft | SimulationPositionEffectDraft | TaskPositionRefreshDraft | DropwiseIntakeDraft | DropwiseTargetDraft | TitrationIntakeDraft | TitrationTargetDraft | TitrationRefillDraft;
@@ -35,7 +34,7 @@ export function resumedPositionAnchor(draft: SimulationBusinessDraft, entities: 
   if (draft.event_type !== JournalEventType.TaskControlCommitted || draft.payload.operation !== TaskCommitOperation.Resume) return null;
   const [change] = draft.changes;
   const anchor = anchors.get(change.entity_id), before = entities.get(`task/${change.entity_id}`);
-  if (!anchor || !sameValue(before, anchor.task)) return null;
+  if (!anchor || before?.version !== anchor.task.version) return null;
   const action = anchor.task.value.progress?.action;
   if (action !== ActionType.Water && action !== ActionType.Add && action !== ActionType.Dropwise && action !== ActionType.Clean && action !== ActionType.Titrate) return null;
   return { ...anchor, task: change.replacement };

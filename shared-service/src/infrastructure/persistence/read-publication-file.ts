@@ -12,7 +12,7 @@ function caught(cause: unknown, phase: JournalReadPhase): JournalReadError {
     cause instanceof Error ? cause.message : "Publication file operation threw.");
 }
 async function collect(files: JournalReadPort, handle: FileHandle, limit: number): Promise<Buffer> {
-  const buffer = Buffer.allocUnsafe(limit);
+  const chunks: Uint8Array[] = [];
   let offset = 0;
   for (;;) {
     const max_bytes = Math.min(65536, limit - offset + 1);
@@ -22,8 +22,8 @@ async function collect(files: JournalReadPort, handle: FileHandle, limit: number
     if (bytes.byteLength > max_bytes) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.InvalidRead, "Publication read exceeds its requested limit."));
     if (bytes.byteLength === 0 && !eof) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.NoProgress, "Publication read made no progress."));
     if (offset + bytes.byteLength > limit) throw new JournalReadFailure(journalReadError(JournalReadPhase.Read, JournalReadCode.FileLimit, "Publication file exceeds its byte limit."));
-    buffer.set(bytes, offset); offset += bytes.byteLength;
-    if (eof) return Buffer.from(buffer.subarray(0, offset));
+    chunks.push(bytes); offset += bytes.byteLength;
+    if (eof) return Buffer.concat(chunks, offset);
   }
 }
 async function close(files: JournalReadPort, handle: FileHandle): Promise<PlatformFault | null> {
@@ -60,10 +60,10 @@ export async function readPublicationFile(files: JournalReadPort, path: string, 
 export function isFileMissingOnOpen(detail: JournalReadError): boolean {
   const { platform_fault: fault } = detail;
   return detail.phase === JournalReadPhase.Open && detail.code === JournalReadCode.OpenFailed
-    && detail.close_fault === null && fault?.platform_code === -1073741772
+    && detail.close_fault === null && fault !== null
     && fault.code === ReadSessionErrorCode.PlatformError
-    && fault.operation === NtRelativeFaultOperation.NtCreateFile
-    && fault.phase === NtRelativeFaultOperation.NtCreateFile
+    && ((fault.platform_code === "ENOENT" && fault.operation === "open" && fault.phase === "open") || (fault.platform_code === -1073741772
+      && fault.operation === NtRelativeFaultOperation.NtCreateFile && fault.phase === NtRelativeFaultOperation.NtCreateFile))
     && fault.write_outcome === WriteOutcome.NotStarted;
 }
 export function isPublicationFileMissing(cause: unknown): boolean {

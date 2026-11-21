@@ -50,7 +50,7 @@ export class ReadOnlyApplicationHost extends RuntimeApplicationHost {
 }
 export class ReadOnlyApplicationStartup extends RuntimeApplicationStartup {
   override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
-    const valid = await inspectInitializedRuntime(context.files);
+    const valid = await inspectInitializedRuntime(context.files, context.authority);
     return new ReadOnlyApplicationHost(context, valid ? RuntimeStartupBlockReason.WritableRecoveryUnavailable : RuntimeStartupBlockReason.RuntimeValidationFailed);
   }
 }

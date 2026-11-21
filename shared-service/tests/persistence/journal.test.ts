@@ -10,7 +10,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import type { AtomicFilePort, FileHandle, FileResult, PlatformFault, PublicationResult } from "../../src/ports/platform.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const secondId = "00000000-0000-4000-8000-000000000002";
@@ -65,8 +65,8 @@ class TestFiles implements AtomicFilePort {
   async close(): Promise<FileResult<void>> { return { status: FileStatus.Ok, value: undefined }; }
   async publishPrepared(): Promise<PublicationResult> { return { status: PublicationStatus.Published, error: null }; }
 }
-function writer(files: TestFiles, options: { max_pending?: number; last_durable_boundary?: DurableReceipt; initial_offset?: number } = {}): JournalWriter {
-  return new JournalWriter({
+function writer(files: TestFiles, options: { max_pending?: number; last_durable_boundary?: DurableReceipt; initial_offset?: number } = {}): AuthoritativeJournalStore {
+  return new AuthoritativeJournalStore({
     files, handle: files.handle, codec: codec(), service_instance_id: id, segment_id: secondId,
     initial_offset: options.initial_offset ?? 0, last_durable_boundary: options.last_durable_boundary ?? null,
     storage_epoch: 3, event_id: () => id, recorded_at: () => time, ...options,

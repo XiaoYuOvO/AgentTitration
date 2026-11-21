@@ -96,7 +96,7 @@ describe("真实日志写入器与等待任务调用路径", () => {
     expect(log.map((record) => record.record_seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(log.map((record) => record.event_type)).toEqual([JournalEventType.TaskAccepted, "task_control_committed", "effect_committed",
       "protocol_registered", "task_control_committed", "task_control_committed", "task_control_committed"]);
-    for (const record of log) if (record.event_type !== "protocol_registered") expect(validateBusiness(record).valid).toBe(true);
+    for (const record of log) if (record.event_type !== JournalEventType.ProtocolRegistered) expect(validateBusiness(record).valid).toBe(true);
     expect(log[2]?.payload).toMatchObject({ phase: "progress", operation: "advance" });
     const last = validateBusiness(log.at(-1));
     if (!last.valid) throw new Error("缺少合格业务记录。");

@@ -1,3 +1,4 @@
+import { TitrationIntakeError } from "../../application/tasks/titration-intake-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
@@ -6,10 +7,10 @@ import type { SavedTitrationRefill } from "../../../../contracts/src/titration-r
 import { isTitrationRefill, prepareTitrationRefillCommit } from "../../application/tasks/titration-refill-commit.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { TitrationSegmentLedger } from "./titration-segment-ledger.js";
-import type { VisionReadyLedger } from "./vision-ready-ledger.js";
+import type { TitrationVisionState } from "./vision-ready-ledger.js";
 
 export type TitrationRefillState = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>;
-  windows: Pick<VisionReadyLedger, "readLatestWindow">; segments: Pick<TitrationSegmentLedger, "read"> }>;
+  windows: Pick<TitrationVisionState, "readLatestWindow">; segments: Pick<TitrationSegmentLedger, "read"> }>;
 export class TitrationRefillLedger {
   private records = new Map<string, SavedTitrationRefill>();
   private windows = new Set<string>();
@@ -27,7 +28,10 @@ export class TitrationRefillLedger {
       const inventories = [...state.entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory);
       return sameValue(draft, prepareTitrationRefillCommit({ task, device, inventories, window, request, now_ms: payload.now_ms }, {
         request, commit_id: draft.commit_id, operation_id: draft.correlation.operation_id, transfer_node_id: payload.transfer_node_id, now_ms: payload.now_ms }));
-    } catch { return false; }
+    } catch (error) {
+      if (error instanceof TitrationIntakeError) return false;
+      throw error;
+    }
   }
   remember(draft: SimulationBusinessDraft, receipt: DurableReceipt): void {
     if (!isTitrationRefill(draft)) return;
@@ -35,7 +39,7 @@ export class TitrationRefillLedger {
     this.windows.add(draft.payload.window_commit_id); for (const key of draft.settlement_keys) this.keys.add(key);
   }
   fork(): TitrationRefillLedger {
-    const copy = new TitrationRefillLedger(); copy.records = new Map([...this.records].map(([key, value]) => [key, immutableCopy(value)]));
+    const copy = new TitrationRefillLedger(); copy.records = new Map(this.records);
     copy.windows = new Set(this.windows); copy.keys = new Set(this.keys); return copy;
   }
 }

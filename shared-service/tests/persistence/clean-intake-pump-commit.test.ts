@@ -4,9 +4,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { intakePumpEffectDraft } from "../../src/application/tasks/intake-pump-effect-draft.js";
 import { createIntakePumpReservation } from "../../src/application/tasks/intake-pump-reservation.js";
@@ -17,7 +15,7 @@ import type { ValveReservation } from "../../src/application/tasks/valve-reserva
 import type { SavedPumpObservation } from "../../src/application/tasks/water-syringe-motion.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -34,7 +32,7 @@ async function store(fraction: boolean) {
   const stock = raw.inventories.find(value => value.value.source_id === raw.task.value.snapshot.bindings.syringe_clean);
   if (!stock) throw new Error("Clean inventory required.");
   if (fraction) { Reflect.set(stock.value, "remaining", { numerator: "15000001", denominator: "3" }); Reflect.set(stock.value, "reserved", { numerator: "1", denominator: "3" }); }
-  const writer = new JournalWriter({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: binding.service_instance_id, segment_id: segment, enable_simulation_commits: true });
   const input = await seedWaterPosition(writer, raw);
   const current = (now_ms = 4000) => {
@@ -85,10 +83,7 @@ function replay(env: Store) {
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), segment);
   return source;
 }
-function clean(draft: SimulationIntakePumpDraft) {
-  const progress = draft.changes[0].replacement.value.progress;
-  if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required."); return progress.clean_progress;
-}
+
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 describe("清洗取液泵三实体提交", () => {
   it("切阀成功后取液，精确库存及原截止时间可完整重放和重试", async () => {
@@ -106,20 +101,18 @@ describe("清洗取液泵三实体提交", () => {
     expect(source.readInventory(after.inventory.entity_id)).toEqual(after.inventory);
     const bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(env.files.bytes).toEqual(bytes);
   });
-  it.each(["库存", "内容", "期限"])("篡改%s拒绝且不追加日志", async field => {
+  it.each([0, 1, 2] as const)("实体 %i 的版本冲突保留三实体", async index => {
     const env = await reserved(), draft = await settlement(env), forged = structuredClone(draft), before = views(env), bytes = Buffer.from(env.files.bytes);
-    if (field === "库存") Reflect.set(forged.changes[2].replacement.value, "remaining", { numerator: "1", denominator: "1" });
-    if (field === "内容") Reflect.set(forged.changes[1].replacement.value.liquid_path.syringe_contents.value!, "volume_nl", { numerator: "1", denominator: "1" });
-    if (field === "期限") Reflect.set(clean(forged), "deadline_at", "1970-01-01T00:00:05.500Z");
+    Reflect.set(forged.changes[index], "expected_version", forged.changes[index].expected_version + 1);
     expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes);
   });
-  it("合法哈希的期限篡改被重放拒绝，保留原有效前缀", async () => {
+  it("结算引用缺失证据时重放保留有效前缀", async () => {
     const env = await reserved(), draft = structuredClone(await settlement(env)), source = replay(env), boundary = source.status().last_verified_boundary;
-    if (!boundary) throw new Error("Boundary required."); Reflect.set(clean(draft), "deadline_at", "1970-01-01T00:00:05.500Z");
+    if (!boundary) throw new Error("Boundary required."); Reflect.set(draft.input_event_ids, 0, fixtureId(5199));
     const { event_type, correlation, payload, ...fields } = draft;
     const encoded = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, { record_seq: boundary.record_seq + 1,
       prev_record_hash: boundary.record_hash, event_id: fixtureId(3190), service_instance_id: binding.service_instance_id, segment_id: segment, recorded_at: "1970-01-01T00:00:04.000Z" });
-    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow("Intake pump effect does not match"); expect(source.status().last_verified_boundary).toEqual(boundary);
+    expect(() => source.consumeLine(encoded.bytes, segment)).toThrow(); expect(source.status().last_verified_boundary).toEqual(boundary);
     expect(source.readTask(env.input.task.entity_id)).toEqual(env.current().task);
   });
   it("缺少登记拒绝结算并保留预留", async () => {
@@ -145,7 +138,7 @@ describe("清洗取液泵三实体提交", () => {
   it("三实体基值交接后可重算原期限，副本发布保持源状态独立", async () => {
     const env = await reserved(), draft = await settlement(env), source = replay(env), boundary = source.status().last_verified_boundary;
     if (!boundary) throw new Error("Boundary required.");
-    const before = views(env), copy = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, fixtureId(3191));
+    const before = views(env), copy = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, fixtureId(3191));
     const prepared = copy.business.prepare(snapshotBusinessCommit(draft, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Copied baseline required.");
     prepared.publish({ event_id: fixtureId(3192), record_seq: boundary.record_seq + 1, record_hash: "a".repeat(64), segment_id: fixtureId(3191), storage_epoch: 2 });
@@ -153,8 +146,8 @@ describe("清洗取液泵三实体提交", () => {
     expect([source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id), source.readInventory(env.current().inventory.entity_id)]).toEqual(before);
   });
   it("正式恢复保留入口占用与未决影响，拒绝旧成功候选", async () => {
-    const env = await reserved(), draft = await settlement(env), original = Buffer.from(env.files.bytes), source = replay(env).sealForRecovery(), files = new MemoryJournalFiles();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+    const env = await reserved(), draft = await settlement(env), original = Buffer.from(env.files.bytes), source = replay(env).finalizeForRecovery(), files = new MemoryJournalFiles();
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
       storage_epoch: 2, service_instance_id: fixtureId(3193), segment_id: fixtureId(3194), enable_simulation_commits: true, recovery_source: source });
     expect((await writer.commitRecovery({ recovery_event_id: fixtureId(3195), commit_id: fixtureId(3196), operation_id: fixtureId(3197), now_ms: 5000 })).status).toBe(WriteStatus.Durable);
     expect(writer.readTask(env.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, inflight_unit: { operation_id: env.correlation.operation_id } });

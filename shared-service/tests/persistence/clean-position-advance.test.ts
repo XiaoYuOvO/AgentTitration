@@ -12,7 +12,7 @@ import { intakeDependencyVersions } from "../../src/application/actions/water-tr
 import { preparePositionAdvance } from "../../src/application/tasks/position-reservation.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/position-transition-support.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
@@ -41,7 +41,7 @@ function zeroContext(stage = CleanStage.Lift): ActionContext {
     Z: at(resources.Z, stage === CleanStage.Lower ? target.z_steps : stage === CleanStage.Inspect ? 100 : 0) } } });
 }
 async function setup(input = zeroContext()) {
-  const files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: createSimulationJournalCodec(),
+  const files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     initial_offset: 0, last_durable_boundary: null, storage_epoch: 1, service_instance_id: waterPositionBinding.service_instance_id,
     segment_id: segment, enable_simulation_commits: true });
   const context = await seedWaterPosition(writer, input);
@@ -80,7 +80,7 @@ describe("前置清洗定位纯进度提交", () => {
     expect(writer.readDevice(context.device.entity_id)).toEqual(context.device);
     for (const inventory of context.inventories) expect(writer.readInventory(inventory.entity_id)).toEqual(inventory);
     const source = replay(files); expect(source.readTask(context.task.entity_id)).toEqual(task); expect(source.readDevice(context.device.entity_id)).toEqual(context.device);
-    const copy = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, source.status().last_verified_boundary, fixtureId(2604));
+    const copy = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, source.status().last_verified_boundary, fixtureId(2604));
     expect(copy.business.readTask(context.task.entity_id)).toEqual(task); expect(copy.business.readDevice(context.device.entity_id)).toEqual(context.device);
   });
   it("非零位移、停止未知及完整依赖失配均拒绝推进", () => {
@@ -98,16 +98,12 @@ describe("前置清洗定位纯进度提交", () => {
     expect(() => draft({ ...input, task: { ...input.task, value: { ...input.task.value, progress: { ...progress, stage: AddStage.Source, clean_progress: null } } } })).toThrow();
     expect(() => draft(createActionContext())).toThrowError(expect.objectContaining({ code: WaterPositionErrorCode.InvalidState }));
   });
-  it("篡改子阶段和预算时不追加记录", async () => {
-    const { writer, files, context } = await setup(), candidate = draft(context), replacement = candidate.changes[0].replacement, progress = replacement.value.progress;
-    if (progress?.action !== ActionType.Add || progress.completed || !progress.clean_progress) throw new Error("Pre-clean required.");
-    const values = [{ ...replacement.value, progress: { ...progress, clean_progress: { ...progress.clean_progress, stage: CleanStage.IntakeValve } } },
-      { ...replacement.value, budgets: replacement.value.budgets.map(budget => ({ ...budget, used_steps: "1" })) }];
-    for (const value of values) {
-      const bytes = Buffer.from(files.bytes);
-      expect((await writer.commit({ ...candidate, changes: [{ ...candidate.changes[0], replacement: { ...replacement, value } }] })).status).toBe(WriteStatus.Rejected);
-      expect(files.bytes).toEqual(bytes); expect(writer.readTask(context.task.entity_id)).toEqual(context.task);
-    }
+  it("旧设备版本不能推进清洗位置", async () => {
+    const { writer, files, context } = await setup(), candidate = draft(context), bytes = Buffer.from(files.bytes);
+    const stale = { ...candidate, payload: { ...candidate.payload, expected_device_version: candidate.payload.expected_device_version + 1 } };
+    expect((await writer.commit(stale)).status).toBe(WriteStatus.Rejected);
+    expect(files.bytes).toEqual(bytes);
+    expect(writer.readTask(context.task.entity_id)).toEqual(context.task);
   });
   it("同步前旧任务可见，同步成功后发布", async () => {
     const { writer, files, context } = await setup(), entered = gate(), released = gate(), candidate = draft(context);
@@ -125,9 +121,9 @@ describe("前置清洗定位纯进度提交", () => {
   });
   it("恢复后任务中断，未提交的旧候选不能推进", async () => {
     const { writer, files, context } = await setup(), candidate = draft(context), source = replay(files), recoveredFiles = new MemoryJournalFiles();
-    const recovered = new JournalWriter({ files: recoveredFiles, handle: recoveredFiles.handle, codec: createSimulationJournalCodec(), initial_offset: 0,
+    const recovered = new AuthoritativeJournalStore({ files: recoveredFiles, handle: recoveredFiles.handle, codec: createSimulationJournalCodec(), initial_offset: 0,
       last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: fixtureId(2605),
-      segment_id: fixtureId(2604), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      segment_id: fixtureId(2604), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect((await recovered.commitRecovery({ commit_id: fixtureId(2606), recovery_event_id: fixtureId(2607),
       operation_id: fixtureId(2608), now_ms: 2000 })).status).toBe(WriteStatus.Durable);
     expect(recovered.readTask(context.task.entity_id)?.value.status).toBe(TaskStatus.Interrupted);

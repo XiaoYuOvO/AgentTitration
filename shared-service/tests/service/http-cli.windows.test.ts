@@ -1,3 +1,4 @@
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实H
       progress: { confirmed_steps: "500", completed: true }, budgets: [{ used_steps: "500", reserved_steps: "0" }] } } });
     expect(env.writer.readInventory(env.source_id)?.value.remaining).toEqual({ numerator: "99991250", denominator: "1" });
     expect(env.native_operations).toEqual(["PMOVE"]);
-    expect((await env.records()).filter((record) => record.event_type === "task_accepted")).toHaveLength(1);
+    expect((await env.records()).filter((record) => record.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
   }, 30_000);
 
   it("真实HTTP认证及实例门禁先于登记，同请求复用原结果且跨用途共享实验名额", async () => {
@@ -72,6 +73,6 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实H
     const record = await env.cli(["request", "status", "--purpose", "management", "--request-id", request_id], RequestResponseSchema);
     expect(record).toMatchObject({ status: 200, value: { data: first.value.data } });
     expect(env.native_operations).toEqual(["PMOVE"]);
-    expect((await env.records()).filter((item) => item.event_type === "task_accepted")).toHaveLength(1);
+    expect((await env.records()).filter((item) => item.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
   }, 30_000);
 });

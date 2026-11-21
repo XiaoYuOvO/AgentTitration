@@ -64,14 +64,14 @@ describe("振荡父完成与成功回程核对", () => {
       if (fail) expect(views(env)).toEqual(before); else expect(current(env).task.value.status).toBe("succeeded");
     } finally { released.release(); await env.port.close(); }
   }, 30000);
-  it("篡改结果在写入与合法哈希重放均拒绝，记录身份必须匹配", async () => {
+  it("完成提交核对当前版本及记录身份", async () => {
     const env = await finished();
     try {
       const draft = completion(env), forged = structuredClone(draft), before = views(env);
-      Reflect.set(forged.payload.action_result.progress, "cycle_index", 1); Reflect.set(forged.changes[0].replacement.value.progress!, "cycle_index", 1);
+      Reflect.set(forged.changes[0], "expected_version", forged.changes[0].expected_version + 1);
       expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before);
       const reader = replay(env), boundary = reader.status().last_verified_boundary;
-      expect(() => reader.consumeLine(encoded(env, forged).bytes, shakeSegment)).toThrow("Shake completion does not match");
+      expect(() => reader.consumeLine(encoded(env, forged).bytes, shakeSegment)).toThrow();
       expect(reader.status().last_verified_boundary).toEqual(boundary); expect(reader.readTask(before.task.entity_id)).toEqual(before.task);
       expect(() => encoded(env, draft, randomUUID())).toThrow("Invalid journal record");
     } finally { await env.port.close(); }

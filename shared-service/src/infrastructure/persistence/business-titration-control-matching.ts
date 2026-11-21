@@ -1,3 +1,4 @@
+import { LocalTaskTransitionError } from "../../application/tasks/local-task-context.js";
 import { ClientPurpose, EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -22,7 +23,10 @@ export function titrationControlMatches(entities: ReadonlyMap<string, Simulation
   const identity = { commit_id: draft.commit_id, correlation: { purpose, request_id, session_id, operation_id },
     now_ms: Date.parse(change.replacement.value.updated_at) };
   try { return sameValue(draft, reconstructControl(task, operation, identity)); }
-  catch { return false; }
+  catch (error) {
+    if (error instanceof LocalTaskTransitionError) return false;
+    throw error;
+  }
 }
 
 type Control = Extract<SimulationBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;

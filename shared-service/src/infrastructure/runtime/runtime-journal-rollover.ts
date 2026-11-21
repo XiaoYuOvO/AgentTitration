@@ -1,23 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { FileOpenMode, FileStatus, PublicationStatus } from "../../ports/platform.js";
-import { sameValue } from "../../domain/collections.js";
+import { verifyActiveJournal } from "../persistence/verify-active-journal.js";
 import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
 import type { JournalRollover } from "../persistence/journal-writer.js";
-import { PublicationReadStatus } from "../persistence/publication-types.js";
-import { PublishedJournalReader } from "../persistence/published-journal-reader.js";
+import type { PublishedJournalReader } from "../persistence/published-journal-reader.js";
 import { prepareCompletePublication, publishRecoveryPublication } from "../persistence/tail-publication.js";
 import type { RuntimeRecoveryFiles } from "./runtime-recovery-types.js";
 
-export function runtimeJournalRollover(files: RuntimeRecoveryFiles): JournalRollover {
+export function runtimeJournalRollover(files: RuntimeRecoveryFiles, reader: PublishedJournalReader): JournalRollover {
   return async ({ handle, segment_id, generation, boundary, offset }) => {
     const epoch = boundary.storage_epoch;
-    const reader = new PublishedJournalReader(files, epoch);
-    const loaded = await reader.read();
-    if (loaded.status !== PublicationReadStatus.VerifiedPrefix || !sameValue(loaded.publication.generation, generation)
-      || loaded.publication.generation.active_segment.segment_id !== segment_id
-      || loaded.segments.at(-1)?.valid_prefix_bytes !== offset || !sameValue(loaded.last_verified_boundary, boundary)) {
-      throw new Error("Active journal changed before rollover.");
-    }
+    if (!generation) throw new Error("Missing active journal generation.");
+    const summary = await verifyActiveJournal(files, generation.active_segment, boundary);
+    if (summary.segment_id !== segment_id || summary.valid_prefix_bytes !== offset) throw new Error("Active journal changed before rollover.");
+    reader.updateActiveSummary(generation.generation_id, summary);
     const generation_id = randomUUID(), active_segment_id = randomUUID();
     const prepared = await prepareCompletePublication(reader, files, {
       generation_id, generation_path: `journal/generations/${generation_id}.json`, active_segment_id,

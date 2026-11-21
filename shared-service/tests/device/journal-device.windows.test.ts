@@ -1,3 +1,4 @@
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SavedObservationStatus } from "../../../contracts/src/journal.js";
 import { RuntimeReleaseStatus } from "../../src/ports/platform.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
@@ -129,10 +130,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       records.push(record); previous = { record_seq: record.record_seq, record_hash: record.record_hash }; offset = end + 1;
     }
     expect(writes[0]).toBeNull();
-    expect(writes.slice(1)).toEqual(records.filter((entry) => entry.event_type === "send_intent").map((entry) => entry.event_id));
-    expect(records.filter((entry) => entry.event_type === "protocol_registered")).toHaveLength(6);
+    expect(writes.slice(1)).toEqual(records.filter((entry) => entry.event_type === JournalEventType.SendIntent).map((entry) => entry.event_id));
+    expect(records.filter((entry) => entry.event_type === JournalEventType.ProtocolRegistered)).toHaveLength(6);
     expect(writer.status().last_durable_boundary).toMatchObject(previous);
-    expect(completed.saved.every((fact) => records.some((entry) => entry.event_id === fact.event_id && entry.event_type === "device_observation"))).toBe(true);
+    expect(completed.saved.every((fact) => records.some((entry) => entry.event_id === fact.event_id && entry.event_type === JournalEventType.DeviceObservation))).toBe(true);
     expect(policy.status()).toMatchObject({ fault: null, unpersisted_records: 0, dropped_records: 0 });
   });
 

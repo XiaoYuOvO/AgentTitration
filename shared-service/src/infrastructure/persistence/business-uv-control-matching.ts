@@ -1,3 +1,4 @@
+import { LocalTaskTransitionError } from "../../application/tasks/local-task-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -40,5 +41,8 @@ export function uvControlMatches(entities: ReadonlyMap<string, SimulationBusines
     return sameValue(draft, prepareUvTaskControl(task, operation, {
       commit_id: draft.commit_id, now_ms: Date.parse(change.replacement.value.updated_at), correlation: { purpose, session_id, request_id, operation_id },
     }));
-  } catch { return false; }
+  } catch (error) {
+    if (error instanceof LocalTaskTransitionError) return false;
+    throw error;
+  }
 }

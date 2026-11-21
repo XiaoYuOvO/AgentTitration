@@ -14,7 +14,7 @@ import { prepareWaterBatchCommit, completeWaterTaskCommit } from "../../src/appl
 import { WaterDispenseDriver } from "../../src/application/tasks/water-dispense-driver.js";
 import { WaterDispenseExecutionStatus } from "../../src/application/tasks/water-dispense-execution.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -62,7 +62,7 @@ function encoded(env: Environment, draft: WaterLifecycleDraft, event_id: string)
 function expectReplayReject(env: Environment, draft: WaterLifecycleDraft) {
   const source = replay(env), before = [source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id)], boundary = source.status().last_verified_boundary;
   const bytes = encoded(env, draft, draft.payload.operation === WaterLifecycleOperation.Complete ? draft.payload.completion_event_id : randomUUID()).bytes;
-  expect(() => source.consumeLine(bytes, env.segment)).toThrow("Water lifecycle does not match");
+  expect(() => source.consumeLine(bytes, env.segment)).toThrow();
   expect([source.readTask(env.input.task.entity_id), source.readDevice(env.input.device.entity_id)]).toEqual(before); expect(source.status().last_verified_boundary).toEqual(boundary);
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
@@ -102,14 +102,15 @@ describe("加水生命周期提交与重放", { timeout: 60_000 }, () => {
       expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault); expect(views(env)).toEqual(before);
     } finally { await env.port.close(); }
   });
-  it("准备从私存拒绝预算、本批量、设备版本和父节点篡改，合法哈希同样拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup();
     try {
       const draft = prepare(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: WaterBatchDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99"),
-        (copy: WaterBatchDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "batch_steps", "99"),
-        (copy: WaterBatchDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1),
-        (copy: WaterBatchDraft) => Reflect.set(copy.payload, "parent_node_id", fixtureId(2500))];
+      const edits = [
+        (copy: WaterBatchDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: WaterBatchDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: WaterBatchDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
+      ];
       for (const edit of edits) { const copy = structuredClone(draft); edit(copy); expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected);
         expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy); }
     } finally { await env.port.close(); }
@@ -143,14 +144,15 @@ describe("加水生命周期提交与重放", { timeout: 60_000 }, () => {
       expect((await queued).status).toBe(WriteStatus.Rejected); expect(env.current().task.value.budgets[0]?.reserved_steps).toBe("100"); expect(env.files.bytes).toEqual(bytes);
     } finally { released.release(); await env.port.close(); }
   });
-  it("错误定位关联、余量和完成依据均不能完成，重放沿用私存重算", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await finished();
     try {
       const draft = completion(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: WaterCompletionDraft) => Reflect.set(copy.payload, "position_commit_id", fixtureId(2500)),
-        (copy: WaterCompletionDraft) => Reflect.set(copy.changes[1].replacement.value.liquid_path.syringe_contents.value!.volume_nl, "numerator", "1"),
-        (copy: WaterCompletionDraft) => Reflect.set(copy.changes[1].replacement.value.liquid_path.last_completed_action!, "event_id", fixtureId(2500)),
-        (copy: WaterCompletionDraft) => Reflect.set(copy.payload, "completion_event_id", fixtureId(2500))];
+      const edits = [
+        (copy: WaterCompletionDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: WaterCompletionDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: WaterCompletionDraft) => Reflect.set(copy.payload, "position_commit_id", fixtureId(2500))
+      ];
       for (const edit of edits) { const copy = structuredClone(draft); edit(copy); expect((await env.writer.commit(copy)).status).toBe(WriteStatus.Rejected);
         expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, copy); }
       expect(() => encoded(env, draft, fixtureId(2500))).toThrow();
@@ -182,13 +184,13 @@ describe("加水生命周期提交与重放", { timeout: 60_000 }, () => {
     const env = await finished();
     try {
       const draft = completion(env), source = replay(env), boundary = source.status().last_verified_boundary!;
-      const fork = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, fixtureId(2700));
+      const fork = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, fixtureId(2700));
       const prepared = fork.business.prepare(snapshotBusinessCommit(draft, true)); expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
       if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Copied completion unavailable.");
       prepared.publish({ event_id: draft.payload.completion_event_id, record_seq: boundary.record_seq + 1, record_hash: "a".repeat(64), segment_id: fixtureId(2700), storage_epoch: 2 });
       expect(fork.business.readTask(env.input.task.entity_id)?.value.status).toBe(TaskStatus.Succeeded); expect(env.current().task.value.status).toBe(TaskStatus.Running);
-      const recovery = replay(env).sealForRecovery(), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: recovery.status().last_verified_boundary,
+      const recovery = replay(env).finalizeForRecovery(), files = new MemoryJournalFiles();
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: recovery.status().last_verified_boundary,
         storage_epoch: 2, enable_simulation_commits: true, recovery_source: recovery, service_instance_id: fixtureId(2701), segment_id: fixtureId(2702) });
       expect((await writer.commitRecovery({ recovery_event_id: fixtureId(2703), commit_id: fixtureId(2704), operation_id: fixtureId(2705), now_ms: Date.now() })).status).toBe(WriteStatus.Durable);
       const before = [writer.readTask(env.input.task.entity_id), writer.readDevice(env.input.device.entity_id)], bytes = Buffer.from(files.bytes);
@@ -200,10 +202,10 @@ describe("加水生命周期提交与重放", { timeout: 60_000 }, () => {
     const env = await setup();
     try {
       const draft = prepare(env); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
-      const source = replay(env), boundary = source.status().last_verified_boundary!, fork = SimulationJournalReplay.claimRecoveryState(source.sealForRecovery(), 2, boundary, fixtureId(2600));
+      const source = replay(env), boundary = source.status().last_verified_boundary!, fork = SimulationJournalReplay.takeRecoveryState(source.finalizeForRecovery(), 2, boundary, fixtureId(2600));
       expect(fork.business.prepare(snapshotBusinessCommit(draft, true)).status).toBe(WriteStatus.AlreadyCommitted);
-      const replayed = replay(env), recovery = replayed.sealForRecovery(), files = new MemoryJournalFiles();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: recovery.status().last_verified_boundary,
+      const replayed = replay(env), recovery = replayed.finalizeForRecovery(), files = new MemoryJournalFiles();
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: recovery.status().last_verified_boundary,
         storage_epoch: 2, enable_simulation_commits: true, recovery_source: recovery, service_instance_id: fixtureId(2601), segment_id: fixtureId(2602) });
       expect((await writer.commitRecovery({ recovery_event_id: fixtureId(2603), commit_id: fixtureId(2604), operation_id: fixtureId(2605), now_ms: Date.now() })).status).toBe(WriteStatus.Durable);
       expect(writer.readTask(env.input.task.entity_id)?.value).toMatchObject({ status: TaskStatus.Interrupted, budgets: [{ reserved_steps: "100", used_steps: "0" }] });

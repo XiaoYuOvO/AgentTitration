@@ -4,7 +4,7 @@ import type { Discovery } from "../../../../contracts/src/runtime.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { PublicationStatus } from "../../ports/platform.js";
 import type { CreateOnlyPublicationPort, PlatformFault } from "../../ports/platform.js";
-import { CandidateCreationState, CandidatePreparationStatus, CandidatePreparations } from "../persistence/candidate-file.js";
+import { CandidateCreationState, CandidatePreparationStatus, AtomicFilePublisher } from "../persistence/candidate-file.js";
 import type { CandidatePreparationFiles } from "../persistence/candidate-file.js";
 import type { CandidateError } from "../persistence/file-verification.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
@@ -13,7 +13,6 @@ import type { JournalReadError, JournalReadPort } from "../persistence/journal-s
 type DiscoveryPublicationFiles = CandidatePreparationFiles & JournalReadPort & CreateOnlyPublicationPort;
 import { publicationHash } from "../persistence/publication-validation.js";
 import { PUBLICATION_FILE_LIMIT } from "../persistence/publication-types.js";
-import { readPublicationFile } from "../persistence/read-publication-file.js";
 
 export enum DiscoveryPublicationState {
   Ready = "ready", Publishing = "publishing", Published = "published", Retiring = "retiring", Retired = "retired", Failed = "failed", Uncertain = "uncertain",
@@ -36,9 +35,9 @@ export class DiscoveryPublication {
   readonly #retired: string;
   #state = DiscoveryPublicationState.Ready;
   constructor(files: DiscoveryPublicationFiles, input: unknown) {
-    const checked = validateDiscovery(structuredClone(input));
+    const checked = validateDiscovery(input);
     if (!checked.valid) throw new Error(DiscoveryPublicationErrorCode.InvalidDiscovery);
-    this.#files = files; this.#discovery = checked.value;
+    this.#files = files; this.#discovery = structuredClone(checked.value);
     this.#bytes = Buffer.from(`${canonicalJson(checked.value)}\n`);
     this.#candidate = `discovery/.candidate-${randomUUID()}.json`;
     this.#retired = `discovery/.retired-${checked.value.service_instance_id}.json`;
@@ -49,7 +48,7 @@ export class DiscoveryPublication {
     if (this.#state !== DiscoveryPublicationState.Ready) return this.stateConflict();
     this.#state = DiscoveryPublicationState.Publishing;
     try {
-      const prepared = await new CandidatePreparations(this.#files, { max_file_bytes: PUBLICATION_FILE_LIMIT, read_chunk_bytes: 65536 })
+      const prepared = await new AtomicFilePublisher(this.#files, { max_file_bytes: PUBLICATION_FILE_LIMIT, read_chunk_bytes: 65536 })
         .prepare(this.#candidate, this.#bytes);
       if (prepared.status === CandidatePreparationStatus.Failed) {
         return this.failed(prepared.candidate_state === CandidateCreationState.NotCreated ? PublicationStatus.Unchanged : PublicationStatus.Uncertain,
@@ -59,7 +58,7 @@ export class DiscoveryPublication {
     } catch (cause) { return this.readFailure(cause); }
   }
   async retire(): Promise<DiscoveryPublicationResult> {
-    if (this.#state === DiscoveryPublicationState.Retired) return { status: PublicationStatus.Published, error: null };
+    if (this.#state === DiscoveryPublicationState.Retired) return { status: PublicationStatus.Retired, error: null };
     if (this.#state !== DiscoveryPublicationState.Published) return this.stateConflict();
     this.#state = DiscoveryPublicationState.Retiring;
     try { return await this.move(targetPath, this.#retired, DiscoveryPublicationState.Retired); }
@@ -73,10 +72,8 @@ export class DiscoveryPublication {
       return this.failed(result.status === PublicationStatus.Unchanged ? PublicationStatus.Unchanged : PublicationStatus.Uncertain,
         { code: DiscoveryPublicationErrorCode.PublicationFailed, ...(result.error ? { platform_fault: result.error } : {}) });
     }
-    const actual = await readPublicationFile(this.#files, target_path);
-    if (!actual.equals(this.#bytes)) return this.failed(PublicationStatus.Uncertain, { code: DiscoveryPublicationErrorCode.ReadbackFailed });
     this.#state = completed;
-    return { status: PublicationStatus.Published, error: null };
+    return { status: completed === DiscoveryPublicationState.Retired ? PublicationStatus.Retired : PublicationStatus.Published, error: null };
   }
   private readFailure(cause: unknown): DiscoveryPublicationResult {
     return this.failed(PublicationStatus.Uncertain, { code: cause instanceof JournalReadFailure

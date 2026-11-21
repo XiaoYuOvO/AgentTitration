@@ -9,7 +9,7 @@ import type { JournalReadPort } from "./journal-segment-types.js";
 import { isPublicationFileMissing, readPublicationFile, withPublicationFile } from "./read-publication-file.js";
 
 export type PublicationChainReadLimits = PublicationChainLimits & Readonly<{ max_generation_bytes: number }>;
-export const PUBLICATION_CHAIN_READ_LIMITS: PublicationChainReadLimits = Object.freeze({ ...PUBLICATION_CHAIN_LIMITS, max_generation_bytes: 16777216 });
+export const PUBLICATION_CHAIN_READ_LIMITS: PublicationChainReadLimits = Object.freeze({ ...PUBLICATION_CHAIN_LIMITS, max_generation_bytes: Number.MAX_SAFE_INTEGER });
 export type PublicationChainReadResult =
   | Readonly<{ ok: true; publication: PublicationView; chain: PublicationChainSnapshot; provenance: PublicationChainProvenance; error: null }>
   | Readonly<{ ok: false; publication: PublicationView | null; chain: PublicationChainSnapshot | null; error: PublicationReadError }>;

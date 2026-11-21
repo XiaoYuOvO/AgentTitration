@@ -201,7 +201,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       position: { knowledge: "known", value: 500, basis: "command_derived" }, stopped: { value: true } } } } });
     expect(writer.readInventory(source_id)).toMatchObject({ version: 3, value: {
       remaining: { numerator: "99991250", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } } });
-    const saved = await records(), effects = saved.filter((record) => record.event_type === "effect_committed");
+    const saved = await records(), effects = saved.filter((record) => record.event_type === JournalEventType.EffectCommitted);
     expect(effects.map(({ payload }) => "phase" in payload ? payload.phase : null)).toEqual(["reserve", "settle"]);
     const settle = effects[1]!, payload = settle.payload;
     if (!("changes" in payload) || !("input_event_ids" in payload) || !Array.isArray(payload.input_event_ids)) throw new Error("结算记录字段缺失。");

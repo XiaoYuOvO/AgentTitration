@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { FileOpenMode, FileStatus, PublicationStatus } from "../../src/ports/platform.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -88,7 +88,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const created = await env.journal_files.openExisting(activePath, FileOpenMode.Append);
     if (created.status === FileStatus.Fault) throw new Error(created.error.message);
     try {
-      const writer = new JournalWriter({ files: env.journal_files, handle: created.value, codec: createSimulationJournalCodec(),
+      const writer = new AuthoritativeJournalStore({ files: env.journal_files, handle: created.value, codec: createSimulationJournalCodec(),
         service_instance_id: randomUUID(), segment_id: targetSegment, initial_offset: 0, last_durable_boundary: previous,
         storage_epoch: 2, enable_simulation_commits: true, recovery_source: replay.recoverySource() });
       expect(writer.status()).toMatchObject({ recovery_pending: true, pending_tail_isolations: 1 });

@@ -1,3 +1,4 @@
+import { TitrationSegmentError, TitrationSegmentErrorCode } from "../../application/tasks/titration-segment-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
@@ -10,15 +11,15 @@ import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore } from "./business-commit-state.js";
 import { reservedEffectEvidence } from "./reserved-effect-facts.js";
 import { titrationAbortEvidence } from "./titration-abort-facts.js";
-import type { VisionReadyLedger } from "./vision-ready-ledger.js";
+import type { TitrationVisionState } from "./vision-ready-ledger.js";
 
-type WindowReader = Pick<VisionReadyLedger, "readLatestWindow">;
+type WindowReader = Pick<TitrationVisionState, "readLatestWindow">;
 type State = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>; facts: ReadonlyMap<string, DurableFact>; windows: WindowReader }>;
 type StoredSegment = SavedTitrationSegment & Readonly<{ before: EffectBefore; window: SavedVisionWindow }>;
 type PhaseContext = Readonly<{ ledger: TitrationSegmentLedger; state: State; draft: SimulationTitrationSegmentDraft }>;
 function beforeFor(entities: State["entities"], draft: SimulationTitrationSegmentDraft): EffectBefore {
   const task = entities.get(`task/${draft.payload.request.task_id}`), device = entities.get(`device/${draft.payload.binding.device_id}`);
-  if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) throw new Error("Finite segment entities are unavailable.");
+  if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) throw new TitrationSegmentError(TitrationSegmentErrorCode.InvalidState);
   return { task, device };
 }
 function reservationFor(before: EffectBefore, window: SavedVisionWindow, draft: SimulationTitrationSegmentDraft) {
@@ -47,7 +48,10 @@ export class TitrationSegmentLedger {
     const value = this.records.get(request_id); return value ? structuredClone({ reserve: value.reserve, settle: value.settle }) : null;
   }
   matches(state: State, draft: SimulationTitrationSegmentDraft): boolean {
-    try { return handlers[draft.payload.phase].matches({ ledger: this, state, draft }); } catch { return false; }
+    try { return handlers[draft.payload.phase].matches({ ledger: this, state, draft }); } catch (error) {
+      if (error instanceof TitrationSegmentError) return false;
+      throw error;
+    }
   }
   matchesReserve(state: State, draft: SimulationTitrationSegmentDraft): boolean {
     const window = state.windows.readLatestWindow(draft.payload.request.task_id);
@@ -107,7 +111,7 @@ export class TitrationSegmentLedger {
     for (const key of draft.settlement_keys) this.keys.add(key);
   }
   fork(): TitrationSegmentLedger {
-    const copy = new TitrationSegmentLedger(); copy.records = new Map([...this.records].map(([key, value]) => [key, immutableCopy(value)]));
+    const copy = new TitrationSegmentLedger(); copy.records = new Map(this.records);
     copy.operations = new Set(this.operations); copy.consumedWindows = new Set(this.consumedWindows); copy.keys = new Set(this.keys);
     copy.withdrawn = new Set(this.withdrawn); return copy;
   }

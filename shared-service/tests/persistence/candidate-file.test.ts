@@ -5,7 +5,7 @@ import { CandidatePreparationStatus } from "../../src/infrastructure/persistence
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { AtomicFilePort, FileHandle, FileResult, PlatformFault, PublicationResult } from "../../src/ports/platform.js";
-import { CandidateFiles } from "../../src/infrastructure/persistence/candidate-file.js";
+import { StagedFileWriter } from "../../src/infrastructure/persistence/candidate-file.js";
 import type { CandidatePreparation } from "../../src/infrastructure/persistence/candidate-file.js";
 import { CandidateErrorCode, CandidatePhase } from "../../src/infrastructure/persistence/file-verification.js";
 import type { FileReference } from "../../src/infrastructure/persistence/file-verification.js";
@@ -118,7 +118,7 @@ function reference(result: CandidatePreparation): FileReference {
 }
 async function prepared() {
   const files = new TestFiles();
-  const candidates = new CandidateFiles(files, { max_file_bytes: 1024, read_chunk_bytes: 4 });
+  const candidates = new StagedFileWriter(files, { max_file_bytes: 1024, read_chunk_bytes: 4 });
   const candidate = reference(await candidates.prepare(source, data));
   return { files, candidates, candidate };
 }
@@ -130,7 +130,7 @@ describe("candidate preparation", () => {
     files.deferEof = true;
     const input = Buffer.from(data);
     files.onCreate = () => input.fill(0);
-    const candidates = new CandidateFiles(files, { max_file_bytes: 1024, read_chunk_bytes: 4 });
+    const candidates = new StagedFileWriter(files, { max_file_bytes: 1024, read_chunk_bytes: 4 });
     const result = await candidates.prepare(source, input);
     expect(reference(result)).toEqual({ path: source, byte_length: data.length, sha256: createHash("sha256").update(data).digest("hex") });
     expect(files.files.get(source)).toEqual(data);
@@ -143,25 +143,25 @@ describe("candidate preparation", () => {
 
   it("syncs and verifies an empty candidate", async () => {
     const files = new TestFiles();
-    const result = await new CandidateFiles(files).prepare(source, new Uint8Array());
+    const result = await new StagedFileWriter(files).prepare(source, new Uint8Array());
     expect(reference(result)).toMatchObject({ byte_length: 0, sha256: createHash("sha256").digest("hex") });
     expect(files.calls).toEqual(["create", "append", "sync", "close", `open:${source}`, "read", "close"]);
   });
 
   it("rejects oversized input and invalid limits before any file operation", async () => {
     const files = new TestFiles();
-    const candidates = new CandidateFiles(files, { max_file_bytes: 2, read_chunk_bytes: 1 });
+    const candidates = new StagedFileWriter(files, { max_file_bytes: 2, read_chunk_bytes: 1 });
     expect(await candidates.prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "not_created", error: { code: "invalid_candidate_input" } });
     expect(await candidates.prepare("bad\0path", new Uint8Array())).toMatchObject({ status: "failed" });
-    expect(() => new CandidateFiles(files, { max_file_bytes: Number.MAX_SAFE_INTEGER, read_chunk_bytes: 1 })).toThrow("limits");
-    expect(() => new CandidateFiles(files, { max_file_bytes: 10, read_chunk_bytes: 1_048_577 })).toThrow("limits");
+    expect(() => new StagedFileWriter(files, { max_file_bytes: Number.MAX_SAFE_INTEGER, read_chunk_bytes: 1 })).toThrow("limits");
+    expect(() => new StagedFileWriter(files, { max_file_bytes: 10, read_chunk_bytes: 1_048_577 })).toThrow("limits");
     expect(files.calls).toEqual([]);
   });
 
   it("retains uncertain creation as unknown without retrying", async () => {
     const files = new TestFiles();
     files.faults.set("create", error("create_unknown", WriteOutcome.Uncertain));
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "unknown", error: { phase: "create", write_outcome: "uncertain" } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "unknown", error: { phase: "create", write_outcome: "uncertain" } });
     expect(files.calls).toEqual(["create"]);
   });
 
@@ -169,7 +169,7 @@ describe("candidate preparation", () => {
     const files = new TestFiles();
     const existing = Buffer.from("original evidence");
     files.files.set(source, existing);
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "not_created", error: { phase: "create", code: "exists" } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "not_created", error: { phase: "create", code: "exists" } });
     expect(files.files.get(source)).toEqual(existing);
     expect(files.calls).toEqual(["create"]);
   });
@@ -177,7 +177,7 @@ describe("candidate preparation", () => {
   it.each([WriteOutcome.NotStarted, WriteOutcome.Uncertain] as const)("retains the created candidate after append %s", async (write_outcome) => {
     const files = new TestFiles();
     files.faults.set("append", error("disk_full", write_outcome));
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "created", error: { phase: "append", write_outcome } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", candidate_state: "created", error: { phase: "append", write_outcome } });
     expect(files.files.has(source)).toBe(true);
     expect(files.calls).toEqual(["create", "append", "close"]);
   });
@@ -185,7 +185,7 @@ describe("candidate preparation", () => {
   it("rejects inconsistent append offsets and closes the candidate", async () => {
     const files = new TestFiles();
     files.offsetDelta = -1;
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", error: { code: "offset_mismatch", write_outcome: "uncertain" } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", error: { code: "offset_mismatch", write_outcome: "uncertain" } });
     expect(files.calls).toEqual(["create", "append", "close"]);
   });
 
@@ -193,7 +193,7 @@ describe("candidate preparation", () => {
     const files = new TestFiles();
     files.faults.set("sync", error("sync_failed"));
     files.faults.set("close", error("close_failed"));
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", error: { phase: "sync", code: "sync_failed", write_outcome: "uncertain", close_fault: { code: "close_failed" } } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", error: { phase: "sync", code: "sync_failed", write_outcome: "uncertain", close_fault: { code: "close_failed" } } });
     expect(files.calls).toEqual(["create", "append", "sync", "close"]);
     expect(files.files.get(source)).toEqual(data);
   });
@@ -201,14 +201,14 @@ describe("candidate preparation", () => {
   it.each([1, 2])("does not issue a prepared reference if close %i fails", async (closeFailureAt) => {
     const files = new TestFiles();
     files.closeFailureAt = closeFailureAt;
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", error: { phase: "close", code: "close_failed", close_fault: { code: "close_failed" } } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", error: { phase: "close", code: "close_failed", close_fault: { code: "close_failed" } } });
     expect(files.files.get(source)).toEqual(data);
   });
 
   it.each(["short", "long", "changed"])("rejects %s contents during the preparation reread", async (change) => {
     const files = new TestFiles();
     files.onSync = () => files.files.set(source, change === "short" ? data.subarray(1) : change === "long" ? Buffer.concat([data, Buffer.from("x")]) : Buffer.alloc(data.length));
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", error: { code: change === "changed" ? "hash_mismatch" : "length_mismatch" } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", error: { code: change === "changed" ? "hash_mismatch" : "length_mismatch" } });
     expect(files.files.has(source)).toBe(true);
     expect(files.handles.size).toBe(0);
   });
@@ -216,7 +216,7 @@ describe("candidate preparation", () => {
   it.each(["stalled", "oversized"] as const)("stops on %s read results", async (readMode) => {
     const files = new TestFiles();
     files.readMode = readMode;
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", error: { code: readMode === "stalled" ? "no_read_progress" : "invalid_read_result" } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", error: { code: readMode === "stalled" ? "no_read_progress" : "invalid_read_result" } });
     expect(files.calls.filter((call) => call === "read")).toHaveLength(1);
     expect(files.handles.size).toBe(0);
   });
@@ -224,7 +224,7 @@ describe("candidate preparation", () => {
   it("closes a read handle after verification I/O failure", async () => {
     const files = new TestFiles();
     files.faults.set("read", error("read_failed"));
-    expect(await new CandidateFiles(files).prepare(source, data)).toMatchObject({ status: "failed", error: { phase: "read", code: "read_failed" } });
+    expect(await new StagedFileWriter(files).prepare(source, data)).toMatchObject({ status: "failed", error: { phase: "read", code: "read_failed" } });
     expect(files.handles.size).toBe(0);
     expect(files.calls.at(-1)).toBe("close");
   });
@@ -232,7 +232,7 @@ describe("candidate preparation", () => {
   it.each(["create", "append", "sync", `open:${source}`, "read", "close"])("captures thrown %s failures without deleting evidence", async (operation) => {
     const files = new TestFiles();
     files.throws.add(operation);
-    const result = await new CandidateFiles(files).prepare(source, data);
+    const result = await new StagedFileWriter(files).prepare(source, data);
     expect(result).toMatchObject({ status: "failed", error: { code: "file_port_threw", write_outcome: "uncertain" } });
     if (operation !== "create") expect(files.files.has(source)).toBe(true);
   });
@@ -339,7 +339,7 @@ describe("candidate publication", () => {
 
   it("rejects unissued references, identical paths, and other parent directories", async () => {
     const { files, candidates, candidate } = await prepared();
-    expect(await candidates.publish({ ...candidate }, target, PublicationMode.CreateOnly)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
+    expect(await candidates.publish({ ...candidate, path: "journal/missing" }, target, PublicationMode.CreateOnly)).toMatchObject({ status: "unchanged", error: { code: "candidate_not_ready" } });
     expect(await candidates.publish(candidate, source.toUpperCase(), PublicationMode.ReplaceExisting)).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target" } });
     expect(await candidates.publish(candidate, "other/entry.json", PublicationMode.CreateOnly)).toMatchObject({ status: "unchanged", error: { code: "invalid_publication_target" } });
     expect(files.calls.some((call) => call.startsWith("publish:"))).toBe(false);

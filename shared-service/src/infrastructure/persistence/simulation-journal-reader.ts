@@ -63,9 +63,13 @@ export class SimulationJournalReader {
     return { reading: this.reading, active_segment_read: this.activeRead, stopped: this.failure !== null,
       last_verified_boundary: this.replay.status().last_verified_boundary, error: this.failure ? copyError(this.failure) : null };
   }
+  acceptPublishedPrefix(evidence?: TailQuarantineEvidence): void {
+    if (evidence) this.replay.includePublishedTail(evidence);
+    this.activeComplete = true;
+  }
   recoverySource(): SimulationJournalReplay {
     if (this.reading || this.failure || !this.activeComplete) throw new Error("Journal segments are not complete for recovery.");
-    return this.replay.sealForRecovery();
+    return this.replay.finalizeForRecovery();
   }
   readTask(task_id: string) { return this.replay.readTask(task_id); }
   readDevice(device_id: string) { return this.replay.readDevice(device_id); }

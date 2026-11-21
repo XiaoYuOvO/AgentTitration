@@ -1,3 +1,4 @@
+import { TitrationInspectionError } from "../../application/actions/titration-inspection-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import type { TitrationInspectionDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
@@ -12,5 +13,8 @@ export function titrationInspectionMatches(entities: ReadonlyMap<string, Simulat
       operation_id: draft.correlation.operation_id, correlation: draft.correlation, parent_node_id: draft.payload.parent_node_id,
       vision_session_id: draft.payload.vision_session_id, pause_id: draft.payload.pause_id });
     return sameValue(expected, draft);
-  } catch { return false; }
+  } catch (error) {
+    if (error instanceof TitrationInspectionError) return false;
+    throw error;
+  }
 }

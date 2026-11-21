@@ -1,3 +1,7 @@
+import { TitrationSegmentError } from "../../application/tasks/titration-segment-context.js";
+import { shakeCompletionMatches } from "./business-shake-completion.js";
+import type { NativeEffect } from "./native-effect-commit.js";
+import { isValveEffect, isNativeEffect, nativeEffectMatches } from "./native-effect-commit.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 export enum BusinessCommitPreparationStatus {
@@ -5,7 +9,7 @@ export enum BusinessCommitPreparationStatus {
 }
 import { WriteStatus, WriteRejectionCode } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, SimulationEffectOperation, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { PhysicalBasis } from "../../../../contracts/src/inventory.js";
 import { createHash } from "node:crypto";
@@ -15,7 +19,7 @@ import type { DeepReadonly } from "../../../../contracts/src/common.js";
 import { FactDraftSchema } from "../../../../contracts/src/device-observation.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
-import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft, SimulationPositionEffectDraft, SimulationValveEffectDraft, SimulationPumpEffectDraft, SimulationIntakePumpDraft, SimulationCleanParallelDraft } from "../../../../contracts/src/simulation-commit.js";
+import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationEffectDraft, SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -23,16 +27,7 @@ import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { hasTaskUnitRegistration, uvControlMatches } from "./business-uv-control-matching.js";
 import { taskFaultMatches } from "./business-task-fault-matching.js";
-import { isValveEffect, valveEffectMatches } from "./business-valve-matching.js";
-import { isIntakePumpEffect, intakePumpEffectMatches } from "./business-intake-pump-matching.js";
-import { isCleanParallelEffect, cleanParallelEffectMatches } from "./business-clean-parallel-matching.js";
-import { isPumpEffect, pumpEffectMatches } from "./business-pump-matching.js";
-import { isPositionEffect, positionEffectMatches } from "./business-position-matching.js";
 import { positionQueryMatches } from "./business-position-query-matching.js";
-import { shakeCompletionMatches } from "./business-shake-completion-matching.js";
-import { waterLifecycleMatches } from "./business-water-lifecycle-matching.js";
-import { addLifecycleMatches } from "./business-add-lifecycle-matching.js";
-import { dropwiseLifecycleMatches } from "./business-dropwise-lifecycle-matching.js";
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
 import { titrationControlMatches } from "./business-titration-control-matching.js";
 import { waterControlMatches } from "./business-water-control-matching.js";
@@ -40,9 +35,9 @@ import { deviceBoundaryControlMatches } from "./business-shake-control-matching.
 import { prepareTitrationBudgetRevision } from "../../application/tasks/titration-budget-revision.js";
 import { isAtomicBudgetRevision, prepareAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/prepare-atomic-budget-revision.js";
 import type { TitrationBudgetRevisionDraft } from "../../../../contracts/src/titration-budget-revision.js";
-import { sameValue } from "../../domain/collections.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
-import { VisionReadyLedger } from "./vision-ready-ledger.js";
+import { TitrationVisionState } from "./vision-ready-ledger.js";
 import { ReconciliationCaseLedger } from "./reconciliation-case-ledger.js";
 import type { ReconciliationScope } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
@@ -57,10 +52,6 @@ import type { VisionReadyObservationDraft } from "../../../../contracts/src/visi
 import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import { isCleanWait, cleanWaitMatches } from "./business-clean-wait-matching.js";
-import { isCleanCycle, cleanCycleMatches } from "./business-clean-cycle-matching.js";
-import { isCleanCompletion, cleanCompletionMatches } from "./business-clean-completion-matching.js";
-import { isPositionAdvance, positionAdvanceMatches } from "./business-position-advance-matching.js";
 import { publishedPositionAnchor, resumedPositionAnchor } from "./business-position-anchor.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
@@ -80,16 +71,7 @@ export type CommitSnapshot = Readonly<{ draft: SimulationBusinessDraft; content_
 type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt }>;
 export type PublishedSettlement = Readonly<{ draft: SimulationEffectDraft; receipt: DurableReceipt }>;
 export type EffectBefore = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
-export type PublishedPositionSettlement = Readonly<{
-  draft: SimulationPositionEffectDraft; receipt: DurableReceipt; position_before: EffectBefore | null;
-}>;
-export type PublishedValveSettlement = Readonly<{ draft: SimulationValveEffectDraft; receipt: DurableReceipt; valve_before: EffectBefore | null }>;
-export type PublishedPumpSettlement = Readonly<{ draft: SimulationPumpEffectDraft; receipt: DurableReceipt; pump_before: EffectBefore | null }>;
-export type IntakePumpBefore = EffectBefore & Readonly<{ inventory: SimulationInventoryEntity }>;
-export type PublishedIntakePumpSettlement = Readonly<{ draft: SimulationIntakePumpDraft; receipt: DurableReceipt; intake_before: IntakePumpBefore | null }>;
-export type CleanParallelBefore = EffectBefore & Readonly<{ inventories: readonly SimulationInventoryEntity[] }>;
-export type PublishedCleanParallelSettlement = Readonly<{ draft: SimulationCleanParallelDraft; receipt: DurableReceipt; parallel_before: CleanParallelBefore | null }>;
-export type PublishedEffectSettlement = PublishedSettlement | PublishedPositionSettlement | PublishedValveSettlement | PublishedPumpSettlement | PublishedIntakePumpSettlement | PublishedCleanParallelSettlement;
+export type PublishedEffectSettlement = PublishedSettlement | Readonly<{ draft: NativeEffect; receipt: DurableReceipt; before: EffectBefore | null }>;
 export type DurableFact = Readonly<{ draft: DurableFactDraft; receipt: DurableReceipt; service_instance_id: string }>;
 type AlreadyCommitted = Extract<CommitResult, { status: "already_committed" }>;
 export type PreparedBusinessCommit = Readonly<{
@@ -110,12 +92,14 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
   const copy: unknown = JSON.parse(text);
   const checked = validateBusinessCommit(copy, simulation);
   if (!checked.valid) throw new Error("Invalid closed business commit.");
-  const draft = checked.value;
+  return snapshotVerifiedCommit(checked.value, text);
+}
+export function snapshotVerifiedCommit(draft: SimulationBusinessDraft, text = canonicalJson(draft)): CommitSnapshot {
   const record_identity = draft.event_type === JournalEventType.BudgetRevisionCommitted && isAtomicBudgetRevision(draft)
     ? { event_id: draft.commit_id, previous: null }
     : draft.event_type === JournalEventType.RecoveryCommitted
     ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } }
-    : draft.event_type === JournalEventType.ShakeLifecycleCommitted || isCleanCompletion(draft) ? { event_id: draft.payload.completion_event_id, previous: null }
+    : "completion_event_id" in draft.payload && (draft.event_type === JournalEventType.ShakeLifecycleCommitted || (draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.CleanComplete)) ? { event_id: draft.payload.completion_event_id, previous: null }
     : ((draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete)
        || (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.Complete)
         || (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && draft.payload.operation === DropwiseLifecycleOperation.Complete))
@@ -143,14 +127,19 @@ function isDeviceEffect(draft: SimulationBusinessDraft): draft is SimulationEffe
 }
 
 export class BusinessCommitState {
+  private readonly tasks = new Map<string, SimulationTaskEntity>();
+  private readonly devices = new Map<string, SimulationDeviceEntity>();
+  private readonly inventories = new Map<string, SimulationInventoryEntity>();
   private entities = new Map<string, SimulationBusinessEntity>();
   private commits = new Map<string, CommitEntry>();
   private settlements = new Map<string, PublishedEffectSettlement>();
   private facts = new Map<string, DurableFact>();
+  private readonly factsByOperation = new Map<string, Map<string, DurableFact>>();
+  private readonly inflightTasks = new Set<string>();
   private positionAnchors = new Map<string, PositionAnchor>();
   private simulationLiquidGenerations = new Set<string>();
   private startupLedger = new StartupLifecycleLedger();
-  private visionLedger = new VisionReadyLedger();
+  private visionLedger = new TitrationVisionState();
   private visionProjects = new Map<string, VisionProjectSnapshot>();
   private reconciliation = new ReconciliationCaseLedger();
 
@@ -161,9 +150,21 @@ export class BusinessCommitState {
   checkReconciliation(input: ReconciliationSubmitInput, service_instance_id: string) {
     return this.reconciliation.check(input, this.entities, this.facts, service_instance_id);
   }
+  prepareReconciliation(input: ReconciliationSubmitInput, service_instance_id: string) {
+    const apply = this.reconciliation.prepare(input, this.entities, this.facts, service_instance_id);
+    if (!apply) return null;
+    return (receipt: DurableReceipt, recorded_at: string) => {
+      const entities = apply(receipt, recorded_at);
+      if (entities) {
+        this.entities = entities;
+        for (const entity of entities.values()) this.indexEntity(entity);
+      }
+    };
+  }
   publishReconciliation(input: ReconciliationSubmitInput, receipt: DurableReceipt, service_instance_id: string, recorded_at: string): void {
-    const entities = this.reconciliation.apply(input, this.entities, this.facts, receipt, service_instance_id, recorded_at);
-    if (entities !== null) this.entities = entities;
+    const publish = this.prepareReconciliation(input, service_instance_id);
+    if (!publish) throw new Error("Reconciliation submission does not match the published case.");
+    publish(receipt, recorded_at);
   }
   private segmentLedger = new TitrationSegmentLedger();
   private refillLedger = new TitrationRefillLedger();
@@ -180,7 +181,7 @@ export class BusinessCommitState {
   readRefillWindowBasis(request_id: string, operation_id: string) {
     const refill = this.refillLedger.read(request_id);
     const valve = this.settlements.get(singleMemberSettlementKey(operation_id, EffectCommitPhase.Settle));
-    if (!refill || !valve || !("valve_before" in valve) || valve.draft.correlation.operation_id !== operation_id) return null;
+    if (!refill || !valve || !isValveEffect(valve.draft) || valve.draft.correlation.operation_id !== operation_id) return null;
     return { refill, valve: structuredClone({ draft: valve.draft, receipt: valve.receipt }) };
   }
 
@@ -201,48 +202,47 @@ export class BusinessCommitState {
   }
 
   unfinishedTaskIds(): string[] {
-    return [...this.entities.values()].filter(entity => entity.entity_kind === EntityKind.Task
-      && entity.value.status !== TaskStatus.Succeeded && entity.value.status !== TaskStatus.Failed && entity.value.status !== TaskStatus.Cancelled
+    return [...this.tasks.values()].filter(entity => entity.value.status !== TaskStatus.Succeeded && entity.value.status !== TaskStatus.Failed && entity.value.status !== TaskStatus.Cancelled
       && !this.reconciliation.isResolvedTask(entity.entity_id))
       .map(entity => entity.entity_id).sort();
   }
+  peekTask(task_id: string) { return this.tasks.get(task_id) ?? null; }
+  peekDevice(device_id: string) { return this.devices.get(device_id) ?? null; }
+  peekInventory(source_id: string) { return this.inventories.get(source_id) ?? null; }
   readTask(task_id: string): SimulationTaskEntity | null {
-    const entity = this.entities.get(`task/${task_id}`);
-    return entity?.entity_kind === EntityKind.Task ? structuredClone(entity) : null;
+    const entity = this.tasks.get(task_id);
+    return entity ? structuredClone(entity) : null;
   }
   hasTaskUnitRegistration(task: SimulationTaskEntity, service_instance_id: string): boolean {
-    return hasTaskUnitRegistration(this.facts, task, service_instance_id);
+    return hasTaskUnitRegistration(this.operationFacts(task.value.inflight_unit?.operation_id ?? ""), task, service_instance_id);
   }
 
   readDevice(device_id: string): SimulationDeviceEntity | null {
-    const entity = this.entities.get(`device/${device_id}`);
-    return entity?.entity_kind === EntityKind.Device ? structuredClone(entity) : null;
+    const entity = this.devices.get(device_id);
+    return entity ? structuredClone(entity) : null;
   }
   readInventory(source_id: string): SimulationInventoryEntity | null {
-    const entity = this.entities.get(`inventory/${source_id}`);
-    return entity?.entity_kind === EntityKind.Inventory ? structuredClone(entity) : null;
+    const entity = this.inventories.get(source_id);
+    return entity ? structuredClone(entity) : null;
   }
   recoveryCommit(input: RecoveryCommitRequest, previous: JournalBoundary) {
     return createRecoveryCommit(this.entities, input, previous);
   }
   fork(): BusinessCommitState {
     const copy = new BusinessCommitState();
-    const snapshot = structuredClone({ entities: this.entities, commits: this.commits, settlements: this.settlements, facts: this.facts, positionAnchors: this.positionAnchors, simulationLiquidGenerations: this.simulationLiquidGenerations });
-    copy.entities = snapshot.entities;
-    copy.commits = snapshot.commits;
-    copy.settlements = snapshot.settlements;
-    copy.facts = snapshot.facts;
-    copy.positionAnchors = snapshot.positionAnchors;
-    copy.simulationLiquidGenerations = snapshot.simulationLiquidGenerations;
+    copy.commits = new Map(this.commits);
+    copy.settlements = new Map(this.settlements);
+    copy.facts = new Map(this.facts);
+    for (const fact of copy.facts.values()) copy.indexFact(fact);
+    for (const entity of this.entities.values()) copy.indexEntity(entity);
+    copy.positionAnchors = new Map(this.positionAnchors);
+    copy.simulationLiquidGenerations = new Set(this.simulationLiquidGenerations);
     copy.startupLedger = this.startupLedger.fork();
     copy.reconciliation = this.reconciliation.fork();
     copy.visionLedger = this.visionLedger.fork();
-    copy.visionProjects = structuredClone(this.visionProjects);
+    copy.visionProjects = new Map(this.visionProjects);
     copy.segmentLedger = this.segmentLedger.fork();
     copy.refillLedger = this.refillLedger.fork();
-    for (const index of [copy.commits, copy.settlements, copy.facts, copy.positionAnchors]) {
-      for (const entry of index.values()) Object.freeze(entry.receipt);
-    }
     return copy;
   }
   acceptsFact(draft: DurableFactDraft): boolean {
@@ -250,29 +250,48 @@ export class BusinessCommitState {
   }
   rememberDurableFact(draft: DurableFactDraft, receipt: DurableReceipt, service_instance_id: string): void {
     if (!this.acceptsFact(draft)) throw new Error("A withdrawn segment cannot have device facts.");
-    this.facts.set(receipt.event_id, { draft, receipt, service_instance_id });
+    const fact = { draft, receipt, service_instance_id };
+    this.facts.set(receipt.event_id, fact);
+    this.indexFact(fact);
+  }
+  private indexFact(fact: DurableFact): void {
+    const id = fact.draft.payload.operation_id;
+    const facts = this.factsByOperation.get(id) ?? new Map<string, DurableFact>();
+    facts.set(fact.receipt.event_id, fact);
+    this.factsByOperation.set(id, facts);
+  }
+  private operationFacts(operation_id: string): ReadonlyMap<string, DurableFact> {
+    return this.factsByOperation.get(operation_id) ?? new Map();
+  }
+  private indexEntity(entity: SimulationBusinessEntity): void {
+    const frozen = Object.isFrozen(entity) ? entity : immutableCopy(entity);
+    this.entities.set(entityKey(frozen), frozen);
+    entity = frozen;
+    if (entity.entity_kind === EntityKind.Device) { this.devices.set(entity.entity_id, entity); return; }
+    if (entity.entity_kind === EntityKind.Inventory) { this.inventories.set(entity.entity_id, entity); return; }
+    this.tasks.set(entity.entity_id, entity);
+    if (entity.value.inflight_unit) this.inflightTasks.add(entity.entity_id);
+    else this.inflightTasks.delete(entity.entity_id);
   }
 
   prepare(snapshot: CommitSnapshot): PreparedBusinessCommit | CommitRejection | AlreadyCommitted {
-    const prior = this.priorCommit(snapshot);
+    const prior = this.lookupPriorCommit(snapshot);
     if (prior) return prior;
     const { draft } = snapshot;
     const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
-      ?? this.simulationLiquidConflict(draft) ?? this.waterLifecycleConflict(draft) ?? this.shakeCompletionConflict(draft) ?? this.addLifecycleConflict(draft) ?? this.pumpConflict(draft) ?? this.cleanCycleConflict(draft) ?? this.cleanCompletionConflict(draft) ?? this.domainConflict(draft) ?? this.versionConflict(draft);
+      ?? this.dependencyConflict(draft) ?? this.conflicts[draft.event_type](draft) ?? this.versionConflict(draft);
     if (rejection) return rejection;
-    const before = (isPositionEffect(draft) || isValveEffect(draft) || isPumpEffect(draft) || isIntakePumpEffect(draft) || isCleanParallelEffect(draft))
+    const before = isNativeEffect(draft)
       && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
-    const entities = new Map(this.entities);
-    for (const change of draft.changes) entities.set(entityKey(change), structuredClone(change.replacement));
     const { event_type, correlation, payload, commit_id, input_event_ids, settlement_keys, changes } = draft;
     return {
       status: BusinessCommitPreparationStatus.Ready, record_identity: snapshot.record_identity,
       record_draft: { event_type, correlation, payload: { ...payload, commit_id, input_event_ids, settlement_keys, changes } },
-      publish: (receipt) => this.publish(snapshot, entities, receipt, before),
+      publish: (receipt) => this.applyCommit(snapshot, receipt, before),
     };
   }
 
-  private priorCommit({ draft, content_hash }: CommitSnapshot): CommitRejection | AlreadyCommitted | null {
+  lookupPriorCommit({ draft, content_hash }: CommitSnapshot): CommitRejection | AlreadyCommitted | null {
     const prior = this.commits.get(draft.commit_id);
     if (!prior) return null;
     if (prior.content_hash !== content_hash) return reject(WriteRejectionCode.IdentityConflict, "Commit ID already has different content.");
@@ -309,51 +328,14 @@ export class BusinessCommitState {
     }
     return null;
   }
-  private waterLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (draft.event_type === JournalEventType.WaterLifecycleCommitted && !waterLifecycleMatches({ entities: this.entities, anchors: this.positionAnchors }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Water lifecycle does not match its current entities or position anchor.");
-    }
-    return null;
-  }
-  private addLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (draft.event_type === JournalEventType.AddLifecycleCommitted && !addLifecycleMatches(this.entities, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Add lifecycle does not match its current task, device and source inventory.");
-    }
-    return null;
-  }
-  private pumpConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (isCleanParallelEffect(draft) && !cleanParallelEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Clean parallel effect does not match its durable reservation and facts.");
-    }
-    if (isIntakePumpEffect(draft) && !intakePumpEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Intake pump effect does not match its durable reservation and facts.");
-    }
-    if (isPumpEffect(draft) && !pumpEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Pump effect does not match its durable reservation and facts.");
-    }
-    return null;
-  }
-  private shakeCompletionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (draft.event_type === JournalEventType.ShakeLifecycleCommitted && !shakeCompletionMatches({ entities: this.entities, anchors: this.positionAnchors, settlements: this.settlements }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Shake completion does not match the final durable return and current entities.");
-    }
-    return null;
-  }
-  private cleanCompletionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (isCleanCompletion(draft) && !cleanCompletionMatches(this.entities, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Clean completion does not match the current task and device.");
-    }
-    return null;
-  }
-  private cleanCycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (isCleanCycle(draft) && !cleanCycleMatches(this.entities, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Clean cycle does not match its current task, device and source inventory.");
-    }
-    return null;
-  }
-  private dropwiseLifecycleConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && !dropwiseLifecycleMatches(this.entities, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Dropwise lifecycle does not match the current task, device and source inventory.");
+  private nativeEffectConflict(draft: SimulationBusinessDraft): CommitRejection | null {
+    if (!isNativeEffect(draft)) return null;
+    const task = this.entities.get(`task/${draft.correlation.task_id}`), device = this.entities.get(`device/${draft.changes[1].entity_id}`);
+    const generation = draft.correlation.communication_generation;
+    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device
+      || (generation !== undefined && generation !== device.value.communication_generation)
+      || !nativeEffectMatches(draft, task, this.operationFacts(draft.correlation.operation_id), this.settlements, this.inflightTasks.size !== 0)) {
+      return reject(WriteRejectionCode.IdentityConflict, "Device effect does not match its reservation or evidence.");
     }
     return null;
   }
@@ -389,11 +371,11 @@ export class BusinessCommitState {
     if (!uvControlMatches(this.entities, this.facts, draft) || !titrationControlMatches(this.entities, this.facts, draft)
       || !waterControlMatches(this.entities, this.facts, draft) || !deviceBoundaryControlMatches(this.entities, this.facts, draft))
       return reject(WriteRejectionCode.IdentityConflict, "Task control does not match the current action and durable evidence.");
-    return this.segmentConflict(draft) ?? this.startupLifecycleConflict(draft) ?? this.dropwiseLifecycleConflict(draft) ?? this.titrationLifecycleConflict(draft);
+    return null;
   }
   private budgetRevisionMatches(draft: TitrationBudgetRevisionDraft): boolean {
     const { input, device_id, expected_device_version, new_pause_id, now_ms } = draft.payload;
-    const task = this.readTask(input.task_id), device = this.readDevice(device_id);
+    const task = this.tasks.get(input.task_id), device = this.devices.get(device_id);
     const binding = this.visionLedger.readLatest(input.task_id)?.ready.binding;
     if (!task || !device || device.version !== expected_device_version || binding?.device_id !== device_id
       || binding.action_id !== draft.correlation.action_id || binding.plan_revision !== input.expected_plan_revision) return false;
@@ -406,37 +388,100 @@ export class BusinessCommitState {
           && sameValue(draft, prepareAtomicBudgetRevision({ task, device }, input, { ...identity, dose_epoch: resume.dose_epoch }, resume.ready));
       }
       return sameValue(draft, prepareTitrationBudgetRevision({ task, device }, input, identity));
-    } catch { return false; }
+    } catch (error) {
+      if (error instanceof TitrationSegmentError) return false;
+      throw error;
+    }
   }
-  private domainConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    if (isCleanWait(draft) && !cleanWaitMatches(this.entities, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Clean wait does not match its original deadline and current dependencies.");
-    }
-    if (isPositionAdvance(draft) && !positionAdvanceMatches(this.entities, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Zero position advance does not match current task and device.");
-    }
-    if (draft.event_type === JournalEventType.TaskPositionRefreshed && !positionQueryMatches({ entities: this.entities, facts: this.facts, anchors: this.positionAnchors }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Task position query does not match its prior settlement and durable facts.");
-    }
-    if (draft.event_type === JournalEventType.DeviceStateCommitted && !deviceStateMatches(this.entities, this.facts, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Device state does not match the current durable query.");
-    }
-    if (draft.event_type === JournalEventType.RecoveryCommitted && !recoveryMatches(this.entities, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Recovery changes do not match the committed state.");
-    }
-    if (draft.event_type === JournalEventType.SimulationInitialized && !this.initializationMatches(draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Simulation initialization identities or evidence do not match.");
-    }
-    if (isValveEffect(draft) && !valveEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Valve effect does not match its durable reservation and facts.");
-    }
-    if (isPositionEffect(draft) && !positionEffectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
-      return reject(WriteRejectionCode.IdentityConflict, "Position effect does not match its durable reservation and facts.");
-    }
-    if (isDeviceEffect(draft) && !effectMatches({ entities: this.entities, settlements: this.settlements, facts: this.facts }, draft)) {
+  private effectConflict(draft: SimulationBusinessDraft): CommitRejection | null {
+    if (isDeviceEffect(draft) && !effectMatches({ entities: this.entities, settlements: this.settlements, facts: this.operationFacts(draft.correlation.operation_id) }, draft)) {
       return reject(WriteRejectionCode.IdentityConflict, "Effect reservation or durable fact identities do not match.");
     }
-    return this.lifecycleConflict(draft);
+    return this.nativeEffectConflict(draft) ?? this.segmentConflict(draft);
+  }
+  private readonly conflicts = {
+    [JournalEventType.TaskAccepted]: () => null,
+    [JournalEventType.SimulationInitialized]: (draft: SimulationBusinessDraft) =>
+      draft.event_type === JournalEventType.SimulationInitialized && !this.initializationMatches(draft) ? reject(WriteRejectionCode.IdentityConflict, "Invalid initialization evidence.") : null,
+    [JournalEventType.RecoveryCommitted]: (draft: SimulationBusinessDraft) =>
+      draft.event_type === JournalEventType.RecoveryCommitted && !recoveryMatches(this.entities, draft) ? reject(WriteRejectionCode.IdentityConflict, "Recovery changes do not match the committed state.") : null,
+    [JournalEventType.SimulationLiquidReset]: (draft: SimulationBusinessDraft) => this.simulationLiquidConflict(draft),
+    [JournalEventType.EffectCommitted]: (draft: SimulationBusinessDraft) => this.effectConflict(draft),
+    [JournalEventType.TaskControlCommitted]: (draft: SimulationBusinessDraft) => this.lifecycleConflict(draft),
+    [JournalEventType.VisionContextCommitted]: (draft: SimulationBusinessDraft) => this.lifecycleConflict(draft),
+    [JournalEventType.BudgetRevisionCommitted]: (draft: SimulationBusinessDraft) => this.lifecycleConflict(draft),
+    [JournalEventType.TaskPositionRefreshed]: (draft: SimulationBusinessDraft) =>
+      draft.event_type === JournalEventType.TaskPositionRefreshed && !positionQueryMatches({entities: this.entities, facts: this.operationFacts(draft.correlation.operation_id), anchors: this.positionAnchors}, draft)
+        ? reject(WriteRejectionCode.IdentityConflict, "Position query does not match its evidence.") : null,
+    [JournalEventType.DeviceStateCommitted]: (draft: SimulationBusinessDraft) =>
+      draft.event_type === JournalEventType.DeviceStateCommitted && !deviceStateMatches(this.entities, this.operationFacts(draft.correlation.operation_id), draft)
+        ? reject(WriteRejectionCode.IdentityConflict, "Device state does not match its evidence.") : null,
+    [JournalEventType.StartupLifecycleCommitted]: (draft: SimulationBusinessDraft) => this.startupLifecycleConflict(draft),
+    [JournalEventType.TitrationLifecycleCommitted]: (draft: SimulationBusinessDraft) => this.titrationLifecycleConflict(draft),
+    [JournalEventType.ShakeLifecycleCommitted]: (draft: SimulationBusinessDraft) => draft.event_type === JournalEventType.ShakeLifecycleCommitted
+      && !shakeCompletionMatches({ entities: this.entities, anchors: this.positionAnchors, settlements: this.settlements }, draft) ? reject(WriteRejectionCode.IdentityConflict, "Missing final return.") : null,
+    [JournalEventType.WaterLifecycleCommitted]: () => null,
+    [JournalEventType.AddLifecycleCommitted]: () => null,
+    [JournalEventType.DropwiseLifecycleCommitted]: () => null,
+  } satisfies Record<SimulationBusinessDraft["event_type"], (draft: SimulationBusinessDraft) => CommitRejection | null>;
+  private dependencyConflict(draft: SimulationBusinessDraft): CommitRejection | null {
+    const task = "task_id" in draft.correlation ? this.peekTask(draft.correlation.task_id) : null;
+    if (task?.value.status === TaskStatus.Interrupted && draft.event_type !== JournalEventType.RecoveryCommitted)
+      return reject(WriteRejectionCode.IdentityConflict, "Interrupted task requires reconciliation.");
+
+    return this.readVersionConflict(draft) ?? this.dropwiseIntervalConflict(draft, task)
+      ?? this.addTransferConflict(draft, task) ?? this.actionNodeConflict(draft, task) ?? this.positionAnchorConflict(draft, task);
+  }
+  private readVersionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
+    const payload = draft.payload;
+    if ("expected_device_version" in payload && "device_id" in payload && this.entities.get(`device/${payload.device_id}`)?.version !== payload.expected_device_version)
+      return reject(WriteRejectionCode.VersionConflict, "Device dependency changed.");
+    if ("expected_inventory_version" in payload && "inventory_id" in payload && this.entities.get(`inventory/${payload.inventory_id}`)?.version !== payload.expected_inventory_version)
+      return reject(WriteRejectionCode.VersionConflict, "Inventory dependency changed.");
+    if ("expected_inventory_version" in payload && "inventory_id" in payload && "transfer_node_id" in payload) {
+      const replacement = draft.changes.find(change => change.entity_kind === EntityKind.Task)?.replacement;
+      const sources = replacement?.entity_kind === EntityKind.Task ? replacement.value.progress?.dependency_versions.sources : null;
+      if (!sources?.some(source => source.inventory_id === payload.inventory_id && source.inventory_version === payload.expected_inventory_version))
+        return reject(WriteRejectionCode.VersionConflict, "Inventory reference differs from task progress.");
+    }
+    return null;
+  }
+  private dropwiseIntervalConflict(draft: SimulationBusinessDraft, task: SimulationTaskEntity | null): CommitRejection | null {
+    if (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && draft.payload.operation === DropwiseLifecycleOperation.PrepareNextPortion) {
+      const previous = task?.value.progress, next = draft.changes[0].replacement.value.progress;
+      if (!previous || !next || !("deadline_at" in previous) || !("deadline_at" in next) || previous.deadline_at !== next.deadline_at)
+        return reject(WriteRejectionCode.IdentityConflict, "Dropwise interval changed.");
+    }
+    return null;
+  }
+  private addTransferConflict(draft: SimulationBusinessDraft, task: SimulationTaskEntity | null): CommitRejection | null {
+    if (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.FinishBatch) {
+      const previous = task?.value.progress, next = draft.changes[0].replacement.value.progress;
+      if (!previous || !next || !("transfer_progress" in previous) || !("clean_progress" in next)
+        || previous.transfer_progress?.node_id !== draft.payload.transfer_node_id || (next.clean_progress?.node_id ?? null) !== draft.payload.clean_node_id)
+        return reject(WriteRejectionCode.IdentityConflict, "Transfer or cleaning node changed.");
+    }
+    return null;
+  }
+  private actionNodeConflict(draft: SimulationBusinessDraft, task: SimulationTaskEntity | null): CommitRejection | null {
+    const payload = draft.payload;
+    if (task && "expected_device_version" in payload && "parent_node_id" in payload) {
+      const replacement = draft.changes.find(change => change.entity_kind === EntityKind.Task)?.replacement;
+      const progress = replacement?.entity_kind === EntityKind.Task ? replacement.value.progress : null;
+      if (progress && "action_id" in draft.correlation && progress.action_id === draft.correlation.action_id && progress.node_id !== payload.parent_node_id)
+        return reject(WriteRejectionCode.IdentityConflict, "Active action node changed.");
+    }
+    return null;
+  }
+  private positionAnchorConflict(draft: SimulationBusinessDraft, task: SimulationTaskEntity | null): CommitRejection | null {
+    const payload = draft.payload;
+    if ("position_commit_id" in payload && "position_operation_id" in payload && "task_id" in draft.correlation) {
+      const anchor = this.positionAnchors.get(draft.correlation.task_id);
+      if (!anchor || anchor.task.version !== task?.version || anchor.device.version !== this.devices.get(anchor.device.entity_id)?.version
+        || anchor.commit_id !== payload.position_commit_id || anchor.operation_id !== payload.position_operation_id)
+        return reject(WriteRejectionCode.IdentityConflict, "Position anchor changed.");
+    }
+    return null;
   }
   private versionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     const creation = draft.event_type === JournalEventType.TaskAccepted || draft.event_type === JournalEventType.SimulationInitialized;
@@ -450,49 +495,27 @@ export class BusinessCommitState {
     }
     return null;
   }
-  private effectBefore(draft: SimulationPositionEffectDraft | SimulationValveEffectDraft | SimulationPumpEffectDraft | SimulationIntakePumpDraft | SimulationCleanParallelDraft): EffectBefore | IntakePumpBefore | CleanParallelBefore | null {
-    const task = this.entities.get(`task/${draft.changes[0].entity_id}`), device = this.entities.get(`device/${draft.changes[1].entity_id}`);
-    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return null;
-    if (isCleanParallelEffect(draft)) return { task, device, inventories: [...this.entities.values()].filter(entity => entity.entity_kind === EntityKind.Inventory) };
-    if (isIntakePumpEffect(draft)) {
-      const inventory = this.entities.get(`inventory/${draft.changes[2].entity_id}`);
-      return inventory?.entity_kind === EntityKind.Inventory ? { task, device, inventory } : null;
-    }
-    return { task, device };
+  private effectBefore(draft: NativeEffect): EffectBefore | null {
+    const task = this.tasks.get(draft.changes[0].entity_id), device = this.devices.get(draft.changes[1].entity_id);
+    return task && device ? { task, device } : null;
   }
-  private publish({ draft, content_hash }: CommitSnapshot, entities: Map<string, SimulationBusinessEntity>, receipt: DurableReceipt, before: EffectBefore | IntakePumpBefore | CleanParallelBefore | null): void {
-    const commits = new Map(this.commits), settlements = new Map(this.settlements);
-    commits.set(draft.commit_id, { content_hash, receipt });
-    if (isDeviceEffect(draft)) {
-      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt });
+  private applyCommit({ draft, content_hash }: CommitSnapshot, receipt: DurableReceipt, before: EffectBefore | null): void {
+    this.commits.set(draft.commit_id, { content_hash, receipt });
+    if (isNativeEffect(draft) || isDeviceEffect(draft)) {
+      const settlement = isNativeEffect(draft) ? { draft, receipt, before } : { draft, receipt };
+      for (const key of draft.settlement_keys) this.settlements.set(key, settlement);
     }
-    if (isPositionEffect(draft)) {
-      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, position_before: before });
-    }
-    if (isValveEffect(draft)) {
-      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, valve_before: before });
-    }
-    if (isPumpEffect(draft)) {
-      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, pump_before: before });
-    }
-    if (isIntakePumpEffect(draft)) {
-      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, intake_before: before && "inventory" in before ? before : null });
-    }
-    if (isCleanParallelEffect(draft)) {
-      for (const key of draft.settlement_keys) settlements.set(key, { draft, receipt, parallel_before: before && "inventories" in before ? before : null });
-    }
-    const positionAnchors = new Map(this.positionAnchors);
-    const anchor = publishedPositionAnchor(draft, entities, receipt) ?? resumedPositionAnchor(draft, this.entities, this.positionAnchors);
-    if (anchor) positionAnchors.set(anchor.task.entity_id, anchor);
+    const resumed = resumedPositionAnchor(draft, this.entities, this.positionAnchors);
     this.startupLedger.remember(this.entities, draft, receipt);
     this.publishVisionIndexes(draft, receipt);
-    this.publishReconciliationBasis(draft, entities, receipt);
-    this.entities = entities;
-    this.commits = commits;
-    this.settlements = settlements;
-    this.positionAnchors = positionAnchors;
+    for (const change of draft.changes) {
+      this.indexEntity(change.replacement);
+    }
+    const anchor = publishedPositionAnchor(draft, this.entities, receipt) ?? resumed;
+    if (anchor) this.positionAnchors.set(anchor.task.entity_id, anchor);
+    this.publishReconciliationBasis(draft, this.entities, receipt);
     if (draft.event_type === JournalEventType.SimulationLiquidReset) {
-      const generations = new Set(this.simulationLiquidGenerations); generations.add(simulationLiquidGenerationKey(draft)); this.simulationLiquidGenerations = generations;
+      this.simulationLiquidGenerations.add(simulationLiquidGenerationKey(draft));
     }
   }
 

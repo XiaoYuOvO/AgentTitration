@@ -1,3 +1,4 @@
+import { StartupArmError } from "../../application/tasks/startup-arm-transition.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
@@ -76,10 +77,13 @@ export class StartupLifecycleLedger {
   has(key: string): boolean { return this.keys.has(key); }
   fork(): StartupLifecycleLedger {
     const copy = new StartupLifecycleLedger();
-    copy.originals = new Map([...this.originals].map(([key, value]) => [key, immutableCopy(value)])); copy.keys = new Set(this.keys); return copy;
+    copy.originals = new Map(this.originals); copy.keys = new Set(this.keys); return copy;
   }
   matches(entities: Entities, facts: ReadonlyMap<string, DurableFact>, draft: StartupLifecycleDraft): boolean {
-    try { return matches(draft.payload.operation, { entities, facts, originals: this.originals }, draft); } catch { return false; }
+    try { return matches(draft.payload.operation, { entities, facts, originals: this.originals }, draft); } catch (error) {
+      if (error instanceof StartupArmError) return false;
+      throw error;
+    }
   }
   remember(entities: Entities, draft: SimulationBusinessDraft, receipt: DurableReceipt): void {
     if (draft.event_type !== JournalEventType.StartupLifecycleCommitted) return;

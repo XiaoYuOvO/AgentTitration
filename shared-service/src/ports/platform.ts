@@ -25,6 +25,7 @@ export enum FileOpenMode {
   Append = "append",
 }
 export enum PublicationStatus {
+  Retired = "retired",
   Published = "published",
   Unchanged = "unchanged",
   Uncertain = "uncertain",

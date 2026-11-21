@@ -15,7 +15,7 @@ function halt(state: SystemState): NativeCommandOf<NativeOperation.Halt> {
     : { target_id: state.active_id, state_version: 0 } };
 }
 
-export class RuntimeStorageStop {
+export class StorageFaultDeviceHalt {
   constructor(private readonly options: RuntimeDeviceCommandsOptions) {}
 
   async run(): Promise<void> {
@@ -34,13 +34,9 @@ export class RuntimeStorageStop {
       if (state.operation !== NativeOperation.State || state.result_code !== TerminalCode.Ok || !("active_id" in state.payload)) return;
       if (device.snapshot().communication_generation !== observed.communication_generation) continue;
       const stopped = (await this.submit(halt(state.payload)))?.result;
-      if (stopped?.result_code === TerminalCode.Rejected && this.targetChanged(stopped.reason)) continue;
+      if (stopped?.result_code === TerminalCode.Rejected && (stopped.reason === PicoRejectionReason.TargetMismatch || stopped.reason === PicoRejectionReason.StaleState)) continue;
       return;
     }
-  }
-
-  private targetChanged(reason: string): boolean {
-    return reason === PicoRejectionReason.TargetMismatch || reason === PicoRejectionReason.StaleState;
   }
 
   private async submit(command: NativeCommandOf<StopOperation>) {
@@ -56,3 +52,5 @@ export class RuntimeStorageStop {
     return terminal.status === DeviceTicketStatus.Terminal ? terminal : null;
   }
 }
+
+export { StorageFaultDeviceHalt as RuntimeStorageStop };

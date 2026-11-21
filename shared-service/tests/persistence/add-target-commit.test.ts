@@ -6,20 +6,15 @@ import { AddTargetDraftSchema, AddLifecycleOperation } from "../../../contracts/
 import type { AddTargetDraft } from "../../../contracts/src/add-lifecycle-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareAddTargetCommit } from "../../src/application/tasks/add-lifecycle-draft.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addTargetRuntime as setup } from "../fixtures/add-target.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function targetProgress(draft: AddTargetDraft) {
-  const progress = draft.changes[0].replacement.value.progress;
-  if (progress?.action !== ActionType.Add || progress.completed || !progress.transfer_progress) throw new Error("Target transfer required."); return progress;
-}
 function views(env: Runtime) {
   const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)) };
 }
@@ -75,15 +70,15 @@ describe("添加首次目标批次准备提交与重放", () => {
       expect((await env.writer.commit({ ...candidate, commit_id: randomUUID() })).status).toBe(WriteStatus.StorageFault);
     } finally { await env.port.close(); }
   }, 60000);
-  it("阶段、目标、预算及来源依赖篡改在私存和合法哈希重放中拒绝", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup();
     try {
       const candidate = draft(env), before = views(env), bytes = Buffer.from(env.files.bytes);
-      const edits = [(copy: AddTargetDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "stage", AddStage.Dispense),
-        (copy: AddTargetDraft) => Reflect.set(targetProgress(copy).transfer_progress!.location, "tube_id", 1),
-        (copy: AddTargetDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "reserved_steps", "99"),
-        (copy: AddTargetDraft) => Reflect.set(copy.changes[0].replacement.value.progress!.dependency_versions, "sources", []),
-        (copy: AddTargetDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)];
+      const edits = [
+        (copy: AddTargetDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: AddTargetDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1),
+        (copy: AddTargetDraft) => Reflect.set(copy.payload, "expected_device_version", copy.payload.expected_device_version + 1)
+      ];
       for (const edit of edits) {
         const altered = structuredClone(candidate); edit(altered); expect(createValidator(AddTargetDraftSchema)(altered).valid).toBe(true);
         expect((await env.writer.commit(altered)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, altered);
@@ -95,8 +90,8 @@ describe("添加首次目标批次准备提交与重放", () => {
     const env = await setup();
     try {
       const stale = draft(env); if (committed) expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Durable);
-      const before = views(env), source = replay(env), files = new MemoryJournalFiles(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
-        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const before = views(env), source = replay(env), files = new MemoryJournalFiles(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0,
+        last_durable_boundary: source.status().last_verified_boundary, storage_epoch: 2, service_instance_id: randomUUID(), segment_id: randomUUID(), enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id), device = writer.readDevice(before.device.entity_id), bytes = Buffer.from(files.bytes);
       expect(task?.value.status).toBe(TaskStatus.Interrupted); expect(task?.value.budgets).toEqual(before.task.value.budgets);

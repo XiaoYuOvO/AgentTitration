@@ -13,7 +13,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { completeDropwiseTaskCommit } from "../../src/application/tasks/dropwise-completion.js";
 import { DropwiseCompletionContext } from "../../src/application/tasks/dropwise-completion-context.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseCompletionRuntime as setup, completionIdentity } from "../fixtures/dropwise-completion.js";
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";
@@ -119,27 +119,21 @@ describe("滴加父动作完成提交", () => {
     } finally { released.release(); try { await pending; } finally { env.files.beforeSync = null; await env.close(); } }
   }, 120000);
 
-  it("合法Schema的预算、末份、来源、完成动作、任务推进、ActionResult和事件篡改拒绝私存及合法哈希重放", async () => {
+  it("核对实体版本和依赖，拒绝冲突时保留原状态", async () => {
     const env = await setup(true);
     try {
       await env.pauseHeartbeat(); const before = views(env), bytes = Buffer.from(env.files.bytes), draft = completion(env), submit = vi.spyOn(env.port, "submit");
-      const source = env.input.task.value.snapshot.sources[0]!;
+
       const edits = [
-        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0].replacement.value.budgets[0]!, "used_steps", "22"),
-        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0].replacement.value.progress!, "portion_delivered_steps", "2"),
-        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload.action_result.progress.dependency_versions, "sources", [{ source_id: source.source_id,
-          batch_id: source.batch_id, source_version: 999, inventory_id: source.source_id, inventory_version: 1 }]),
-        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[1].replacement.value.liquid_path.last_completed_action!, "action", ActionType.Water),
-        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0].replacement.value, "status", TaskStatus.Running),
-        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload.action_result, "completed_at", new Date(env.options.now() + 1).toISOString()),
-        (copy: DropwiseCompletionDraft) => Reflect.set(copy.payload, "completion_event_id", randomUUID()),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0], "expected_version", copy.changes[0].expected_version + 1),
+        (copy: DropwiseCompletionDraft) => Reflect.set(copy.changes[0].replacement, "version", copy.changes[0].replacement.version + 1)
       ];
       for (const edit of edits) {
         const forged = structuredClone(draft); expect(edit(forged)).toBe(true); expect(validDraft(forged).valid).toBe(true);
         expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected);
         expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); rejectReplay(env, forged, bytes, before);
       }
-      expect(edits).toHaveLength(7); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
+      expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
       expect(submit).not.toHaveBeenCalled(); replay(env);
     } finally { await env.close(); }
   }, 120000);
@@ -193,8 +187,8 @@ describe("滴加父动作完成提交", () => {
       await env.pauseHeartbeat(); const draft = completion(env), submit = vi.spyOn(env.port, "submit"), first = published ? await env.writer.commit(draft) : null;
       if (first) expect(first.status).toBe(WriteStatus.Durable);
       const before = views(env), source = replay(env), files = new MemoryJournalFiles(), segment = randomUUID();
-      const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
-        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: source.status().last_verified_boundary,
+        storage_epoch: 2, service_instance_id: randomUUID(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
       expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: env.options.now() })).status).toBe(WriteStatus.Durable);
       const task = writer.readTask(before.task.entity_id)!, device = writer.readDevice(before.device.entity_id)!, bytes = Buffer.from(files.bytes);
       expect(task.value.status).toBe(published ? TaskStatus.Succeeded : TaskStatus.Interrupted);

@@ -15,7 +15,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareTitrationRefillCommit } from "../../src/application/tasks/titration-refill-commit.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration-vision-session.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus, SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { refillPreparationInput, refillWriteInput, restoreTitrationRefillRuntime, titrationRefillRuntime } from "../fixtures/titration-refill-runtime.js";
@@ -134,7 +134,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
     const entered = visionObservationGate(), released = visionObservationGate();
     env.files.beforeSync = async () => { entered.release(); await released.promise; };
     const pending = env.writer.startTitrationRefill(env.session, env.binding_id, first);
-    let queued: ReturnType<JournalWriter["startTitrationRefill"]> | undefined;
+    let queued: ReturnType<AuthoritativeJournalStore["startTitrationRefill"]> | undefined;
     try {
       await Promise.race([entered.promise, pending.then(result => { throw new Error(`Refill missed sync: ${JSON.stringify(result)}`); })]);
       expect(visionObservationViews(env)).toEqual(before); expect(env.writer.readTitrationRefill(env.request.request_id)).toBeNull();
@@ -173,7 +173,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
       const entered = visionObservationGate(), released = visionObservationGate();
       env.files.beforeSync = async () => { entered.release(); await released.promise; };
       const blocker = env.writer.recordFact(visionWindowBlockingFact(env, env.seed));
-      let pending: ReturnType<JournalWriter["startTitrationRefill"]> | undefined;
+      let pending: ReturnType<AuthoritativeJournalStore["startTitrationRefill"]> | undefined;
       try {
         await Promise.race([entered.promise, blocker.then(() => { throw new Error("Queue blocker missed sync."); })]);
         pending = env.writer.startTitrationRefill(env.session, env.binding_id, identity);
@@ -195,7 +195,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
     const entered = visionObservationGate(), released = visionObservationGate(), calls = env.files.calls.length;
     env.files.beforeSync = async () => { entered.release(); await released.promise; };
     const blocker = env.writer.commit(control);
-    let pending: ReturnType<JournalWriter["startTitrationRefill"]> | undefined;
+    let pending: ReturnType<AuthoritativeJournalStore["startTitrationRefill"]> | undefined;
     try {
       await Promise.race([entered.promise, blocker.then(result => { throw new Error(`Cancellation missed sync: ${JSON.stringify(result)}`); })]);
       pending = env.writer.startTitrationRefill(env.session, env.binding_id, identity);
@@ -280,7 +280,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
 
   it("Ledger fork深复制历史与请求结算索引，发布副本不影响原前缀", () => {
     const env = runtime, saved = originalRefill(), replay = replayVisionObservation(env, env.seed.bytes);
-    const state = SimulationJournalReplay.claimRecoveryState(replay.sealForRecovery(), 1, replay.status().last_verified_boundary, randomUUID()).business;
+    const state = SimulationJournalReplay.takeRecoveryState(replay.finalizeForRecovery(), 1, replay.status().last_verified_boundary, randomUUID()).business;
     const copy = state.fork(), prepared = copy.prepare(snapshotBusinessCommit(saved.commit, true));
     expect(prepared.status).toBe(BusinessCommitPreparationStatus.Ready);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) throw new Error("Prepared refill fork required.");
@@ -298,9 +298,9 @@ describe("滴定补取专用提交与请求处理历史", () => {
   it("正式恢复保留补取处理记录和累计用量，新服务及旧连接均不能重解释旧请求", async () => {
     const env = runtime, source = replayVisionObservation(env, env.files.bytes, 2), before = source.readTask(env.request.task_id)!;
     const saved = source.readTitrationRefill(env.request.request_id), files = new MemoryJournalFiles(), segment = randomUUID();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
       last_durable_boundary: source.status().last_verified_boundary, service_instance_id: randomUUID(), segment_id: segment,
-      enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     const identity = refillWriteInput(env);
     expect((await writer.startTitrationRefill(env.session, env.binding_id, identity)).status).toBe(WriteStatus.Rejected);
     expect((await writer.commit(originalRefill().commit)).status).toBe(WriteStatus.Rejected); expect(files.bytes.length).toBe(0);

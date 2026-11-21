@@ -50,10 +50,18 @@ function validPath(path: RuntimePath): boolean {
   return typeof path === "string" && path.length > 0 && !path.includes("\0");
 }
 
+function validPublicationTarget(source_path: RuntimePath, target_path: RuntimePath, mode: PublicationMode): boolean {
+  const source = win32.normalize(source_path);
+  if (!validPath(target_path)) return false;
+  const target = win32.normalize(target_path);
+  return source.toLowerCase() !== target.toLowerCase() && win32.dirname(source) === win32.dirname(target)
+    && (mode === PublicationMode.CreateOnly || mode === PublicationMode.ReplaceExisting);
+}
+
 export type CandidatePreparationFiles = Pick<AtomicFilePort, "createExclusive" | "openExisting" | "read" | "appendFull" | "sync" | "close">;
-export class CandidatePreparations {
+export class AtomicFilePublisher {
   protected readonly limits: CandidateLimits;
-  protected readonly candidates = new WeakMap<FileReference, CandidateState>();
+  protected readonly candidates = new Map<string, { reference: FileReference; state: CandidateState }>();
 
   constructor(protected readonly files: CandidatePreparationFiles, limits: CandidateLimits = DEFAULT_CANDIDATE_LIMITS) {
     validateCandidateLimits(limits);
@@ -102,50 +110,51 @@ export class CandidatePreparations {
     if (error) return failed(error, CandidateCreationState.Created);
     const verified = await verifyCandidateFile(this.files, reference, this.limits);
     if (!verified.ok) return failed(verified.error, CandidateCreationState.Created);
-    this.candidates.set(reference, CandidateState.Ready);
+    this.candidates.set(reference.path, { reference, state: CandidateState.Ready });
     return { status: CandidatePreparationStatus.Prepared, reference };
   }
 
 }
-export class CandidateFiles extends CandidatePreparations {
+export class StagedFileWriter extends AtomicFilePublisher {
   constructor(private readonly atomic: AtomicFilePort, limits: CandidateLimits = DEFAULT_CANDIDATE_LIMITS) {
     super(atomic, limits);
   }
   async publish(reference: FileReference, target_path: RuntimePath, mode: PublicationMode): Promise<CandidatePublication> {
     const result = (status: CandidatePublication["status"], error: CandidateError | null): CandidatePublication => ({ status, reference, target_path, error });
-    const state = this.candidates.get(reference);
-    if (state === CandidateState.Uncertain) return result(PublicationStatus.Uncertain, candidateError(CandidatePhase.Publish, CandidateErrorCode.PublicationRequiresReconciliation, WriteOutcome.Uncertain));
-    if (state !== CandidateState.Ready) return result(PublicationStatus.Unchanged, candidateError(CandidatePhase.Publish, CandidateErrorCode.CandidateNotReady, WriteOutcome.NotStarted));
-    const source = win32.normalize(reference.path);
-    if (!validPath(target_path) || source.toLowerCase() === win32.normalize(target_path).toLowerCase()
-      || win32.dirname(source) !== win32.dirname(win32.normalize(target_path))
-      || (mode !== PublicationMode.CreateOnly && mode !== PublicationMode.ReplaceExisting)) {
+    const candidate = this.candidates.get(reference.path);
+    if (candidate?.state === CandidateState.Uncertain) return result(PublicationStatus.Uncertain, candidateError(CandidatePhase.Publish, CandidateErrorCode.PublicationRequiresReconciliation, WriteOutcome.Uncertain));
+    if (candidate?.state !== CandidateState.Ready || candidate.reference.sha256 !== reference.sha256 || candidate.reference.byte_length !== reference.byte_length) return result(PublicationStatus.Unchanged, candidateError(CandidatePhase.Publish, CandidateErrorCode.CandidateNotReady, WriteOutcome.NotStarted));
+    if (!validPublicationTarget(reference.path, target_path, mode)) {
       return result(PublicationStatus.Unchanged, candidateError(CandidatePhase.Publish, CandidateErrorCode.InvalidPublicationTarget, WriteOutcome.NotStarted));
     }
-    this.candidates.set(reference, CandidateState.Publishing);
+    candidate.state = CandidateState.Publishing;
     const before = await verifyCandidateFile(this.files, reference, this.limits);
     if (!before.ok) {
-      this.candidates.set(reference, CandidateState.Invalid);
+      candidate.state = CandidateState.Invalid;
       return result(PublicationStatus.Unchanged, { ...before.error, phase: prePublishPhases[before.error.phase] });
     }
     let publication: PublicationResult;
     try {
       publication = await this.atomic.publishPrepared({ source_path: reference.path, target_path, mode });
     } catch {
-      this.candidates.set(reference, CandidateState.Uncertain);
+      candidate.state = CandidateState.Uncertain;
       return result(PublicationStatus.Uncertain, candidateError(CandidatePhase.Publish, CandidateErrorCode.FilePortThrew, WriteOutcome.Uncertain));
     }
     if (publication.status === PublicationStatus.Unchanged && publication.error?.write_outcome !== WriteOutcome.Uncertain) {
-      this.candidates.set(reference, CandidateState.Ready);
+      candidate.state = CandidateState.Ready;
       return result(PublicationStatus.Unchanged, candidateError(CandidatePhase.Publish, publication.error?.code ?? CandidateErrorCode.PublicationUnchanged, WriteOutcome.NotStarted, publication.error));
     }
-    this.candidates.set(reference, CandidateState.Uncertain);
+    candidate.state = CandidateState.Uncertain;
     if (publication.status !== PublicationStatus.Published || publication.error !== null) {
       return result(PublicationStatus.Uncertain, candidateError(CandidatePhase.Publish, publication.error?.code ?? CandidateErrorCode.PublicationUncertain, WriteOutcome.Uncertain, publication.error));
     }
     const after = await verifyCandidateFile(this.files, { ...reference, path: target_path }, this.limits);
     if (!after.ok) return result(PublicationStatus.Uncertain, { ...after.error, phase: postPublishPhases[after.error.phase] });
-    this.candidates.set(reference, CandidateState.Published);
+    candidate.state = CandidateState.Published;
     return result(PublicationStatus.Published, null);
   }
 }
+
+export { StagedFileWriter as CandidateFiles };
+
+export { AtomicFilePublisher as CandidatePreparations };

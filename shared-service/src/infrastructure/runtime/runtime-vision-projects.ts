@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { TaskAcceptanceResources } from "../../../../contracts/src/task-acceptance-resources.js";
 import type { VisionProjectCreateCommand, VisionProjectWritePort } from "../../ports/vision-projects.js";
-import type { JournalWriter } from "../persistence/journal-writer.js";
+import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { projectContentHash } from "../persistence/vision-project-journal.js";
 
 export class RuntimeVisionProjects implements VisionProjectWritePort {
-  constructor(private readonly baseline: TaskAcceptanceResources, private readonly writer: JournalWriter) {}
+  constructor(private readonly baseline: TaskAcceptanceResources, private readonly writer: AuthoritativeJournalStore) {}
 
   resources(): TaskAcceptanceResources {
     return { ...this.baseline, projects: [...this.baseline.projects, ...this.writer.readVisionProjects()] };

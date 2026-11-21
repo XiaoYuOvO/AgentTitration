@@ -52,7 +52,7 @@ function fixture() {
     const bytes = jsonLine(generation), manifest: PublicationManifest = { schema_version: 1, generation_id: generation.generation_id,
       generation_path: `journal/generations/generation-${sequence}.json`, generation_hash: fileHash(bytes) };
     const record = encodePublicationRecord({ schema_version: 1, publication_seq: sequence, previous_publication_hash: tip.publication_hash,
-      previous_generation_id: tip.manifest.generation_id, manifest });
+      previous_generation_id: tip.manifest.generation_id, manifest }).bytes;
     data[manifest.generation_path] = bytes; data[publicationRecordPath(sequence)] = record; cursor.consume(record);
     manifests.push(manifest); generations.push(generation);
   }
@@ -62,7 +62,7 @@ function fixture() {
     const manifest = manifests[2]!, bytes = jsonLine(generations[2]!); manifest.generation_hash = fileHash(bytes);
     data[manifest.generation_path] = bytes;
     const { publication_hash: _hash, ...body } = readPublicationRecord(Buffer.from(data[publicationRecordPath(2)]!));
-    data[publicationRecordPath(2)] = encodePublicationRecord({ ...body, manifest });
+    data[publicationRecordPath(2)] = encodePublicationRecord({ ...body, manifest }).bytes;
   }
   return { data, manifests, generations, rootBytes, refreshLast };
 }

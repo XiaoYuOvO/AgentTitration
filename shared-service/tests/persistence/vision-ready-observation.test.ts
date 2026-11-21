@@ -10,7 +10,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../../../contracts/src/vision-ready-observation.js";
 import { TitrationVisionSession, VisionSessionPhase } from "../../src/application/tasks/titration-vision-session.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { flushVisionMicrotasks, visionBindingId, visionParent } from "../fixtures/titration-vision.js";
@@ -196,9 +196,9 @@ describe("可信视觉就绪事实持久化", () => {
   it("recordFact和commit伪装视觉事实拒绝，公开结果与回执副本突变不影响私存", async () => {
     const env = await setup(), observation = await prepared(env), candidate = draft(observation.ready), bytes = Buffer.from(env.files.bytes);
     expect(createValidator(VisionReadyObservationDraftSchema)(candidate).valid).toBe(true);
-    expect((await env.writer.recordFact(candidate as unknown as Parameters<JournalWriter["recordFact"]>[0])).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.recordFact(candidate as unknown as Parameters<AuthoritativeJournalStore["recordFact"]>[0])).status).toBe(WriteStatus.Rejected);
     const disguised = { ...candidate, commit_id: randomUUID(), input_event_ids: [], settlement_keys: [], changes: [] };
-    expect((await env.writer.commit(disguised as unknown as Parameters<JournalWriter["commit"]>[0])).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.commit(disguised as unknown as Parameters<AuthoritativeJournalStore["commit"]>[0])).status).toBe(WriteStatus.Rejected);
     expect(env.files.bytes).toEqual(bytes); expect(env.writer.readVisionReady(visionBindingId)).toBeNull();
     const result = await env.writer.recordVisionReady(observation.session, visionBindingId);
     expect(result.status).toBe(WriteStatus.Durable);
@@ -252,9 +252,9 @@ describe("可信视觉就绪事实持久化", () => {
     expect((await env.writer.recordVisionReady(observation.session, visionBindingId)).status).toBe(WriteStatus.Durable);
     const before = visionObservationViews(env), source = replayVisionObservation(env, env.files.bytes, 2);
     const saved = source.readVisionReady(visionBindingId), files = new MemoryJournalFiles(), segment = randomUUID();
-    const writer = new JournalWriter({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
+    const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, storage_epoch: 2,
       last_durable_boundary: source.status().last_verified_boundary, service_instance_id: env.service_instance_id, segment_id: segment,
-      enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect(writer.readVisionReady(visionBindingId)).toEqual(saved);
     expect((await writer.recordVisionReady(observation.session, visionBindingId)).status).toBe(WriteStatus.Rejected); expect(files.bytes.length).toBe(0);
     expect((await writer.commitRecovery({ commit_id: randomUUID(), recovery_event_id: randomUUID(), operation_id: randomUUID(), now_ms: 30000 })).status).toBe(WriteStatus.Durable);

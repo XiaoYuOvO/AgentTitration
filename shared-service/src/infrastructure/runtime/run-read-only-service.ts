@@ -17,7 +17,7 @@ import type { DiscoveryPublicationResult } from "./discovery-publication.js";
 import { verifyRuntimeCredentials } from "./initial-credentials.js";
 import { ReadOnlyApplicationStartup, RuntimeApplicationStartupError } from "./runtime-service-application.js";
 import type { FailedRuntimeRecovery, RuntimeApplicationHost, RuntimeApplicationStartup } from "./runtime-service-application.js";
-import { RecoveredWaitApplicationStartup } from "./recovered-wait-application.js";
+import { RecoveredServiceApplicationStartup } from "./recovered-wait-application.js";
 import { retireStaleDiscovery } from "./stale-discovery-retirement.js";
 import type { StaleDiscoveryResult } from "./stale-discovery-retirement.js";
 
@@ -121,7 +121,7 @@ class RuntimeService {
     try { await this.application?.drain(); } catch { this.cleanupFailed(); }
     if (this.publication?.state === DiscoveryPublicationState.Published) {
       const retired = await this.publication.retire();
-      if (retired.status !== PublicationStatus.Published) {
+      if (retired.status !== PublicationStatus.Retired) {
         this.diagnostic = { ...this.diagnostic, retirement_error: retired };
         this.cleanupFailed();
       }
@@ -150,5 +150,5 @@ export function runReadOnlyService(runtime: string, signal: AbortSignal): Promis
   return new RuntimeService(resolve(runtime), new ReadOnlyApplicationStartup()).run(signal);
 }
 export function runService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
-  return new RuntimeService(resolve(runtime), new RecoveredWaitApplicationStartup()).run(signal);
+  return new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup()).run(signal);
 }

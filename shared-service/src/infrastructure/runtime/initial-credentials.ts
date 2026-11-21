@@ -4,7 +4,7 @@ import { CredentialStatus } from "../../../../contracts/src/runtime.js";
 import type { Credentials } from "../../../../contracts/src/runtime.js";
 import { INITIAL_RUNTIME_PATHS } from "../../../../contracts/src/service-config.js";
 import { CredentialAuthority } from "../../service/credentials.js";
-import { CandidatePreparations } from "../persistence/candidate-file.js";
+import { AtomicFilePublisher } from "../persistence/candidate-file.js";
 import type { CandidatePreparationFiles } from "../persistence/candidate-file.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import type { JournalReadPort } from "../persistence/journal-segment-types.js";
@@ -18,7 +18,7 @@ export function createInitialCredentialPreparation() {
   const credentials: Credentials = { schema_version: 1, entries: { vision: entry(), mcp: entry(), management: entry() } };
   new CredentialAuthority(credentials);
   const bytes = Buffer.from(`${canonicalJson(credentials)}\n`);
-  return (files: CandidatePreparationFiles) => new CandidatePreparations(files).prepare(INITIAL_RUNTIME_PATHS.credentials, bytes);
+  return (files: CandidatePreparationFiles) => new AtomicFilePublisher(files).prepare(INITIAL_RUNTIME_PATHS.credentials, bytes);
 }
 export async function verifyRuntimeCredentials(files: JournalReadPort): Promise<CredentialAuthority> {
   const bytes = await readPublicationFile(files, INITIAL_RUNTIME_PATHS.credentials);

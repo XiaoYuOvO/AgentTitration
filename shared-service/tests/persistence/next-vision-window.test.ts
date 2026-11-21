@@ -35,7 +35,7 @@ import { TitrationSegmentExecutor } from "../../src/application/tasks/titration-
 import { TitrationVisionSession } from "../../src/application/tasks/titration-vision-session.js";
 import { snapshotBusinessCommit, validateSimulationFact } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
-import { JournalWriter } from "../../src/infrastructure/persistence/journal-writer.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { addDriverHeartbeat } from "../fixtures/add-driver-heartbeat.js";
@@ -165,7 +165,9 @@ async function verifyEndpointLift(env: Runtime) {
   Reflect.set(atZero.value.resources.Z, "position", { ...z, value: 0 });
   const zero = prepareTitrationEndpointLiftAdvance({ task: before.task, device: atZero, now_ms, parent_node_id: node_id }, id(), { operation_id });
   expect(segmentParent({ task: zero.changes[0].replacement }).transfer_progress).toBeNull();
-  expect((await env.writer.commit(zero)).status).toBe(WriteStatus.Rejected);
+  expect(env.writer.peekDevice(before.device.entity_id)?.value.resources.Z.position).toEqual(z);
+  const stale = { ...zero, payload: { ...zero.payload, expected_device_version: before.device.version - 1 } };
+  expect((await env.writer.commit(stale)).status).toBe(WriteStatus.Rejected);
   const executor = new TitrationEndpointLiftExecutor({ ...env.options, store: env.writer, now: () => Math.max(Date.now(), Date.parse(env.current().task.value.updated_at)) });
   const result = await executor.execute({ task_id: before.task.entity_id, expected_task_version: before.task.value.task_version,
     identity: { action_id: parent.action_id, action_index: parent.action_index, node_id, vision_session_id: parent.vision_session_id },
@@ -224,7 +226,7 @@ async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, em
 async function settledPrefix() {
   const source = runtimes[0]!, seed = source.seed, bytes = chains[0]!.first_bytes, files = new MemoryJournalFiles();
   let original: Readonly<{ event_id: string; recorded_at: string }> | null = null;
-  const writer = new JournalWriter({ files, handle: files.handle, codec: source.codec, initial_offset: 0, last_durable_boundary: null,
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: source.codec, initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, service_instance_id: seed.service_instance_id, segment_id: seed.segment, enable_simulation_commits: true,
     event_id: () => original?.event_id ?? id(), recorded_at: () => original?.recorded_at ?? new Date().toISOString() });
   const env: VisionObservationJournal = { files, writer, codec: source.codec, segment: seed.segment, service_instance_id: seed.service_instance_id,
@@ -414,7 +416,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
       const prior = env.writer.readLatestVisionWindow(before.task.entity_id), entered = visionObservationGate(), released = visionObservationGate();
       env.files.beforeSync = async () => { entered.release(); await released.promise; };
       const blocker = env.writer.recordFact(visionWindowBlockingFact(env, runtimes[0]!.seed));
-      let pending: ReturnType<JournalWriter["openNextVisionWindow"]> | undefined;
+      let pending: ReturnType<AuthoritativeJournalStore["openNextVisionWindow"]> | undefined;
       try {
         await Promise.race([entered.promise, blocker.then(() => { throw new Error("Queue blocker missed sync."); })]);
         pending = env.writer.openNextVisionWindow(env.session, env.binding_id, chains[0]!.first_input.request.request_id, nextIdentity);
@@ -603,9 +605,9 @@ describe("后续机械就绪窗口与连续加液段", () => {
     const env = runtimes[0]!, chain = chains[0]!, source = replayVisionObservation(env, chain.next_bytes, 2);
     const before = source.readTask(env.current().task.entity_id)!, oldDevice = source.readDevice(env.current().device.entity_id)!;
     const saved = source.readVisionWindow(chain.identity.commit_id), first = source.readTitrationSegment(chain.first_input.request.request_id);
-    const files = new MemoryJournalFiles(), segment = id(), writer = new JournalWriter({ files, handle: files.handle, codec: env.codec,
+    const files = new MemoryJournalFiles(), segment = id(), writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec,
       initial_offset: 0, storage_epoch: 2, last_durable_boundary: source.status().last_verified_boundary,
-      service_instance_id: id(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.sealForRecovery() });
+      service_instance_id: id(), segment_id: segment, enable_simulation_commits: true, recovery_source: source.finalizeForRecovery() });
     expect(segmentParent({ task: before }).dose_epoch).toBe(chain.identity.dose_epoch);
     expect((await writer.openNextVisionWindow(env.session, env.binding_id, chain.first_input.request.request_id, chain.identity)).status).toBe(WriteStatus.Rejected);
     expect((await writer.commit(chain.next_draft)).status).toBe(WriteStatus.Rejected); expect(files.bytes.length).toBe(0);

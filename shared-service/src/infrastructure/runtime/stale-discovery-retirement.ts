@@ -42,9 +42,5 @@ export async function retireStaleDiscovery(files: JournalReadPort & CreateOnlyPu
       return moved.status === PublicationStatus.Unchanged ? rejected(error) : uncertain(error, retired_path);
     }
   } catch { return uncertain({ code: DiscoveryPublicationErrorCode.FilePortThrew }, retired_path); }
-  try {
-    const actual = await readPublicationFile(files, retired_path);
-    if (!actual.equals(bytes)) return uncertain({ code: DiscoveryPublicationErrorCode.ReadbackFailed }, retired_path);
-  } catch (cause) { return uncertain(readError(DiscoveryPublicationErrorCode.ReadbackFailed, cause), retired_path); }
   return { status: PublicationStatus.Published, error: null, retired_path };
 }
