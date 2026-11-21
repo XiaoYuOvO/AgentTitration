@@ -121,6 +121,6 @@ vision_session_id、dose_epoch、logical_operation_id 和 pump_run_id 属于业�
 - 重复的已受理修改返回原记录，不重新触发版本检查。
 - 快照和订阅之间无状态缺口，重连后仍能发现待用户处置项。
 
-## 待细化内容
+## 配置与关联记录
 
-内存与队列上限由配置组确定。日志关联采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。视觉绑定与独立泵范围见[视觉契约](<vision-collaboration.md>)和[C# 兼容](<csharp-pump-compatibility.md>)。HTTP 与 WS 共用进程内去重记录。
+内存与队列上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。日志关联采用[执行记录](<../../shared-service/docs/spec/execution-records.md>)。视觉绑定与独立泵范围见[视觉契约](<vision-collaboration.md>)和[C# 兼容](<csharp-pump-compatibility.md>)。HTTP 与 WS 共用进程内去重记录。

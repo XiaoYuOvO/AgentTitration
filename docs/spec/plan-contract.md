@@ -49,7 +49,7 @@ MCP 继续通过 execute_moves 提交计划，move_list 是非空的动作对象
 
 滴加份数和间隔由任务配置快照提供，不增加动作字段。UV 是固定独立液路的泵输液，不需要 target_tube，也不计入目标管液量。振荡 cycles 的 1 次表示一次完整往返。
 
-预览、模拟与真实执行使用相同解析和计划校验。预览不创建执行任务。确认和模拟开关的完整组合结果在客户端接口规格中统一定义。
+预览、模拟和真实执行共用计划解析与校验。预览是只读查询。任务确认和执行模式见[客户端 API](<client-api.md#计划预览与任务提交>)。
 
 ## 初始液量参数
 
@@ -144,4 +144,4 @@ initial_volumes_ml 与 move_list 同级，缺省值为 {}。显式 null、数组
 
 三类清洗、废液定位及默认旧 clear 液路见[动作行为](<../../shared-service/docs/spec/action-behavior.md>)。固定 5 ml 抽排不进入目标管，不增加或扣减目标管预算。水泵辅助运动属于同一清洗单元的成员结果。
 
-客户端与视觉分别遵守[客户端 API](<client-api.md>)和[视觉协作](<vision-collaboration.md>)。记录格式见[执行记录](<../../shared-service/docs/spec/execution-records.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。TypeScript Schema 映射采用[M1 工程映射](<../../shared-service/docs/spec/m1-contracts.md>)。
+客户端与视觉分别遵守[客户端 API](<client-api.md>)和[视觉协作](<vision-collaboration.md>)。记录格式见[执行记录](<../../shared-service/docs/spec/execution-records.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。

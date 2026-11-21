@@ -47,7 +47,10 @@ Pico 与共享服务一对一连接。Pico 执行整数脉冲设备原语；实�
 | 请求标识、状态版本与事件恢复 | 本机客户端与共享服务 | [请求一致性](<request-consistency.md>) |
 | 运行目录、地址发现和启动协作 | 本机客户端与共享服务 | [服务发现](<service-discovery.md>) |
 | 原语、连续编号和同步握手 | 共享服务与 Pico | [AT1 协议](<pico-protocol.md>) |
-| 正常与故障交互 | 共享服务、日志与 Pico | [执行时序](<pico-execution-sequences.md>) |
+| 操作前置校验与停止 | 共享服务与 Pico | [操作与停止](<at1-control.md>) |
+| 资源、结果包装和时序 | 共享服务与 Pico | [AT1 资源与结果](<at1-engineering.md>)、[执行时序](<pico-execution-sequences.md>) |
+| 视觉滴定与 C# 泵 | 共享服务与视觉客户端 | [视觉协作](<vision-collaboration.md>)、[泵接口兼容](<csharp-pump-compatibility.md>) |
+| 人工核对 | 共享服务与授权客户端 | [人工核对](<reconciliation.md>) |
 
 任务状态、动作类、日志和液路维护等内部设计归共享服务。硬件资源、固件类结构和驱动证据归固件。bundle、MCP 适配与资源定位归 DSH 插件。
 
@@ -63,7 +66,3 @@ Pico 与共享服务一对一连接。Pico 执行整数脉冲设备原语；实�
 无启动标识的 AT1 方案以端到端有序、无已交付字节重放和可靠同步屏障为前提。软复位、硬复位及握手中再次复位须通过目标运行时验证。
 
 控制板完成、停止、机械范围、脉冲量化与实际液量继续实机验收。组件验证清单及未决参数由对应规格维护。
-
-## 待细化接口
-
-视觉会话、分段预算与 C# 兼容使用[视觉协作](<vision-collaboration.md>)和[泵接口兼容](<csharp-pump-compatibility.md>)。人工核对使用[核对契约](<reconciliation.md>)。配置、初始化与资源上限见[服务配置](<../../shared-service/docs/spec/configuration.md>)。工程结构、构建与升级见[工程交付](<engineering-delivery.md>)，平台锁与文件发布见[Windows 适配](<../../shared-service/docs/spec/windows-platform.md>)。AT1 操作矩阵、受控 ABORT、故障 HALT、异步结果和存储故障停止见[停止契约](<at1-control.md>)。硬件反馈与期限仍需实测，能力按验证状态开放。

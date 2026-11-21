@@ -1,8 +1,8 @@
-# AT1 类型与模拟配置
+# AT1 资源与结果映射
 
 ## 范围
 
-本规格固定共享服务和固件共同使用的资源与类型映射。帧字段、状态和停止规则继续遵守[AT1](<pico-protocol.md>)与[停止契约](<at1-control.md>)。模拟参数只用于 M1 软件验收。
+本规格固定共享服务和固件共同使用的资源与类型映射。帧字段、状态和停止规则继续遵守[AT1](<pico-protocol.md>)与[停止契约](<at1-control.md>)。
 
 ## 资源与数字
 
@@ -14,7 +14,7 @@
 | ReferenceResource | X、Y、Z、SYRINGE、WATER、UV、CAMERA、RACK |
 | CapabilityResource | PLATFORM、X、Y、Z、SYRINGE、WATER、UV、CAMERA、RACK、VALVE、PAR_MOVE_WATER、PAR_SYRINGE_WATER |
 
-REF 接受单资源参考，不接受 SYSTEM、PLATFORM、VALVE 或板名。资源名存在但当前能力未开放时返回 UNSUPPORTED；参数集合无效时返回 BAD_ARGUMENT。HOME 的组来自设备配置，M1 模拟配置的组集合为空，HOME 返回 UNSUPPORTED。准备流程使用明确的模拟参考或人工 REF。
+REF 接受单资源参考，不接受 SYSTEM、PLATFORM、VALVE 或板名。资源名存在但当前能力未开放时返回 UNSUPPORTED；参数集合无效时返回 BAD_ARGUMENT。HOME 组由设备配置声明。没有已验证组时返回 `UNSUPPORTED`。
 
 Pico 状态版本和资源版本初始为 1，协议取值范围为 1 至 2147483647。`profile_version` 使用相同范围，由已加载配置确定。
 
@@ -29,7 +29,7 @@ PAR 的参数使用 2 成员元组。允许的类型为 `[MXY,PMOVE WATER]` 与 
 JSON 终态包含 operation、result_code、reason、effect、basis 和逐操作 payload。R 本身没有操作名，解析时使用原请求。REJECTED 仅包含拒绝头。
 
 - RESULT 保存 target_id、operation、phase、result_code 和 original_data。
-- HALT 目标为 0 时，目标操作、阶段和结果均为 NONE，target_data 为 null；线上保持 `-`。
+- HALT 目标为 0 时，目标操作、阶段和结果均为 NONE，target_data 为 null；报文中使用 `-`。
 - ABORT 保留 requested_steps、executed_steps、resource_version、两板停止状态和目标结果。
 - PAR 的成员未终结时 result_code 为 NONE；未启动即终止时为 NOT_STARTED、effect=N。
 - MEMBER 的阶段为 PENDING、RUNNING、HALTING、TERMINAL；顶层 R 不接受 NOT_STARTED。
@@ -37,7 +37,7 @@ JSON 终态包含 operation、result_code、reason、effect、basis 和逐操作
 
 RESULT、控制结果和 PAR 的嵌套数据按操作逐层解析。字段游标消费完整目标结果，不能按全局分号位置拆平。保留范围继续采用普通单元和停止控制缓存规则。
 
-以下为模拟契约样例的结果语义。reason 是可扩展标识，由当前实现固定。
+控制结果与目标结果分别表达。`reason` 为可扩展标识。
 
 | 场景 | 控制结果 | 原目标结果 |
 |---|---|---|
@@ -73,56 +73,12 @@ CAPS 结果解析保留 page 与 next_page，不以当前模拟页数收窄通�
 
 解析器保留资源、单位、独立能力位及 verified，不从资源名推断其余字段。请求页匹配、分页循环、最小最大关系和能力准入由发送器及应用校验。模拟 verified 不建立实机能力依据。
 
-STATE 解析必须使用原请求的 resource，不能按返回字段数量猜测分支。新增接收完整 NativeCommand 的结果入口；原仅接收 operation 的入口继续支持已有解析，STATE 非拒绝结果缺少资源上下文时报告 UNSUPPORTED_OPERATION。统一 REJECTED 保持拒绝头，无需追加资源字段。
+STATE 结果按原请求的 `resource` 解码，拒绝结果使用通用结果头。
 
-STATE 三类 payload 字段顺序沿用[线协议](<pico-protocol.md#结果字段>)。版本为正 signed32 上界整数，请求编号为 0–2147483647。SYSTEM 的 active_count 为非负安全整数，heartbeat_remaining_ms 为非负安全整数。active_id=0 时，active_operation 必须为 NONE 且 active_count=0；活动编号非 0 时，操作不能为 NONE，计数必须为正。active_control_id 与 active_control_operation=NONE 同时表示无控制请求。其他活动计数与操作关系由发送器核对。
+STATE 三类 payload 字段顺序沿用[传输协议](<pico-protocol.md#结果字段>)。版本为正 signed32 上界整数，请求编号为 0–2147483647。SYSTEM 的 active_count 为非负安全整数，heartbeat_remaining_ms 为非负安全整数。active_id=0 时，active_operation 必须为 NONE 且 active_count=0；活动编号非 0 时，操作不能为 NONE，计数必须为正。active_control_id 与 active_control_operation=NONE 同时表示无控制请求。其他活动计数与操作关系由发送器核对。
 
 PLATFORM 的估计步数、单资源的 estimated_steps 和 board_steps 为可未知 signed32。output_us 为可未知非负安全整数；age_ms 为非负安全整数。布尔只接受 0/1。枚举按现有类型，fault_code 为可扩展协议标识。UNKNOWN/U 仍保留已知字段。解析不把查询成功、busy=false、z_safe 或 armed 单独当作资源可执行与实机已验证的证明。
 
 ## 模拟配置
 
-模拟 profile 使用独立身份与明确的模拟标记。服务公开 device_mode=simulated、hardware_verified=false。模拟 CAPS 的 verified 只属于该模拟连接，不能写入真实资源验证依据。
-
-| 参数 | M1 模拟值 |
-|---|---:|
-| max_frame_bytes，含行结束符 | 4096 字节 |
-| RX 缓冲 | 8192 字节 |
-| TX 队列 | 64 帧且不超过 32768 字节 |
-| 每调度步 RX/TX 预算 | 各 512 字节 |
-| 登记确认等待 | 250 ms |
-| SYNC 等待 | 1000 ms |
-| 板级事务等待 | 500 ms |
-| 停止等待 | 1000 ms |
-| 输出堵塞期限 | 1000 ms |
-| PING 间隔 | 500 ms |
-| 保活窗口 | 3000 ms |
-| 最大普通操作期限 | 60000 ms |
-| 普通模拟运动时长 | 100 ms |
-| 长段竞争样例时长 | 1000 ms |
-| B1/B2 停止反馈延迟 | 20/30 ms |
-| 普通未发送描述 | 128 条 |
-| 控制待选描述 | 16 条 |
-| 诊断待选描述 | 16 条 |
-| 停止预留编号 | 1024 个 |
-
-编号剩余不超过预留量时拒绝新运动和非必要诊断，只保留保活、核对与停止。模拟预留量用于覆盖确认等待、同步与停止场景，实机阈值仍需按实测最坏等待计算。
-
-challenge 使用 16 字节随机量，编码为 32 字符小写十六进制。每次握手生成新值，测试可注入唯一值序列。握手超时后废弃原值。
-
-模拟初值为接收编号 0、通信 UNSYNCED、运动模式 UNARMED、运动许可关闭。板模型明确静止。参考提供 MANUAL 与 NONE 两组夹具。阀输出初值为 null。
-
-| 模拟资源 | 位置范围与原始速度 |
-|---|---|
-| X、Y、Z、CAMERA、RACK | -1000000 至 1000000 脉冲；单次绝对值不超过 1000000 |
-| SYRINGE | 0 至 200000 脉冲；单次绝对值不超过 200000 |
-| WATER、UV | -1000000000 至 1000000000 脉冲；单次绝对值不超过 1000000 |
-| 全部运动资源 | speed_raw 为 1 至 10000；零脉冲仍检查业务门禁 |
-| VALVE | 500 至 2500 µs；模拟取液 500 µs、排液 1500 µs |
-
-模拟 Z 安全高度为 0 脉冲。初始参考夹具与布局必须满足安全高度条件。注射泵正方向取液、负方向排液；取排阀输出由模拟配置明确绑定。真实候选 PWM 仍由[配置规格](<../../shared-service/docs/spec/configuration.md>)维护。
-
-模拟控制板按配置运行时长生成有符号计数，counter_source=COMMAND。speed_raw 不解释为脉冲每秒。Pico 状态机和控制板状态机分别推进，覆盖 Pico 复位后控制板仍运行。
-
-故障计划可按方向、操作、帧类型、成员和触发次数定位。覆盖拆粘帧、CRC 损坏、A/R 丢失、输出堵塞、断连、复位、停止未知、计数未知与第二成员启动失败。随机扰动保存 seed。
-
-真实配置中未实测的行程、期限、HOME 组与停止计数能力保持未验证。真实装配不得回退到模拟 profile。实机能力开放遵守[前置条件](<pico-protocol.md#实机开放前置条件>)。
+软件模拟资源、响应时间和故障场景见[共享服务模拟配置](<../../shared-service/docs/spec/configuration.md#at1-软件模拟>)。

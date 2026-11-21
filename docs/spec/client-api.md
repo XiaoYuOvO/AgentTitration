@@ -64,8 +64,8 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 | GET /service | 当前实例、服务状态、用途能力及设备就绪摘要 |
 | POST /service/shutdown | management 用途请求服务退出，前置条件见下文 |
 | GET /layout | 分页读取当前有效布局或指定任务的固定布局 |
-| GET /devices | 读取已发布的模拟设备状态、资源、参考、device_state_version 和锁定状态 |
-| GET /reconciliations | 有界案例列表，默认 open |
+| GET /devices | 读取已发布的设备状态、资源、参考、状态版本和锁定状态 |
+| GET /reconciliations | 分页核对单列表，默认 open |
 | GET /reconciliations/{reconciliation_id} | 核对项、依据、版本与缺失项 |
 | POST /reconciliations/{reconciliation_id}/observations | 保存一组现场核对结果，全部满足后完成案例 |
 | GET /config | 当前脱敏配置及生效版本 |
@@ -91,6 +91,8 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 | POST /credentials/{purpose}/rotate | 生成并保存该用途的新凭据，撤销旧凭据 |
 | POST /credentials/{purpose}/revoke | 撤销该用途凭据 |
 
+### 计划预览与任务提交
+
 任务提交的业务字段为 move_list、initial_volumes_ml、mock 和 confirm。confirm 必须为 true，mock 默认 true；预览使用 /plans/preview。动作和液量约束见[计划契约](<plan-contract.md>)。HTTP 提交返回受理结果，同步等待由客户端在任务查询上完成。
 
 任务列表支持 scope=active、terminal、all，缺省 active。支持按明确状态筛选，按创建顺序从新到旧返回。摘要包含标识、模式、状态、版本、时间、暂停原因与可查询的关联信息。
@@ -99,13 +101,13 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 
 分页使用 limit 和 cursor。游标关联实例、权限视图、筛选条件与顺序位置。游标不匹配时拒绝，客户端重新读取。资源上限由配置规格确定，列表和日志不能隐式全量返回。任务日志从已刷盘边界分页读取关联事件元数据，具体规则见[任务日志查询](<../../shared-service/docs/spec/task-log-query.md>)。
 
-`GET /layout` 向 MCP 和管理用途开放。省略 `task_id` 时读取当前有效快照，提供 `task_id` 时读取已发布任务的固定快照。每页返回布局版本、坐标单位、来源网格和固定来源绑定，以及按快照顺序分页的来源、目标管、相机位和废液位。`limit` 限制四类条目的合计数量，缺省值和上限取运行配置。`next_cursor` 为 `null` 表示读完。游标绑定服务实例、用途及凭据版本、查询范围和快照哈希。CLI 使用 `layout get --runtime <目录>`，支持 `--task-id`、`--limit` 和 `--cursor`。
+`GET /layout` 向 MCP 和管理用途开放。省略 `task_id` 时读取当前有效快照，提供 `task_id` 时读取已发布任务的固定快照。每页返回布局版本、坐标单位、来源网格和固定来源绑定，以及按快照顺序分页的来源、目标管、相机位和废液位。`limit` 限制四类条目的合计数量，缺省值和上限取运行配置。`next_cursor` 为 `null` 表示读完。游标绑定服务实例、用途及凭据版本、查询范围和快照哈希。
 
-`GET /devices` 向 MCP 和管理用途返回 `devices` 数组。M1 模拟运行目录最多包含一个已发布设备。每项含设备状态和 `locked`，表示存在未决影响或关联任务已锁定。状态包含参考、位置、停止依据、资源与设备状态版本。查询使用已发布实体。服务尚未完成只读恢复时返回存储不可用。CLI 使用 `device status --runtime <目录>` 查询，MCP 通过诊断工具的 `devices` 分区查询。
+`GET /devices` 向 MCP 和管理用途返回 `devices` 数组。每项包含已发布的设备状态与 `locked` 标记。设备状态包含参考、位置、停止依据、资源和设备状态版本。设备有未解决影响或关联任务锁定时，`locked` 为 `true`。只读恢复完成后开放查询。
 
-设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理线协议编号与串口。原语集合及允许状态由 AT1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
+设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理传输协议编号与串口。原语集合及允许状态由 AT1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
 
-令牌轮换结果只返回用途、凭据版本及更新状态。新令牌保存到专用凭据存储，不放入可查询请求结果。凭据初始化、文件与 CLI 命令由配置规格确定。
+令牌轮换结果只返回用途、凭据版本及更新状态。新令牌保存到专用凭据存储，不放入可查询请求结果。凭据的初始化与保存见[服务配置](<../../shared-service/docs/spec/configuration.md>)。
 
 POST /service/shutdown 只允许 management 用途，输入包含公共业务写字段与退出原因 reason。受理要求以下对象均不存在：
 
@@ -122,7 +124,7 @@ POST /service/shutdown 只允许 management 用途，输入包含公共业务写
 
 任务状态至少包含 task_id、mock、status、task_version、plan_revision、progress_seq、动作位置、当前阶段、暂停原因、预算摘要、在途单元和本用途允许的操作。原计划、完整单元与日志通过明确详情入口查询。
 
-`allowed_operations` 披露当前用途可发起的 `pause`、`resume`、`cancel`、`revise_budget` 或 `reconcile`。服务在快照上检查现有控制边界、任务管理权限与写入门禁。滴定恢复或预算修订仍需要相应请求字段与前置条件。案例关联任务按核对写入权限披露 `reconcile`。查询只读，受理时仍按请求提供的版本、参数和最新状态检查。当前待处置事项属于任务快照。事件断线或等待超时不会清除事项，也不表示已经授权。
+`allowed_operations` 披露当前用途可发起的 `pause`、`resume`、`cancel`、`revise_budget` 或 `reconcile`。服务在快照上检查现有控制边界、任务管理权限与写入条件。滴定恢复或预算修订仍需要相应请求字段与前置条件。核对单关联任务按核对写入权限返回 `reconcile`。查询只读，受理时仍按请求提供的版本、参数和最新状态检查。当前待处置事项属于任务快照。事件断线或等待超时不会清除事项，也不表示已经授权。
 
 请求状态区分 accepted、running、succeeded、failed 和 unknown。accepted 表示受理，running 表示处理尚未结束，其他三项为已确定成功、已确定失败和结果未知。返回关联任务或设备操作及当前可查询结果。
 

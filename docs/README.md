@@ -11,7 +11,7 @@
 
 ## 当前实施依据
 
-枚举、Axis、执行上下文、原生内存登记和错误边界已有实现。UV 结算上下文与圈复杂度检查已接入。13 个硬超限函数已按[存量治理方案](<../shared-service/docs/spec/complexity-reduction.md>)完成清理与拆分。首批 MCP 已接入，入口与验收见[MCP 实现状态](<../dsh/docs/impl/README.md>)。各项的需求、设计与代码入口如下。
+公共类型、Schema 生成与质量检查参见下表。
 
 | intent：目标与约束 | spec：设计与契约 | impl：当前代码 |
 |---|---|---|
@@ -20,15 +20,14 @@
 | [执行前置校验与专用上下文](<../shared-service/docs/intent/003-validated-execution-contexts.md>) | [固定任务与执行上下文](<../shared-service/docs/spec/domain-objects-and-contexts.md#固定任务保证>) | [固定任务与本次决策](<../shared-service/docs/impl/domain-objects-and-contexts.md#固定任务与本次决策>) |
 | [原生调用内存分配登记](<../shared-service/docs/intent/004-native-allocation-scope.md>) | [原生文件原语与生命周期](<../shared-service/docs/spec/windows-platform.md#原生文件原语>) | [原生内存登记](<../shared-service/docs/impl/domain-objects-and-contexts.md#原生内存登记>) |
 | [内部错误码与开放边界](<../shared-service/docs/intent/005-error-code-boundaries.md>) | [错误类型与开放边界](<../shared-service/docs/spec/error-code-boundaries.md>) | [错误边界实现](<../shared-service/docs/impl/error-code-boundaries.md>) |
-| [函数圈复杂度](<intent/typescript-enums-and-dispatch.md#函数圈复杂度>) | [双阈值与存量许可](<spec/engineering-delivery.md#圈复杂度>)、[13 项治理方案](<../shared-service/docs/spec/complexity-reduction.md>) | [代码质量工具与安装](<impl/code-quality.md>)、[治理实现](<../shared-service/docs/impl/complexity-reduction.md>) |
+| [函数圈复杂度](<intent/typescript-enums-and-dispatch.md#函数圈复杂度>) | [圈复杂度阈值](<spec/engineering-delivery.md#圈复杂度>) | [代码质量工具](<impl/code-quality.md>) |
 
 ## 根目录：跨组件契约
 
-- [开工与多 Agent 实施计划](<spec/implementation-plan.md>)：里程碑、Agent 分工、工期、依赖与并行边界。
-- [实施任务清单](<spec/implementation-tasks.md>)：按 Agent 维护的工作包和阶段验收状态。[M1-G1 验收](<impl/m1-g1-acceptance.md>)已通过，CLI/MCP 均可完成等待与单次添加，并查询任务及权威日志。
+- [交付验收与依赖](<spec/implementation-plan.md>)覆盖模拟、分发、实机和视觉对接。
 - [工程结构、构建与交付](<spec/engineering-delivery.md>)：依赖、Schema、构建命令、验收与停机升级。
 - [计划输入与液量](<spec/plan-contract.md>)：动作对象、初始液量、滴定预算和人工修订。
-- [布局、药品与来源库存](<spec/lab-data.md>)：JSON 运行数据、库存扣减、共享编辑及 XLSX 往返。
+- [布局、药品与来源库存](<spec/lab-data.md>)：JSON 运行数据、库存扣减、共享编辑及 XLSX 导入导出。
 - [数值、单位与量化](<spec/numeric-contract.md>)：严格输入、标定比例、整数脉冲、分份与时间。
 - [客户端身份与权限](<spec/client-access.md>)：MCP、视觉和管理用途的认证与授权边界。
 - [本机客户端接口](<spec/client-api.md>)：HTTP 路由、视觉 WS、请求结果、版本和错误。
@@ -38,10 +37,10 @@
 - [请求一致性与恢复](<spec/request-consistency.md>)：实例、去重、任务版本和事件快照。
 - [设备人工核对](<spec/reconciliation.md>)：逐项核对、余液声明、设备解锁与故障任务结束。
 - [服务发现与启动协作](<spec/service-discovery.md>)覆盖运行目录、动态端口、发现信息和客户端连接。[管理停机规格](<../shared-service/docs/spec/service-shutdown.md>)规定退出受理、阻塞对象与目录锁释放确认。[权威存储故障诊断](<../shared-service/docs/spec/storage-fault-diagnostics.md>)规定受限停止和未落盘证据的查询范围。
-- [AT1 词汇表](<spec/at1-glossary.md>)：运动许可、通信与运动状态、执行单元、停止和业务提交。
+- [AT1 词汇表](<spec/at1-glossary.md>)：运动许可、通信与运动状态、执行单元和停止控制。
 - [AT1 主机协议](<spec/pico-protocol.md>)：共享服务与 Pico 的请求、登记、同步和结果。
-- [AT1 工程映射](<spec/at1-engineering.md>)：资源集合、结果包装与独立模拟配置。
-- [AT1 操作与停止](<spec/at1-control.md>)：操作门禁、受控 ABORT、设备 HALT、异步结果与存储故障停止。
+- [AT1 工程映射](<spec/at1-engineering.md>)：资源集合、数字范围与结果包装。
+- [AT1 操作与停止](<spec/at1-control.md>)：操作前置校验、受控 ABORT、设备 HALT、异步结果与存储故障停止。
 - [执行时序图](<spec/pico-execution-sequences.md>)：正常执行、并行、中断、失联和两端重启。
 
 ## DSH 插件接口

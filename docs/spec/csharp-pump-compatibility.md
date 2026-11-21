@@ -6,21 +6,6 @@
 
 摄像头与速度推理持续运行。C# 移除自动补取，由服务执行并披露。视觉协作、预算与急刹遵守[视觉契约](<vision-collaboration.md>)，MCP 原生设备接口继续使用[AT1](<pico-protocol.md>)语义。
 
-## 源码依据
-
-| 依据 | 已核对的接口或行为 |
-|---|---|
-| [IPumpDevice](<H:/CSharpProjects/AITitration/AITitration.Core/Device/IPumpDevice.cs#L7>) | 属性、方法、异步返回及通知事件 |
-| [PumpDevice](<H:/CSharpProjects/AITitration/AITitration.Core/Device/PumpDevice.cs#L56>) | 原串口速度、计时、运行和停止实现 |
-| [TitrationDevice](<H:/CSharpProjects/AITitration/AITitration.Core/Device/TitrationDevice.cs#L62>) | 体积与时长转为流速，再设置时间并启动 |
-| [AiAutoCommandQueue](<H:/CSharpProjects/AITitration/AITitration.Core/Device/AiAutoCommandQueue.cs#L59>) | 按速度运行、自动补取、预测更新与停止 |
-| [滴定视图](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L305>) | mL/min、mL、状态显示及时间积分计量 |
-| [终点处理](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L268>) | 内部终点切换和整次运行结束 |
-| [CommandTask](<H:/CSharpProjects/AITitration/AITitration.Core/Device/CommandTask.cs#L62>) | 当前按命令声明量填 PumpedVolume |
-| [数据采集视图](<H:/CSharpProjects/AITitration/AITitration.UI/VM/DataCollect/DataCollectProgressViewModel.cs#L179>) | 当前限定具体 PumpDevice 类型并按时间积分 |
-
-这些源码仅作只读对接依据。
-
 ## 单位与职责
 
 SetMoveSpeed 与 CurrentSpeed 使用 mL/min。InjectorVolume 和服务体积请求使用 ml。TimeSpan 表示时长，时间分量方法保留小时、分钟、秒的含义。
@@ -116,24 +101,6 @@ WS 段结果直接返回确认名义量。适配器按请求标识与进度位�
 补取吸入量与目标交付量分开。内部终点切换不重置服务预算和累计交付量。界面需要按内部终点显示局部量时，使用服务累计量的区间差。
 
 未知量保持未知，不能用 0、请求量或时间积分代替。脉冲、标定版本和停止依据保留在结果中。
-
-## 需要修改的 C# 位置
-
-| 位置 | 对接变更 |
-|---|---|
-| [设备构造](<H:/CSharpProjects/AITitration/AITitration.UI/VM/MainWindowViewModel.cs#L76>) | 共享服务模式选择新适配器，接入服务配置 |
-| [连接测试](<H:/CSharpProjects/AITitration/AITitration.UI/Page/ConnectDevicePage.xaml.cs#L103>) | 使用共享服务状态验证，不依赖串口应答标记 |
-| [自动队列](<H:/CSharpProjects/AITitration/AITitration.Core/Device/AiAutoCommandQueue.cs#L59>) | 移除本地余量驱动的自动补取，等待服务补取事件 |
-| [预测更新](<H:/CSharpProjects/AITitration/AITitration.Core/Device/AiAutoCommandQueue.cs#L105>) | 把最新速度传给新适配器，调速停止采用受控急刹 |
-| [队列计量](<H:/CSharpProjects/AITitration/AITitration.Core/Device/AiAutoCommandQueue.cs#L80>) | 用确认量更新 TotalPumpedVolume，移除时间乘速度估算 |
-| [手动命令计量](<H:/CSharpProjects/AITitration/AITitration.Core/Device/CommandTask.cs#L62>) | PumpedVolume 使用确认量，停止后不照填声明总量 |
-| [滴定计量视图](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L296>) | 使用确认累计量更新曲线、记录和图像标注 |
-| [数据采集视图](<H:/CSharpProjects/AITitration/AITitration.UI/VM/DataCollect/DataCollectProgressViewModel.cs#L179>) | 通过 IPumpDevice 与独立计量能力读取状态，替换具体类型判断 |
-| [终点处理](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L268>) | 区分内部策略切换、全部自然完成和人工停止 |
-| [C# 启动](<H:/CSharpProjects/AITitration/AITitration.UI/App.xaml.cs#L12>) | 接收运行目录，连接服务并加载固定项目 |
-| [项目初始化](<H:/CSharpProjects/AITitration/AITitration.UI/VM/AiTitration/AiTitrationProgressViewModel.cs#L109>) | 取液交由服务；录制错误告警继续，并回传结果和产物索引 |
-
-服务依据替换本地计量校正系数。摄像头采集、推理模型和速度策略继续复用。
 
 ## 完成、取消与错误
 
