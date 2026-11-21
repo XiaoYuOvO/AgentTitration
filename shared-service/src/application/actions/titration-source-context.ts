@@ -10,10 +10,10 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { SourceContainerKind } from "../../../../contracts/src/sources.js";
+import { requireActiveSourceDependency } from "./transfer-source-dependency.js";
 import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { wholeStepsIn } from "../../domain/intake-volume.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -46,16 +46,13 @@ function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinit
     requireInitialTitrationBudget(task, definition, actionProgress);
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TransferPositionError(); throw error; }
 }
-function validateSource(definition: ValidatedTaskDefinition, { actionProgress, transfer, action }: ReturnType<typeof sourceState>, confirmed: boolean): void {
+function validateSource(definition: ValidatedTaskDefinition, state: ReturnType<typeof sourceState>, confirmed: boolean): void {
+  const { transfer } = state;
   const calibration = definition.snapshot.calibrations.SYRINGE;
   check(transfer.confirmed_steps === (confirmed ? transfer.selected_steps : "0") && BigInt(transfer.selected_steps) > 0n
     && BigInt(transfer.selected_steps) <= wholeStepsIn({ numerator: definition.snapshot.actions.syringe_capacity_nl, denominator: "1" }, nominalVolumeNl(1n, calibration)));
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
-  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
-  check(source !== undefined && source.source_id === transfer.source_id && source.batch_id === transfer.batch_id);
-  const captured = actionProgress.dependency_versions.sources;
-  check(captured.length === 1 && captured[0]?.source_id === source.source_id && captured[0].batch_id === source.batch_id
-    && captured[0].source_version === source.version && captured[0].inventory_id === source.source_id);
+  requireActiveSourceDependency(definition, state);
 }
 export class TitrationSourceContext extends TransferPositionContextBase<ActiveTitrationProgress> {
   protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,

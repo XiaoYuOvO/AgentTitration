@@ -1,16 +1,16 @@
 import type { ActiveDropwiseProgress } from "../../domain/active-action-progress.js";
+import { dropwiseTransferProgress, targetTransfer } from "./transfer-context-progress.js";
 import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
-import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
+import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
+import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../../domain/dropwise-portion.js";
@@ -25,12 +25,9 @@ export type DropwiseTargetInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, stage: DropwiseStage.Target | DropwiseStage.Dispense) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed && actionProgress.stage === stage);
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null && actionProgress.clean_progress === null);
-  const transfer = actionProgress.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
-  check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube); return { actionProgress, transfer, action };
+  const state = dropwiseTransferProgress(task, definition, stage);
+  const transfer = targetTransfer(state.actionProgress.transfer_progress, state.action.target_tube);
+  return { ...state, transfer };
 }
 function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { actionProgress, transfer, action }: ReturnType<typeof stateFor>, confirmed: boolean): void {
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml), total = quantizeVolumeNl(requested, calibration), selected = BigInt(transfer.selected_steps);

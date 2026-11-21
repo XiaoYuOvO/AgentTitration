@@ -1,17 +1,17 @@
 import type { ActiveDropwiseProgress } from "../../domain/active-action-progress.js";
+import { dropwiseTransferProgress, sourceTransfer } from "./transfer-context-progress.js";
 import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
-import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
+import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
+import { requireActiveSourceDependency } from "./transfer-source-dependency.js";
+import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../../domain/dropwise-portion.js";
@@ -27,13 +27,10 @@ export type DropwiseSourceInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 function sourceState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, stage: DropwiseStage.Source | DropwiseStage.Aspirate) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed && actionProgress.stage === stage);
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null && actionProgress.clean_progress === null && dropwisePreparationDeadlineMatches(actionProgress));
-  const transfer = actionProgress.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Aspirate);
-  check(transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === transfer.source_id);
-  return { actionProgress, transfer, action };
+  const state = dropwiseTransferProgress(task, definition, stage);
+  check(dropwisePreparationDeadlineMatches(state.actionProgress));
+  const transfer = sourceTransfer(state.actionProgress.transfer_progress);
+  return { ...state, transfer };
 }
 function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, { actionProgress, transfer, action }: ReturnType<typeof sourceState>, confirmed: boolean): void {
   const calibration = definition.snapshot.calibrations.SYRINGE, requested = volumeMlToNl(action.volume_ml), total = quantizeVolumeNl(requested, calibration);
@@ -43,13 +40,6 @@ function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDe
   check(budget !== undefined && budget.budget_nl === requested.toString() && budget.calibration_id === calibration.calibration_id
     && budget.calibration_version === calibration.version && budget.used_steps === actionProgress.delivered_steps && task.value.budgets.every(value => value.reserved_steps === "0"));
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
-}
-function validateSource(definition: ValidatedTaskDefinition, { actionProgress, transfer, action }: ReturnType<typeof sourceState>): void {
-  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
-  check(source !== undefined && source.source_id === transfer.source_id && source.batch_id === transfer.batch_id);
-  const captured = actionProgress.dependency_versions.sources;
-  check(captured.length === 1 && captured[0]?.source_id === source.source_id && captured[0].batch_id === source.batch_id
-    && captured[0].source_version === source.version && captured[0].inventory_id === source.source_id);
 }
 export class DropwiseSourceContext extends TransferPositionContextBase<ActiveDropwiseProgress> {
   protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
@@ -64,7 +54,7 @@ export class DropwiseSourceContext extends TransferPositionContextBase<ActiveDro
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = sourceState(copied.task, definition, stage);
-    validatePortion(copied.task, definition, state, confirmed); validateSource(definition, state);
+    validatePortion(copied.task, definition, state, confirmed); requireActiveSourceDependency(definition, state);
     return new DropwiseSourceContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.source.depth_z);
   }
   override get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
