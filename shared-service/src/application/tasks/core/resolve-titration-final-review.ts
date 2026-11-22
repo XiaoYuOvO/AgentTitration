@@ -1,3 +1,4 @@
+import { settledTitrationDose } from "../titration/prepare-titration-residue.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
@@ -16,16 +17,19 @@ export type FinalReviewResolutionInput = Readonly<{ commit_id: string; operation
   outcome: FinalReviewOutcome; pause_id: string | null; now_ms: number }>;
 const validCommit = createValidator(TitrationFinalReviewResolutionDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
-function unresolvedReview(task: SimulationTaskEntity, saved: SavedFinalReviewStart, input: FinalReviewResolutionInput) {
+function withinReviewPeriod(input: FinalReviewResolutionInput, start: number, deadline: number): boolean {
+  return Number.isSafeInteger(input.now_ms) && input.now_ms >= start
+    && (input.outcome === FinalReviewOutcome.Timeout ? input.now_ms >= deadline : input.now_ms < deadline);
+}
+export function unresolvedReview(task: SimulationTaskEntity, saved: SavedFinalReviewStart, input: FinalReviewResolutionInput) {
   check(matchesPublishedEntity(task, saved.commit.changes[0].replacement));
   const value = task.value, actionProgress = value.progress;
   check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.stage === TitrationStage.FinalReview && actionProgress.endpoint === null);
   check(actionProgress.final_review !== null && actionProgress.final_review.conclusion === null && actionProgress.final_review.final_review_id === input.final_review_id);
-  check(actionProgress.dose_epoch === null && actionProgress.pending_unit_id === null && actionProgress.active_segment === null && actionProgress.reserved_steps === "0");
+  check(settledTitrationDose(actionProgress));
   const start = Date.parse(value.updated_at), deadline = Date.parse(actionProgress.final_review.deadline_at);
-  check(Number.isSafeInteger(input.now_ms) && input.now_ms >= start);
-  check(input.outcome === FinalReviewOutcome.Timeout ? input.now_ms >= deadline : input.now_ms < deadline);
+  check(withinReviewPeriod(input, start, deadline));
   return { actionProgress, review: actionProgress.final_review };
 }
 type Review = ReturnType<typeof unresolvedReview>;

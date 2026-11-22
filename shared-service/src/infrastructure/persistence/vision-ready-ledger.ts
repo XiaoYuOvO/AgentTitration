@@ -1,3 +1,4 @@
+import { initialReadinessMatches } from "../../application/tasks/core/prepare-vision-window.js";
 import { TitrationVisionError } from "../../application/actions/titration-vision-context.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
@@ -11,10 +12,15 @@ import type { SavedVisionReady, VisionReadyObservationDraft } from "../../../../
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import { VisionContextOperation, nextVisionWindowSettlementKey, refillVisionWindowSettlementKey, visionWindowSettlementKey } from "../../../../contracts/src/vision-window-commit.js";
 import type { SavedVisionWindow, VisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
-import { prepareVisionWindowCommit } from "../../application/tasks/core/prepare-vision-window.js";
-import { prepareTitrationResumeWindow, savedResumeWindowIdentity } from "../../application/tasks/titration/prepare-titration-resume-window.js";
-import { prepareNextVisionWindowCommit } from "../../application/tasks/core/prepare-next-vision-window.js";
-import { prepareRefillVisionWindowCommit } from "../../application/tasks/core/prepare-refill-vision-window.js";
+import { TitrationStage } from "../../../../contracts/src/action-progress.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { matchesTitrationStep, titrationEntity } from "./business-titration-step.js";
+import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
+import { settledVisionBasis, requireExecutableVisionWindow } from "../../application/tasks/core/prepare-next-vision-window.js";
+import { readyActionProgress, checkMechanical } from "../../application/tasks/core/prepare-refill-vision-window.js";
+import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import type { SavedRefillValve } from "../../application/tasks/core/prepare-refill-vision-window.js";
 import type { SavedTitrationEndpoint, SavedFinalReviewStart, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationRefill } from "../../../../contracts/src/titration-refill.js";
@@ -28,6 +34,17 @@ export enum VisionObservationPreparationStatus { Prepared = "prepared" }
 export type PreparedVisionObservation = Readonly<{ status: VisionObservationPreparationStatus.Prepared; draft: VisionReadyObservationDraft; publish(receipt: DurableReceipt): void }>;
 const validDraft = createValidator(VisionReadyObservationDraftSchema);
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
+function windowStep(task: SimulationTaskEntity, device: SimulationDeviceEntity, draft: VisionWindowDraft,
+  original: VisionBinding, events: readonly string[], settlement: string): boolean {
+  const { payload, correlation } = draft, { binding, dose_epoch, now_ms, operation } = payload;
+  if (!sameValue(binding, { ...original, task_version: task.value.task_version, device_version: device.version, progress_seq: task.value.progress_seq })
+    || correlation.task_id !== binding.task_id || correlation.action_id !== binding.action_id || correlation.vision_session_id !== binding.vision_session_id) return false;
+  const progress = operation === VisionContextOperation.RefillWindow ? { dose_epoch, stage: TitrationStage.Vision, refill_request: null, refill_stage: null } : { dose_epoch };
+  const recordedTime = operation === VisionContextOperation.ResumeWindow ? now_ms : Math.max(now_ms, Date.parse(task.value.updated_at));
+  return sameValue(draft.input_event_ids, events) && sameValue(draft.settlement_keys, [settlement])
+    && matchesTitrationStep(task, draft.changes[0].replacement, recordedTime, progress, TaskStatus.Running, null);
+}
+
 function draftFor(ready: VisionReady): VisionReadyObservationDraft {
   const binding = ready.binding;
   const checked = validDraft({ event_type: JournalEventType.VisionReadyObserved, correlation: { task_id: binding.task_id,
@@ -73,6 +90,7 @@ export class TitrationVisionState {
   private latestWindow = new Map<string, string>();
   private keys = new Set<string>();
   private epochs = new Set<string>();
+  hasEpoch(epoch: string): boolean { return this.epochs.has(epoch); }
   has(key: string): boolean { return this.keys.has(key); }
   private finalReviews = new Map<string, SavedFinalReviewStart>();
   private endpoints = new Map<string, SavedTitrationEndpoint>();
@@ -103,29 +121,41 @@ export class TitrationVisionState {
     const binding = draft.payload.binding, saved = this.observations.get(binding.binding_id);
     if (saved === undefined || this.latest.get(binding.task_id) !== binding.binding_id || this.keys.has(visionWindowSettlementKey(binding.binding_id))
       || this.epochs.has(draft.payload.dose_epoch) || saved.receipt.event_id !== draft.payload.ready_event_id) return false;
-    const task = entities.get(`task/${binding.task_id}`), device = entities.get(`device/${binding.device_id}`);
-    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
-    return sameValue(draft, prepareVisionWindowCommit({ task, device }, saved, { commit_id: draft.commit_id,
-      operation_id: draft.correlation.operation_id, dose_epoch: draft.payload.dose_epoch, now_ms: draft.payload.now_ms }));
+    const task = titrationEntity(entities, EntityKind.Task, binding.task_id), device = titrationEntity(entities, EntityKind.Device, binding.device_id);
+
+    const context = TitrationVisionContext.create({ task, device }), origin = saved.ready.binding;
+    const current = context.binding(origin.service_instance_id, origin.binding_id, origin.connection_id);
+    if (task.value.status !== TaskStatus.Running || !sameValue(current, binding) || !initialReadinessMatches(saved.ready, binding)) return false;
+    return windowStep(task, device, draft, origin, [saved.receipt.event_id], visionWindowSettlementKey(binding.binding_id));
   }
   matchesResumeWindow(entities: Entities, draft: ResumeVisionWindowDraft): boolean {
     const { binding, dose_epoch, ready_event_id } = draft.payload;
     const saved = this.observations.get(binding.binding_id);
     if (!saved || this.latest.get(binding.task_id) !== binding.binding_id || saved.receipt.event_id !== ready_event_id
       || this.keys.has(visionWindowSettlementKey(binding.binding_id)) || this.epochs.has(dose_epoch)) return false;
-    const task = entities.get(`task/${binding.task_id}`), device = entities.get(`device/${binding.device_id}`);
-    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
-    return sameValue(draft, prepareTitrationResumeWindow({ task, device }, saved, savedResumeWindowIdentity(draft)));
+    const task = titrationEntity(entities, EntityKind.Task, binding.task_id), device = titrationEntity(entities, EntityKind.Device, binding.device_id);
+
+    const input = draft.payload.input, context = TitrationVisionContext.create({ task, device });
+    if (!this.matchesResumeTask(task, input)) return false;
+    if (!sameValue(saved.ready.binding, context.binding(binding.service_instance_id, binding.binding_id, binding.connection_id))) return false;
+    return windowStep(task, device, draft, saved.ready.binding, [ready_event_id], visionWindowSettlementKey(binding.binding_id));
+  }
+  private matchesResumeTask(task: SimulationTaskEntity, input: ResumeVisionWindowDraft["payload"]["input"]): boolean {
+    return task.value.status === TaskStatus.Paused && input.pause_id === task.value.pause?.pause_id && input.task_id === task.entity_id
+      && input.expected_plan_revision === task.value.plan_revision && input.expected_task_version === task.value.task_version;
   }
   matchesNextWindow(entities: Entities, segments: Pick<TitrationSegmentLedger, "read">, draft: NextVisionWindowDraft): boolean {
     const payload = draft.payload, binding = payload.binding, saved = this.observations.get(binding.binding_id), segment = segments.read(payload.segment_request_id);
     if (!saved || !segment?.settle || this.latest.get(binding.task_id) !== binding.binding_id || !sameVisionScope(saved.ready.binding, binding)
       || this.keys.has(nextVisionWindowSettlementKey(payload.settlement_event_id)) || this.epochs.has(payload.dose_epoch)
       || segment.settle.receipt.event_id !== payload.settlement_event_id) return false;
-    const task = entities.get(`task/${binding.task_id}`), device = entities.get(`device/${binding.device_id}`);
-    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
-    return sameValue(draft, prepareNextVisionWindowCommit({ task, device }, segment, { commit_id: draft.commit_id,
-      operation_id: draft.correlation.operation_id, dose_epoch: payload.dose_epoch, now_ms: payload.now_ms }));
+    const task = titrationEntity(entities, EntityKind.Task, binding.task_id), device = titrationEntity(entities, EntityKind.Device, binding.device_id);
+
+    const basis = settledVisionBasis({ task, device }, segment), definition = ValidatedTaskDefinition.create(task);
+    if (!definition) return false;
+    requireExecutableVisionWindow({ task, device }, basis.actionProgress, definition);
+    return windowStep(task, device, draft, basis.settled.commit.payload.binding, [payload.settlement_event_id],
+      nextVisionWindowSettlementKey(payload.settlement_event_id));
   }
   matchesRefillWindow(entities: Entities, readRefill: ReadRefillWindowBasis, draft: RefillVisionWindowDraft): boolean {
     const payload = draft.payload, binding = payload.binding, saved = this.readLatest(binding.task_id);
@@ -133,10 +163,12 @@ export class TitrationVisionState {
       || this.keys.has(refillVisionWindowSettlementKey(payload.refill_event_id))) return false;
     const basis = readRefill(payload.refill_request_id, payload.valve_operation_id);
     if (!basis || basis.refill.receipt.event_id !== payload.refill_event_id || basis.valve.receipt.event_id !== payload.settlement_event_id) return false;
-    const task = entities.get(`task/${binding.task_id}`), device = entities.get(`device/${binding.device_id}`);
-    if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) return false;
-    return sameValue(draft, prepareRefillVisionWindowCommit({ task, device }, basis.refill, basis.valve, { commit_id: draft.commit_id,
-      operation_id: draft.correlation.operation_id, dose_epoch: payload.dose_epoch, now_ms: payload.now_ms }));
+    const task = titrationEntity(entities, EntityKind.Task, binding.task_id), device = titrationEntity(entities, EntityKind.Device, binding.device_id);
+
+    const context = readyActionProgress({ task, device }, basis.refill, basis.valve);
+    const origin = checkMechanical({ task, device }, basis.refill, context);
+    return windowStep(task, device, draft, origin, [basis.refill.receipt.event_id, basis.valve.receipt.event_id],
+      refillVisionWindowSettlementKey(basis.refill.receipt.event_id));
   }
   canRecordAtomicWindow(binding_id: string, dose_epoch: string): boolean {
     return !this.retiredBindings.has(binding_id) && !this.observations.has(binding_id) && !this.epochs.has(dose_epoch);

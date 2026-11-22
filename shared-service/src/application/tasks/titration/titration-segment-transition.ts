@@ -25,20 +25,38 @@ type SegmentCurrent = Pick<TitrationSegmentInput, "task" | "device" | "now_ms">;
 const validId = createValidator(Uuid), validTime = createValidator(UnixMilliseconds);
 const resources = Object.freeze([DeviceResource.Syringe] as const);
 
+export function segmentExecutionUnit(before: TitrationSegmentContext) {
+  const { progress: actionProgress, steps } = before, { execution_identity: identity } = before.input;
+  const dependencies = before.dependencies(), success: ActiveTitrationProgress = { ...actionProgress, dose_epoch: null, active_segment: null,
+    used_steps: (BigInt(actionProgress.used_steps) + steps).toString(), reserved_steps: "0", node_index: nextPumpVersion(actionProgress.node_index), pending_unit_id: null, dependency_versions: dependencies };
+  const unit: SyringePumpUnit<ActiveTitrationProgress> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device,
+    unit_id: identity.unit_id, operation_id: identity.operation_id, node_id: actionProgress.node_id, plan_revision: actionProgress.plan_revision,
+    command: before.command, next_progress: success, dependency_versions: dependencies,
+    member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Dispense, source_id: actionProgress.transfer_progress!.source_id,
+      batch_id: actionProgress.transfer_progress!.batch_id, calibration_id: before.definition.snapshot.calibrations.SYRINGE.calibration_id,
+      calibration_version: before.definition.snapshot.calibrations.SYRINGE.version, requested_steps: before.command.params.delta_steps.toString(),
+      destination: { kind: EffectDestinationKind.Target, tube_id: before.input.window.commit.payload.binding.target_tube }, liquid_path_effect: LiquidPathEffect.Update }] });
+  return unit;
+}
+
+export function unsentSegmentDevice(prior: SegmentCurrent["device"], current: SegmentCurrent["device"]) {
+  const before = prior.value, previous = before.liquid_path;
+  const pathVersion = nextPumpVersion(current.value.liquid_path.version);
+  const skip_basis = previous.skip_basis?.liquid_path_version === previous.version && previous.invalidated_by === null
+    ? { ...previous.skip_basis, liquid_path_version: pathVersion } : previous.skip_basis;
+  const device: SegmentCurrent["device"] = { ...current, version: nextPumpVersion(current.version), value: {
+    ...before, device_state_version: nextPumpVersion(current.value.device_state_version),
+    liquid_path: { ...previous, version: pathVersion, skip_basis },
+  } };
+  return device;
+}
+
 export class TitrationSegmentReservation {
   private constructor(private readonly before: TitrationSegmentContext, readonly unit: SyringePumpUnit<ActiveTitrationProgress>, readonly reservation: PumpTransition) { Object.freeze(this); }
   readonly resources = resources;
   static create(input: TitrationSegmentInput): TitrationSegmentReservation {
-    const before = TitrationSegmentContext.create(input), { task, device, progress: actionProgress, steps } = before, { request, execution_identity: identity } = before.input;
-    const dependencies = before.dependencies(), success: ActiveTitrationProgress = { ...actionProgress, dose_epoch: null, active_segment: null,
-      used_steps: (BigInt(actionProgress.used_steps) + steps).toString(), reserved_steps: "0", node_index: nextPumpVersion(actionProgress.node_index), pending_unit_id: null, dependency_versions: dependencies };
-    const unit: SyringePumpUnit<ActiveTitrationProgress> = immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Device,
-      unit_id: identity.unit_id, operation_id: identity.operation_id, node_id: actionProgress.node_id, plan_revision: actionProgress.plan_revision,
-      command: before.command, next_progress: success, dependency_versions: dependencies,
-      member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Dispense, source_id: actionProgress.transfer_progress!.source_id,
-        batch_id: actionProgress.transfer_progress!.batch_id, calibration_id: before.definition.snapshot.calibrations.SYRINGE.calibration_id,
-        calibration_version: before.definition.snapshot.calibrations.SYRINGE.version, requested_steps: before.command.params.delta_steps.toString(),
-        destination: { kind: EffectDestinationKind.Target, tube_id: before.input.window.commit.payload.binding.target_tube }, liquid_path_effect: LiquidPathEffect.Update }] });
+    const before = TitrationSegmentContext.create(input), { task, device, progress: actionProgress, steps } = before;
+    const { request } = before.input, unit = segmentExecutionUnit(before), dependencies = unit.dependency_versions;
     const pending: ActiveTitrationProgress = { ...actionProgress, dose_epoch: null, pending_unit_id: unit.unit_id, reserved_steps: steps.toString(), dependency_versions: dependencies,
       active_segment: { request_id: request.request_id, logical_operation_id: request.logical_operation_id, operation_id: unit.operation_id,
         unit_id: unit.unit_id, dose_epoch: request.dose_epoch, reserved_steps: steps.toString(), phase: ActiveSegmentPhase.Reserved } };
@@ -61,14 +79,7 @@ export class TitrationSegmentReservation {
     const status = this.requireReserved(current, commit_id);
     requirePump(status === TaskStatus.Running);
     requirePump(validId(reserve_event_id).valid, PumpContextErrorCode.InvalidFact);
-    const before = this.before.device.value, previous = before.liquid_path;
-    const pathVersion = nextPumpVersion(current.device.value.liquid_path.version);
-    const skip_basis = previous.skip_basis?.liquid_path_version === previous.version && previous.invalidated_by === null
-      ? { ...previous.skip_basis, liquid_path_version: pathVersion } : previous.skip_basis;
-    const device: SegmentCurrent["device"] = { ...current.device, version: nextPumpVersion(current.device.version), value: {
-      ...before, device_state_version: nextPumpVersion(current.device.value.device_state_version),
-      liquid_path: { ...previous, version: pathVersion, skip_basis },
-    } };
+    const device = unsentSegmentDevice(this.before.device, current.device);
     return this.settled(current, device, 0n, [reserve_event_id], status);
   }
   private requireReserved(current: SegmentCurrent, commit_id: string) {

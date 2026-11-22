@@ -1,8 +1,9 @@
+import { knownStoppedResidue, clearedResidueDevice } from "../core/residue-device.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../../../contracts/src/common.js";
-import { CommunicationState, MotionMode } from "../../../../../contracts/src/device-results.js";
+import { MotionMode } from "../../../../../contracts/src/device-results.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
-import { PhysicalBasis, StateCertainty } from "../../../../../contracts/src/physical-state.js";
+import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
@@ -17,30 +18,30 @@ type Declaration = Omit<TitrationDispositionDraft["payload"], "operation" | "act
 function requireState(condition: boolean): asserts condition {
   if (!condition) throw new TitrationSegmentError(TitrationSegmentErrorCode.InvalidState);
 }
+function residueStage(progress: SimulationTaskEntity["value"]["progress"]) {
+  return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Residue
+    && progress.endpoint?.conclusion === TitrationConclusion.Completed && progress.dose_epoch === null && progress.active_segment === null
+    && progress.pending_unit_id === null;
+}
 function taskAwaitsResidue(task: SimulationTaskEntity): boolean {
   const { progress, status, pause, inflight_unit, cancel_intent, budgets } = task.value;
-  return status === TaskStatus.Paused && pause?.reason === PauseReason.ResidueRemaining && !pause.locked
-    && progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Residue
-    && progress.endpoint?.conclusion === TitrationConclusion.Completed && progress.dose_epoch === null && progress.active_segment === null
-    && progress.pending_unit_id === null && !inflight_unit && !cancel_intent && budgets.every(item => item.reserved_steps === "0");
-}
-function knownStoppedResidue(device: SimulationDeviceEntity): boolean {
-  const state = device.value, pump = state.resources.SYRINGE;
-  return state.comm_state === CommunicationState.Synced && state.communication_generation !== null && (state.mode === MotionMode.Idle || state.mode === MotionMode.Unarmed)
-    && state.unresolved_effects.length === 0 && state.liquid_path.knowledge === StateCertainty.Known
-    && BigInt(state.liquid_path.syringe_contents.value.volume_nl.numerator) > 0n
-    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value && pump.position.knowledge === StateCertainty.Known;
+  return status === TaskStatus.Paused && pause?.reason === PauseReason.ResidueRemaining && !pause.locked && residueStage(progress)
+    && !inflight_unit && !cancel_intent && budgets.every(item => item.reserved_steps === "0");
 }
 export function residueDispositionAvailable(task: SimulationTaskEntity, device: SimulationDeviceEntity): boolean {
   return taskAwaitsResidue(task) && knownStoppedResidue(device);
 }
-export function requireDispositionRequest(task: SimulationTaskEntity, device: SimulationDeviceEntity, declaration: Declaration["disposition"]) {
-  const { progress, plan, action_index, snapshot } = task.value, action = plan.move_list[action_index];
-  const profile = snapshot.resource_profiles.SYRINGE, position = declaration.syringe_position_steps;
+function postCleanStrokeFits(task: SimulationTaskEntity, position: number): boolean {
+  const { plan, action_index, snapshot } = task.value, action = plan.move_list[action_index];
+  const profile = snapshot.resource_profiles.SYRINGE;
   const end = position + (action?.action === ActionType.Titrate && (action.post_clean_count ?? 0) > 0 ? snapshot.actions.post_clean.aspirate.delta_steps * profile.direction : 0);
+  return position >= profile.min_position && position <= profile.max_position && end >= profile.min_position && end <= profile.max_position;
+}
+export function requireDispositionRequest(task: SimulationTaskEntity, device: SimulationDeviceEntity, declaration: Declaration["disposition"]) {
+  const { progress } = task.value;
   requireState(residueDispositionAvailable(task, device) && progress?.action === ActionType.Titrate && progress.endpoint?.event_id === declaration.endpoint_event_id
     && declaration.expected_device_state_version === device.value.device_state_version && declaration.note.trim().length > 0
-    && position >= profile.min_position && position <= profile.max_position && end >= profile.min_position && end <= profile.max_position);
+    && postCleanStrokeFits(task, declaration.syringe_position_steps));
 }
 function matchesManagementRequest(task: SimulationTaskEntity, declaration: Declaration, correlation: TitrationDispositionDraft["correlation"]): boolean {
   return (correlation.purpose === ClientPurpose.Mcp || correlation.purpose === ClientPurpose.Management)
@@ -48,22 +49,28 @@ function matchesManagementRequest(task: SimulationTaskEntity, declaration: Decla
     && declaration.expected_task_version === task.value.task_version && declaration.expected_plan_revision === task.value.plan_revision
     && declaration.pause_id === task.value.pause?.pause_id && declaration.now_ms >= Date.parse(task.value.updated_at);
 }
-export function disposeTitrationResidue(task: SimulationTaskEntity, device: SimulationDeviceEntity, declaration: Declaration,
-  commit_id: string, correlation: TitrationDispositionDraft["correlation"]): TitrationDispositionDraft {
-  const { expected_task_version, disposition, now_ms } = declaration, { progress } = task.value;
-  const path = device.value.liquid_path, pump = device.value.resources.SYRINGE;
+function verifiedSyringe(device: SimulationDeviceEntity, declaration: Declaration): boolean {
+  const { disposition, verified_device_state_version } = declaration, { value } = device;
+  return device.entity_id === declaration.device_id && value.mode === MotionMode.Idle && value.armed.value === true
+    && value.device_state_version === verified_device_state_version && verified_device_state_version >= disposition.expected_device_state_version
+    && value.resources.SYRINGE.position.value === disposition.syringe_position_steps;
+}
+export function verifiedDispositionProgress(task: SimulationTaskEntity, device: SimulationDeviceEntity, declaration: Declaration,
+  correlation: TitrationDispositionDraft["correlation"]) {
+  const { disposition } = declaration, { progress } = task.value;
   requireState(residueDispositionAvailable(task, device) && matchesManagementRequest(task, declaration, correlation)
     && progress?.action === ActionType.Titrate && !progress.completed && progress.action_id === correlation.action_id
-    && progress.endpoint?.event_id === disposition.endpoint_event_id && device.entity_id === declaration.device_id
-    && device.value.mode === MotionMode.Idle && device.value.armed.value === true && device.value.device_state_version === declaration.verified_device_state_version
-    && declaration.verified_device_state_version >= disposition.expected_device_state_version && pump.position.value === disposition.syringe_position_steps
-    && disposition.syringe_volume_ml === 0 && disposition.note.trim().length > 0
-    && path.knowledge === StateCertainty.Known);
-  const version = next(device.value.device_state_version);
-  const updatedDevice: SimulationDeviceEntity = { ...device, version: next(device.version), value: { ...device.value, device_state_version: version,
-    liquid_path: { ...path, version: next(path.version), last_source: null, skip_basis: null, evidence_ids: [...new Set([...path.evidence_ids, commit_id])],
-      syringe_contents: { ...path.syringe_contents, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [commit_id], device_state_version: version,
-        value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } } } } };
+    && progress.endpoint?.event_id === disposition.endpoint_event_id);
+  requireState(verifiedSyringe(device, declaration));
+  requireState(disposition.syringe_volume_ml === 0 && disposition.note.trim().length > 0 && device.value.liquid_path.knowledge === StateCertainty.Known);
+  return progress;
+}
+export function disposeTitrationResidue(task: SimulationTaskEntity, device: SimulationDeviceEntity, declaration: Declaration,
+  commit_id: string, correlation: TitrationDispositionDraft["correlation"]): TitrationDispositionDraft {
+  const { expected_task_version, disposition, now_ms } = declaration;
+  const progress = verifiedDispositionProgress(task, device, declaration, correlation);
+  const pump = device.value.resources.SYRINGE;
+  const updatedDevice = clearedResidueDevice(device, commit_id, next);
   const updatedTask: SimulationTaskEntity = { ...task, version: next(task.version), value: { ...task.value, status: TaskStatus.Running, pause: null,
     task_version: next(expected_task_version), progress_seq: next(task.value.progress_seq), updated_at: new Date(now_ms).toISOString(),
     progress: { ...progress, stage: TitrationStage.PostClean, node_index: next(progress.node_index),

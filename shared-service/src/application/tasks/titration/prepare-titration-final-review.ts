@@ -18,7 +18,8 @@ const validCommit = createValidator(TitrationFinalReviewStartDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition {
   if (!condition) throw new TitrationSegmentError(code);
 }
-function requireExhaustedBudget(input: Input, actionProgress: ReturnType<typeof settledVisionBasis>["actionProgress"], definition: ValidatedTaskDefinition): void {
+export function requireExhaustedBudget(input: Input, actionProgress: ReturnType<typeof settledVisionBasis>["actionProgress"], definition: ValidatedTaskDefinition): void {
+  check([actionProgress.refill_request, actionProgress.refill_stage, actionProgress.final_review, actionProgress.endpoint, actionProgress.clean_progress].every(value => value === null));
   const calibration = definition.snapshot.calibrations.SYRINGE;
   const budgets = input.task.value.budgets;
   const budget = budgets.find(entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);
@@ -33,7 +34,6 @@ export function prepareTitrationFinalReview(input: Input, saved: SavedTitrationS
   const { settled, actionProgress } = settledVisionBasis(input, saved);
   const definition = ValidatedTaskDefinition.create(input.task);
   check(definition !== undefined);
-  check([actionProgress.refill_request, actionProgress.refill_stage, actionProgress.final_review, actionProgress.endpoint, actionProgress.clean_progress].every(value => value === null));
   requireExhaustedBudget(input, actionProgress, definition);
   const { task } = input, binding = settled.commit.payload.binding;
   const start = new Date(Math.max(identity.now_ms, Date.parse(task.value.updated_at)));

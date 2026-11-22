@@ -13,7 +13,22 @@ type InspectionResult =
   | { reason: PauseReason.DeviceUnknown | PauseReason.PreconditionFailed | PauseReason.SourceUnavailable }
   | { reason: null; wholeSteps: bigint };
 
-export function inspectTransferResidue({ definition, device, action }: DropwiseInspectionContext | TitrationInspectionContext): InspectionResult {
+type InspectionInput = Pick<DropwiseInspectionContext | TitrationInspectionContext, "definition" | "device" | "action">;
+function sourceAt(definition: InspectionInput["definition"], action: InspectionInput["action"]) {
+  return findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active
+    && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
+}
+function positionsAvailable(definition: InspectionInput["definition"], action: InspectionInput["action"], source_id: string): boolean {
+  try {
+    definition.resolvePosition({ kind: TransferLocationKind.Source, source_id, depth_z: action.source.depth_z });
+    definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube });
+    return true;
+  } catch (error) {
+    if (error instanceof TransferLocationError) return false;
+    throw error;
+  }
+}
+export function inspectTransferResidue({ definition, device, action }: InspectionInput): InspectionResult {
   const path = device.value.liquid_path;
   if (path.knowledge !== StateCertainty.Known || device.value.unresolved_effects.length > 0) return { reason: PauseReason.DeviceUnknown };
 
@@ -21,16 +36,10 @@ export function inspectTransferResidue({ definition, device, action }: DropwiseI
   const numerator = BigInt(volume.numerator);
   if (numerator > BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(volume.denominator)) return { reason: PauseReason.PreconditionFailed };
 
-  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active
-    && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
+  const source = sourceAt(definition, action);
   if (source?.kind !== SourceContainerKind.Grid) return { reason: PauseReason.SourceUnavailable };
-  try {
-    definition.resolvePosition({ kind: TransferLocationKind.Source, source_id: source.source_id, depth_z: action.source.depth_z });
-    definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube });
-  } catch (error) {
-    if (error instanceof TransferLocationError) return { reason: PauseReason.PreconditionFailed };
-    throw error;
-  }
-  if (numerator > 0n && (contents.source_id !== source.source_id || contents.batch_id !== source.batch_id)) return { reason: PauseReason.PreconditionFailed };
+  if (!positionsAvailable(definition, action, source.source_id)) return { reason: PauseReason.PreconditionFailed };
+  const matchingBatch = contents.source_id === source.source_id && contents.batch_id === source.batch_id;
+  if (numerator > 0n && !matchingBatch) return { reason: PauseReason.PreconditionFailed };
   return { reason: null, wholeSteps: wholeStepsIn(volume, nominalVolumeNl(1n, definition.snapshot.calibrations.SYRINGE)) };
 }

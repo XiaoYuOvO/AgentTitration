@@ -132,6 +132,27 @@ describe("首次视觉窗口持久化", () => {
     observation.session.release(visionBindingId); next.session.release(next.request.binding_id); stale.session.release(stale.request.binding_id);
   });
 
+  it("窗口在排队的就绪事实刷盘后读取该事实并发布一次", async () => {
+    const env = await restoreVisionObservationJournal(runtimes[0]!.seed);
+    const active = createVisionObservationSession(env, visionBindingId);
+    await active.session.prepare(active.request);
+    const entered = visionObservationGate(), released = visionObservationGate();
+    env.files.beforeSync = async () => { entered.release(); await released.promise; };
+    const ready = env.writer.recordVisionReady(active.session, visionBindingId);
+    try {
+      await Promise.race([entered.promise, ready.then(() => { throw new Error("Ready observation did not reach sync."); })]);
+      const identity = visionWindowIdentity(), queued = env.writer.openVisionWindow(active.session, visionBindingId, identity);
+      expect(env.writer.readVisionReady(visionBindingId)).toBeNull();
+      released.release();
+      const observation = await ready, window = await queued;
+      expect(observation.status).toBe(WriteStatus.Durable);
+      expect(window.status).toBe(WriteStatus.Durable);
+      if (observation.status !== WriteStatus.Durable) throw new Error("Durable observation required.");
+      expect(env.writer.readVisionWindow(identity.commit_id)?.commit.input_event_ids).toEqual([observation.receipt.event_id]);
+      expectReplay(env);
+    } finally { released.release(); await ready; active.session.release(visionBindingId); }
+  });
+
   it("队列等待期间释放、断开或实体快照过期均在追加窗口前拒绝", async () => {
     type Active = ReturnType<typeof createVisionObservationSession>;
     const invalidations: ((active: Active, stale: () => void) => void)[] = [

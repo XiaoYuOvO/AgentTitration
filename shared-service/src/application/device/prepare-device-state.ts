@@ -458,13 +458,18 @@ function matches<K extends StateKind>(kind: K, command: NativeCommandDescription
 export function deviceStateCommandMatches(command: NativeCommandDescription, observation: DeviceStateObservation, current: SimulationDevice): boolean {
   return matches(observation.kind, command, observation, current);
 }
-export function prepareDeviceStateCommit(input: DeviceStatePreparation): DeviceStateDraft {
-  const context = DeviceStateContext.create(input), { device, evidence, commit_id } = context.input, fact = evidence.fact;
+export function observedDeviceState(input: DeviceStatePreparation) {
+  const context = DeviceStateContext.create(input), { device, evidence } = context.input, fact = evidence.fact;
   const replacement = { ...device, version: device.version + 1, value: project(fact.observation.kind, fact.observation, context) };
   requireState(validateDevice(replacement).valid);
+  return { replacement, resource: resource(fact.observation.kind, fact.observation) };
+}
+export function prepareDeviceStateCommit(input: DeviceStatePreparation, operation = DeviceStateOperation.Observe, projection = observedDeviceState(input)): DeviceStateDraft {
+  const { commit_id, device, evidence } = input, { fact } = evidence, { resource, replacement } = projection;
+  const kind = operation === DeviceStateOperation.ConfirmPumpStop ? { operation, resource: DeviceResource.System as const } : { operation, resource };
   return { event_type: JournalEventType.DeviceStateCommitted, commit_id,
     correlation: { operation_id: fact.operation_id, communication_generation: fact.observed_communication_generation, pico_request_id: fact.pico_request_id },
-    payload: { operation: DeviceStateOperation.Observe, mock: true, resource: resource(fact.observation.kind, fact.observation),
+    payload: { ...kind, mock: true,
       service_instance_id: fact.originating_service_instance_id, communication_generation: fact.observed_communication_generation },
     input_event_ids: [evidence.event_id], settlement_keys: [],
     changes: [{ entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: device.version, replacement }] };

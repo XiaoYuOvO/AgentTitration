@@ -44,7 +44,7 @@ function sameBinding(task: SimulationTaskEntity, device: SimulationDeviceEntity,
     && progress.vision_session_id === binding.vision_session_id && task.value.plan_revision === binding.plan_revision
     && progress.plan_revision === binding.plan_revision;
 }
-function unavailablePause(task: SimulationTaskEntity, progress: ActiveTitrationProgress, pause_id: string): { pause: TaskPause; stage: TitrationStage } {
+export function unavailablePause(task: SimulationTaskEntity, progress: ActiveTitrationProgress, pause_id: string): { pause: TaskPause; stage: TitrationStage } {
   const calibration = task.value.snapshot.calibrations.SYRINGE;
   const exhausted = remainingBudgetSteps(BigInt(progress.budget_nl), BigInt(progress.used_steps), 0n, calibration)
     < quantizeVolumeNl(minimumRequestNl(calibration), calibration);
@@ -56,13 +56,22 @@ function unavailablePause(task: SimulationTaskEntity, progress: ActiveTitrationP
       required_items: [{ kind: TaskRequirementKind.VisionReady, vision_session_id: progress.vision_session_id }] } };
 }
 
-export function recordTitrationVisionControl(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow,
-  input: TitrationVisionControlInput): TitrationVisionControlDraft | null {
+export function visionControlProgress(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow,
+  input: TitrationVisionControlInput) {
   const { binding, dose_epoch } = window.commit.payload, { value } = task, { progress } = value;
-  const { control, pause_id, now_ms } = input, completed = control.kind === VisionRunControlKind.Completed;
+  const { control, pause_id } = input, completed = control.kind === VisionRunControlKind.Completed;
   if (progress?.action !== ActionType.Titrate || progress.completed || !sameBinding(task, device, progress, binding)
     || !atControlBoundary(task, progress, dose_epoch, completed) || !stableDevice(device.value)
     || completed !== (pause_id === null)) return null;
+  return progress;
+}
+
+export function recordTitrationVisionControl(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow,
+  input: TitrationVisionControlInput): TitrationVisionControlDraft | null {
+  const { binding } = window.commit.payload, { value } = task;
+  const { control, pause_id, now_ms } = input, completed = control.kind === VisionRunControlKind.Completed;
+  const progress = visionControlProgress(task, device, window, input);
+  if (!progress) return null;
   const endpoint = completed ? { conclusion: TitrationConclusion.Completed, event_id: input.commit_id,
     vision_session_id: binding.vision_session_id, plan_revision: binding.plan_revision, binding_id: binding.binding_id } : null;
   const { pause, stage } = pause_id === null ? { pause: null, stage: TitrationStage.Residue } : unavailablePause(task, progress, pause_id);

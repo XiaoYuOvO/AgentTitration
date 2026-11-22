@@ -27,7 +27,7 @@ export type TitrationRefillPreparation = Readonly<{ operation: TitrationRefillOp
   inventory_id: string; expected_inventory_version: number; now_ms: number;
   changes: readonly [Extract<SimulationEntityChange, { entity_kind: EntityKind.Task }>] }>;
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
-function selection(input: TitrationRefillInput, context: TitrationSegmentRequestContext) {
+export function refillSelection(input: TitrationRefillInput, context: TitrationSegmentRequestContext) {
   const { definition, device, path, action } = context, source = titrationIntakeSource(definition, action);
   requireTitrationIntakeDevice(device); const position = requireTitrationIntakePump(device, definition), valve = definition.snapshot.actions.transfer_valve;
   check(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
@@ -47,7 +47,7 @@ export function prepareTitrationRefill(input: TitrationRefillInput, transfer_nod
   const context = TitrationSegmentRequestContext.create(input), { task, device, progress: actionProgress, definition } = context;
   check(context.remaining === null);
   check(validId(transfer_node_id).valid && transfer_node_id !== actionProgress.node_id && transfer_node_id !== actionProgress.transfer_progress?.node_id, Code.InvalidIdentity);
-  const { source, inventory, selected } = selection(input, context), calibration = definition.snapshot.calibrations.SYRINGE;
+  const { source, inventory, selected } = refillSelection(input, context), calibration = definition.snapshot.calibrations.SYRINGE;
   const dependencies = intakeDependencyVersions(device, [{ source_id: source.source_id, batch_id: source.batch_id, source_version: source.version,
     inventory_id: inventory.entity_id, inventory_version: inventory.version }]);
   const request = context.input.request, progress = { ...actionProgress, stage: TitrationStage.Refill, dose_epoch: null, node_index: next(actionProgress.node_index),

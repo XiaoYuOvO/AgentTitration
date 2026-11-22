@@ -1,3 +1,4 @@
+import { rehashVisionWindowRecord } from "../fixtures/vision-window.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { EntityKind } from "../../../contracts/src/common.js";
@@ -110,6 +111,15 @@ describe("模拟会话液路重置声明", () => {
     const forged = prepareSimulationLiquidReset({ ...current, unfinished_task_ids: [], inventories: [] });
     expect((await env.writer.commit(forged)).status).toBe(WriteStatus.Rejected); expect(views(env)).toEqual(before); expect(env.files.bytes).toEqual(bytes); expectReplayReject(env, forged);
   });
+  it("重算哈希后仍拒绝与模拟液路重置声明不一致的日志事件身份", async () => {
+    const env = await setup(), candidate = prepareSimulationLiquidReset(input(env)), source = replay(env);
+    const record = JSON.parse(Buffer.from(encoded(env, candidate).bytes).toString("utf8"));
+    record.event_id = randomUUID();
+    const prior = source.status().last_verified_boundary;
+    expect(() => source.consumeLine(rehashVisionWindowRecord(record), env.segment)).toThrow();
+    expect(source.status().last_verified_boundary).toEqual(prior);
+  });
+
   it("版本、内容、依据及关联篡改在写入器和合法哈希重放均拒绝", async () => {
     const env = await setup(), draft = prepareSimulationLiquidReset(input(env)), before = views(env), bytes = Buffer.from(env.files.bytes);
     const mutations = [(copy: SimulationLiquidResetDraft) => Reflect.set(copy.changes[0].replacement.value.liquid_path.syringe_contents.value!.volume_nl, "numerator", "1"),

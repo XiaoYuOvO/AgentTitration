@@ -17,7 +17,7 @@ import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
 type Identity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
 const validate = createValidator(TitrationVisionWindowPauseDraftSchema);
 
-function confirmedStop(device: SimulationDeviceEntity): boolean {
+export function confirmedStop(device: SimulationDeviceEntity): boolean {
   const { mode, armed, resources } = device.value;
   const stopped = resources.SYRINGE.stopped;
   return mode === MotionMode.Hold && armed.knowledge === StateCertainty.Known && !armed.value
@@ -25,12 +25,19 @@ function confirmedStop(device: SimulationDeviceEntity): boolean {
     && sameValue(armed.evidence_ids, stopped.evidence_ids);
 }
 
-export function pauseTitrationVisionWindow(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow,
-  identity: Identity): TitrationVisionWindowPauseDraft | null {
-  const current = task.value, progress = current.progress, { binding, dose_epoch } = window.commit.payload;
+export function lostWindowProgress(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow, now_ms: number) {
+  const { binding, dose_epoch } = window.commit.payload, current = task.value, progress = current.progress;
   if (!matchesPublishedEntity(task, window.commit.changes[0].replacement) || current.status !== TaskStatus.Running || current.inflight_unit !== null
     || progress?.action !== ActionType.Titrate || progress.stage !== TitrationStage.Vision || progress.dose_epoch !== dose_epoch
-    || device.entity_id !== binding.device_id || identity.now_ms < Date.parse(current.updated_at)) return null;
+    || device.entity_id !== binding.device_id || now_ms < Date.parse(current.updated_at)) return null;
+  return progress;
+}
+
+export function pauseTitrationVisionWindow(task: SimulationTaskEntity, device: SimulationDeviceEntity, window: SavedVisionWindow,
+  identity: Identity): TitrationVisionWindowPauseDraft | null {
+  const progress = lostWindowProgress(task, device, window, identity.now_ms);
+  if (!progress) return null;
+  const { binding } = window.commit.payload, current = task.value;
   const stopped = confirmedStop(device);
   const pause = { pause_id: identity.pause_id, action_id: binding.action_id, reconciliation_id: null, allowed_operations: [],
     required_items: stopped ? [{ kind: TaskRequirementKind.VisionReady, vision_session_id: binding.vision_session_id }] : [],

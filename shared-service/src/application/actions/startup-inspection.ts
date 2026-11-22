@@ -31,13 +31,17 @@ export function startupDependenciesReady(device: StartupInspectionContext["devic
     && (!resources.includes(DeviceResource.Syringe) || device.capabilities.VALVE.value === true)
     && (!resources.includes(DeviceResource.Water) || device.capabilities.PAR_SYRINGE_WATER.value === true);
 }
+type StartupResources = Pick<StartupInspectionContext, "definition" | "device" | "progress" | "required_resources">;
+function motionEnabled(device: StartupResources["device"]["value"]): boolean {
+  return device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.protocol_state_version !== null
+    && device.mode === MotionMode.Idle && device.armed.knowledge === StateCertainty.Known && device.armed.value;
+}
 class StartupReadyContext {
-  private constructor(private readonly context: StartupInspectionContext) {}
-  static create(context: StartupInspectionContext, legacy: boolean): StartupReadyContext | null {
+  private constructor(private readonly context: StartupResources) {}
+  static create(context: StartupResources, legacy: boolean): StartupReadyContext | null {
     const device = context.device.value, resources = context.required_resources;
     if (!legacy && resources.length === 0) return new StartupReadyContext(context);
-    if (device.comm_state !== CommunicationState.Synced || device.communication_generation === null || device.protocol_state_version === null
-      || device.mode !== MotionMode.Idle || device.armed.knowledge !== StateCertainty.Known || device.armed.value !== true) return null;
+    if (!motionEnabled(device)) return null;
     if (!resources.every(resource => startupResourceReady(device, context.definition.snapshot, resource))) return null;
     if (!startupDependenciesReady(device, resources)) return null;
     if (!legacy && resources.some(resource => device.board_enables?.[context.definition.snapshot.resource_profiles[resource].board]?.generation !== device.communication_generation)) return null;
@@ -58,9 +62,12 @@ function pause(context: StartupInspectionContext, locked: boolean): StartupInspe
   const state = locked ? { reason: PauseReason.DeviceUnknown, locked: true } as const : { reason: PauseReason.DeviceNotReady, locked: false } as const;
   return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: context.progress, ...state });
 }
+export function startupReadiness(context: StartupResources, legacy: boolean) {
+  if (context.device.value.unresolved_effects.length > 0 || (!legacy && (context.device.value.mode === MotionMode.Hold || context.device.value.mode === MotionMode.Fault))) return PauseReason.DeviceUnknown;
+  return StartupReadyContext.create(context, legacy) ?? PauseReason.DeviceNotReady;
+}
 export function inspectStartup(input: StartupInspectionInput, fixed?: ValidatedTaskDefinition, legacy = false): StartupInspectionDecision {
   const context = StartupInspectionContext.create(input, fixed);
-  if (context.device.value.unresolved_effects.length > 0 || (!legacy && (context.device.value.mode === MotionMode.Hold || context.device.value.mode === MotionMode.Fault))) return pause(context, true);
-  const ready = StartupReadyContext.create(context, legacy);
-  return ready === null ? pause(context, false) : immutableCopy({ kind: StartupInspectionDecisionKind.Ready, next_progress: ready.complete() });
+  const ready = startupReadiness(context, legacy);
+  return typeof ready === "string" ? pause(context, ready === PauseReason.DeviceUnknown) : immutableCopy({ kind: StartupInspectionDecisionKind.Ready, next_progress: ready.complete() });
 }

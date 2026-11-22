@@ -28,11 +28,14 @@ function readyPump(current: SimulationDeviceEntity["value"]) {
     && pump.reference.knowledge === StateCertainty.Known && pump.reference.value === ReferenceKind.Manual
     && pump.position.knowledge === StateCertainty.Known && pump.position.value === 0 && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value);
 }
-function ready(input: SimulationLiquidResetInput) {
+function requireIdleSimulation(current: SimulationDeviceEntity["value"], generation: string): void {
+  check(current.mock && current.device_mode === DeviceMode.Simulated && !current.hardware_verified && current.comm_state === CommunicationState.Synced
+    && current.communication_generation === generation && current.mode === MotionMode.Idle);
+}
+export function readySimulationLiquidPath(input: Pick<SimulationLiquidResetInput, "device" | "inventories" | "communication_generation" | "unfinished_task_ids">) {
   check(validDevice(input.device).valid && input.inventories.every(entry => validInventory(entry).valid), SimulationLiquidResetCode.InvalidState);
   const current = input.device.value, path = current.liquid_path;
-  check(current.mock && current.device_mode === DeviceMode.Simulated && !current.hardware_verified && current.comm_state === CommunicationState.Synced
-    && current.communication_generation === input.communication_generation && current.mode === MotionMode.Idle);
+  requireIdleSimulation(current, input.communication_generation);
   check(current.armed.knowledge === StateCertainty.Known && current.armed.value && current.unresolved_effects.length === 0 && input.unfinished_task_ids.length === 0);
   readyPump(current);
   check(path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known);
@@ -40,7 +43,7 @@ function ready(input: SimulationLiquidResetInput) {
   return { valve_version: path.valve.valve_version, output_us: path.valve.output_us };
 }
 export function prepareSimulationLiquidReset(source: SimulationLiquidResetInput): SimulationLiquidResetDraft {
-  const input = immutableCopy(source), valve = ready(input);
+  const input = immutableCopy(source), valve = readySimulationLiquidPath(input);
   const { device } = input, current = device.value, previous = current.liquid_path, version = next(current.device_state_version);
   const replacement: SimulationDeviceEntity = { ...device, version: next(device.version), value: { ...current, device_state_version: version,
     liquid_path: { ...previous, version: next(previous.version), knowledge: StateCertainty.Known, valve,

@@ -35,14 +35,19 @@ function requireBudgetPause({ task, device }: Current, input: TitrationBudgetRev
   return pause;
 }
 
-function pausedTitration(current: Current, input: TitrationBudgetRevisionInput, identity: Identity) {
-  const pause = requireBudgetPause(current, input, identity);
-  const { progress, action_index, action_ids, plan_revision, plan } = current.task.value;
+function finalReviewAction(task: SimulationTaskEntity) {
+  const { progress, action_index, action_ids, plan_revision, plan } = task.value;
   const action = plan.move_list[action_index];
   check(action?.action === ActionType.Titrate && progress?.action === ActionType.Titrate && !progress.completed
     && progress.stage === TitrationStage.FinalReview && progress.endpoint === null);
-  check(progress.action_id === action_ids[action_index] && pause.action_id === progress.action_id
+  check(progress.action_id === action_ids[action_index]
     && progress.action_index === action_index && progress.plan_revision === plan_revision);
+  return { action, progress };
+}
+export function pausedTitration(current: Current, input: TitrationBudgetRevisionInput, identity: Identity) {
+  const pause = requireBudgetPause(current, input, identity);
+  const { action, progress } = finalReviewAction(current.task);
+  check(pause.action_id === progress.action_id);
   check(progress.dose_epoch === null && progress.active_segment === null && progress.pending_unit_id === null
     && progress.reserved_steps === "0" && progress.refill_request === null);
   return { action, progress };
@@ -66,7 +71,7 @@ function followingBudget(task: SimulationTaskEntity, tube: number): bigint {
   }, 0n);
 }
 
-function revisedVolume(task: SimulationTaskEntity, input: TitrationBudgetRevisionInput, context: ReturnType<typeof pausedTitration>) {
+export function revisedVolume(task: SimulationTaskEntity, input: TitrationBudgetRevisionInput, context: ReturnType<typeof pausedTitration>) {
   const { budget, calibration } = budgetFor(task, context.progress), tube = context.action.target_tube;
   const target = findUnique(task.value.snapshot.layout.targets, entry => entry.tube_id === tube);
   check(target !== undefined);

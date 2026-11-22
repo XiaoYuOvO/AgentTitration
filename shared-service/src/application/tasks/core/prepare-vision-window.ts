@@ -12,13 +12,17 @@ import type { TitrationVisionInput } from "../../actions/titration-vision-contex
 
 const validCommit = createValidator(InitialVisionWindowDraftSchema);
 const next = versionIncrement(valid => requireVision(valid, Code.InvalidInput));
+export function initialReadinessMatches(ready: SavedVisionReady["ready"], binding: SavedVisionReady["ready"]["binding"]): boolean {
+  const origin = ready.binding;
+  return ready.camera_ready && ready.model_ready && sameVisionScope(binding, origin) && origin.task_version <= binding.task_version
+    && (origin.task_version === binding.task_version ? origin.progress_seq === binding.progress_seq && origin.device_version === binding.device_version
+      : origin.progress_seq < binding.progress_seq && origin.device_version < binding.device_version);
+}
 export function prepareVisionWindowCommit(input: TitrationVisionInput, saved: SavedVisionReady, identity: VisionWindowIdentity): InitialVisionWindowDraft {
   requireVision(input.task.value.status === TaskStatus.Running);
   const context = TitrationVisionContext.create(input), ready = saved.ready, origin = ready.binding;
   const binding = context.binding(origin.service_instance_id, origin.binding_id, origin.connection_id);
-  requireVision(ready.camera_ready && ready.model_ready && sameVisionScope(binding, origin) && origin.task_version <= binding.task_version
-    && (origin.task_version === binding.task_version ? origin.progress_seq === binding.progress_seq && origin.device_version === binding.device_version
-      : origin.progress_seq < binding.progress_seq && origin.device_version < binding.device_version), Code.InvalidState);
+  requireVision(initialReadinessMatches(ready, binding), Code.InvalidState);
   const date = new Date(Math.max(identity.now_ms, Date.parse(context.task.value.updated_at))); requireVision(Number.isFinite(date.getTime()), Code.InvalidInput);
   const task = context.task, replacement = { ...task, version: next(task.version), value: { ...task.value,
     task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq), updated_at: date.toISOString(),

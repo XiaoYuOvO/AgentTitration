@@ -24,13 +24,13 @@ export type TitrationInspectionCommitIdentity = Readonly<{
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationInspectionError(); }
 const next = versionIncrement(check);
 const validCommit = createValidator(TitrationInspectionDraftSchema);
-function runningTask(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, identity: TitrationInspectionCommitIdentity, now: string): SimulationTaskEntity {
+export function inspectionStartProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, identity: Pick<TitrationInspectionCommitIdentity, "parent_node_id" | "vision_session_id">) {
   const value = task.value;
   requireInspectionStart(value, check);
   const progress = initialTitrationProgress(definition, { action_id: definition.action_ids[value.action_index]!, action_index: value.action_index,
     node_id: identity.parent_node_id, vision_session_id: identity.vision_session_id }, value.plan_revision);
   check(value.progress === null || sameValue(value.progress, progress));
-  return { ...task, value: { ...value, status: TaskStatus.Running, started_at: value.started_at ?? now, progress } };
+  return progress;
 }
 function pause(decision: Extract<TitrationInspectionDecision, { kind: ActionDecisionKind.Pause }>, pause_id: string): TaskPause {
   const fields = { pause_id, action_id: decision.next_progress.action_id, reason: decision.reason, required_items: [], reconciliation_id: null };
@@ -40,7 +40,8 @@ function pause(decision: Extract<TitrationInspectionDecision, { kind: ActionDeci
 export function prepareTitrationInspectionCommit(input: TitrationInspectionCommitInput, identity: TitrationInspectionCommitIdentity): TitrationInspectionDraft {
   const captured = ValidatedTaskDefinition.capture(input.task); check(captured !== undefined);
   const { definition, task } = captured;
-  const now = inspectionTimestamp(task, input.now_ms, check), running = runningTask(task, definition, identity, now);
+  const now = inspectionTimestamp(task, input.now_ms, check), progress = inspectionStartProgress(task, definition, identity);
+  const running = { ...task, value: { ...task.value, status: TaskStatus.Running, started_at: task.value.started_at ?? now, progress } };
   const decision = inspectTitration({ task: running, device: input.device }, definition), paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validCommit({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,

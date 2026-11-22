@@ -4,7 +4,7 @@ import { ActionDecisionKind } from "../../../../../contracts/src/action-decision
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
-import { TaskAllowedOperation, TaskStatus } from "../../../../../contracts/src/task-state.js";
+import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
@@ -16,19 +16,23 @@ import type { StartupInspectionDecision } from "../../actions/startup-inspection
 
 export type StartupInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; pause_id: string; correlation: Correlation }>;
 const validCommit = createValidator(StartupInspectionDraftSchema);
-function pause(decision: Extract<StartupInspectionDecision, { kind: ActionDecisionKind.Pause }>, pause_id: string): TaskPause {
-  const fields = { pause_id, action_id: decision.next_progress.action_id, reason: decision.reason, required_items: [], reconciliation_id: null };
-  return decision.locked ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
+export function startupPause(action_id: string, reason: PauseReason.DeviceNotReady | PauseReason.DeviceUnknown, pause_id: string): TaskPause {
+  const fields = { pause_id, action_id, reason, required_items: [], reconciliation_id: null };
+  return reason === PauseReason.DeviceUnknown ? { ...fields, locked: true, allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] }
     : { ...fields, locked: false, allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
+}
+function inspectionFields(task: StartupTaskContext["task"], decision: StartupInspectionDecision, pause_id: string, now: string) {
+  const paused = decision.kind === ActionDecisionKind.Pause ? startupPause(decision.next_progress.action_id, decision.reason, pause_id) : null;
+  const result = decision.kind === ActionDecisionKind.Pause ? null : { schema_version: 1, completed_at: now, progress: decision.next_progress, evidence_ids: [] };
+  const last = task.value.plan.move_list.length === 1, action_index = paused === null && !last ? 1 : 0;
+  const progress = paused === null && !last ? null : decision.next_progress;
+  const progressed = action_index !== task.value.action_index || !sameValue(progress, task.value.progress);
+  return { paused, result, last, action_index, progress, progressed };
 }
 export function prepareStartupInspectionCommit(input: StartupInspectionInput, identity: StartupInspectionCommitIdentity, legacy = false): StartupInspectionDraft {
   const { definition, task, running, now } = StartupTaskContext.create(input, identity.parent_node_id);
   const decision = inspectStartup({ task: running, device: input.device, now_ms: input.now_ms }, definition, legacy);
-  const paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
-  const result = decision.kind === ActionDecisionKind.Pause ? null : { schema_version: 1, completed_at: now, progress: decision.next_progress, evidence_ids: [] };
-  const last = definition.plan.move_list.length === 1, action_index = paused === null && !last ? 1 : 0;
-  const progress = paused === null && !last ? null : decision.next_progress;
-  const progressed = action_index !== task.value.action_index || !sameValue(progress, task.value.progress);
+  const { paused, result, last, action_index, progress, progressed } = inspectionFields(task, decision, identity.pause_id, now);
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validCommit({ event_type: JournalEventType.StartupLifecycleCommitted, commit_id: identity.commit_id,
     correlation: { ...trace, task_id: task.entity_id, action_id: decision.next_progress.action_id, operation_id: identity.operation_id }, input_event_ids: [], settlement_keys: [],

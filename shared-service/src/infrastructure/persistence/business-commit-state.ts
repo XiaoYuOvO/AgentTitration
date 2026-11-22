@@ -36,10 +36,10 @@ import { titrationLifecycleMatches } from "./business-titration-lifecycle-matchi
 import { titrationControlMatches } from "./business-titration-control-matching.js";
 import { waterControlMatches } from "./business-water-control-matching.js";
 import { deviceBoundaryControlMatches } from "./business-shake-control-matching.js";
-import { prepareTitrationBudgetRevision } from "../../application/tasks/titration/titration-budget-revision.js";
-import { isAtomicBudgetRevision, prepareAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/core/prepare-atomic-budget-revision.js";
+import { matchesBudgetChanges } from "./business-budget-revision.js";
+import { isAtomicBudgetRevision, projectAtomicBudgetWindow } from "../../application/tasks/core/prepare-atomic-budget-revision.js";
 import type { TitrationBudgetRevisionDraft } from "../../../../contracts/src/titration-budget-revision.js";
-import { immutableCopy, sameValue } from "../../domain/collections.js";
+import { immutableCopy } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { StartupLifecycleLedger } from "./business-startup-lifecycle-ledger.js";
 import { TitrationVisionState } from "./vision-ready-ledger.js";
@@ -51,6 +51,7 @@ import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
 import { isConfirmedTitrationEndpoint, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { SavedTitrationEndpoint, TitrationFinalReviewStartDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
+import { isTitrationRefill } from "../../application/tasks/titration/titration-refill-commit.js";
 import { isTitrationSegmentEffect } from "../../application/tasks/titration/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
@@ -376,22 +377,64 @@ export class BusinessCommitState {
   }
 
   prepare(snapshot: CommitSnapshot): PreparedBusinessCommit | CommitRejection | AlreadyCommitted {
-    const prior = this.lookupPriorCommit(snapshot);
-    if (prior) return prior;
+    return this.preparePublication(snapshot, draft => this.conflicts[draft.event_type](draft));
+  }
+
+  prepareCalculated(snapshot: CommitSnapshot): PreparedBusinessCommit | CommitRejection | AlreadyCommitted {
+    return this.preparePublication(snapshot, draft => this.calculatedConflict(draft));
+  }
+
+  private calculatedConflict(draft: SimulationBusinessDraft): CommitRejection | null {
+    if (draft.event_type === JournalEventType.VisionContextCommitted && this.visionLedger.hasEpoch(draft.payload.dose_epoch))
+      return reject(WriteRejectionCode.IdentityConflict, "Dose epoch is already registered.");
+    if (draft.event_type === JournalEventType.BudgetRevisionCommitted && draft.payload.resume) {
+      const { ready, dose_epoch } = draft.payload.resume;
+      if (!this.visionLedger.canRecordAtomicWindow(ready.binding.binding_id, dose_epoch))
+        return reject(WriteRejectionCode.IdentityConflict, "Vision binding or dose epoch is already registered.");
+    }
+    return this.requestConflict(draft);
+  }
+
+  private requestConflict(draft: SimulationBusinessDraft): CommitRejection | null {
+    if (isTitrationSegmentEffect(draft) || isTitrationRefill(draft)) {
+      const { request, window_commit_id } = draft.payload;
+      if (this.inflightTasks.size || this.refillLedger.hasRequest(request.request_id) || this.segmentLedger.hasRequest(request.request_id))
+        return reject(WriteRejectionCode.IdentityConflict, "Task unit or request is already registered.");
+      if (this.segmentLedger.reserveConflict(window_commit_id, draft.correlation.operation_id) || this.refillLedger.hasWindow(window_commit_id))
+        return reject(WriteRejectionCode.IdentityConflict, "Vision window or operation has already been used.");
+    }
+    return null;
+  }
+
+  private preparePublication(snapshot: CommitSnapshot, check: (draft: SimulationBusinessDraft) => CommitRejection | null): PreparedBusinessCommit | CommitRejection | AlreadyCommitted {
+    const verified = this.verifyChanges(snapshot, check);
+    if (!("replacements" in verified)) return verified;
     const { draft } = snapshot;
-    const rejection = this.settlementConflict(draft) ?? this.replacementConflict(draft)
-      ?? this.dependencyConflict(draft) ?? this.conflicts[draft.event_type](draft) ?? this.versionConflict(draft);
-    if (rejection) return rejection;
-    const replacements = this.prepareReplacements(snapshot);
-    if (!replacements) return reject(WriteRejectionCode.Validation, "Task replacement conflicts with its fixed definition.");
-    const before = isNativeEffect(draft)
-      && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
     const { event_type, correlation, payload, commit_id, input_event_ids, settlement_keys, changes } = draft;
     return {
       status: BusinessCommitPreparationStatus.Ready, record_identity: snapshot.record_identity,
       record_draft: { event_type, correlation, payload: { ...payload, commit_id, input_event_ids, settlement_keys, changes } },
-      publish: (receipt) => this.applyCommit(snapshot, receipt, before, replacements),
+      publish: (receipt) => this.applyCommit(snapshot, receipt, verified.before, verified.replacements),
     };
+  }
+
+  replay(snapshot: CommitSnapshot, receipt: DurableReceipt): CommitRejection | null {
+    const verified = this.verifyChanges(snapshot, draft => this.conflicts[draft.event_type](draft));
+    if (!("replacements" in verified)) return verified.status === WriteStatus.AlreadyCommitted ? null : verified;
+    this.applyCommit(snapshot, receipt, verified.before, verified.replacements);
+    return null;
+  }
+
+  private verifyChanges(snapshot: CommitSnapshot, check: (draft: SimulationBusinessDraft) => CommitRejection | null) {
+    const { draft } = snapshot;
+    const conflict = this.lookupPriorCommit(snapshot) ?? this.settlementConflict(draft)
+      ?? this.replacementConflict(draft) ?? this.dependencyConflict(draft)
+      ?? this.versionConflict(draft) ?? check(draft);
+    if (conflict) return conflict;
+    const replacements = this.prepareReplacements(snapshot);
+    if (!replacements) return reject(WriteRejectionCode.Validation, "Task replacement conflicts with its fixed definition.");
+    const before = isNativeEffect(draft) && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
+    return { before, replacements };
   }
 
   lookupPriorCommit({ draft, content_hash }: CommitSnapshot): CommitRejection | AlreadyCommitted | null {
@@ -477,24 +520,23 @@ export class BusinessCommitState {
     return null;
   }
   private budgetRevisionMatches(draft: TitrationBudgetRevisionDraft): boolean {
-    const { input, device_id, expected_device_version, new_pause_id, now_ms } = draft.payload;
+    const { input, device_id, expected_device_version } = draft.payload;
     const task = this.tasks.get(input.task_id), device = this.devices.get(device_id);
     const binding = this.visionLedger.readLatest(input.task_id)?.ready.binding;
-    if (!task || !device || device.version !== expected_device_version || binding?.device_id !== device_id
-      || binding.action_id !== draft.correlation.action_id || binding.plan_revision !== input.expected_plan_revision) return false;
-    const { purpose, session_id, request_id, operation_id } = draft.correlation;
-    const identity = { purpose, session_id, request_id, operation_id, commit_id: draft.commit_id, new_pause_id, now_ms };
+    if (!task || !device || device.version !== expected_device_version) return false;
+    if (!this.revisionBindingMatches(draft, binding)) return false;
     try {
       const resume = draft.payload.resume;
-      if (resume) {
-        return this.visionLedger.canRecordAtomicWindow(resume.ready.binding.binding_id, resume.dose_epoch)
-          && sameValue(draft, prepareAtomicBudgetRevision({ task, device }, input, { ...identity, dose_epoch: resume.dose_epoch }, resume.ready));
-      }
-      return sameValue(draft, prepareTitrationBudgetRevision({ task, device }, input, identity));
+      if (resume && !this.visionLedger.canRecordAtomicWindow(resume.ready.binding.binding_id, resume.dose_epoch)) return false;
+      return matchesBudgetChanges(task, device, draft);
     } catch (error) {
       if (error instanceof TitrationSegmentError) return false;
       throw error;
     }
+  }
+  private revisionBindingMatches(draft: TitrationBudgetRevisionDraft, binding: NonNullable<ReturnType<TitrationVisionState["readLatest"]>>["ready"]["binding"] | undefined) {
+    return binding?.device_id === draft.payload.device_id && binding.action_id === draft.correlation.action_id
+      && binding.plan_revision === draft.payload.input.expected_plan_revision;
   }
   private effectConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     if (isDeviceEffect(draft) && !effectMatches({ entities: this.entities, settlements: this.settlements, facts: this.operationFacts(draft.correlation.operation_id) }, draft)) {

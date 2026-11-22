@@ -11,7 +11,7 @@ function mapRecord<K extends string, V, R>(source: Readonly<Record<K, V>>, trans
   for (const key in source) result[key] = transform(source[key]);
   return result;
 }
-function resourceRecovery(resource: ResourcePhysicalState, version: number, event_id: string): ResourcePhysicalState {
+export function recoveredResource(resource: ResourcePhysicalState, version: number, event_id: string): ResourcePhysicalState {
   return { resource_version: null, counter_source: CounterSource.Unknown, reference: recoverPhysical<Exclude<ResourcePhysicalState["reference"]["value"], null>>(resource.reference, version, event_id),
     position: recoverPhysical<number>(resource.position, version, event_id), board_position: recoverPhysical<number>(resource.board_position, version, event_id),
     stopped: recoverPhysical<boolean>(resource.stopped, version, event_id) };
@@ -21,7 +21,7 @@ export function recoverDevice(entity: SimulationDeviceEntity, event_id: string, 
   return { ...entity, version: nextRecoveryVersion(entity.version), value: { ...value, device_state_version: version,
     comm_state: CommunicationState.Unsynced, communication_generation: null, protocol_state_version: null, platform_version: null, mode: null,
     armed: recoverPhysical<boolean>(value.armed, version, event_id),
-    resources: mapRecord(value.resources, resource => resourceRecovery(resource, version, event_id)),
+    resources: mapRecord(value.resources, resource => recoveredResource(resource, version, event_id)),
     capabilities: mapRecord(value.capabilities, capability => recoverPhysical<boolean>(capability, version, event_id)),
     unresolved_effects, liquid_path: { ...liquid, version: nextRecoveryVersion(liquid.version), knowledge: StateCertainty.Unknown,
       syringe_contents: recoverPhysical<Extract<SyringeContents, { knowledge: StateCertainty.Known }>["value"]>(liquid.syringe_contents, version, event_id),

@@ -46,30 +46,40 @@ function emptyStoppedPath(device: SimulationDeviceEntity) {
   check(liquid_path.knowledge === StateCertainty.Known && liquid_path.syringe_contents.value.volume_nl.numerator === "0");
   return liquid_path;
 }
-function completeDevice(device: SimulationDeviceEntity, action_id: string, event_id: string, cleaned: boolean): SimulationDeviceEntity {
+export function completeDevice(device: SimulationDeviceEntity, action_id: string, event_id: string, cleaned: boolean): SimulationDeviceEntity {
   const path = emptyStoppedPath(device), version = next(path.version);
   const skip_basis = !cleaned && path.skip_basis?.kind === CleanSkipBasisKind.SameSource ? { ...path.skip_basis, liquid_path_version: version } : null;
   return { ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),
     liquid_path: { ...path, ...(cleaned && { last_source: null, invalidated_by: null }), version, skip_basis, last_completed_action: { action: ActionType.Titrate, action_id, event_id },
       evidence_ids: [...new Set([...path.evidence_ids, event_id])] } } };
 }
-export function completeTitration({ task, device }: Current, endpoint: SavedTitrationEndpoint, lift: LiftBasis,
-  identity: TitrationCompletionIdentity): TitrationCompletionDraft {
-  check(matchesPublishedEntity(task, lift.task) && matchesPublishedEntity(device, lift.device));
-  check(endpoint.commit.payload.binding.device_id === device.entity_id && endpoint.commit.correlation.task_id === task.entity_id);
-  const actionProgress = endpointProgress(task, endpoint), definition = ValidatedTaskDefinition.create(task);
-  const action = definition?.plan.move_list[task.value.action_index];
-  check(action?.action === ActionType.Titrate && definition !== undefined);
-  const count = action.post_clean_count, clean = actionProgress.clean_progress;
+function checkCompletionClean(device: SimulationDeviceEntity, clean: ReturnType<typeof endpointProgress>["clean_progress"],
+  count: number, definition: ValidatedTaskDefinition): void {
   if (count > 0) {
     check(clean?.stage === CleanStage.Done && clean.cycle_count === count && clean.cycle_index + 1 === count && clean.pending_unit_id === null
       && clean.waste_id === definition.snapshot.actions.post_clean.waste_id);
     const target = definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: clean.waste_id });
     check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps));
   } else check(clean === null);
+}
+
+export function completionBasis({ task, device }: Current, endpoint: SavedTitrationEndpoint, lift: LiftBasis,
+  now_ms: number) {
+  check(matchesPublishedEntity(task, lift.task) && matchesPublishedEntity(device, lift.device));
+  check(endpoint.commit.payload.binding.device_id === device.entity_id && endpoint.commit.correlation.task_id === task.entity_id);
+  const actionProgress = endpointProgress(task, endpoint), definition = ValidatedTaskDefinition.create(task);
+  const action = definition?.plan.move_list[task.value.action_index];
+  check(action?.action === ActionType.Titrate && definition !== undefined);
+  const count = action.post_clean_count;
+  checkCompletionClean(device, actionProgress.clean_progress, count, definition);
   const dependencies = count > 0 ? parallelPumpDependencyVersions : intakeDependencyVersions;
   check(sameValue(actionProgress.dependency_versions, dependencies(device, actionProgress.dependency_versions.sources)));
-  check(Number.isSafeInteger(identity.now_ms) && identity.now_ms >= Date.parse(task.value.updated_at));
+  check(Number.isSafeInteger(now_ms) && now_ms >= Date.parse(task.value.updated_at));
+  return { actionProgress, dependencies, count };
+}
+export function completeTitration({ task, device }: Current, endpoint: SavedTitrationEndpoint, lift: LiftBasis,
+  identity: TitrationCompletionIdentity): TitrationCompletionDraft {
+  const { actionProgress, dependencies, count } = completionBasis({ task, device }, endpoint, lift, identity.now_ms);
   const updated_at = new Date(identity.now_ms).toISOString(), last = task.value.action_index + 1 === task.value.plan.move_list.length;
   const completedDevice = completeDevice(device, actionProgress.action_id, identity.commit_id, count > 0);
   const progress = { ...actionProgress, stage: TitrationStage.Done, completed: true, node_index: next(actionProgress.node_index),

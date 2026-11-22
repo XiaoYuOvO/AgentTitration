@@ -7,9 +7,14 @@ import type { StartupArmDraft, StartupArmReserveDraft, StartupLifecycleDraft } f
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { StartupArmReservation } from "../../application/tasks/actions/startup-arm-transition.js";
-import type { StartupArmTransition } from "../../application/tasks/actions/startup-arm-transition.js";
-import { startupArmCommit } from "../../application/tasks/actions/startup-arm-commit.js";
+import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { ActionType } from "../../../../contracts/src/plan.js";
+import { NativeOperation } from "../../../../contracts/src/device.js";
+import { matchesPublishedEntity } from "../../domain/published-entity.js";
+import { deviceBoundarySettlement } from "../../application/tasks/core/device-boundary-task-control.js";
+import { startupTaskTimestamp } from "../../application/tasks/actions/startup-task-context.js";
+import { startupArmIntent, reservedStartupDevice, settledStartupDevice, startupArmResources, type ArmUnit } from "../../application/tasks/actions/startup-arm-transition.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { startupInspectionMatches } from "./business-startup-inspection-matching.js";
 import type { DurableFact } from "./business-commit-state.js";
@@ -24,13 +29,19 @@ function before(entities: Entities, draft: StartupArmDraft): Before | undefined 
   const task = entities.get(`task/${draft.changes[0].entity_id}`), device = entities.get(`device/${draft.changes[1].entity_id}`);
   return task?.entity_kind === EntityKind.Task && device?.entity_kind === EntityKind.Device ? { task, device } : undefined;
 }
-function reservation(draft: StartupArmReserveDraft, input: Before): StartupArmReservation {
-  return StartupArmReservation.create({ ...input, preparation: draft.payload.operation === StartupLifecycleOperation.ReservePreparation, now_ms: draft.payload.now_ms, parent_node_id: draft.payload.parent_node_id, arm_node_id: draft.payload.arm_node_id,
-    execution_identity: { unit_id: draft.correlation.unit_id, operation_id: draft.correlation.operation_id } });
+const armCommands: ReadonlySet<NativeOperation> = new Set([NativeOperation.Home, NativeOperation.Arm, NativeOperation.Disarm, NativeOperation.Enable, NativeOperation.State]);
+function isStartupUnit(unit: SimulationTaskEntity["value"]["inflight_unit"]): unit is ArmUnit {
+  return unit !== null && "command" in unit && armCommands.has(unit.command.operation) && unit.next_progress.action === ActionType.Start && !unit.next_progress.completed;
 }
-function transitionMatches(transition: StartupArmTransition, draft: StartupArmDraft, nodes: StartupArmDraft["payload"]): boolean {
-  return sameValue(draft, startupArmCommit(transition, { commit_id: draft.commit_id, correlation: draft.correlation,
-    parent_node_id: nodes.parent_node_id, arm_node_id: nodes.arm_node_id, now_ms: draft.payload.now_ms }));
+function reserveChangesMatch(input: Before, draft: StartupArmReserveDraft): boolean {
+  const { context, device, execution, pending } = startupArmIntent({ ...input, preparation: draft.payload.operation === StartupLifecycleOperation.ReservePreparation,
+    now_ms: draft.payload.now_ms, parent_node_id: draft.payload.parent_node_id, arm_node_id: draft.payload.arm_node_id,
+    execution_identity: { unit_id: draft.correlation.unit_id, operation_id: draft.correlation.operation_id } });
+  const running = context.running.value;
+  return sameValue(draft.changes[0].replacement.value, { ...running, progress: pending, inflight_unit: execution, updated_at: context.now,
+    task_version: running.task_version + 1, progress_seq: running.progress_seq + 1 })
+    && sameValue(draft.changes[1].replacement, reservedStartupDevice(device, execution.command))
+    && draft.settlement_keys[0] === singleMemberSettlementKey(execution.operation_id, EffectCommitPhase.Reserve);
 }
 abstract class StartupHandler<O extends StartupLifecycleOperation> {
   abstract matches(view: View, draft: CommitMap[O]): boolean;
@@ -45,23 +56,36 @@ class ReserveArmHandler extends StartupHandler<StartupLifecycleOperation.Reserve
     const input = before(view.entities, draft);
     if (!input || draft.correlation.communication_generation !== input.device.value.communication_generation
       || draft.correlation.task_id !== input.task.entity_id || draft.correlation.action_id !== input.task.value.action_ids[input.task.value.action_index]) return false;
-    return transitionMatches(reservation(draft, input).reservation, draft, draft.payload);
+    return reserveChangesMatch(input, draft);
   }
   override published(entities: Entities, draft: StartupArmReserveDraft, receipt: DurableReceipt): Original {
     const input = before(entities, draft); if (!input) throw new Error("Published startup reservation lost its original entities.");
     return immutableCopy({ draft, before: input, receipt });
   }
 }
+type Settlement = CommitMap[StartupLifecycleOperation.SettleArm | StartupLifecycleOperation.SettlePreparation];
+function settlementIdentityMatches(original: StartupArmReserveDraft, draft: Settlement): boolean {
+  return (original.payload.operation === StartupLifecycleOperation.ReservePreparation) === (draft.payload.operation === StartupLifecycleOperation.SettlePreparation)
+    && draft.payload.parent_node_id === original.payload.parent_node_id && draft.payload.arm_node_id === original.payload.arm_node_id
+    && draft.settlement_keys[0] === singleMemberSettlementKey(draft.correlation.operation_id, EffectCommitPhase.Settle);
+}
+function settleChangesMatch(original: Original, current: Before, facts: ReadonlyMap<string, DurableFact>, draft: Settlement): boolean {
+  const [reservedTask, reservedDevice] = original.draft.changes, status = deviceBoundarySettlement(reservedTask.replacement, current.task);
+  const unit = reservedTask.replacement.value.inflight_unit;
+  if (!isStartupUnit(unit) || status === null || !matchesPublishedEntity(current.device, reservedDevice.replacement)) return false;
+  const evidence = reservedEffectEvidence(facts, draft.correlation, draft.input_event_ids[0], { commit_id: original.draft.commit_id,
+    receipt: original.receipt, snapshot: original.before.task.value.snapshot, unit, resources: startupArmResources(unit.command) });
+  if (!evidence) return false;
+  const value = current.task.value, now = startupTaskTimestamp(current.task, draft.payload.now_ms);
+  return sameValue(draft.changes[0].replacement.value, { ...value, status, progress: unit.next_progress, inflight_unit: null,
+    updated_at: now, finished_at: status === TaskStatus.Cancelled ? now : null, task_version: value.task_version + 1, progress_seq: value.progress_seq + 1 })
+    && sameValue(draft.changes[1].replacement, settledStartupDevice(original.before.device, current.device, unit, evidence.binding, evidence.saved, draft.commit_id));
+}
 class SettleArmHandler extends StartupHandler<StartupLifecycleOperation.SettleArm | StartupLifecycleOperation.SettlePreparation> {
   override matches(view: View, draft: CommitMap[StartupLifecycleOperation.SettleArm | StartupLifecycleOperation.SettlePreparation]): boolean {
     const original = view.originals.get(draft.correlation.operation_id), current = before(view.entities, draft);
     if (!original || !current || !sameMemberOwner(original.draft.correlation, draft.correlation)) return false;
-    const prepared = reservation(original.draft, original.before);
-    const evidence = reservedEffectEvidence(view.facts, draft.correlation, draft.input_event_ids[0], { commit_id: original.draft.commit_id,
-      receipt: original.receipt, snapshot: original.before.task.value.snapshot, unit: prepared.unit, resources: prepared.resources });
-    if (!evidence) return false;
-    const settled = prepared.settle({ ...current, now_ms: draft.payload.now_ms }, evidence.binding, evidence.saved, draft.commit_id);
-    return transitionMatches(settled, draft, original.draft.payload);
+    return settlementIdentityMatches(original.draft, draft) && settleChangesMatch(original, current, view.facts, draft);
   }
 }
 const handlers: { readonly [O in StartupLifecycleOperation]: StartupHandler<O> } = Object.freeze({

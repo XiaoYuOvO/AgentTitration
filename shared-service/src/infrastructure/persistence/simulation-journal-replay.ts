@@ -1,9 +1,8 @@
 import type { RetainedJournalHistory } from "./retention-archive.js";
 import type { RetentionBaseline } from "./retention-baseline.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
-import { BusinessCommitPreparationStatus, BusinessCommitState, snapshotVerifiedCommit } from "./business-commit-state.js";
+import { BusinessCommitState, snapshotVerifiedCommit } from "./business-commit-state.js";
 import { GENESIS_HASH } from "./journal-codec.js";
 import { sameValue } from "../../domain/collections.js";
 import type { RecordData } from "./journal-codec.js";
@@ -48,9 +47,13 @@ abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHand
     const { commit_id, input_event_ids, settlement_keys, changes, ...payload } = fields;
     const snapshot = snapshotVerifiedCommit({ event_type: this.event_type, correlation: record.correlation,
       commit_id, input_event_ids, settlement_keys, changes, payload } as SimulationBusinessDraft);
-    const prepared = business.prepare(snapshot);
-    if (prepared.status === BusinessCommitPreparationStatus.Ready) prepared.publish(receipt);
-    else if (prepared.status !== WriteStatus.AlreadyCommitted) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, prepared.message);
+    const identity = snapshot.record_identity;
+    if (identity && identity.event_id !== receipt.event_id)
+      throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Saved event does not match its business identity.");
+    if (identity?.previous && (identity.previous.record_seq !== receipt.record_seq - 1 || identity.previous.record_hash !== record.prev_record_hash))
+      throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Saved recovery boundary does not match the journal predecessor.");
+    const rejected = business.replay(snapshot, receipt);
+    if (rejected) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, rejected.message);
   }
 }
 class VisionReadyReplayHandler extends ReplayHandler<JournalEventType.VisionReadyObserved> {

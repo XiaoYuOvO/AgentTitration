@@ -1,12 +1,20 @@
-import { TitrationSegmentError, TitrationSegmentErrorCode } from "../../application/tasks/titration/titration-segment-context.js";
+import { TaskStatus, TaskRequirementKind } from "../../../../contracts/src/task-state.js";
+import { ActiveSegmentPhase } from "../../../../contracts/src/titration-progress.js";
+import { DeviceResource } from "../../../../contracts/src/device.js";
+import { deviceBoundarySettlement } from "../../application/tasks/core/device-boundary-task-control.js";
+import { matchesPublishedEntity } from "../../domain/published-entity.js";
+import { reservedSyringeDevice } from "../../application/tasks/primitives/water-syringe-motion.js";
+import { settledDispenseDevice } from "../../application/tasks/primitives/pump-transition-support.js";
+import { projectTitrationAbort } from "../../application/tasks/titration/titration-abort-settlement.js";
+import { TitrationSegmentContext, TitrationSegmentError, TitrationSegmentErrorCode } from "../../application/tasks/titration/titration-segment-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
+import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity, SimulationTitrationSegmentDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
-import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration/titration-segment-effect-draft.js";
-import { TitrationSegmentReservation } from "../../application/tasks/titration/titration-segment-transition.js";
+import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, segmentCorrelation } from "../../application/tasks/titration/titration-segment-effect-draft.js";
+import { segmentExecutionUnit, unsentSegmentDevice } from "../../application/tasks/titration/titration-segment-transition.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore } from "./business-commit-state.js";
 import { reservedEffectEvidence } from "./reserved-effect-facts.js";
@@ -22,10 +30,45 @@ function beforeFor(entities: State["entities"], draft: SimulationTitrationSegmen
   if (task?.entity_kind !== EntityKind.Task || device?.entity_kind !== EntityKind.Device) throw new TitrationSegmentError(TitrationSegmentErrorCode.InvalidState);
   return { task, device };
 }
-function reservationFor(before: EffectBefore, window: SavedVisionWindow, draft: SimulationTitrationSegmentDraft) {
-  return TitrationSegmentReservation.create({ ...before, window, request: draft.payload.request,
+function segmentContext(before: EffectBefore, window: SavedVisionWindow, draft: SimulationTitrationSegmentDraft) {
+  return TitrationSegmentContext.create({ ...before, window, request: draft.payload.request,
     execution_identity: { unit_id: draft.correlation.unit_id, operation_id: draft.correlation.operation_id }, now_ms: draft.payload.now_ms });
 }
+function segmentIdentity(draft: SimulationTitrationSegmentDraft, context: TitrationSegmentContext, pico_request_id?: number) {
+  const { window, request, execution_identity, device } = context.input;
+  const generation = device.value.communication_generation;
+  if (!generation || !sameValue(draft.payload.binding, window.commit.payload.binding) || !sameValue(draft.payload.request, request)) return false;
+  const correlation = segmentCorrelation({ ...draft.payload, commit_id: draft.commit_id, execution_identity, communication_generation: generation,
+    ...(pico_request_id !== undefined && { pico_request_id }) });
+  return draft.payload.window_commit_id === window.commit.commit_id && sameValue(draft.correlation, correlation)
+    && sameValue(draft.settlement_keys, [singleMemberSettlementKey(execution_identity.operation_id, draft.payload.phase)]);
+}
+
+function reserveChangesMatch(context: TitrationSegmentContext, draft: SimulationTitrationSegmentDraft) {
+  const { task, device, progress, steps, input } = context, unit = segmentExecutionUnit(context), next = draft.changes[0].replacement.value;
+  const reserved_steps = steps.toString(), request = input.request, value = task.value;
+  const active_segment = { request_id: request.request_id, logical_operation_id: request.logical_operation_id, operation_id: unit.operation_id,
+    unit_id: unit.unit_id, dose_epoch: request.dose_epoch, reserved_steps, phase: ActiveSegmentPhase.Reserved };
+  const budgets = value.budgets.map((item, index) => index === context.budget_index ? { ...item, reserved_steps: (BigInt(item.reserved_steps) + steps).toString() } : item);
+  return sameValue(next, { ...value, task_version: value.task_version + 1, progress_seq: value.progress_seq + 1, updated_at: new Date(input.now_ms).toISOString(),
+    budgets, inflight_unit: unit, progress: { ...progress, dose_epoch: null, pending_unit_id: unit.unit_id, reserved_steps, active_segment, dependency_versions: unit.dependency_versions } })
+    && sameValue(draft.changes[1].replacement, reservedSyringeDevice(device, context.path))
+    && sameValue(draft.input_event_ids, [input.window.receipt.event_id]);
+}
+
+function settledTaskMatches(current: EffectBefore, draft: SimulationTitrationSegmentDraft, context: TitrationSegmentContext,
+  unit: ReturnType<typeof segmentExecutionUnit>, status: TaskStatus, steps: bigint) {
+  const value = current.task.value, entity = draft.changes[0].replacement, updated_at = new Date(draft.payload.now_ms).toISOString();
+  const used_steps = (BigInt(context.progress.used_steps) + steps).toString();
+  const progress = { ...unit.next_progress, used_steps, dependency_versions: context.dependencies(draft.changes[1].replacement) };
+  const budgets = value.budgets.map((item, index) => index === context.budget_index
+    ? { ...item, used_steps, reserved_steps: (BigInt(item.reserved_steps) - context.steps).toString() } : item);
+  const pause = status === TaskStatus.Paused && value.pause ? { ...value.pause,
+    required_items: [{ kind: TaskRequirementKind.VisionReady, vision_session_id: progress.vision_session_id }] } : null;
+  return sameValue(entity.value, { ...value, status, pause, updated_at, progress, budgets, inflight_unit: null,
+    progress_seq: value.progress_seq + 1, task_version: value.task_version + 1, finished_at: status === TaskStatus.Cancelled ? updated_at : null });
+}
+
 abstract class SegmentPhaseHandler { abstract matches(context: PhaseContext): boolean; }
 class SegmentReserveHandler extends SegmentPhaseHandler {
   override matches(context: PhaseContext) { return context.ledger.matchesReserve(context.state, context.draft); }
@@ -44,6 +87,7 @@ export class TitrationSegmentLedger {
   private consumedWindows = new Set<string>();
   private keys = new Set<string>();
   private withdrawn = new Set<string>();
+  reserveConflict(window_id: string, operation_id: string): boolean { return this.consumedWindows.has(window_id) || this.operations.has(operation_id); }
   has(key: string): boolean { return this.keys.has(key); }
   withdrawnOperation(operation_id: string): boolean { return this.withdrawn.has(operation_id); }
   read(request_id: string): SavedTitrationSegment | null {
@@ -60,44 +104,54 @@ export class TitrationSegmentLedger {
     if (!window || window.commit.commit_id !== draft.payload.window_commit_id || !sameValue(window.commit.payload.binding, draft.payload.binding)
       || this.hasRequest(draft.payload.request.request_id) || this.operations.has(draft.correlation.operation_id) || this.consumedWindows.has(draft.payload.window_commit_id)) return false;
     if ([...state.entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
-    const before = beforeFor(state.entities, draft), generation = before.device.value.communication_generation;
-    if (generation === null) return false;
-    const reservation = reservationFor(before, window, draft), expected = titrationSegmentEffectDraft(reservation.reservation, {
-      commit_id: draft.commit_id, window_commit_id: window.commit.commit_id, binding: window.commit.payload.binding, request: draft.payload.request,
-      execution_identity: { unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id }, communication_generation: generation, now_ms: draft.payload.now_ms });
-    return sameValue(expected, draft);
+    const context = segmentContext(beforeFor(state.entities, draft), window, draft);
+    return segmentIdentity(draft, context) && reserveChangesMatch(context, draft);
   }
   matchesSettle(state: State, draft: SimulationTitrationSegmentDraft): boolean {
-    const entry = this.records.get(draft.payload.request.request_id); if (!entry || entry.settle !== null) return false;
-    const original = entry.reserve.commit, request = original.payload.request, reservation = reservationFor(entry.before, entry.window, original);
-    if (isTitrationSegmentNotSent(draft)) return this.matchesNotSent(state, draft, entry, reservation);
+    const entry = this.records.get(draft.payload.request.request_id);
+    if (!entry || entry.settle) return false;
+    const reserve = entry.reserve.commit, current = beforeFor(state.entities, reserve);
+    const status = deviceBoundarySettlement(reserve.changes[0].replacement, current.task);
+    if (status === null || !this.matchesReservedDevice(entry, current, draft.payload.now_ms)) return false;
+    const context = segmentContext(entry.before, entry.window, reserve);
+    const unit = reserve.changes[0].replacement.value.inflight_unit as ReturnType<typeof segmentExecutionUnit>;
+    if (isTitrationSegmentNotSent(draft)) {
+      return status === TaskStatus.Running && this.matchesNotSent(state, draft, entry, context)
+        && settledTaskMatches(current, draft, context, unit, status, 0n);
+    }
+    const result = this.resolveTerminal(state, draft, entry, context, unit, current);
+    if (!result) return false;
+    return this.matchesTerminalResult(draft, result) && settledTaskMatches(current, draft, context, unit, status, result.steps);
+  }
+  private matchesTerminalResult(draft: SimulationTitrationSegmentDraft, result: { device: EffectBefore["device"]; eventIds: readonly string[] }): boolean {
+    return sameValue(draft.changes[1].replacement, result.device) && sameValue(draft.input_event_ids, result.eventIds);
+  }
+  private matchesReservedDevice(entry: StoredSegment, current: EffectBefore, now_ms: number): boolean {
+    return now_ms >= Date.parse(current.task.value.updated_at) && matchesPublishedEntity(current.device, entry.reserve.commit.changes[1].replacement);
+  }
+  private resolveTerminal(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, context: TitrationSegmentContext,
+    unit: ReturnType<typeof segmentExecutionUnit>, current: EffectBefore) {
+    const original = entry.reserve.commit, { request } = original.payload;
     const facts = new Map([...state.facts].filter(([, value]) => value.draft.correlation.request_id === request.request_id
       && value.draft.correlation.vision_session_id === request.vision_session_id && value.draft.correlation.logical_operation_id === request.logical_operation_id));
     const evidence = reservedEffectEvidence(facts, original.correlation, draft.input_event_ids[0], { commit_id: original.commit_id,
-      receipt: entry.reserve.receipt, snapshot: entry.before.task.value.snapshot, unit: reservation.unit, resources: reservation.resources });
-    if (!evidence) return false;
-    const current = { ...beforeFor(state.entities, original), now_ms: draft.payload.now_ms };
+      receipt: entry.reserve.receipt, snapshot: entry.before.task.value.snapshot, unit, resources: [DeviceResource.Syringe] });
+    if (!evidence || !segmentIdentity(draft, context, evidence.binding.pico_request_id)) return null;
     const controlId = draft.input_event_ids[1];
-    const control = controlId && titrationAbortEvidence(facts, original.correlation, controlId, evidence);
-    if (controlId && !control) return false;
-    const transition = control
-      ? reservation.settleAbort(current, evidence.binding, { original: evidence.saved, control }, draft.commit_id)
-      : reservation.settle(current, evidence.binding, evidence.saved, draft.commit_id);
-    const expected = titrationSegmentEffectDraft(transition, { commit_id: draft.commit_id, window_commit_id: entry.window.commit.commit_id,
-      binding: original.payload.binding, request, execution_identity: { unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id },
-      communication_generation: evidence.binding.communication_generation, pico_request_id: evidence.binding.pico_request_id, now_ms: draft.payload.now_ms });
-    return sameValue(expected, draft);
+    if (controlId) {
+      const control = titrationAbortEvidence(facts, original.correlation, controlId, evidence);
+      return control && projectTitrationAbort(context, current.device, evidence.binding, { original: evidence.saved, control });
+    }
+    const device = settledDispenseDevice(context, current.device, unit, evidence.binding, evidence.saved, draft.commit_id);
+    return { device, steps: context.steps, eventIds: [evidence.saved.fact.event_id] };
   }
-  private matchesNotSent(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, reservation: TitrationSegmentReservation): boolean {
-    const { commit: original, receipt } = entry.reserve;
-    if ([...state.facts.values()].some(fact => fact.draft.payload.operation_id === original.correlation.operation_id)) return false;
-    const current = { ...beforeFor(state.entities, original), now_ms: draft.payload.now_ms };
-    const transition = reservation.settleNotSent(current, receipt.event_id, draft.commit_id);
-    const expected = titrationSegmentEffectDraft(transition, { ...original.payload, commit_id: draft.commit_id, now_ms: current.now_ms,
-      execution_identity: { unit_id: reservation.unit.unit_id, operation_id: reservation.unit.operation_id },
-      communication_generation: original.correlation.communication_generation });
-    return sameValue(expected, draft);
+  private matchesNotSent(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, context: TitrationSegmentContext): boolean {
+    const { commit, receipt } = entry.reserve;
+    if ([...state.facts.values()].some(fact => fact.draft.payload.operation_id === commit.correlation.operation_id)) return false;
+    return segmentIdentity(draft, context) && sameValue(draft.input_event_ids, [receipt.event_id])
+      && sameValue(draft.changes[1].replacement, unsentSegmentDevice(entry.before.device, commit.changes[1].replacement));
   }
+
   remember(entities: State["entities"], windows: WindowReader, draft: SimulationBusinessDraft, receipt: DurableReceipt): void {
     if (!isTitrationSegmentEffect(draft)) return;
     const request_id = draft.payload.request.request_id;

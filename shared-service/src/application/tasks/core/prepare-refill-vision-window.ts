@@ -1,3 +1,4 @@
+import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
@@ -25,19 +26,29 @@ export type SavedRefillValve = Readonly<{ commit: SimulationValveEffectDraft; re
 const validCommit = createValidator(RefillVisionWindowDraftSchema);
 const validValve = createValidator(SimulationValveEffectDraftSchema);
 function check(condition: boolean, code = Code.InvalidState): asserts condition { if (!condition) throw new TitrationSegmentError(code); }
-function readyActionProgress(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
+function requireValveSettlement(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
   check(validValve(valve.commit).valid && valve.commit.payload.phase === EffectCommitPhase.Settle);
   check(matchesPublishedEntity(input.task, valve.commit.changes[0].replacement) && matchesPublishedEntity(input.device, valve.commit.changes[1].replacement));
   check(valve.receipt.storage_epoch === refill.receipt.storage_epoch && valve.receipt.record_seq > refill.receipt.record_seq);
-  const actionProgress = input.task.value.progress, started = refill.commit.changes[0].replacement.value.progress;
-  check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.stage === TitrationStage.Refill && actionProgress.refill_stage === RefillStage.Done);
-  check(actionProgress.transfer_progress?.stage === TransferStage.Done && actionProgress.refill_request?.phase === RefillRequestPhase.Ready);
+}
+function requireRefillIdentity(actionProgress: ActiveTitrationProgress, started: Input["task"]["value"]["progress"]): void {
   check(started?.action === actionProgress.action && started.refill_request !== null && actionProgress.node_id === started.node_id
     && actionProgress.used_steps === started.used_steps && actionProgress.budget_nl === started.budget_nl);
   check(sameValue(actionProgress.refill_request, { ...started.refill_request, phase: RefillRequestPhase.Ready }));
+}
+export function readyActionProgress(input: Input, refill: SavedTitrationRefill, valve: SavedRefillValve) {
+  requireValveSettlement(input, refill, valve);
+  const actionProgress = input.task.value.progress, started = refill.commit.changes[0].replacement.value.progress;
+  check(actionProgress?.action === ActionType.Titrate && !actionProgress.completed && actionProgress.stage === TitrationStage.Refill && actionProgress.refill_stage === RefillStage.Done);
+  check(actionProgress.transfer_progress?.stage === TransferStage.Done && actionProgress.refill_request?.phase === RefillRequestPhase.Ready);
+  requireRefillIdentity(actionProgress, started);
   return { actionProgress, transfer: actionProgress.transfer_progress, request: actionProgress.refill_request };
 }
-function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: ReturnType<typeof readyActionProgress>) {
+function requireBindingOwner(original: SavedTitrationRefill["commit"]["payload"]["binding"], input: Input, actionProgress: ActiveTitrationProgress): void {
+  check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === actionProgress.action_id
+    && original.action_index === actionProgress.action_index && original.vision_session_id === actionProgress.vision_session_id && original.plan_revision === actionProgress.plan_revision);
+}
+export function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: ReturnType<typeof readyActionProgress>) {
   const { actionProgress, transfer, request } = ready;
   const mechanical = TitrationDispenseValveContext.create({ ...input, task: { ...input.task, value: { ...input.task.value,
     progress: { ...actionProgress, refill_stage: RefillStage.DispenseValve, refill_request: { ...request, phase: RefillRequestPhase.Refilling },
@@ -47,8 +58,7 @@ function checkMechanical(input: Input, refill: SavedTitrationRefill, ready: Retu
   const { definition, target_tube } = mechanical.target, action = definition.plan.move_list[actionProgress.action_index];
   check(action?.action === actionProgress.action);
   const project = fixedTitrationProject(definition, action), original = refill.commit.payload.binding;
-  check(original.task_id === input.task.entity_id && original.device_id === input.device.entity_id && original.action_id === actionProgress.action_id
-    && original.action_index === actionProgress.action_index && original.vision_session_id === actionProgress.vision_session_id && original.plan_revision === actionProgress.plan_revision);
+  requireBindingOwner(original, input, actionProgress);
   check(original.target_tube === target_tube && original.vision_project_id === project.vision_project_id
     && original.vision_project_version === project.vision_project_version && original.project_hash === project.content_hash);
   requireExecutableVisionWindow(input, actionProgress, definition);

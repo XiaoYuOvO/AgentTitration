@@ -4,7 +4,7 @@
 
 ## 写入队列与刷盘边界
 
-`AuthoritativeJournalStore` 持有活动段句柄、预期文件偏移、末条刷盘回执与存储世代。入口先检查故障状态和待处理数量，捕获本次输入；串行队列在执行时使用当时的实体与日志边界。业务变更经 `BusinessCommitState.prepare` 生成待编码记录和发布函数。发送意图、协议登记、设备观测按各自事件类型写入，同样经过追加和同步。[写入器](<../../src/infrastructure/persistence/journal-writer.ts>)、[设备事实入口](<../../src/infrastructure/device/journal-device-policy.ts>)
+`AuthoritativeJournalStore` 持有活动段句柄、预期文件偏移、末条刷盘回执与存储世代。入口捕获本次输入。队列执行时，应用层算好的草稿经 `prepare` 核对当前版本、输入事实、结算身份及变更字段。视觉窗口、滴定终审和恢复等专用入口在队列内读取权威实体，计算一次草稿，再由 `prepareCalculated` 检查身份冲突和共有提交条件。两类入口共用追加、同步和发布顺序。发送意图、协议登记、设备观测按各自事件类型写入。[写入器](<../../src/infrastructure/persistence/journal-writer.ts>)、[设备事实入口](<../../src/infrastructure/device/journal-device-policy.ts>)
 
 写入器为记录分配全局序号，填入段、实例、事件身份和前一条哈希。第一条记录从序号 1 起，前驱哈希为 64 个零。`JournalCodec.encodeTrusted` 按事件类型验证记录，对去掉 `record_hash` 的规范 JSON 取 SHA-256，再编码完整的 UTF-8 行并加 LF。段切换仍接续原序号与哈希。[编码器](<../../src/infrastructure/persistence/journal-codec.ts>)、[规范 JSON](<../../src/infrastructure/persistence/canonical-json.ts>)
 
@@ -14,7 +14,7 @@
 
 `commit_id` 与草稿的规范内容哈希组成幂等依据。排在队列中的重试先查已发布提交。内容相同返回原刷盘回执，已有 ID 对应其他内容则返回身份冲突。新提交检查结算键、实体身份、事件依赖、具体业务条件及存储版本。创建要求实体缺失且版本从 0 变为 1，更新从当前版本增加 1。同一实体在一次提交中只能替换一次。任务的固定定义另按[固定定义与发布视图](<validated-domain.md#固定定义与发布视图>)核对。[提交准备与发布](<../../src/infrastructure/persistence/business-commit-state.ts>)
 
-发布函数同时更新按种类和 ID 寻址的实体、在途任务集合、提交摘要及结算键。设备事实按事件 ID 保存，同时按操作 ID 分组。定位依据、启动依据、视觉窗口、滴定有限段和补取分别保存自己的关联索引。进程重启时，[重放处理器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)从记录恢复这些实体和依据；后续写入继承同一组已验证状态。[实体与索引](<../../src/infrastructure/persistence/business-commit-state.ts>)
+发布函数同时更新按种类和 ID 寻址的实体、在途任务集合、提交摘要及结算键。设备事实按事件 ID 保存，同时按操作 ID 分组。定位依据、启动依据、视觉窗口、滴定有限段和补取分别保存自己的关联索引。进程重启时，重放处理器按记录核对哈希、身份、实体版本、历史事实与各业务不变式。通过后，`BusinessCommitState.replay` 将记录中的替换实体和刷盘回执应用到同一组索引。[重放处理器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)、[实体与索引](<../../src/infrastructure/persistence/business-commit-state.ts>)
 
 ## 预留与原始证据
 

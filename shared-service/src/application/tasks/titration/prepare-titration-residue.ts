@@ -1,3 +1,4 @@
+import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { CommunicationState, MotionMode } from "../../../../../contracts/src/device-results.js";
@@ -20,17 +21,24 @@ type Input = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEnti
 export type TitrationResidueIdentity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
 const validate = createValidator(TitrationResidueDraftSchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationSegmentError(Code.InvalidState); }
-function confirmedEndpoint({ task, device }: Input, saved: SavedTitrationEndpoint) {
-  check(isConfirmedTitrationEndpoint(saved.commit) && matchesPublishedEntity(task, saved.commit.changes[0].replacement));
-  check(saved.commit.payload.binding.device_id === device.entity_id);
+function endpointReceiptMatches({ task, device }: Input, saved: SavedTitrationEndpoint): boolean {
+  return isConfirmedTitrationEndpoint(saved.commit) && matchesPublishedEntity(task, saved.commit.changes[0].replacement)
+    && saved.commit.payload.binding.device_id === device.entity_id;
+}
+export function settledTitrationDose(progress: ActiveTitrationProgress): boolean {
+  return progress.dose_epoch === null && progress.pending_unit_id === null && progress.active_segment === null && progress.reserved_steps === "0";
+}
+export function confirmedEndpoint(input: Input, saved: SavedTitrationEndpoint) {
+  check(endpointReceiptMatches(input, saved));
+  const { task } = input;
   const { progress, status, pause, inflight_unit, cancel_intent } = task.value;
   check(status === TaskStatus.Running && pause === null && inflight_unit === null && !cancel_intent);
   check(progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.Residue);
   check(progress.endpoint?.conclusion === TitrationConclusion.Completed && progress.endpoint.event_id === saved.receipt.event_id);
-  check(progress.dose_epoch === null && progress.pending_unit_id === null && progress.active_segment === null && progress.reserved_steps === "0");
+  check(settledTitrationDose(progress));
   return progress;
 }
-function residuePause(device: SimulationDeviceEntity["value"], action_id: string, pause_id: string): TaskPause | null {
+export function residuePause(device: SimulationDeviceEntity["value"], action_id: string, pause_id: string): TaskPause | null {
   const { comm_state, communication_generation, mode, liquid_path, unresolved_effects } = device;
   const { stopped } = device.resources.SYRINGE;
   const fields = { action_id, pause_id, required_items: [], reconciliation_id: null };

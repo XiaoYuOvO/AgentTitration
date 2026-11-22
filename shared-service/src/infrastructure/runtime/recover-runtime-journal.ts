@@ -26,6 +26,12 @@ import { RuntimeRecoveryCode, RuntimeRecoveryFailure, RuntimeRecoveryPhase, Runt
 import type { RuntimeRecoveryFiles, RuntimeRecoveryInput, RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 
 const validateUuid = createValidator(Uuid);
+function validateRecoveryInput(input: RuntimeRecoveryInput): void {
+  const { service_instance_id, storage_epoch } = input;
+  if (!validateUuid(service_instance_id).valid || !Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch >= Number.MAX_SAFE_INTEGER) {
+    throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.InvalidInput);
+  }
+}
 class RuntimeJournalRecovery {
   private phase = RuntimeRecoveryPhase.Validate;
   private handle: FileHandle | null = null;
@@ -34,10 +40,8 @@ class RuntimeJournalRecovery {
   constructor(private readonly files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput) { this.input = { ...input }; }
   async run(): Promise<RuntimeRecoveryResult> {
     try {
-      const { service_instance_id, storage_epoch } = this.input;
-      if (!validateUuid(service_instance_id).valid || !Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch >= Number.MAX_SAFE_INTEGER) {
-        throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.InvalidInput);
-      }
+      validateRecoveryInput(this.input);
+      const { storage_epoch } = this.input;
       this.phase = RuntimeRecoveryPhase.Credentials;
       const authority = this.input.authority ?? await verifyRuntimeCredentials(this.files);
       this.phase = RuntimeRecoveryPhase.Configuration;
