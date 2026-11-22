@@ -16,13 +16,13 @@
 
 ## 添加
 
-检查阶段验证针筒已知为空，按最近实验动作与来源批次选择是否执行前置清洗。已知非空进入普通暂停，液路未知或存在未决影响时进入锁定。药品取液先定位固定来源格位，使用动作给出的深度下针。取液阀和泵成功结算后抬针，再定位目标管。来源库存按确认吸入量扣减，目标预算按确认排出量结算。[添加检查](../../src/application/actions/add-inspection-context.ts) · [取液驱动](../../src/application/tasks/transfer/add-intake-driver.ts) · [添加规格](../spec/action-add.md)
+检查阶段验证针筒已知为空，按最近实验动作与来源批次选择是否执行前置清洗。已知非空进入普通暂停，液路未知或存在未决影响时进入锁定。药品取液先定位固定来源格位，使用动作给出的深度下针。取液阀和泵成功结算后抬针，再定位目标管。来源库存按确认吸入量扣减，目标预算按确认排出量结算。[添加检查](../../src/application/actions/add/add-inspection-context.ts) · [取液驱动](../../src/application/tasks/transfer/add-intake-driver.ts) · [添加规格](../spec/action-add.md)
 
 `prepareAddBatchFinish` 在本批排液、抬针后比较总交付量。未达目标时返回来源准备下一批。达到目标时按计划建立后置清洗进度或直接收尾。提交添加结果时一并更新液路依据。下一个动作由任务注册表接手。[批次收尾](../../src/application/tasks/transfer/add-batch-finish.ts) · [添加完成](../../src/application/tasks/transfer/add-completion.ts)
 
 ## 滴加
 
-滴加和滴定分别校验本动作的初始进度与预算，再由 `inspectTransferResidue` 按[余液检查规格](../spec/transfer-and-position.md#滴加与滴定的余液检查)核对液路、容量、来源格位、位置和批次。它返回失败原因或可排出的整脉冲数。各动作据此处理来源不可用、生成暂停或推进自己的阶段。[共用余液检查](../../src/application/actions/inspect-transfer-residue.ts) · [滴加检查](../../src/application/actions/dropwise-inspection.ts) · [滴定检查](../../src/application/actions/titration-inspection.ts)
+滴加和滴定分别校验本动作的初始进度与预算，再由 `inspectTransferResidue` 按[余液检查规格](../spec/transfer-and-position.md#滴加与滴定的余液检查)核对液路、容量、来源格位、位置和批次。它返回失败原因或可排出的整脉冲数。各动作据此处理来源不可用、生成暂停或推进自己的阶段。[共用余液检查](../../src/application/actions/transfer/inspect-transfer-residue.ts) · [滴加检查](../../src/application/actions/dropwise/dropwise-inspection.ts) · [滴定检查](../../src/application/actions/titration/titration-inspection.ts)
 
 滴加分别记录批次和份额。同来源同批次的可信药品余量可以用于首份。总量一次量化为总脉冲，按固定份数分配。每份可能用多批取液完成。每次排液只采用该份剩余量与针筒可供整脉冲中的可用量。当前份尚未送完时，若余量足够，继续目标阶段。否则返回来源补取。非末份的最后一次排液结算保存下一份的最早排液时间。此次抬针和批次收尾结束后，驱动推进份下标。准备和定位可在等待期间进行。[份额计算](../../src/domain/dropwise-portion.ts) · [下一份准备](../../src/application/tasks/transfer/dropwise-next-portion.ts) · [滴加规格](../spec/action-dropwise.md)
 

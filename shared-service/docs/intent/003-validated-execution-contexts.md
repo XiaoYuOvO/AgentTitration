@@ -15,7 +15,7 @@
 首批范围为以下方法及必要调用方：
 
 - [transitionLocalTask](<../../src/application/tasks/actions/local-task-transition.ts>)。
-- [UvAction.next 与 finish](<../../src/application/actions/uv-action.ts>)。
+- [UvAction.next 与 finish](<../../src/application/actions/uv/uv-action.ts>)。
 - 本地任务执行器、UV 预留与结算、上下文构造和直接调用测试。
 
 现有检查分为三类：

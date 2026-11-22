@@ -12,7 +12,7 @@
 
 普通读取返回实体副本；执行器可通过写入器的 `peekTask`、`peekDevice`、`peekInventory` 取得受控、已冻结的发布视图。`matchesPublishedEntity` 对这些视图比较实体种类、ID 和版本；对任务还核对任务版本、状态、进度序号、动作下标、计划修订、取消意图、暂停和在途单元身份。其他来源的实体使用内容比较。[视图身份](<../../src/domain/published-entity.ts>)、[写入器的读取接口](<../../src/infrastructure/persistence/journal-writer.ts>)
 
-定位、阀和泵的上下文按本次动作取当前阶段、来源、设备版本、在途单元和所需能力。以定位为例，固定定义按快照解析位置，当前设备提供参考和已知位置；执行事务在预留和发送之间复核发布实体与实时前提。设备结算引用自己的预留和原始观测，见[预留与原始证据](<journal-storage.md#预留与原始证据>)。[定位上下文](<../../src/application/actions/transfer-position-context-base.ts>)、[设备事务](<../../src/application/tasks/primitives/durable-device-transaction.ts>)
+定位、阀和泵的上下文按本次动作取当前阶段、来源、设备版本、在途单元和所需能力。以定位为例，固定定义按快照解析位置，当前设备提供参考和已知位置；执行事务在预留和发送之间复核发布实体与实时前提。设备结算引用自己的预留和原始观测，见[预留与原始证据](<journal-storage.md#预留与原始证据>)。[定位上下文](<../../src/application/actions/transfer/transfer-position-context-base.ts>)、[设备事务](<../../src/application/tasks/primitives/durable-device-transaction.ts>)
 
 ## 坐标与剂量计算
 

@@ -6,13 +6,13 @@
 
 ## 位置运动
 
-添加和滴加先核对当前计划动作与父进度，再按取液或排液方向校验移液子进度的位置。各上下文随后按批次或份额校验预算、确认量及截止时间。添加两侧在整个格位内核对来源唯一性，滴加和滴定来源侧只在启用记录中查找。取得来源后，这些入口用同一检查匹配批次、来源版本和库存标识。滴加目标侧保留对空来源依赖的处理。[进度检查](../../src/application/actions/transfer-context-progress.ts) · [来源依赖检查](../../src/application/actions/transfer-source-dependency.ts) · [上下文规格](../spec/transfer-and-position.md#来源与目标上下文)
+添加和滴加先核对当前计划动作与父进度，再按取液或排液方向校验移液子进度的位置。各上下文随后按批次或份额校验预算、确认量及截止时间。添加两侧在整个格位内核对来源唯一性，滴加和滴定来源侧只在启用记录中查找。取得来源后，这些入口用同一检查匹配批次、来源版本和库存标识。滴加目标侧保留对空来源依赖的处理。[进度检查](../../src/application/actions/transfer/transfer-context-progress.ts) · [来源依赖检查](../../src/application/actions/transfer/transfer-source-dependency.ts) · [上下文规格](../spec/transfer-and-position.md#来源与目标上下文)
 
-`nextTransferPosition` 依据当前进度与设备状态决定抬针、平移或下针。Z 已到安全高度才允许平移。MZ 命令使用当前 Z 资源版本，MXY 使用平台版本。定位上下文的 `fromParent` 从已验证的来源、目标或清洗上下文取得动作、坐标与依赖。各定位策略把动作进度映射为设备单元或直接推进，执行器以本次动作和节点身份构造预留及结算。[定位决策](../../src/application/actions/transfer-position.ts) · [定位上下文](../../src/application/actions/transfer-position-context-base.ts) · [执行策略](../../src/application/tasks/primitives/position-execution-policy.ts)
+`nextTransferPosition` 依据当前进度与设备状态决定抬针、平移或下针。Z 已到安全高度才允许平移。MZ 命令使用当前 Z 资源版本，MXY 使用平台版本。定位上下文的 `fromParent` 从已验证的来源、目标或清洗上下文取得动作、坐标与依赖。各定位策略把动作进度映射为设备单元或直接推进，执行器以本次动作和节点身份构造预留及结算。[定位决策](../../src/application/actions/transfer/transfer-position.ts) · [定位上下文](../../src/application/actions/transfer/transfer-position-context-base.ts) · [执行策略](../../src/application/tasks/primitives/position-execution-policy.ts)
 
 添加和滴加在取液、排液后，滴定在取液后，都由 `checkPostLiftDevice` 按[末次抬针的设备复核顺序](../spec/transfer-and-position.md#设备阶段)取得可信的针筒内容。各抬针上下文据此检查本阶段余量。添加取液要求针筒液量等于本批确认量，排液要求为空。滴加取液允许带入不足一步的余量，排液允许保留容量以内的同批余液。滴定首次取液沿用不足一步的限制，补取时允许带入同批整步余液。设备或余液检查失败时，动作保留当前进度。通过后，`decidePosition` 生成定位决策，并用所属动作的进度 Schema 校验下一节点。
 
-滴加和滴定的来源上下文调用 `checkSourceDevice` 复核设备状态和依赖版本。该方法确认液路和泵状态已知后，调用所属动作的 `contentsMatch` 判断余液。滴定在构造上下文时核对补取子阶段，定位决策继续使用已核对的阶段。[定位上下文](../../src/application/actions/transfer-position-context-base.ts) · [滴定补取阶段](../../src/application/actions/titration-refill-source-state.ts)
+滴加和滴定的来源上下文调用 `checkSourceDevice` 复核设备状态和依赖版本。该方法确认液路和泵状态已知后，调用所属动作的 `contentsMatch` 判断余液。滴定在构造上下文时核对补取子阶段，定位决策继续使用已核对的阶段。[定位上下文](../../src/application/actions/transfer/transfer-position-context-base.ts) · [滴定补取阶段](../../src/application/actions/titration/titration-refill-source-state.ts)
 
 ## 查询与直接推进
 
@@ -20,7 +20,7 @@
 
 ## 阀输出
 
-阀上下文区分取液与排液方向，绑定动作阶段、所在位置、液路及阀版本。执行器先预留，再提交 PWM 设置。成功结算保存实际输出脉宽、阀版本和证据，然后推进到相应的泵阶段。阀位依据来自驱动输出。清洗、药品取液和目标侧排液复用事务，各动作保留自己的进度和依赖。[阀执行器](../../src/application/tasks/primitives/valve-executor.ts) · [清洗阀上下文](../../src/application/actions/clean-valve-context.ts)
+阀上下文区分取液与排液方向，绑定动作阶段、所在位置、液路及阀版本。执行器先预留，再提交 PWM 设置。成功结算保存实际输出脉宽、阀版本和证据，然后推进到相应的泵阶段。阀位依据来自驱动输出。清洗、药品取液和目标侧排液复用事务，各动作保留自己的进度和依赖。[阀执行器](../../src/application/tasks/primitives/valve-executor.ts) · [清洗阀上下文](../../src/application/actions/cleaning/clean-valve-context.ts)
 
 ## 吸入与排出
 

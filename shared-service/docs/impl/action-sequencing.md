@@ -1,8 +1,26 @@
 # 任务调度与动作交接
 
+## 动作包与调用入口
+
+服务编排从 `actions/index.ts` 取得 `ActionRegistry` 和动作能力查询。等待和 UV 的细粒度决策表单独从 `decision/index.ts` 装配。两种注册表分别保持现有的支持集合和静态分派。动作上下文、身份、命令及已保存事实由 `core` 提供。
+
+| 动作包 | 职责 |
+|---|---|
+| `basic` | 启动检查与命令选择、等待决策、振荡运动 |
+| `uv` | UV 动作、决策复核与完成 |
+| `water` | 加水进度及专用泵阀上下文 |
+| `add` | 添加的检查、来源、目标及抬针 |
+| `dropwise` | 滴加的份额、来源、目标及抬针 |
+| `titration` | 滴定检查、补取、恢复、定位及视觉会话 |
+| `cleaning` | 添加前置与后置清洗、交付后清洗、独立清洗的决策上下文 |
+
+`transfer` 提供共用的移液定位、液路依赖版本、余液检查和泵阀校验。各动作保有自己的阶段约束、预算、暂停原因和完成判断。任务驱动、事务提交、设备发送及阶段推进由原执行层负责。任务和动作共同使用的纯状态检查可以独立于驱动与提交模块加载。
+
+每个包通过 `index.ts` 显式列出跨包使用的值和类型。源码和测试从包外使用带 `index.js` 的 ESM 路径，包内模块直接引用实现文件。仓库检查覆盖动作包的深层导入和经过动作模块的静态运行时依赖环。类型导入与类型重导出不参与运行时环判定。
+
 ## 受理与能力
 
-`ServiceApplication` 填充计划默认值，检查每个动作是否可执行，再通过串行协调器受理请求。`ActionRegistry` 持有装配时生成的动作能力列表。服务快照的 `supported_actions` 与提交计划使用同一份列表。注册表按 `move_list[action_index].action` 从九项静态驱动表选择实现。同一计划可以重复使用已装配的动作，具体参数和启动位置仍由计划校验决定。[服务入口](../../src/application/service-application.ts) · [注册表](../../src/application/actions/action-registry.ts) · [动作驱动表](../../src/application/service-task-drivers.ts)
+`ServiceApplication` 填充计划默认值，检查每个动作是否可执行，再通过串行协调器受理请求。`ActionRegistry` 持有装配时生成的动作能力列表。服务快照的 `supported_actions` 与提交计划使用同一份列表。注册表按 `move_list[action_index].action` 从九项静态驱动表选择实现。同一计划可以重复使用已装配的动作，具体参数和启动位置仍由计划校验决定。[服务入口](../../src/application/service-application.ts) · [注册表](../../src/application/actions/index.ts) · [动作驱动表](../../src/application/service-task-drivers.ts)
 
 `prepareTask` 为任务、各动作和各初始节点分配独立身份，读取本次受理的固定快照及资源，构造受理提交。首次动作准备与受理共享任务定义。受理提交持久化后服务才启动后台驱动。客户端得到任务编号，可据此查询执行结果。[受理提交](../../src/application/tasks/core/task-acceptance.ts) · [任务生命周期](../spec/command-and-task-lifecycle.md)
 
@@ -16,6 +34,6 @@
 
 ## 步骤交接
 
-各驱动负责一个动作，包括它的子阶段。中间动作完成提交保留动作结果，将任务推进到下一下标并清空当前进度和在途单元。驱动返回后，注册表重新读取已发布任务：同一任务的实体版本已增加、状态为运行中、下标恰好加一且两项均为空，才准备下一动作。任一条件失配返回 `invalid_handoff`。例如，两次 UV 中间穿插一次等待，第二次 UV 取自己的动作编号、预算和节点。[交接检查](../../src/application/actions/action-registry.ts) · [基础动作](basic-actions.md)
+各驱动负责一个动作，包括它的子阶段。中间动作完成提交保留动作结果，将任务推进到下一下标并清空当前进度和在途单元。驱动返回后，注册表重新读取已发布任务：同一任务的实体版本已增加、状态为运行中、下标恰好加一且两项均为空，才准备下一动作。任一条件失配返回 `invalid_handoff`。例如，两次 UV 中间穿插一次等待，第二次 UV 取自己的动作编号、预算和节点。[交接检查](../../src/application/actions/index.ts) · [基础动作](basic-actions.md)
 
 暂停后，具备设备控制等待端口的服务等待控制操作并重读任务。取消后结束驱动。末项驱动返回时，服务依据已发布的任务状态处理终结。驱动返回成功而任务仍在运行时，服务记录 `TASK_NOT_TERMINAL`。等待动作另按任务版本和当前下标绑定控制请求，截止时间到达或控制操作生效都会唤醒本次等待。[任务跟踪](../../src/application/service-application.ts) · [等待控制](../../src/application/service-wait-run.ts)

@@ -14,7 +14,7 @@
 
 恢复完成后，宿主按任务占用、库存占用和设备未决影响决定是否启动模拟设备。保留占用的任务进入人工核对流程。特定配置或日志校验故障可构造只读宿主，文件读写或关闭出现无法确认的故障时，启动返回失败及原始诊断。恢复细节见[持久化与恢复规格](<../spec/persistence-and-recovery.md>)。
 
-[服务宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)装配共享写入器、保活与等待时钟、请求登记和各动作驱动。等待使用运行时钟。启动、UV、加水、添加、滴加、清洗和振荡使用模拟设备端口，滴定另需视觉端口。宿主根据装配和当前写入条件公开可用动作，[ActionRegistry](<../../src/application/actions/action-registry.ts>)负责按任务当前动作选择驱动。任务日志查询读取权威段及已刷盘边界。
+[服务宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)装配共享写入器、保活与等待时钟、请求登记和各动作驱动。等待使用运行时钟。启动、UV、加水、添加、滴加、清洗和振荡使用模拟设备端口，滴定另需视觉端口。宿主根据装配和当前写入条件公开可用动作，[ActionRegistry](<../../src/application/actions/index.ts>)负责按任务当前动作选择驱动。任务日志查询读取权威段及已刷盘边界。
 
 ## 模拟设备准备
 
