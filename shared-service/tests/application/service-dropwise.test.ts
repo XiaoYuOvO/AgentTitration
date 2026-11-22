@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createHttpService } from "../../src/service/http-service.js";
-import { StartupStatus } from "../../../contracts/src/runtime.js";
+import { CredentialStatus, RequestStatus, StartupStatus } from "../../../contracts/src/runtime.js";
 import { StorageStatus } from "../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { describe, expect, it, vi } from "vitest";
@@ -140,6 +140,38 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
       expect(env.writer.readTask(id)?.value).toMatchObject({ action_index: 1, status: TaskStatus.Succeeded, budgets: before.budgets, progress: { action: ActionType.Wait } });
       replay(env, id);
     } finally { shutdown.abort(); await app.drain(); await server.close(); await env.close(); }
+  });
+
+  it("滴加处置排队期间撤销授权会保留余液和暂停，当前凭据可读取原请求回执", async () => {
+    const env = await setup({ same_source_residue: true, syringe_position: 23 }), shutdown = new AbortController();
+    const app = new ServiceApplication({ ...env.options, shutdown_signal: shutdown.signal }), blocked = gate();
+    let preceding: Promise<void> | undefined;
+    try {
+      const id = taskId(await app.submit(ServiceOperation.TaskSubmit, env.request(), plan(1)));
+      await vi.waitFor(() => expect(env.writer.peekTask(id)?.value.pause?.reason).toBe(PauseReason.ResidueRemaining), { timeout: 50000, interval: 100 });
+      await env.pauseHeartbeat();
+      const task = env.writer.readTask(id)!, before = task.value, device = env.writer.readDevice(env.input.device.entity_id)!;
+      expect(device.value.resources.SYRINGE.position.value).toBe(0);
+      const request = env.request(), input = { task_id: id, pause_id: before.pause!.pause_id, expected_task_version: before.task_version,
+        expected_plan_revision: before.plan_revision, residue_disposition: { action_id: before.action_ids[0]!, authorization_source: "现场操作员",
+          expected_device_state_version: device.value.device_state_version, syringe_volume_ml: 0 as const, syringe_position_steps: 0, note: "已现场清空针筒" } };
+      const entered = gate();
+      env.files.beforeSync = async () => { entered.release(); await blocked.promise; };
+      preceding = env.ping(); await entered.promise;
+      const commit = vi.spyOn(env.writer, "commit"), resume = app.resumeDropwise(request, input);
+      await vi.waitFor(() => expect(commit).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ operation: DropwiseLifecycleOperation.DisposeResidue }) }), expect.any(Function)));
+      const entry = (token: string, credential_version = 1) => ({ token: token.repeat(43), credential_version, status: CredentialStatus.Active, updated_at: new Date().toISOString() });
+      env.authority.replace({ schema_version: 1, entries: { management: entry("d", 2), mcp: entry("b"), vision: entry("c") } });
+      env.files.beforeSync = null; blocked.release(); await preceding;
+      const result = await resume;
+      expect(result).toMatchObject({ status: AdmissionStatus.Accepted, record: { status: RequestStatus.Failed, error: { code: ApiErrorCode.AuthInvalid } } });
+      expect(await app.resumeDropwise(request, input)).toMatchObject({ status: AdmissionStatus.Rejected, error: { code: ApiErrorCode.AuthInvalid } });
+      expect(await app.resumeDropwise({ ...request, principal: { ...request.principal, credential_version: 2 } }, input))
+        .toMatchObject({ status: AdmissionStatus.Duplicate, record: { status: RequestStatus.Failed, error: { code: ApiErrorCode.AuthInvalid } } });
+      expect(lifecycle(env, id, DropwiseLifecycleOperation.DisposeResidue)).toHaveLength(0);
+      expect(env.writer.readTask(id)).toEqual(task);
+      expect(env.writer.readDevice(device.entity_id)).toEqual(device);
+    } finally { env.files.beforeSync = null; blocked.release(); shutdown.abort(); await preceding; await app.drain(); await env.close(); }
   });
 
   it("等待支持查询、去重和跨用途名额，提前醒来只等原期限余下1ms并复用实例", async () => {

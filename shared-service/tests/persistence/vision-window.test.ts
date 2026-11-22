@@ -18,6 +18,7 @@ import { JournalReplayStatus, SimulationJournalReplay } from "../../src/infrastr
 import { TitrationSegmentLedger } from "../../src/infrastructure/persistence/titration-segment-ledger.js";
 import { TitrationVisionState } from "../../src/infrastructure/persistence/vision-ready-ledger.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
+import { createJournalPublication } from "../fixtures/journal-publication.js";
 import { visionBindingId, visionParent } from "../fixtures/titration-vision.js";
 import { createVisionObservationSession, replayVisionObservation, restoreVisionObservationJournal, visionObservationDraft,
   visionObservationGate, visionObservationViews, visionReadyObservationRuntime } from "../fixtures/vision-ready-observation.js";
@@ -184,6 +185,30 @@ describe("首次视觉窗口持久化", () => {
         expect(visionObservationViews(env)).toEqual(before); expectReplay(env);
       } finally { released.release(); await blocker; if (queued) await queued; active.session.release(visionBindingId); }
     }
+  });
+
+  it.each([false, true])("视觉窗口在换段发布期间失去会话，只写入换段事实（断连=%s）", async disconnect => {
+    const { seed } = runtimes[0]!, entered = visionObservationGate(), released = visionObservationGate();
+    let now = Date.parse(JSON.parse(seed.bytes.toString("utf8").trimEnd().split("\n").at(-1)!).recorded_at);
+    const nextSegment = randomUUID(), { generation } = createJournalPublication(nextSegment, "journal/segments/next.jsonl");
+    const env = await restoreVisionObservationJournal(seed, { recorded_at: () => new Date(now).toISOString(), rollover: async source => {
+      entered.release(); await released.promise;
+      env.files.bytes = Buffer.alloc(0);
+      return { handle: source.handle, segment_id: nextSegment, generation };
+    } });
+    const active = await recordVisionWindowReady(env), before = visionObservationViews(env);
+    const boundary = env.writer.status().last_durable_boundary!;
+    now += 86400000;
+    const pending = env.writer.openVisionWindow(active.session, visionBindingId, active.identity);
+    try {
+      await Promise.race([entered.promise, pending.then(() => { throw new Error("窗口未触发换段。"); })]);
+      if (disconnect) active.vision.disconnect(); else active.session.release(visionBindingId);
+      released.release();
+      expect((await pending).status).toBe(WriteStatus.Rejected);
+      expect(env.codec.verifyLine(env.files.bytes, boundary)).toMatchObject({ event_type: JournalEventType.SegmentPublished, segment_id: nextSegment });
+      expect(visionObservationViews(env)).toEqual(before);
+      expect(env.writer.readVisionWindow(active.identity.commit_id)).toBeNull();
+    } finally { released.release(); await pending; active.session.release(visionBindingId); }
   });
 
   it("同步成功前任务、窗口索引和持久边界均未发布", async () => {

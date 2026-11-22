@@ -12,10 +12,10 @@ import { error, executionError, requireManagement, taskView } from "./service-ma
 type Draft = TitrationDispositionDraft | DropwiseDispositionDraft;
 type Prepare = (device: SimulationDeviceEntity) => Draft;
 type Publish = (task: SimulationTaskEntity) => void;
-async function publishDisposition(options: ServiceApplicationOptions, epoch: number, draft: Draft, onPublished: Publish) {
+async function publishDisposition(options: ServiceApplicationOptions, epoch: number, draft: Draft, onPublished: Publish, authorized: () => boolean, permission: () => ApiError | null) {
   const { store } = options, task_id = draft.correlation.task_id;
-  const result = await store.commit(draft);
-  if (result.status === WriteStatus.Rejected) return executionError(task_id, RequestStatus.Failed, error(ApiErrorCode.TaskStateConflict, "任务或设备状态已变化。"));
+  const result = await store.commit(draft, authorized);
+  if (result.status === WriteStatus.Rejected) return executionError(task_id, RequestStatus.Failed, permission() ?? error(ApiErrorCode.TaskStateConflict, "任务或设备状态已变化。"));
   const current = store.peekTask?.(task_id) ?? store.readTask(task_id);
   if (result.status !== WriteStatus.Durable || result.receipt.storage_epoch !== epoch || !current || !matchesPublishedEntity(current, draft.changes[0].replacement))
     return executionError(task_id, RequestStatus.Unknown, error(ApiErrorCode.StorageUnavailable, "余液处置尚未确认。"));
@@ -43,6 +43,6 @@ export function prepareResidueConfirmation(options: ServiceApplicationOptions, t
     const confirmed = options.context(task).device;
     if (!authorized() || confirmed.value.communication_generation !== device.value.communication_generation)
       return executionError(task_id, RequestStatus.Failed, error(ApiErrorCode.TaskStateConflict, "任务或通信状态已变化。"));
-    return publishDisposition(options, epoch, prepare(confirmed), onPublished);
+    return publishDisposition(options, epoch, prepare(confirmed), onPublished, authorized, permission);
   };
 }

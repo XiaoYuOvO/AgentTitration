@@ -326,7 +326,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
     const store = this.publishedStore = options.store;
     this.options = { ...options, store: { readPrunedTask: id => store.readPrunedTask?.(id) ?? null, readTask: id => this.readPublishedTask(store, id), readDevice: id => store.peekDevice ? publishedEntity(store.peekDevice(id)) : store.readDevice(id),
-      readInventory: id => store.peekInventory ? publishedEntity(store.peekInventory(id)) : store.readInventory(id), commit: draft => store.commit(draft),
+      readInventory: id => store.peekInventory ? publishedEntity(store.peekInventory(id)) : store.readInventory(id), commit: (draft, authorizeWrite) => store.commit(draft, authorizeWrite),
       ...(store.commitFromCurrent && { commitFromCurrent: build => store.commitFromCurrent!(build) }) },
       wait_for_device_control: task => this.waitDeviceControl(task),
       device_control_signal: task => this.deviceControlSignal(task),
@@ -348,7 +348,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.ReconciliationGet]: new ReconciliationGetQuery(this.options),
     });
     if (this.activeTaskId !== null) this.blocked.set(this.activeTaskId, ServiceBlockedCode.RecoveryRequired);
-    this.serializedStore = { commit: (draft) => this.serial.run(() => this.options.store.commit(draft)),
+    this.serializedStore = { commit: (draft, authorizeWrite) => this.serial.run(() => this.options.store.commit(draft, authorizeWrite)),
       commitFromCurrent: build => this.serial.run(() => this.options.store.commit(build())),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };

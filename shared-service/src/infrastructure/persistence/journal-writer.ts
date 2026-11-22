@@ -77,6 +77,7 @@ const validateReconciliationDraft = createValidator(ReconciliationSubmitDraftSch
 import type { PublicationGeneration } from "./publication-types.js";
 
 type JournalTarget = Readonly<{ handle: FileHandle; segment_id: string; generation?: PublicationGeneration }>;
+type JournalClockStamp = Readonly<{ time: number; day: string; offset: number }>;
 export type JournalRolloverSource = JournalTarget & Readonly<{ boundary: DurableReceipt; offset: number }>;
 export type JournalRollover = (source: JournalRolloverSource) => Promise<JournalTarget & Readonly<{ generation: PublicationGeneration }>>;
 
@@ -153,7 +154,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   private epoch: number;
   private boundary: DurableReceipt | null;
   private target: JournalTarget;
-  private lastRecorded: Readonly<{ time: number; day: string; offset: number }> | null = null;
+  private lastRecorded: JournalClockStamp | null = null;
   private fault: JournalWriterFault | null = null;
   private readonly faultController = new AbortController();
   readonly storageFaultSignal: AbortSignal = this.faultController.signal;
@@ -558,10 +559,11 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     if (ready === null) return Promise.resolve(this.rejected("Current trusted vision readiness is required."));
     return this.enqueue(async () => {
       if (this.fault) return this.fault;
-      if (this.recoveryPending || !sameValue(ready, currentVisionReady(session, binding_id))) return this.rejected("Vision readiness changed before recording.");
+      const remainsReady = () => sameValue(ready, currentVisionReady(session, binding_id));
+      if (this.recoveryPending || !remainsReady()) return this.rejected("Vision readiness changed before recording.");
       const prepared = this.business.prepareVisionReady(ready, this.options.service_instance_id);
       if (prepared.status !== VisionObservationPreparationStatus.Prepared) return prepared;
-      const result = await this.append(prepared.draft);
+      const result = await this.append(prepared.draft, null, undefined, remainsReady);
       if (result.status === WriteStatus.Durable) prepared.publish(result.receipt);
       return result;
     });
@@ -578,7 +580,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       if (this.recoveryPending || !authorized() || this.business.hasVisionProject(project.vision_project_id)) {
         return this.rejected("Project creation requires a fresh identity and an available project ID.");
       }
-      const result = await this.append(checked.value);
+      const result = await this.append(checked.value, null, undefined, authorized);
       if (result.status === WriteStatus.Durable) this.business.publishVisionProject(project);
       return result;
     });
@@ -603,7 +605,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
         return { status: WriteStatus.Rejected, code: WriteRejectionCode.VersionConflict, message: "Published reconciliation case changed." };
       }
       const recorded_at = this.recordedAt();
-      const result = await this.append(checked.value, null, recorded_at);
+      const result = await this.append(checked.value, null, recorded_at, authorized);
       if (result.status === WriteStatus.Durable) {
         publish(result.receipt, recorded_at);
       }
@@ -669,7 +671,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
-  commit(draft: BusinessCommitDraft<SimulationBusinessEntity, SimulationBusinessPayload>): Promise<CommitResult> {
+  commit(draft: BusinessCommitDraft<SimulationBusinessEntity, SimulationBusinessPayload>, authorizeWrite?: () => boolean): Promise<CommitResult> {
     const denied = this.admissionError();
     if (denied) return Promise.resolve(denied);
     const simulation = this.options.enable_simulation_commits === true;
@@ -684,7 +686,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     } catch (error) {
       return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid business commit."));
     }
-    return this.#commitSnapshot(snapshot);
+    return this.#commitSnapshot(snapshot, undefined, authorizeWrite);
   }
 
   #priorSegment(snapshot: CommitSnapshot, ownerGuard: (() => boolean) | undefined): CommitResult | null {
@@ -701,8 +703,8 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       || !sameValue(draft.payload.binding, prior.commit.payload.binding)) return this.rejected("Refill request has different content or original binding.");
     return { status: WriteStatus.AlreadyCommitted, commit_id: prior.commit.commit_id, receipt: prior.receipt };
   }
-  #commitSnapshot(snapshot: CommitSnapshot, visionGuard?: () => boolean): Promise<CommitResult> {
-    return this.enqueue(() => this.#appendSnapshot(snapshot, visionGuard, undefined, draft => this.business.prepare(draft)));
+  #commitSnapshot(snapshot: CommitSnapshot, visionGuard?: () => boolean, authorizeWrite?: () => boolean): Promise<CommitResult> {
+    return this.enqueue(() => this.#appendSnapshot(snapshot, visionGuard, undefined, draft => this.business.prepare(draft), authorizeWrite));
   }
 
   #snapshotAdmission(snapshot: CommitSnapshot, visionGuard?: () => boolean, ownerGuard?: () => boolean): CommitResult | null {
@@ -725,15 +727,15 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   }
 
   async #appendSnapshot(snapshot: CommitSnapshot, visionGuard?: () => boolean, ownerGuard?: () => boolean,
-    prepare = (candidate: CommitSnapshot) => this.business.prepareCalculated(candidate)): Promise<CommitResult> {
+    prepare = (candidate: CommitSnapshot) => this.business.prepareCalculated(candidate), authorizeWrite?: () => boolean): Promise<CommitResult> {
     const denied = this.#snapshotAdmission(snapshot, visionGuard, ownerGuard);
     if (denied) return denied;
     const prepared = prepare(snapshot);
     if (prepared.status !== BusinessCommitPreparationStatus.Ready) return prepared;
     if (this.recoveryPending && snapshot.draft.event_type !== JournalEventType.RecoveryCommitted) return this.rejected("A recovery commit is required before business writes.");
     if (this.isolation.pending > 0) return this.rejected("Tail isolation records are required before recovery.");
-    if (visionGuard !== undefined && !visionGuard()) return this.rejected("Vision readiness changed before window append.");
-    const result = await this.append(prepared.record_draft, prepared.record_identity);
+    const mayAppend = () => visionGuard?.() !== false && authorizeWrite?.() !== false;
+    const result = await this.append(prepared.record_draft, prepared.record_identity, undefined, mayAppend);
     if (result.status === WriteStatus.Durable) {
       prepared.publish(result.receipt);
       this.#completeSegmentGuard(snapshot);
@@ -760,16 +762,26 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
 
   private recordedAt(): string { return this.options.recorded_at?.() ?? new Date().toISOString(); }
 
-  private async append(draft: unknown, identity: BusinessRecordIdentity | null = null, recorded_at = this.recordedAt()): Promise<WriteResult> {
-    if (this.fault) return this.fault;
-    const clock = new Date(recorded_at);
-    const stamp = { time: clock.getTime(), day: `${clock.getFullYear()}-${clock.getMonth()}-${clock.getDate()}`, offset: clock.getTimezoneOffset() };
+  private rolloverBeforeAppend(stamp: JournalClockStamp, recorded_at: string): Promise<WriteResult> | null {
     const { lastRecorded: previous, boundary } = this;
     if (this.options.rollover && !this.recoveryPending && boundary && previous && Number.isFinite(stamp.time)
       && (stamp.time < previous.time || stamp.day !== previous.day || stamp.offset !== previous.offset)) {
-      const publication = await this.rollover(this.options.rollover, boundary, recorded_at);
+      return this.rollover(this.options.rollover, boundary, recorded_at);
+    }
+    return null;
+  }
+
+  private async append(draft: unknown, identity: BusinessRecordIdentity | null = null, recorded_at = this.recordedAt(), authorizeWrite = () => true): Promise<WriteResult> {
+    if (this.fault) return this.fault;
+    if (!authorizeWrite()) return this.rejected("Write authorization changed before journal append.");
+    const clock = new Date(recorded_at);
+    const stamp = { time: clock.getTime(), day: `${clock.getFullYear()}-${clock.getMonth()}-${clock.getDate()}`, offset: clock.getTimezoneOffset() };
+    const rollover = this.rolloverBeforeAppend(stamp, recorded_at);
+    if (rollover) {
+      const publication = await rollover;
       if (publication.status !== WriteStatus.Durable) return publication;
       this.lastRecorded = stamp;
+      if (!authorizeWrite()) return this.rejected("Write authorization changed before journal append.");
     }
     const written = await this.appendAt(draft, identity, recorded_at);
     if (written.status === WriteStatus.Durable) this.lastRecorded = stamp;

@@ -17,7 +17,7 @@ import { addDriverHeartbeat } from "./add-driver-heartbeat.js";
 import { createDropwiseInspectionInput } from "./dropwise-inspection.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 
-export async function serviceDropwiseRuntime(initial: Readonly<{ nonempty?: boolean; same_source_residue?: boolean }> = {}) {
+export async function serviceDropwiseRuntime(initial: Readonly<{ nonempty?: boolean; same_source_residue?: boolean; syringe_position?: number }> = {}) {
   const base = createDropwiseInspectionInput(initial.same_source_residue ? "576" : initial.nonempty ? "1" : "0", "1", fixtureId(initial.same_source_residue ? 41 : 42));
   const { content_hash: _hash, ...snapshot } = base.task.value.snapshot, transfer = snapshot.actions.transfer_valve;
   if (!transfer) throw new Error("Transfer valve fixture required.");
@@ -25,7 +25,7 @@ export async function serviceDropwiseRuntime(initial: Readonly<{ nonempty?: bool
   const seed = { ...base, task: { ...base.task, value: { ...base.task.value,
     snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } } };
   const env = await waterPositionRuntime(true, { z: 0, missing_versions: true, prepare_valve: true,
-    syringe_position: initial.same_source_residue ? 100 : 0, water_position: 0, device_only: true }, seed);
+    syringe_position: initial.syringe_position ?? (initial.same_source_residue ? 100 : 0), water_position: 0, device_only: true }, seed);
   const heartbeat = addDriverHeartbeat(env), instance = env.options.service_instance_id;
   let clock = Date.now();
   const setNow = (value: number) => {

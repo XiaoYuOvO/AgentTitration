@@ -20,7 +20,7 @@ export interface BusinessCommitPort<
   E extends { entity_kind: string; entity_id: string; version: number },
   P extends JsonObject,
 > {
-  commit(draft: BusinessCommitDraft<E, P>): Promise<CommitResult>;
+  commit(draft: BusinessCommitDraft<E, P>, authorizeWrite?: () => boolean): Promise<CommitResult>;
 }
 export interface SimulationBusinessPort extends BusinessCommitPort<SimulationBusinessEntity, SimulationBusinessPayload> {
   commitFromCurrent?(build: () => BusinessCommitDraft<SimulationBusinessEntity, SimulationBusinessPayload>): Promise<CommitResult>;

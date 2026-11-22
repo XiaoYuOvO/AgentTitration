@@ -9,6 +9,7 @@ import { snapshotBusinessCommit, validateSimulationFact } from "../../src/infras
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import type { JournalCodec } from "../../src/infrastructure/persistence/journal-codec.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
+import type { JournalWriterOptions } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { SimulatedVisionPort } from "../../src/infrastructure/simulation/simulated-vision-port.js";
@@ -44,12 +45,12 @@ export async function visionReadyObservationRuntime(completed_intake: boolean) {
     return { ...journal, ...observation, ready, seed };
   } finally { await env.port.close(); }
 }
-export async function restoreVisionObservationJournal(seed: VisionObservationSeed): Promise<VisionObservationJournal> {
+export async function restoreVisionObservationJournal(seed: VisionObservationSeed, options: Pick<JournalWriterOptions, "recorded_at" | "rollover"> = {}): Promise<VisionObservationJournal> {
   const files = new MemoryJournalFiles(), codec = createSimulationJournalCodec();
   let event_id: string | null = null, recorded_at: string | null = null;
-  const writer = new AuthoritativeJournalStore({ files, codec, handle: files.handle, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
+  const writer = new AuthoritativeJournalStore({ ...options, files, codec, handle: files.handle, initial_offset: 0, last_durable_boundary: null, storage_epoch: 1,
     service_instance_id: seed.service_instance_id, segment_id: seed.segment, enable_simulation_commits: true,
-    event_id: () => event_id ?? randomUUID(), recorded_at: () => recorded_at ?? new Date().toISOString() });
+    event_id: () => event_id ?? randomUUID(), recorded_at: () => recorded_at ?? options.recorded_at?.() ?? new Date().toISOString() });
   let previous = { record_seq: 0, record_hash: GENESIS_HASH };
   for (const line of seed.bytes.toString("utf8").trimEnd().split("\n")) {
     const record = codec.verifyLine(Buffer.from(`${line}\n`), previous);
