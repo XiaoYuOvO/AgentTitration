@@ -6,7 +6,7 @@
 
 [模拟字节传输](<../../src/infrastructure/simulation/simulated-byte-transport.ts>)使用进程内 Worker 接通主机发送器。[模拟 Worker](<../../src/infrastructure/simulation/simulated-pico-worker.ts>)按批送入 AT1 字节，以单调时钟推进期限和运动。写入回执确认 Worker 已消费本批输入，AT1 登记与终态随后各自传回。需要测量串口行为时，[虚拟串口适配器](<../../src/infrastructure/device/virtual-serial-transport.ts>)使用 Windows 虚拟对接端口传输同类 AT1 字节。
 
-[SimulatedPico](<../../src/infrastructure/simulation/simulated-pico.ts>)解码并校验通信状态和连续编号。SYNC 撤销运动许可并返回当前状态，PING 更新保活期限。登记普通请求时先发 A，再由固定处理器表执行或拒绝。仍保留的重复编号按内容判定，匹配时重发登记和已保存的终态，编号冲突与跳号触发失步。普通执行槽和停止请求各有身份。
+[SimulatedPico](<../../src/infrastructure/simulation/simulated-pico.ts>)解码并校验通信状态和连续编号。SYNC 撤销运动许可并返回当前状态，PING 更新保活期限。登记普通请求时先发 A，再由固定处理器表执行或拒绝。仍保留的重复编号按内容判定，匹配时重发登记和已保存的终态，编号冲突与跳号触发失步。普通执行槽和停止请求各有身份。SYNC 和 STATE SYSTEM 共用普通执行槽、最近终态及控制请求的状态字段，按各自协议顺序组帧。SYNC 在撤销许可、刷新心跳和更新版本后读取这些字段。
 
 ## 能力与有限运动
 

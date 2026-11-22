@@ -4,6 +4,8 @@
 
 `CleanDriver` 以 `clean_progress.stage` 选择阶段处理器。添加前置、添加后置和独立清洗分别装配所属上下文。滴加与滴定在交付完成后共享[后置清洗策略](../../src/application/tasks/cleaning/delivered-post-clean-driver-scope.ts)，均按原动作身份、废液位和清洗节点执行。滴定的设备执行请求同时核对视觉会话。前置清洗成功后进入药品来源准备，后置清洗成功后返回所属动作收尾，独立清洗由自己的完成提交结束动作。[清洗驱动](../../src/application/tasks/cleaning/clean-driver.ts) · [策略接口](../../src/application/tasks/cleaning/clean-driver-scope.ts) · [液路与清洗规格](../spec/liquid-path-and-cleaning.md)
 
+添加后置清洗的取液阀、取液泵、排液阀和双泵执行器共用任务版本、动作身份与清洗节点的匹配，每个执行器指定本阶段。前置清洗与独立清洗在后续轮次的取液阀或取液阶段共用已捕获来源和当前配置的复核，各自核对循环数、策略及废液位。
+
 ## 废液位定位
 
 检查后先抬针、平移到策略废液位、再按布局深度下针。各策略完成本阶段的前置检查后，调用 `decideCleanMotion` 取得运动、直接推进或暂停的决策。阶段处理器保留暂停原因，或按本策略更新下一阶段及依赖版本。滴加和滴定后置清洗在末次抬针时传入 X、Y 到位检查，在解析废液位后、决定 Z 轴运动前执行。[清洗定位决策](../../src/application/actions/clean-position-motion.ts) · [阶段表](../../src/application/tasks/cleaning/clean-driver-stages.ts)

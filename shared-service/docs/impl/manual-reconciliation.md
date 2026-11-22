@@ -4,7 +4,7 @@
 
 ## 核对单和分页
 
-业务提交发布后，`ReconciliationCaseLedger.remember` 收集受影响实体。首次出现影响时以提交事件 ID 建立核对单；设备、关联任务或库存的版本变化时递增核对单版本。同一设备上新增的影响归入当前未结核对单。读取详情时，服务结合当前实体、已登记声明和设备事实计算剩余核对项。[核对单实现](<../../src/infrastructure/persistence/reconciliation-case-ledger.ts>)
+业务提交发布后，`ReconciliationCaseLedger.remember` 收集受影响实体。首次出现影响时以提交事件 ID 建立核对单；设备、关联任务或库存的版本变化时递增核对单版本。同一设备上新增的影响归入当前未结核对单。读取详情时，服务按历史操作、来源库存、受影响的设备资源、针筒内容和目标管的顺序构造核对项，再对照已登记声明和设备事实计算剩余项。受影响的操作缺少资源清单时，要求系统停止依据。[核对单实现](<../../src/infrastructure/persistence/reconciliation-case-ledger.ts>)
 
 列表默认返回未结核对单。分页游标绑定服务实例、调用用途、凭据版本、筛选范围、结果数及最后一项的标识和版本。调用方可凭核对单 ID 取得详情，提交时应使用本次读取的核对单版本、设备状态版本及关联暂停任务版本。[列表与详情查询](<../../src/application/service-reconciliation-query.ts>)
 
