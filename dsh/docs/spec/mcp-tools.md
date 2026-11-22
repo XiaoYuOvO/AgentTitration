@@ -128,7 +128,7 @@ scope 默认为 active，只列 accepted、running、pausing、paused、cancelli
 
 ## 任务管理工具
 
-pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。滴定恢复同时要求 expected_plan_revision 与 pause_id。已知终点余液暂停还须提供 [residue_disposition 现场声明](<../../../docs/spec/reconciliation.md#已知滴定余液>)。request_id 可省略并由适配器生成。
+pause_execution、cancel_execution、resume_execution 均要求 task_id、service_instance_id、expected_task_version。滴定恢复和滴加余液处置还要求 expected_plan_revision 与 pause_id。取得用户明确授权后，resume_execution 在一次请求中提交 residue_disposition 现场声明。[滴定声明](../../../docs/spec/reconciliation.md#已知滴定余液)关联终点事件，[滴加声明](../../../docs/spec/reconciliation.md#已知滴加余液)关联当前动作并记录授权来源。request_id 可省略并由适配器生成。
 
 暂停与取消遵守[单元边界](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)。恢复不重发已完成原语，不恢复结果未知、执行故障、故障中断、超时或服务重启后的原任务。合格受控急刹遵守[视觉契约](<../../../docs/spec/vision-collaboration.md>)。
 
