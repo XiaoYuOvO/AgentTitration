@@ -1,6 +1,6 @@
 # DSH 插件实现状态
 
-首批 MCP 已通过 stdio 接入正式独立服务，完成等待、单 UV、单加水、单添加、[单振荡](<../../../shared-service/docs/impl/runtime-service.md#持锁恢复与应用装配>)、[单独立清洗](<../../../shared-service/docs/impl/runtime-service.md#持锁恢复与应用装配>)、[单滴加](<../../../shared-service/docs/impl/runtime-service.md#持锁恢复与应用装配>)及[单Start](<../../../shared-service/docs/impl/action-sequencing.md#受理与能力>)，并通过 logs 详情查询任务记录。[M1-G1](<../../../docs/impl/m1-g1-acceptance.md>)已通过。正式 bundle、preset、skill 和面板仍待实现。MCP 的能力和输入规则见[工具契约](<../spec/mcp-tools.md#m1-首批装配>)。
+MCP 通过 stdio 接入正式独立服务。服务按本次会话装配的 `capabilities.supported_actions` 受理计划，依次调度多动作组合。客户端可预览计划、提交任务、查询进度和分页日志。正式 bundle、preset、skill 和面板仍待实现。见[动作受理与调度](<../../../shared-service/docs/impl/action-sequencing.md#受理与能力>)和[MCP 工具契约](<../spec/mcp-tools.md#m1-首批装配>)。
 
 ## MCP 入口
 
