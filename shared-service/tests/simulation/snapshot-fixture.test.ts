@@ -140,8 +140,8 @@ describe("确定模拟快照工厂", () => {
         board, channels, direction, logic_to_steps: { numerator, denominator },
         min_position: limits.min_position, max_position: limits.max_position, max_delta: limits.max_delta,
         min_speed: limits.min_speed, max_speed: limits.max_speed, speed_raw: 500, operation_timeout_ms: 60_000,
-        ref_kind: "MANUAL", home_group: null,
-        capabilities: { motion: true, manual_reference: true, home: false,
+        ref_kind: "MANUAL", home_group: name === "Z" ? "Z" : null,
+        capabilities: { motion: true, manual_reference: true, home: name === "Z",
           abort: name === "SYRINGE" || name === "WATER" || name === "UV", stop_feedback: true, counter: true },
       });
       expect("initial_steps" in resource).toBe(false);
