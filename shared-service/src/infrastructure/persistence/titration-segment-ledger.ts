@@ -136,7 +136,8 @@ export class TitrationSegmentLedger {
       && value.draft.correlation.vision_session_id === request.vision_session_id && value.draft.correlation.logical_operation_id === request.logical_operation_id));
     const evidence = reservedEffectEvidence(facts, original.correlation, draft.input_event_ids[0], { commit_id: original.commit_id,
       receipt: entry.reserve.receipt, snapshot: entry.before.task.value.snapshot, unit, resources: [DeviceResource.Syringe] });
-    if (!evidence || !segmentIdentity(draft, context, evidence.binding.pico_request_id)) return null;
+    if (!evidence || evidence.binding.service_instance_id !== entry.window.commit.payload.binding.service_instance_id) return null;
+    if (!segmentIdentity(draft, context, evidence.binding.pico_request_id)) return null;
     const controlId = draft.input_event_ids[1];
     if (controlId) {
       const control = titrationAbortEvidence(facts, original.correlation, controlId, evidence);

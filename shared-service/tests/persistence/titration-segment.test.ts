@@ -24,7 +24,7 @@ import { segmentParent } from "../fixtures/titration-segment.js";
 import { restoreSegmentWindow, segmentReservationDraft, segmentWriteInput, titrationSegmentRuntime } from "../fixtures/titration-segment-runtime.js";
 import { createVisionObservationSession, replayVisionObservation, visionObservationGate, visionObservationViews } from "../fixtures/vision-ready-observation.js";
 import type { VisionObservationJournal } from "../fixtures/vision-ready-observation.js";
-import { rehashVisionWindowRecord, visionWindowBlockingFact } from "../fixtures/vision-window.js";
+import { recordVisionWindowReady, rehashVisionWindowRecord, visionWindowBlockingFact, visionWindowIdentity } from "../fixtures/vision-window.js";
 
 type Runtime = Awaited<ReturnType<typeof titrationSegmentRuntime>>;
 const runtimes: Runtime[] = [];
@@ -32,6 +32,27 @@ const syncFault = { operation: "sync", phase: "flush", code: "segment_sync_fault
   message: "Injected segment sync failure.", write_outcome: WriteOutcome.Uncertain };
 function records(bytes: Buffer): Record<string, unknown>[] { return bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line) as Record<string, unknown>); }
 function lastRecord(env: Pick<VisionObservationJournal, "files">) { return records(env.files.bytes).at(-1)!; }
+function expectForeignSegmentEvidenceRejected(env: Runtime, operation_id: string, reserveSeq: number, settleSeq: number) {
+  const lines = env.files.bytes.toString("utf8").trimEnd().split("\n"), foreign = randomUUID();
+  const replay = replayVisionObservation(env, Buffer.from(lines.slice(0, reserveSeq).join("\n") + "\n"));
+  let foreignFacts = 0;
+  for (const line of lines.slice(reserveSeq, settleSeq)) {
+    let record = JSON.parse(line);
+    const terminal = record.record_seq === settleSeq;
+    if (!terminal && record.correlation.operation_id === operation_id) {
+      record = JSON.parse(line.replaceAll(env.service_instance_id, foreign));
+      foreignFacts++;
+    }
+    const before = replay.status().last_verified_boundary;
+    record.prev_record_hash = before!.record_hash;
+    const encoded = rehashVisionWindowRecord(record);
+    if (terminal) {
+      expect(foreignFacts).toBe(3);
+      expect(() => replay.consumeLine(encoded, env.segment)).toThrow();
+      expect(replay.status()).toMatchObject({ status: JournalReplayStatus.Rejected, last_verified_boundary: before });
+    } else replay.consumeLine(encoded, env.segment);
+  }
+}
 function expectReplay(env: VisionObservationJournal) {
   const replay = replayVisionObservation(env), current = visionObservationViews(env);
   expect(replay.readTask(current.task.entity_id)).toEqual(current.task); expect(replay.readDevice(current.device.entity_id)).toEqual(current.device);
@@ -79,6 +100,8 @@ describe("滴定有限段持久化与真实派发", () => {
     expect(saved.settle?.receipt).toEqual("receipt" in result ? result.receipt : null);
     expect(saved.reserve.commit.correlation.pico_request_id).toBeUndefined(); expect(saved.settle?.commit.correlation.pico_request_id).toBeTypeOf("number");
     expect(saved.settle?.commit.payload.request).toEqual(input.request);
+    if (!completed) expectForeignSegmentEvidenceRejected(env, input.execution_identity.operation_id,
+      saved.reserve.receipt.record_seq, saved.settle!.receipt.record_seq);
     const chain = records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === input.execution_identity.operation_id);
     expect(chain.map(record => record.event_type)).toEqual([JournalEventType.EffectCommitted, JournalEventType.SendIntent,
       JournalEventType.ProtocolRegistered, JournalEventType.DeviceObservation, JournalEventType.EffectCommitted]);
@@ -201,6 +224,13 @@ describe("滴定有限段持久化与真实派发", () => {
       expect(await env.writer.recordFact({ event_type: JournalEventType.SendIntent, correlation: saved.reserve.commit.correlation, payload: intent })).toMatchObject({ status: WriteStatus.Rejected });
       expect(records(env.files.bytes).filter(record => (record.correlation as { operation_id?: string }).operation_id === operation_id)
         .map(record => record.event_type)).toEqual([JournalEventType.EffectCommitted, JournalEventType.EffectCommitted]);
+      const replacement = await recordVisionWindowReady(env, randomUUID());
+      try {
+        const bytes = Buffer.from(env.files.bytes), current = visionObservationViews(env);
+        const identity = { ...visionWindowIdentity(), now_ms: Date.parse(current.task.value.updated_at) };
+        expect((await env.writer.openNextVisionWindow(env.session, env.binding_id, input.request.request_id, identity)).status).toBe(WriteStatus.Rejected);
+        expect(env.files.bytes).toEqual(bytes); expect(visionObservationViews(env)).toEqual(current);
+      } finally { replacement.session.release(replacement.request.binding_id); }
       expectReplay(env);
     } finally { env.session.release(env.binding_id); await env.port.close(); }
   }, 60000);

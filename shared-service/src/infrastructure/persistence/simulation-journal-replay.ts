@@ -2,7 +2,7 @@ import type { RetainedJournalHistory } from "./retention-archive.js";
 import type { RetentionBaseline } from "./retention-baseline.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
-import { BusinessCommitState, snapshotVerifiedCommit } from "./business-commit-state.js";
+import { BusinessCommitState, snapshotVerifiedCommit, storedBusinessDraft } from "./business-commit-state.js";
 import { GENESIS_HASH } from "./journal-codec.js";
 import { sameValue } from "../../domain/collections.js";
 import type { RecordData } from "./journal-codec.js";
@@ -10,7 +10,6 @@ import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
 import type { TailQuarantineEvidence } from "../../../../contracts/src/tail-quarantine.js";
 import { TailQuarantineJournalState } from "./tail-isolation-journal.js";
 import type { DurableFactDraft } from "./business-commit-state.js";
-import type { SimulationBusinessDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
@@ -43,10 +42,7 @@ abstract class FactReplayHandler<E extends FactEvent> extends ReplayHandler<E> {
 }
 abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHandler<E> {
   override apply(record: RecordData, { business, receipt }: ReplayContext): void {
-    const fields: Record<string, unknown> = { ...record.payload };
-    const { commit_id, input_event_ids, settlement_keys, changes, ...payload } = fields;
-    const snapshot = snapshotVerifiedCommit({ event_type: this.event_type, correlation: record.correlation,
-      commit_id, input_event_ids, settlement_keys, changes, payload } as SimulationBusinessDraft);
+    const snapshot = snapshotVerifiedCommit(storedBusinessDraft(record, this.event_type));
     const identity = snapshot.record_identity;
     if (identity && identity.event_id !== receipt.event_id)
       throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Saved event does not match its business identity.");
@@ -168,6 +164,7 @@ export class SimulationJournalReplay {
   restoreRetention(saved: RetentionBaseline["state"]): void {
     if (this.#boundary || this.#failure || this.#sealed) throw new Error("Baseline requires an empty replay.");
     this.#business.restore(saved.business);
+    this.#business.restoreRequestHashes(saved.archive);
     this.history?.restore(saved.archive, saved.segments);
     for (const id of saved.segments) this.#segments.add(id);
     this.#boundary = Object.freeze({ ...saved.boundary, storage_epoch: this.storage_epoch });

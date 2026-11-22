@@ -265,6 +265,11 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     if (!ready || !saved || saved.receipt.storage_epoch !== this.epoch || !sameValue(ready, saved.ready)) return null;
     return { saved, current: () => sameValue(ready, currentVisionReady(session, binding.binding_id)) };
   }
+  private latestConnectedBinding(session: TitrationVisionSession, binding_id: string, binding: VisionBinding): boolean {
+    const saved = this.business.readLatestVisionReady(binding.task_id);
+    return saved !== null && saved.receipt.storage_epoch === this.epoch && sameVisionScope(binding, saved.ready.binding)
+      && sameVisionScope(binding, connectedVisionBinding(session, binding_id));
+  }
   private priorSegmentRequest(binding: VisionBinding, request: TitrationSegmentRequest): CommitResult | null {
     if (this.business.readTitrationRefill(request.request_id) !== null) return this.rejected("Request is already registered for refill.");
     const prior = this.business.readTitrationSegment(request.request_id); if (prior === null) return null;
@@ -423,13 +428,14 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
   private prepareNextWindow(session: TitrationVisionSession, binding_id: string, segment_request_id: string, identity: VisionWindowIdentity, binding: VisionBinding): Promise<CommitResult> {
-    if (!sameVisionScope(binding, connectedVisionBinding(session, binding_id))) return Promise.resolve(this.rejected("Current connected vision binding is required."));
+    const connected = () => this.latestConnectedBinding(session, binding_id, binding);
+    if (!connected()) return Promise.resolve(this.rejected("Current connected vision binding is required."));
     const saved = this.business.readTitrationSegment(segment_request_id), task = this.business.peekTask(binding.task_id), device = this.business.peekDevice(binding.device_id);
     if (!saved?.settle || !task || !device || saved.settle.receipt.storage_epoch !== this.epoch
       || !sameVisionScope(binding, saved.settle.commit.payload.binding)) return Promise.resolve(this.rejected("Current complete private segment and entities are required."));
     try {
       const draft = prepareNextVisionWindowCommit({ task, device }, saved, identity), snapshot = snapshotBusinessCommit(draft, true);
-      return this.#appendSnapshot(snapshot, () => sameVisionScope(binding, connectedVisionBinding(session, binding_id)));
+      return this.#appendSnapshot(snapshot, connected);
     } catch (error) { return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid next vision window.")); }
   }
 
@@ -446,7 +452,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
           && draft.payload.valve_operation_id === valve_operation_id && sameValue(identity, expected) && sameVisionScope(binding, draft.payload.binding)
           ? { status: WriteStatus.AlreadyCommitted, commit_id: draft.commit_id, receipt: prior.receipt } : this.rejected("Refill window commit has different content.");
       }
-      const connected = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
+      const connected = () => this.latestConnectedBinding(session, binding_id, binding);
       return this.prepareRefillWindow(binding, connected, refill_request_id, valve_operation_id, identity);
     });
   }
@@ -471,15 +477,15 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     const input = immutableCopy(inputRequest);
     return this.enqueue<CommitResult>(async () => {
       if (this.fault) return this.fault;
-      if (!this.simulationActive() || input.outcome === FinalReviewOutcome.Timeout) {
-        return this.rejected("Vision conclusions require an active simulation journal.");
-      }
-      const saved = this.business.readFinalReview(start_event_id);
-      if (!saved || saved.receipt.storage_epoch !== this.epoch) return this.rejected("Current durable final review required.");
-      const binding = saved.commit.payload.binding;
-      const connected = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
-      const task = this.business.peekTask(binding.task_id);
-      if (!task || !connected()) return this.rejected("Current task and connected final review binding required.");
+      const requester = connectedVisionBinding(session, binding_id);
+      if (!requester || input.outcome === FinalReviewOutcome.Timeout)
+        return this.rejected("Vision conclusions require a connected review binding.");
+      const prior = this.business.lookupTitrationRequest(input.commit_id,
+        TitrationLifecycleOperation.ResolveFinalReview, input.operation_id, { ...input, start_event_id }, requester);
+      if (prior) return prior;
+      const context = this.currentFinalReview(session, binding_id, start_event_id);
+      if (!context) return this.rejected("Current durable final review, connected binding and active simulation journal required.");
+      const { task, saved, connected } = context;
       try {
         const snapshot = snapshotBusinessCommit(prepareFinalReviewResolution(task, saved, input), true);
         return this.#appendSnapshot(snapshot, connected);
@@ -487,11 +493,22 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
+  private currentFinalReview(session: TitrationVisionSession, binding_id: string, event_id: string) {
+    const saved = this.business.readFinalReview(event_id);
+    if (!this.simulationActive() || !saved || saved.receipt.storage_epoch !== this.epoch) return null;
+    const binding = saved.commit.payload.binding, task = this.business.peekTask(binding.task_id);
+    const connected = () => this.latestConnectedBinding(session, binding_id, binding);
+    return task && connected() ? { task, saved, connected } : null;
+  }
+
   timeoutTitrationFinalReview(start_event_id: string, inputRequest: Omit<FinalReviewResolutionInput, "outcome">): Promise<CommitResult> {
     const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
     const input = immutableCopy(inputRequest);
     return this.enqueue<CommitResult>(async () => {
       if (this.fault) return this.fault;
+      const prior = this.business.lookupTitrationRequest(input.commit_id,
+        TitrationLifecycleOperation.ResolveFinalReview, input.operation_id, { ...input, start_event_id, outcome: FinalReviewOutcome.Timeout });
+      if (prior) return prior;
       const saved = this.business.readFinalReview(start_event_id);
       if (saved === null || this.recoveryPending) return this.rejected("Current durable final review required.");
       const task = this.business.peekTask(saved.commit.payload.binding.task_id);
@@ -508,10 +525,11 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       if (this.fault) return null;
       const binding = connectedVisionBinding(session, binding_id);
       if (!binding || !this.simulationActive()) return null;
+      const connected = () => this.latestConnectedBinding(session, binding_id, binding);
+      if (!connected()) return null;
       const state = this.windowEntities(binding.task_id, binding);
       if (!state) return null;
       const { task, device, window } = state;
-      const connected = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
       try {
         const draft = recordTitrationVisionControl(task, device, window, input);
         if (!draft) return null;
@@ -527,6 +545,9 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     const identity = immutableCopy(identityRequest);
     return this.enqueue<CommitResult>(async () => {
       if (this.fault) return this.fault;
+      const prior = this.business.lookupTitrationRequest(identity.commit_id,
+        TitrationLifecycleOperation.CheckResidue, identity.operation_id, { ...identity, endpoint_event_id });
+      if (prior) return prior;
       const saved = this.business.readTitrationEndpoint(endpoint_event_id);
       if (saved === null || this.recoveryPending) return this.rejected("Current confirmed titration endpoint required.");
       const binding = saved.commit.payload.binding;
@@ -542,6 +563,9 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     const identity = immutableCopy(identityRequest);
     return this.enqueue<CommitResult>(async () => {
       if (this.fault) return this.fault;
+      const prior = this.business.lookupTitrationRequest(identity.commit_id,
+        TitrationLifecycleOperation.Complete, identity.operation_id, { ...identity, endpoint_event_id });
+      if (prior) return prior;
       const endpoint = this.business.readTitrationEndpoint(endpoint_event_id);
       if (endpoint === null || this.recoveryPending) return this.rejected("Current confirmed titration endpoint required.");
       const { task_id, device_id } = endpoint.commit.payload.binding;

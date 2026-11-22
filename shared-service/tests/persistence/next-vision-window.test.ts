@@ -1,3 +1,4 @@
+import { archiveRecord } from "../../src/infrastructure/persistence/retention-archive.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
@@ -5,7 +6,7 @@ import { TitrationBudgetRevisionRecordSchema } from "../../../contracts/src/titr
 import { prepareTitrationBudgetRevision } from "../../src/application/tasks/titration/titration-budget-revision.js";
 import { nominalVolumeNl, volumeMlToNl } from "../../src/domain/numeric.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
-import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { WriteOutcome, WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import type { CommitResult } from "../../../contracts/src/journal.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
@@ -36,7 +37,7 @@ import { TitrationVisionSession } from "../../src/application/tasks/titration/ti
 import { snapshotBusinessCommit, validateSimulationFact } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
-import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
+import { JournalReplayStatus, SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { addDriverHeartbeat } from "../fixtures/add-driver-heartbeat.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
@@ -55,6 +56,44 @@ function id(): string { return fixtureId(nextId++); }
 function identity(env: VisionObservationJournal): VisionWindowIdentity {
   return { commit_id: id(), operation_id: id(), dose_epoch: id(), now_ms: Math.max(Date.now(), Date.parse(env.current().task.value.updated_at)) };
 }
+function writerFromReplay(env: Runtime, replay: SimulationJournalReplay) {
+  const files = new MemoryJournalFiles(), boundary = replay.status().last_verified_boundary;
+  const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: env.codec, initial_offset: 0, last_durable_boundary: boundary,
+    storage_epoch: 1, service_instance_id: id(), segment_id: id(), enable_simulation_commits: true, recovery_source: replay.finalizeForRecovery() });
+  return { writer, files };
+}
+
+type Retry = (writer: AuthoritativeJournalStore, changed: boolean) => Promise<CommitResult>;
+async function verifyRequestRetry(env: Runtime, original: CommitResult, commit_id: string, retry: Retry) {
+  if (original.status !== WriteStatus.Durable) throw new Error("Durable original request required.");
+  const expected = { status: WriteStatus.AlreadyCommitted, commit_id, receipt: original.receipt }, before = Buffer.from(env.files.bytes);
+  const recovered = writerFromReplay(env, replayVisionObservation(env));
+  for (const writer of [env.writer, recovered.writer]) {
+    expect(await retry(writer, false)).toEqual(expected);
+    expect(await retry(writer, true)).toMatchObject({ status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict });
+  }
+  expect(env.files.bytes).toEqual(before); expect(recovered.files.bytes.length).toBe(0);
+}
+
+async function verifyLegacyRequestRetry(env: Runtime, original: CommitResult, commit_id: string, retry: Retry) {
+  if (original.status !== WriteStatus.Durable) throw new Error("Durable original request required.");
+  const replay = replayVisionObservation(env), boundary = replay.status().last_verified_boundary!;
+  const state = SimulationJournalReplay.takeRecoveryState(replay.finalizeForRecovery(), 1, boundary, id()).business.checkpoint([]);
+  const prior = state.commits.find(([key]) => key === commit_id)![1];
+  expect(typeof prior.request_hash).toBe("string");
+  Reflect.deleteProperty(prior, "request_hash");
+  const rows = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => archiveRecord(JSON.parse(line))).filter(row => row !== null);
+  for (const archive of [rows, []]) {
+    const source = new SimulationJournalReplay(1);
+    source.restoreRetention({ business: state, boundary, archive, segments: [env.segment] });
+    const recovered = writerFromReplay(env, source);
+    const result = await retry(recovered.writer, false);
+    if (archive.length) expect(result).toEqual({ status: WriteStatus.AlreadyCommitted, commit_id, receipt: original.receipt });
+    else expect(result).toMatchObject({ status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict });
+    expect(recovered.files.bytes.length).toBe(0);
+  }
+}
+
 function currentRequest(env: VisionObservationJournal): TitrationSegmentExecutionRequest {
   const { task } = env.current(), parent = segmentParent({ task }), action = task.value.plan.move_list[task.value.action_index];
   const window = env.writer.readLatestVisionWindow(task.entity_id);
@@ -191,7 +230,9 @@ async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, em
   const locked = prepareTitrationResidue({ task: before.task, device: uncertain }, saved, input);
   expect(locked.changes[0].replacement.value.pause).toMatchObject({ reason: PauseReason.DeviceUnknown, locked: true });
   expect((await env.writer.commit(locked)).status).toBe(WriteStatus.Rejected);
-  expect((await env.writer.checkTitrationResidue(eventId, input)).status).toBe(WriteStatus.Durable);
+  const checked = await env.writer.checkTitrationResidue(eventId, input);
+  await verifyRequestRetry(env, checked, input.commit_id, (writer, changed) =>
+    writer.checkTitrationResidue(eventId, { ...input, pause_id: changed ? id() : input.pause_id }));
   const after = visionObservationViews(env), parent = segmentParent(after);
   expect(parent.endpoint).toEqual(segmentParent(before).endpoint);
   expect(parent.stage).toBe(empty ? TitrationStage.PostClean : TitrationStage.Residue);
@@ -206,7 +247,10 @@ async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, em
     expect((await env.writer.completeTitration(eventId, completion)).status).toBe(WriteStatus.Rejected);
     await verifyEndpointLift(env);
     const lifted = visionObservationViews(env), prefix = Buffer.from(env.files.bytes);
-    const result = await env.writer.completeTitration(eventId, { ...completion, now_ms: identity(env).now_ms });
+    const final = { ...completion, now_ms: identity(env).now_ms };
+    const result = await env.writer.completeTitration(eventId, final);
+    await verifyRequestRetry(env, result, final.commit_id, (writer, changed) =>
+      writer.completeTitration(changed ? id() : eventId, final));
     expect(result, JSON.stringify(result)).toMatchObject({ status: WriteStatus.Durable, receipt: { event_id: completion.commit_id } });
     const complete = visionObservationViews(env);
     expect(complete.task.value).toMatchObject({ status: TaskStatus.Succeeded, budgets: lifted.task.value.budgets,
@@ -503,7 +547,13 @@ describe("后续机械就绪窗口与连续加液段", () => {
         expect((await env.writer.resolveTitrationFinalReview(env.session, env.binding_id, started.receipt.event_id, late)).status).toBe(WriteStatus.Rejected);
       }
       expect(visionObservationViews(env)).toEqual(before);
-      const result = timeout ? await env.writer.commit(draft) : await resolve();
+      const event = started.receipt.event_id;
+      const retry: Retry = (writer, changed) => timeout
+        ? writer.timeoutTitrationFinalReview(event, { ...input, now_ms: input.now_ms + Number(changed) })
+        : writer.resolveTitrationFinalReview(env.session, env.binding_id, event, { ...input, operation_id: changed ? id() : input.operation_id });
+      const result = timeout ? await env.writer.timeoutTitrationFinalReview(event, input) : await resolve();
+      await verifyRequestRetry(env, result, input.commit_id, retry);
+      if (timeout) await verifyLegacyRequestRetry(env, result, input.commit_id, retry);
       if (result.status !== WriteStatus.Durable) throw new Error(JSON.stringify(result));
       const after = visionObservationViews(env);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets);

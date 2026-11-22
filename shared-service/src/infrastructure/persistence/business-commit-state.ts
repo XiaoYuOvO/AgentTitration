@@ -1,3 +1,7 @@
+import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
+import { recordedRequestHash, titrationRequestHash, type RequestOperation } from "./titration-request-receipt.js";
+import type { ArchivedRecord } from "./retention-archive.js";
+import type { RecordData } from "./journal-codec.js";
 import { isDropwiseDisposition, dropwiseDispositionMatches } from "./business-dropwise-disposition.js";
 import type { PrunedTaskView } from "../../../../contracts/src/service-requests.js";
 import { PrunedTaskViewSchema } from "../../../../contracts/src/service-requests.js";
@@ -74,7 +78,7 @@ export type CommitRejection = Extract<CommitResult, { status: "rejected" }>;
 export type BusinessRecordIdentity = Readonly<{ event_id: string; previous: Readonly<{ record_seq: number; record_hash: string }> | null }>;
 export type CommitSnapshot = Readonly<{ draft: SimulationBusinessDraft; content_hash: string; record_identity: BusinessRecordIdentity | null;
   accepted_definition?: ValidatedTaskDefinition }>;
-type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt }>;
+type CommitEntry = Readonly<{ content_hash: string; receipt: DurableReceipt; request_hash?: string }>;
 export type PublishedSettlement = Readonly<{ draft: SimulationEffectDraft; receipt: DurableReceipt }>;
 export type EffectBefore = Readonly<{ task: SimulationTaskEntity; device: SimulationDeviceEntity }>;
 export type PublishedEffectSettlement = PublishedSettlement | Readonly<{ draft: NativeEffect; receipt: DurableReceipt; before: EffectBefore | null }>;
@@ -118,6 +122,11 @@ function recordIdentity(draft: SimulationBusinessDraft): BusinessRecordIdentity 
     return { event_id: draft.commit_id, previous: null };
   const id = completionIdentity(draft);
   return id === null ? null : { event_id: id, previous: null };
+}
+export function storedBusinessDraft(record: RecordData, event_type: SimulationBusinessDraft["event_type"]): SimulationBusinessDraft {
+  const fields: Record<string, unknown> = { ...record.payload };
+  const { commit_id, input_event_ids, settlement_keys, changes, ...payload } = fields;
+  return { event_type, correlation: record.correlation, commit_id, input_event_ids, settlement_keys, changes, payload } as SimulationBusinessDraft;
 }
 export function snapshotVerifiedCommit(draft: SimulationBusinessDraft, text = canonicalJson(draft)): CommitSnapshot {
   const record_identity = recordIdentity(draft);
@@ -389,6 +398,8 @@ export class BusinessCommitState {
       return reject(WriteRejectionCode.IdentityConflict, "Dose epoch is already registered.");
     if (draft.event_type === JournalEventType.BudgetRevisionCommitted && draft.payload.resume) {
       const { ready, dose_epoch } = draft.payload.resume;
+      if (!this.revisionBindingMatches(draft))
+        return reject(WriteRejectionCode.IdentityConflict, "Previous vision binding does not match the budget revision.");
       if (!this.visionLedger.canRecordAtomicWindow(ready.binding.binding_id, dose_epoch))
         return reject(WriteRejectionCode.IdentityConflict, "Vision binding or dose epoch is already registered.");
     }
@@ -435,6 +446,29 @@ export class BusinessCommitState {
     if (!replacements) return reject(WriteRejectionCode.Validation, "Task replacement conflicts with its fixed definition.");
     const before = isNativeEffect(draft) && draft.payload.phase === EffectCommitPhase.Reserve ? this.effectBefore(draft) : null;
     return { before, replacements };
+  }
+
+  lookupTitrationRequest(commit_id: string, operation: RequestOperation, operation_id: string, input: object,
+    binding?: VisionBinding): CommitRejection | AlreadyCommitted | null {
+    const prior = this.commits.get(commit_id);
+    if (!prior) return null;
+    try {
+      if (prior.request_hash && prior.request_hash === titrationRequestHash(operation, operation_id, input, binding))
+        return { status: WriteStatus.AlreadyCommitted, commit_id, receipt: prior.receipt };
+    } catch { return reject(WriteRejectionCode.Validation, "Invalid request for an existing commit ID."); }
+    return reject(WriteRejectionCode.IdentityConflict, "Commit ID already belongs to another request or lacks its original basis.");
+  }
+
+  restoreRequestHashes(archive: readonly ArchivedRecord[]): void {
+    for (const { record } of archive) {
+      if (record.event_type !== JournalEventType.TitrationLifecycleCommitted) continue;
+      const draft = storedBusinessDraft(record, JournalEventType.TitrationLifecycleCommitted);
+      const prior = this.commits.get(draft.commit_id);
+      if (!prior || prior.request_hash || prior.receipt.record_hash !== record.record_hash) continue;
+      const request_hash = recordedRequestHash(draft);
+      if (request_hash && snapshotVerifiedCommit(draft).content_hash === prior.content_hash)
+        this.commits.set(draft.commit_id, { ...prior, request_hash });
+    }
   }
 
   lookupPriorCommit({ draft, content_hash }: CommitSnapshot): CommitRejection | AlreadyCommitted | null {
@@ -522,9 +556,8 @@ export class BusinessCommitState {
   private budgetRevisionMatches(draft: TitrationBudgetRevisionDraft): boolean {
     const { input, device_id, expected_device_version } = draft.payload;
     const task = this.tasks.get(input.task_id), device = this.devices.get(device_id);
-    const binding = this.visionLedger.readLatest(input.task_id)?.ready.binding;
     if (!task || !device || device.version !== expected_device_version) return false;
-    if (!this.revisionBindingMatches(draft, binding)) return false;
+    if (!this.revisionBindingMatches(draft)) return false;
     try {
       const resume = draft.payload.resume;
       if (resume && !this.visionLedger.canRecordAtomicWindow(resume.ready.binding.binding_id, resume.dose_epoch)) return false;
@@ -534,7 +567,8 @@ export class BusinessCommitState {
       throw error;
     }
   }
-  private revisionBindingMatches(draft: TitrationBudgetRevisionDraft, binding: NonNullable<ReturnType<TitrationVisionState["readLatest"]>>["ready"]["binding"] | undefined) {
+  private revisionBindingMatches(draft: TitrationBudgetRevisionDraft) {
+    const binding = this.visionLedger.readLatest(draft.payload.input.task_id)?.ready.binding;
     return binding?.device_id === draft.payload.device_id && binding.action_id === draft.correlation.action_id
       && binding.plan_revision === draft.payload.input.expected_plan_revision;
   }
@@ -650,7 +684,8 @@ export class BusinessCommitState {
   }
   private applyCommit({ draft, content_hash }: CommitSnapshot, receipt: DurableReceipt, before: EffectBefore | null,
     replacements: readonly SimulationBusinessEntity[]): void {
-    this.commits.set(draft.commit_id, { content_hash, receipt });
+    const request_hash = recordedRequestHash(draft);
+    this.commits.set(draft.commit_id, { content_hash, receipt, ...(request_hash && { request_hash }) });
     if (isNativeEffect(draft) || isDeviceEffect(draft)) {
       const settlement = isNativeEffect(draft) ? { draft, receipt, before } : { draft, receipt };
       for (const key of draft.settlement_keys) this.settlements.set(key, settlement);
