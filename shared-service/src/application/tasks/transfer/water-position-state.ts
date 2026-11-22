@@ -1,5 +1,8 @@
-import { runningWaterProgress } from "../../actions/transfer-context-progress.js";
-import { waterSourceDependencyMatches } from "../../actions/transfer-source-dependency.js";
+import { runningWaterProgress } from "../../actions/water/index.js";
+import {
+  waterSourceDependencyMatches, nextTransferPosition, nextTransferSafetyLift, positionDependencyVersions,
+  type TransferPositionDecision, intakeDependencyVersions,
+} from "../../actions/transfer/index.js";
 import type { ActiveWaterProgress } from "../../../domain/active-action-progress.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
@@ -11,10 +14,7 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { nextTransferPosition, nextTransferSafetyLift, positionDependencyVersions } from "../../actions/transfer-position.js";
-import type { TransferPositionDecision } from "../../actions/transfer-position.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../actions/core/index.js";
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water-lifecycle-types.js";
 

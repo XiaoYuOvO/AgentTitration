@@ -12,7 +12,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceAddTaskCode } from "../../src/application/service-task-drivers.js";
 import { AddDriver } from "../../src/application/tasks/transfer/add-driver.js";

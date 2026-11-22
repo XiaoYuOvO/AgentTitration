@@ -3,7 +3,7 @@ import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDevice } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
-import { startupMayResume } from "../../actions/startup-preparation.js";
+import { startupMayResume } from "../../actions/basic/index.js";
 import { dropwiseResiduePause } from "../transfer/dropwise-clean-task-control.js";
 
 export function boundaryResumeReady(task: SimulationTaskEntity, readDevice: () => SimulationDevice | undefined): boolean {

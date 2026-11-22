@@ -1,7 +1,7 @@
 import { OperationPhase, Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
 import { CleanWaitDecisionKind, prepareCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
 import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";

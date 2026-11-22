@@ -1,9 +1,8 @@
-import type { DeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
+import { type DeliveredCleanProgress, DeliveredPostCleanPostLiftContext } from "../../actions/cleaning/index.js";
 import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DeliveredPostCleanPostLiftContext } from "../../actions/delivered-post-clean-lift-after.js";
 import { advancePositionFrom } from "../primitives/position-effect-draft.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 

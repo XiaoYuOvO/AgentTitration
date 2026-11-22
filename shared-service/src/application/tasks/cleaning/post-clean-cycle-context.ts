@@ -1,4 +1,4 @@
-import { AddPostCleanContext } from "../../actions/post-clean-position.js";
+import { AddPostCleanContext } from "../../actions/cleaning/index.js";
 import { CleanCycleContext } from "./clean-cycle-context.js";
 import type { CleanCycleInput } from "./clean-cycle-context.js";
 

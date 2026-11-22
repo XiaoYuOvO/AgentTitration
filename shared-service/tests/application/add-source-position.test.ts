@@ -9,9 +9,10 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { AddSourcePositionContext, nextAddSourcePosition } from "../../src/application/actions/add-source-position.js";
-import { TransferPositionDecisionKind, TransferPositionErrorCode } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { AddSourcePositionContext, nextAddSourcePosition } from "../../src/application/actions/add/index.js";
+import {
+  TransferPositionDecisionKind, TransferPositionErrorCode, intakeDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
 import { AddSourcePositionReservation } from "../../src/application/tasks/transfer/add-source-position-transition.js";
 import { addSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";

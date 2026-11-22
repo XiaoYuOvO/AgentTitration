@@ -12,7 +12,7 @@ import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { sameVisionScope } from "../../../domain/vision-binding.js";
 import { DeviceTicketStatus, SendAuthorizationMode, WithdrawStatus } from "../../../ports/device.js";
 import type { DeviceEvidence, DeviceTicket, Registered } from "../../../ports/device.js";
-import { PumpContextError, PumpContextErrorCode } from "../../actions/pump-context-support.js";
+import { PumpContextError, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import { watchRegisteredTitrationBrake } from "./titration-brake-dispatch.js";
 import { TitrationSegmentError } from "./titration-segment-context.js";
 import type { TitrationSegmentInput } from "./titration-segment-context.js";

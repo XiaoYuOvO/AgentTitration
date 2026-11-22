@@ -3,7 +3,7 @@ import type { SavedTitrationSegment, TitrationSegmentIdentity, TitrationSegmentR
 import type { SimulationTitrationSegmentDraft } from "../../../../../contracts/src/simulation-commit.js";
 import type { SavedVisionWindow } from "../../../../../contracts/src/vision-window-commit.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
-import type { PumpContextErrorCode } from "../../actions/pump-context-support.js";
+import type { PumpContextErrorCode } from "../../actions/transfer/index.js";
 import type { TitrationSegmentErrorCode } from "./titration-segment-context.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
 import type { WaterPumpExecutionCode, WaterPumpExecutorOptions } from "../primitives/water-pump-execution.js";

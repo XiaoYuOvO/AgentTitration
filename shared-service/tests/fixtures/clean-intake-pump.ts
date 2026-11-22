@@ -2,8 +2,8 @@ import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";

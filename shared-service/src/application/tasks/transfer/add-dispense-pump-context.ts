@@ -6,11 +6,11 @@ import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { findUnique, immutableCopy } from "../../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddTargetContext } from "../../actions/add-target-context.js";
-import type { AddTargetInput } from "../../actions/add-target-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../../actions/pump-context-support.js";
-import { atDispenseTarget, syringeDispenseCommand } from "../../actions/syringe-dispense-command.js";
+import { AddTargetContext, type AddTargetInput } from "../../actions/add/index.js";
+import {
+  TransferPositionError, requirePump as check, PumpContextError, PumpContextErrorCode as Code, atDispenseTarget,
+  syringeDispenseCommand,
+} from "../../actions/transfer/index.js";
 
 function targetContext(input: AddTargetInput, fixed?: ValidatedTaskDefinition): AddTargetContext {
   try { return AddTargetContext.createDispense(input, fixed); }

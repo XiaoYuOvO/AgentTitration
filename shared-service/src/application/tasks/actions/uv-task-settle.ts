@@ -10,10 +10,9 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { completeUvAction } from "../../actions/uv-completion.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { completeUvAction, validateUvActionDecision } from "../../actions/uv/index.js";
 import { rethrowUvActionError } from "./uv-action-error.js";
-import { validateUvActionDecision } from "../../actions/validated-uv-decision.js";
 import { adjustUvVolume, nextUvVersion } from "./uv-task-reserve.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./uv-task-types.js";
 import type { SavedUvObservation, UvDispatchBinding, UvEffectTransition } from "./uv-task-types.js";

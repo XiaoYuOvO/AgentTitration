@@ -1,4 +1,6 @@
-import { runningTitrationProgress } from "../../actions/transfer-context-progress.js";
+import {
+  runningTitrationProgress, initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError,
+} from "../../actions/titration/index.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import { initialIntakeContents, knownIntakeInventory } from "../core/intake-source-state.js";
@@ -21,9 +23,8 @@ import { selectIntakeSteps, wholeStepsIn } from "../../../domain/intake-volume.j
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError } from "../../actions/titration-inspection-context.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 
 export enum TitrationIntakeErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed" }
 export class TitrationIntakeError extends Error {

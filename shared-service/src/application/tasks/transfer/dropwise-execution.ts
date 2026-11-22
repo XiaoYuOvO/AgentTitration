@@ -4,9 +4,8 @@ import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { DispenseExecutionRequest } from "../core/dispense-driver-scope.js";
 import type { WaterDispenseExecutorOptions } from "./water-dispense-execution.js";
 import type { DropwiseDispenseFailure } from "./dropwise-dispense-execution.js";
-import type { DropwiseIntakeErrorCode } from "./dropwise-intake-context.js";
+import type { DropwiseIntakeErrorCode, DropwiseInspectionErrorCode } from "../../actions/dropwise/index.js";
 import type { CleanDriverFailure } from "../cleaning/clean-driver-execution.js";
-import type { DropwiseInspectionErrorCode } from "../../actions/dropwise-inspection-context.js";
 
 export enum DropwiseExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", BoundaryPaused = "boundary_paused", Cancelled = "cancelled", Rejected = "rejected", Blocked = "blocked" }
 export enum DropwiseExecutionCode {

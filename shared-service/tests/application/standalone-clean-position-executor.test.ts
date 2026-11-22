@@ -7,7 +7,7 @@ import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { StandaloneCleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";

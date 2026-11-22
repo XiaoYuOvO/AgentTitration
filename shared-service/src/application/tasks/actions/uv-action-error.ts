@@ -1,4 +1,4 @@
-import { UvActionError, UvActionErrorCode } from "../../actions/uv-context.js";
+import { UvActionError, UvActionErrorCode } from "../../actions/uv/index.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./uv-task-types.js";
 
 export function rethrowUvActionError(error: unknown): never {

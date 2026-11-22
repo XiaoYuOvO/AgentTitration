@@ -10,7 +10,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { DropwiseDriver } from "../../src/application/tasks/transfer/dropwise-driver.js";
 import { DropwiseExecutionCode as Code, DropwiseExecutionStatus as Status } from "../../src/application/tasks/transfer/dropwise-execution.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

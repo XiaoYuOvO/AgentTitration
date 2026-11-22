@@ -11,8 +11,7 @@ import { EffectCommitPhase, SimulationPumpEffectDraftSchema } from "../../../con
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { intakeDependencyVersions, PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { DropwiseDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
 import { AddDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
 import { WaterPumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";

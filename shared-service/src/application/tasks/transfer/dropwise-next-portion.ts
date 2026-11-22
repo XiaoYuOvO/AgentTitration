@@ -4,7 +4,8 @@ import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulat
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { DropwiseBatchInput } from "./dropwise-batch-context.js";
-import { requireDropwiseIntake as check, nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
+import { requireDropwiseIntake as check } from "../../actions/dropwise/index.js";
+import { nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
 import { DropwiseNextPortionContext } from "./dropwise-next-portion-context.js";
 import type { DropwiseTargetPreparation } from "./dropwise-target-preparation.js";
 

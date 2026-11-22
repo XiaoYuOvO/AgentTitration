@@ -3,7 +3,7 @@ import type { DependencyVersions } from "../../../../../contracts/src/action-sub
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
-import type { PositionMotionDecision } from "../../actions/position-motion.js";
+import type { PositionMotionDecision } from "../../actions/transfer/index.js";
 import { settleControlledPosition } from "../core/controlled-position-settlement.js";
 import { createPositionUnit, positionIdentity, positionResources, positionTransition, requirePosition,
   reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "./position-transition-support.js";

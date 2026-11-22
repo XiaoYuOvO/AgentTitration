@@ -6,7 +6,7 @@ import { PhysicalBasis, StateCertainty } from "../../../../../contracts/src/phys
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
-import { requirePump, PumpContextErrorCode } from "../../actions/pump-context-support.js";
+import { requirePump, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import type { TitrationSegmentContext } from "./titration-segment-context.js";
 import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
 import type { PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";

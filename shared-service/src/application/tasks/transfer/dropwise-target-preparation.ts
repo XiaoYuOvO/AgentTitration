@@ -5,7 +5,8 @@ import type { SimulationEntityChange } from "../../../../../contracts/src/simula
 import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requireDropwiseIntake as check, nextDropwiseIntakeVersion as next, DropwiseIntakeErrorCode as Code } from "./dropwise-intake-context.js";
+import { requireDropwiseIntake as check, DropwiseIntakeErrorCode as Code } from "../../actions/dropwise/index.js";
+import { nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
 import { DropwiseTargetContext } from "./dropwise-target-context.js";
 import type { DropwiseTargetInput } from "./dropwise-target-context.js";
 

@@ -9,10 +9,12 @@ import { findUnique, immutableCopy, sameValue } from "../../../domain/collection
 import type { Clock } from "../../../ports/clock.js";
 import { VisionConnectionState } from "../../../ports/vision.js";
 import type { VisionPort } from "../../../ports/vision.js";
-import type { ActionIdentity } from "../../actions/action-command.js";
+import type { ActionIdentity } from "../../actions/core/index.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
-import { TitrationVisionContext, TitrationVisionError, TitrationVisionErrorCode as Code, requireVision } from "../../actions/titration-vision-context.js";
-import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
+import {
+  TitrationVisionContext, TitrationVisionError, TitrationVisionErrorCode as Code, requireVision,
+  type TitrationVisionInput,
+} from "../../actions/titration/index.js";
 
 export enum VisionSessionPhase { Loading = "loading", Ready = "ready", Failed = "failed" }
 export type VisionPreparationRequest = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Titrate>; binding_id: string }>;

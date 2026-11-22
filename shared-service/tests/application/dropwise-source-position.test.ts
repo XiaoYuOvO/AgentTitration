@@ -6,9 +6,10 @@ import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { nextDropwiseSourcePosition, DropwiseSourcePositionContext } from "../../src/application/actions/dropwise-source-position.js";
-import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { nextDropwiseSourcePosition, DropwiseSourcePositionContext } from "../../src/application/actions/dropwise/index.js";
+import {
+  TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
 import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise-intake-preparation.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakeInput } from "../fixtures/dropwise-intake.js";

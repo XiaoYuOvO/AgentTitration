@@ -6,9 +6,10 @@ import { DeviceResource, type ReferenceResource } from "../../../contracts/src/d
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType, type Action } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { initialStartupProgress, StartupInspectionContext, StartupInspectionError, StartupInspectionErrorCode,
-  type StartupInspectionInput } from "../../src/application/actions/startup-inspection-context.js";
-import { inspectStartup, StartupInspectionDecisionKind } from "../../src/application/actions/startup-inspection.js";
+import {
+  initialStartupProgress, StartupInspectionContext, StartupInspectionError, StartupInspectionErrorCode,
+  type StartupInspectionInput, inspectStartup, StartupInspectionDecisionKind,
+} from "../../src/application/actions/basic/index.js";
 import { fillPlanDefaults } from "../../src/domain/fixed-plan.js";
 import { startupRequiredResources } from "../../src/domain/startup-resources.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";

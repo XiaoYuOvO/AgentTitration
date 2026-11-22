@@ -5,11 +5,9 @@ import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { DeliveredPostCleanPositionContext } from "../../src/application/actions/delivered-post-clean-position.js";
-import { DropwiseTargetPositionContext } from "../../src/application/actions/dropwise-target-position.js";
-import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { DeliveredPostCleanPositionContext, PostCleanPositionContext } from "../../src/application/actions/cleaning/index.js";
+import { DropwiseTargetPositionContext } from "../../src/application/actions/dropwise/index.js";
+import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { DeliveredPostCleanPositionReservation, prepareDeliveredPostCleanPositionAdvance } from "../../src/application/tasks/cleaning/delivered-post-clean-position-transition.js";
 import { DeliveredPostCleanPositionQueryContext } from "../../src/application/tasks/cleaning/delivered-post-clean-position-query.js";
 import { deliveredPostCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";

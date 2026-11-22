@@ -3,7 +3,7 @@ import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
-import { TransferPositionDecisionKind } from "../../actions/position-motion.js";
+import { TransferPositionDecisionKind } from "../../actions/transfer/index.js";
 import { CleanWaitStatus } from "./clean-wait-executor.js";
 import type { CleanWaitResult } from "./clean-wait-executor.js";
 import type { WaterPositionExecutionResult } from "../primitives/water-position-execution.js";

@@ -1,7 +1,7 @@
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration/titration-inspection-commit.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createTitrationInspectionInput } from "./titration-inspection.js";

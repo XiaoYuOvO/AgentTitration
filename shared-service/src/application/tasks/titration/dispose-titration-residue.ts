@@ -10,7 +10,7 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import { PauseReason, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { TitrationLifecycleOperation, type TitrationDispositionDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import { TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { nextTitrationIntakeVersion as next } from "./titration-intake-context.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode } from "./titration-segment-context.js";
 

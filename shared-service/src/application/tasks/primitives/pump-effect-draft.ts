@@ -3,7 +3,7 @@ import { SimulationEffectOperation, SimulationPumpEffectDraftSchema } from "../.
 import type { SimulationPumpEffectDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { PumpContextError, PumpContextErrorCode } from "../../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import type { WaterPumpTransition } from "../transfer/water-pump-transition.js";
 
 const validate = createValidator(SimulationPumpEffectDraftSchema);

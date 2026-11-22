@@ -14,8 +14,7 @@ import { AddIntakeValveExecutor } from "../../src/application/tasks/primitives/v
 import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { addIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
-import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { ValveContextErrorCode, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

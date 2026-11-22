@@ -1,6 +1,6 @@
 import { TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { prepareTitrationIntake } from "../../src/application/tasks/titration/titration-intake-preparation.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";

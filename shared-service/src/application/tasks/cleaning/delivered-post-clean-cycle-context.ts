@@ -1,4 +1,4 @@
-import { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../actions/cleaning/index.js";
 import { CleanCycleContext } from "./clean-cycle-context.js";
 import type { CleanCycleInput } from "./clean-cycle-context.js";
 

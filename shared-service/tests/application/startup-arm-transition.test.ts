@@ -11,7 +11,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import { initialStartupProgress, StartupInspectionError, StartupInspectionErrorCode } from "../../src/application/actions/startup-inspection-context.js";
+import { initialStartupProgress, StartupInspectionError, StartupInspectionErrorCode } from "../../src/application/actions/basic/index.js";
 import { prepareDeviceStateCommit } from "../../src/application/device/prepare-device-state.js";
 import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "../../src/application/tasks/actions/startup-arm-transition.js";
 import type { SavedStartupArmObservation, StartupArmInput } from "../../src/application/tasks/actions/startup-arm-transition.js";

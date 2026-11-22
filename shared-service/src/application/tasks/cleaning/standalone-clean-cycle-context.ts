@@ -1,6 +1,5 @@
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
-import { cleanLiftSourcesMatch } from "../../actions/clean-position.js";
-import { StandaloneCleanContext, requireStandaloneClean as check } from "../../actions/standalone-clean-context.js";
+import { cleanLiftSourcesMatch, StandaloneCleanContext, requireStandaloneClean as check } from "../../actions/cleaning/index.js";
 import { CleanCycleContext } from "./clean-cycle-context.js";
 import type { CleanCycleInput } from "./clean-cycle-context.js";
 

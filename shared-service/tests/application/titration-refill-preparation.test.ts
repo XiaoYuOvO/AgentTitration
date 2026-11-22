@@ -6,7 +6,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakeErrorCode as IntakeCode } from "../../src/application/tasks/titration/titration-intake-context.js";
 import { prepareTitrationRefill, TitrationRefillOperation } from "../../src/application/tasks/titration/titration-refill-preparation.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode as SegmentCode, TitrationSegmentRequestContext } from "../../src/application/tasks/titration/titration-segment-context.js";

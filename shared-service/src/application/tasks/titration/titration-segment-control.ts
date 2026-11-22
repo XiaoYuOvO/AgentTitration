@@ -5,8 +5,7 @@ import { RefillRequestPhase, RefillStage, TitrationConclusion } from "../../../.
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { matchesTitrationSourcePhase } from "../../actions/titration-refill-source-state.js";
-import { matchesTitrationTargetPhase } from "../../actions/titration-refill-target-state.js";
+import { matchesTitrationSourcePhase, matchesTitrationTargetPhase } from "../../actions/titration/index.js";
 import { type DeviceBoundary, deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
 import { activeDrugPosition, isPausableTransferStage } from "../core/drug-position-control.js";
 

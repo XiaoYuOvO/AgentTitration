@@ -11,7 +11,7 @@ import { EffectCommitPhase, SimulationCleanParallelDraftSchema, SimulationEffect
 import type { SimulationCleanParallelDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { CleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-pump-executor.js";
 import { StandaloneCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../src/domain/numeric.js";

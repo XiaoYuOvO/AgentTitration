@@ -1,7 +1,7 @@
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddIntakeLiftContext } from "../../actions/add-intake-lift.js";
+import { AddIntakeLiftContext } from "../../actions/add/index.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
 export class AddIntakeLiftReservation extends SubprogressPositionReservation<ActiveAddProgress> {

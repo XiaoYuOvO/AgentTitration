@@ -11,9 +11,9 @@ import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commi
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { refillSourceStage } from "../../actions/titration-refill-source-state.js";
+import { refillSourceStage } from "../../actions/titration/index.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { TitrationIntakePumpContext } from "./titration-intake-pump-context.js";
 import { settleSourceIntake } from "../core/source-intake-pump-support.js";
 import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";

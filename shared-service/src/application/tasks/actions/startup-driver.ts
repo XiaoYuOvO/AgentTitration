@@ -8,7 +8,7 @@ import { startupPausedArm } from "./startup-task-control.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
-import { StartupInspectionError } from "../../actions/startup-inspection-context.js";
+import { StartupInspectionError } from "../../actions/basic/index.js";
 import { StartupArmExecutionStatus } from "./startup-arm-execution.js";
 import { StartupArmExecutor } from "./startup-arm-executor.js";
 import { StartupDriverContext } from "./startup-driver-context.js";

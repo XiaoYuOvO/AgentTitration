@@ -7,8 +7,8 @@ import { DropwiseLifecycleOperation, DropwisePostCleanCycleDraftSchema } from ".
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
-import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { DeliveredPostCleanContext } from "../../src/application/actions/cleaning/index.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { CleanCycleContext } from "../../src/application/tasks/cleaning/clean-cycle-context.js";
 import { CleanWaitDecisionKind } from "../../src/application/tasks/cleaning/clean-wait.js";
 import { DeliveredPostCleanCycleContext } from "../../src/application/tasks/cleaning/delivered-post-clean-cycle-context.js";

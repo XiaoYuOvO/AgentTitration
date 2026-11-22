@@ -5,10 +5,12 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { TaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import type { ActionContext, ActionIdentity } from "../../src/application/actions/action-command.js";
-import { TitrationInspectionContext, TitrationInspectionError, TitrationInspectionErrorCode, initialTitrationProgress } from "../../src/application/actions/titration-inspection-context.js";
-import { TitrationInspectionDecisionKind, inspectTitration } from "../../src/application/actions/titration-inspection.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext, ActionIdentity } from "../../src/application/actions/core/index.js";
+import {
+  TitrationInspectionContext, TitrationInspectionError, TitrationInspectionErrorCode, initialTitrationProgress,
+  TitrationInspectionDecisionKind, inspectTitration,
+} from "../../src/application/actions/titration/index.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createTitrationInspectionInput, titrationInspectionIdentity } from "../fixtures/titration-inspection.js";

@@ -13,7 +13,7 @@ import { SimulationEffectOperation } from "../../../contracts/src/simulation-com
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceCleanTaskCode } from "../../src/application/service-task-drivers.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

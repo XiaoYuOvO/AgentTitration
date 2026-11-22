@@ -7,7 +7,7 @@ import { JournalEventType } from "../../../../../contracts/src/journal-schema.js
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requireDropwiseIntake as check } from "../transfer/dropwise-intake-context.js";
+import { requireDropwiseIntake as check } from "../../actions/dropwise/index.js";
 import { DeliveredPostCleanCycleContext } from "./delivered-post-clean-cycle-context.js";
 import type { DeliveredPostCleanCycleInput } from "./delivered-post-clean-cycle-context.js";
 import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";

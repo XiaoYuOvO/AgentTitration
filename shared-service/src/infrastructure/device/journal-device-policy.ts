@@ -5,7 +5,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { WriteStatus, SavedObservationStatus } from "../../../../contracts/src/journal.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Correlation, DurableReceipt, FactDraft, FactIdentity, SendIntentPayload, WriteResult } from "../../../../contracts/src/journal.js";
-import type { SavedActionFact } from "../../application/actions/action-command.js";
+import type { SavedActionFact } from "../../application/actions/core/index.js";
 import type { DeviceEvidence, DeviceSendPolicy, Registered, SendAuthorization } from "../../ports/device.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";

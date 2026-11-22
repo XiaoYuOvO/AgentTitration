@@ -11,7 +11,7 @@ import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulat
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { positionDependencyVersions } from "../../actions/transfer-position.js";
+import { positionDependencyVersions } from "../../actions/transfer/index.js";
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { WaterLifecycleOperation, WaterLifecycleErrorCode as Code, requireWaterLifecycle as check, nextWaterLifecycleVersion as next } from "./water-lifecycle-types.js";
 import type { WaterCompletionTransition, WaterLifecycleInput } from "./water-lifecycle-types.js";

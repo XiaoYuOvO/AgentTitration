@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { prepareDropwiseBatchFinish } from "../../src/application/tasks/transfer/dropwise-batch-finish.js";
 import { DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import type { DeliveredPostCleanPositionAdvanceRequest, DeliveredPostCleanPositionExecutionRequest, DeliveredPostCleanPositionQueryRequest } from "../../src/application/tasks/primitives/position-executors.js";

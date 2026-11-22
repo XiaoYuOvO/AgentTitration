@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { nextStandaloneCleanPosition } from "../../src/application/actions/standalone-clean-position.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { nextStandaloneCleanPosition } from "../../src/application/actions/cleaning/index.js";
+import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";

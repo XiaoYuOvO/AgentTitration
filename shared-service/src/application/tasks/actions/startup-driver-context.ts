@@ -1,11 +1,10 @@
-import { startupNextCommand } from "../../actions/startup-preparation.js";
+import { startupNextCommand, type StartupInspectionInput } from "../../actions/basic/index.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { StartupInspectionInput } from "../../actions/startup-inspection-context.js";
 import { requireStartupDriver as check } from "./startup-driver-execution.js";
 import type { StartupDriverOptions, StartupDriverRequest } from "./startup-driver-execution.js";
 import { StartupTaskContext } from "./startup-task-context.js";

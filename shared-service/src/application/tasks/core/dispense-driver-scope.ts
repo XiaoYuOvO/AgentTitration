@@ -2,7 +2,7 @@ import type { TransferProgress } from "../../../../../contracts/src/action-subpr
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { PositionMotionDecision, PositionStage } from "../../actions/position-motion.js";
+import type { PositionMotionDecision, PositionStage } from "../../actions/transfer/index.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { PositionExecutionRequest } from "../primitives/position-execution.js";
 import type { PositionExecutor } from "../primitives/position-executor.js";

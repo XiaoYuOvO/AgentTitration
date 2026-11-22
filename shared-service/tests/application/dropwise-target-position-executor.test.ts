@@ -9,7 +9,7 @@ import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/s
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { DropwiseTargetPositionExecutor, DropwiseTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";

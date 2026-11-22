@@ -9,9 +9,10 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { DropwiseDispenseLiftContext, nextDropwiseDispenseLift } from "../../src/application/actions/dropwise-dispense-lift.js";
-import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { DropwiseDispenseLiftContext, nextDropwiseDispenseLift } from "../../src/application/actions/dropwise/index.js";
+import {
+  TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
 import { prepareDropwiseDispenseLiftAdvance } from "../../src/application/tasks/transfer/dropwise-dispense-lift-advance.js";
 import { DropwiseDispenseLiftReservation } from "../../src/application/tasks/transfer/dropwise-dispense-lift-transition.js";
 import { dropwiseDispenseLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";

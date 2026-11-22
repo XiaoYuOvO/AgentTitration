@@ -7,8 +7,8 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { TitrationIntakeValveContext } from "../../src/application/actions/titration-intake-valve-context.js";
-import { ValveContextErrorCode as Code } from "../../src/application/actions/valve-context-support.js";
+import { TitrationIntakeValveContext } from "../../src/application/actions/titration/index.js";
+import { ValveContextErrorCode as Code } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakeValveReservation } from "../../src/application/tasks/titration/titration-intake-valve-transition.js";
 import { titrationIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";

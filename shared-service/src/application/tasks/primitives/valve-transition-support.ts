@@ -22,8 +22,8 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
-import type { ActionContext, SavedActionFact } from "../../actions/action-command.js";
-import { ValveContextError, ValveContextErrorCode, requireValve } from "../../actions/valve-context-support.js";
+import type { ActionContext, SavedActionFact } from "../../actions/core/index.js";
+import { ValveContextError, ValveContextErrorCode, requireValve } from "../../actions/transfer/index.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../../device/prepare-device-state.js";
 
 export type ValveInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;

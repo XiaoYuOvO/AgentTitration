@@ -14,7 +14,7 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { TitrationSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { AddIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";

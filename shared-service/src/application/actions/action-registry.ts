@@ -9,7 +9,7 @@ import { actionDrivers, prepareTask, ServiceSequenceCode } from "../service-task
 import type { PreparedAction, PreparedServiceTask, PreparedTaskData, SequenceStep, ServiceTaskFailureCode } from "../service-task-drivers.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "../tasks/transfer/water-lifecycle-types.js";
 import { AddIntakeError } from "../tasks/transfer/add-intake-context.js";
-import { DropwiseIntakeError } from "../tasks/transfer/dropwise-intake-context.js";
+import { DropwiseIntakeError } from "./dropwise/index.js";
 import { UvTransitionError } from "../tasks/actions/uv-task-types.js";
 import { StartupArmError } from "../tasks/actions/startup-arm-transition.js";
 import { WaterPositionError } from "../tasks/primitives/position-transition-support.js";

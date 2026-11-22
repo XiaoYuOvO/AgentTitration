@@ -1,14 +1,13 @@
-import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
+import {
+  isDeliveredCleanProgress, DeliveredPostCleanContext, DeliveredPostCleanPositionContext,
+  DeliveredPostCleanPostLiftContext,
+} from "../../actions/cleaning/index.js";
 import { isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
-import { DeliveredPostCleanPositionContext } from "../../actions/delivered-post-clean-position.js";
-import { DeliveredPostCleanPostLiftContext } from "../../actions/delivered-post-clean-lift-after.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import type { PositionMotionDecision } from "../../actions/position-motion.js";
+import { TransferPositionError, type PositionMotionDecision } from "../../actions/transfer/index.js";
 import type { DropwiseCompletionInput } from "../transfer/dropwise-completion-context.js";
-import { DropwiseIntakeError } from "../transfer/dropwise-intake-context.js";
+import { DropwiseIntakeError } from "../../actions/dropwise/index.js";
 import { DeliveredPostCleanPositionQueryContext } from "./delivered-post-clean-position-query.js";
 import { WaterPositionError } from "../primitives/position-transition-support.js";
 import { CleanDriverError, requireCleanDriver as check, CleanDriverCode as Code } from "./clean-driver-execution.js";

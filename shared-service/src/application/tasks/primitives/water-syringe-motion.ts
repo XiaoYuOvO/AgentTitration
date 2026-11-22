@@ -18,8 +18,8 @@ import { StateCertainty, PhysicalUnknownReason } from "../../../../../contracts/
 import type { ResourcePhysicalState, SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import type { SavedActionFact } from "../../actions/action-command.js";
-import { requirePump, PumpContextError, PumpContextErrorCode } from "../../actions/water-pump-context.js";
+import type { SavedActionFact } from "../../actions/core/index.js";
+import { requirePump, PumpContextError, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../../device/prepare-device-state.js";
 
 export type SyringePumpUnit<P extends ActionProgress = ActionProgress> = DeviceUnit & Readonly<{ command: NativeCommandOf<NativeOperation.PumpMove>; next_progress: P }>;

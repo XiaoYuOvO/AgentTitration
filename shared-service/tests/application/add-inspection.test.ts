@@ -8,10 +8,11 @@ import { PhysicalBasis, StateCertainty, PhysicalUnknownReason } from "../../../c
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { ActionDecisionRegistry, ActionRegistryError } from "../../src/application/actions/action-decision-registry.js";
-import { AddInspectionContext, AddInspectionError, initialAddProgress } from "../../src/application/actions/add-inspection-context.js";
-import { AddInspectionDecisionKind, inspectAdd } from "../../src/application/actions/add-inspection.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { ActionDecisionRegistry, ActionRegistryError } from "../../src/application/actions/decision/index.js";
+import {
+  AddInspectionContext, AddInspectionError, initialAddProgress, AddInspectionDecisionKind, inspectAdd,
+} from "../../src/application/actions/add/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 

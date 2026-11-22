@@ -13,10 +13,8 @@ import { TitrationLifecycleOperation, TitrationTargetDraftSchema } from "../../.
 import type { TitrationTargetDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { TitrationDispenseValveContext } from "../../src/application/actions/titration-dispense-valve-context.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { TitrationTargetPositionContext } from "../../src/application/actions/titration-target-position.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { TitrationDispenseValveContext, TitrationTargetPositionContext } from "../../src/application/actions/titration/index.js";
+import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { TitrationIntakePumpContext } from "../../src/application/tasks/titration/titration-intake-pump-context.js";
 import { TitrationIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";

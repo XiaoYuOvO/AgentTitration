@@ -6,7 +6,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { pausedTitrationCancellationAction } from "../../application/tasks/core/cancel-paused-titration.js";
-import { pendingTitrationReadiness, pausedForTitrationReadiness } from "../../application/tasks/titration/titration-readiness-control.js";
+import { pendingTitrationReadiness, pausedForTitrationReadiness } from "../../application/actions/titration/index.js";
 import { titrationActiveSegment, titrationSegmentBoundary, titrationTransferBoundary } from "../../application/tasks/titration/titration-segment-control.js";
 import { idleTitrationWindow } from "../../application/tasks/titration/titration-window-control.js";
 import { sameValue } from "../../domain/collections.js";

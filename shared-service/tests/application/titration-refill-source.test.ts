@@ -12,11 +12,10 @@ import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulatio
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { TitrationIntakeLiftContext } from "../../src/application/actions/titration-intake-lift.js";
-import { TitrationIntakeValveContext } from "../../src/application/actions/titration-intake-valve-context.js";
-import { TitrationSourcePositionContext } from "../../src/application/actions/titration-source-position.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import {
+  TitrationIntakeLiftContext, TitrationIntakeValveContext, TitrationSourcePositionContext,
+} from "../../src/application/actions/titration/index.js";
+import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { TitrationIntakePumpContext } from "../../src/application/tasks/titration/titration-intake-pump-context.js";
 import { TitrationIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";

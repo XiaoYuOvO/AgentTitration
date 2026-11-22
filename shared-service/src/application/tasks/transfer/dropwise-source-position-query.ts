@@ -1,8 +1,8 @@
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
-import { DropwiseSourcePositionContext } from "../../actions/dropwise-source-position.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { DropwiseSourcePositionContext } from "../../actions/dropwise/index.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "../primitives/position-query-support.js";
 import type { PositionQuerySelector } from "../primitives/position-query-support.js";
 import { requirePosition, WaterPositionErrorCode } from "../primitives/position-transition-support.js";

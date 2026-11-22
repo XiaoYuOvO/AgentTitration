@@ -4,7 +4,7 @@ import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { CommunicationState } from "../../../contracts/src/device-results.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { TitrationVisionContext, TitrationVisionError, TitrationVisionErrorCode as Code } from "../../src/application/actions/titration-vision-context.js";
+import { TitrationVisionContext, TitrationVisionError, TitrationVisionErrorCode as Code } from "../../src/application/actions/titration/index.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createTitrationVisionInput as fixture, visionBindingId, visionConnectionId, visionParent, visionServiceId } from "../fixtures/titration-vision.js";
 

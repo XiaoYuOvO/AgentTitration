@@ -2,7 +2,7 @@ import type { ActiveAddProgress } from "../../../domain/active-action-progress.j
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddCleanValveContext } from "../../actions/clean-valve-context.js";
+import { AddCleanValveContext } from "../../actions/cleaning/index.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "../primitives/valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "../primitives/valve-transition-support.js";
 

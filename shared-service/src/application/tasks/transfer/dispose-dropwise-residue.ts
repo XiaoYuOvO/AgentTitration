@@ -6,10 +6,11 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { DropwiseResidueDisposition } from "../../../../../contracts/src/titration-residue.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { clearedResidueDevice, knownStoppedResidue } from "../core/residue-device.js";
 import { dropwiseResiduePause } from "./dropwise-clean-task-control.js";
-import { requireDropwiseIntake as check, nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
+import { requireDropwiseIntake as check } from "../../actions/dropwise/index.js";
+import { nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
 
 type Declaration = Omit<DropwiseDispositionDraft["payload"], "operation" | "action_result">;
 export function dropwiseDispositionAvailable(task: SimulationTaskEntity, device: SimulationDeviceEntity): boolean {

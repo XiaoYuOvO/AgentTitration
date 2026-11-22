@@ -3,7 +3,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, OperationPhase, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { DeliveredPostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { DeliveredPostCleanDispenseValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-dispense-valve-transition.js";
 import type { DeliveredPostCleanParallelPumpExecutionRequest } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";

@@ -12,10 +12,10 @@ import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { TitrationInspectionError, initialTitrationProgress } from "../../actions/titration-inspection-context.js";
-import type { TitrationInspectionInput } from "../../actions/titration-inspection-context.js";
-import { inspectTitration } from "../../actions/titration-inspection.js";
-import type { TitrationInspectionDecision } from "../../actions/titration-inspection.js";
+import {
+  TitrationInspectionError, initialTitrationProgress, type TitrationInspectionInput, inspectTitration,
+  type TitrationInspectionDecision,
+} from "../../actions/titration/index.js";
 
 export type TitrationInspectionCommitInput = TitrationInspectionInput & Readonly<{ now_ms: number }>;
 export type TitrationInspectionCommitIdentity = Readonly<{

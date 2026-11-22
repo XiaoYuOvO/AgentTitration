@@ -11,8 +11,8 @@ import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../..
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { StandaloneCleanPostLiftContext } from "../../src/application/actions/standalone-clean-lift-after.js";
-import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { StandaloneCleanPostLiftContext } from "../../src/application/actions/cleaning/index.js";
+import { parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";

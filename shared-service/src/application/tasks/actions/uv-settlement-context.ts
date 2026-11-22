@@ -16,7 +16,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy } from "../../../domain/collections.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
+import type { ActionContext } from "../../actions/core/index.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./uv-task-types.js";
 import type { SavedUvObservation, UvDispatchBinding } from "./uv-task-types.js";
 

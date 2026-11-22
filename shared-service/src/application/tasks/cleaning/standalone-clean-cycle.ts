@@ -6,7 +6,7 @@ import { SimulationCleanCycleDraftSchema, SimulationEffectOperation } from "../.
 import type { SimulationCleanCycleDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requireStandaloneClean as check } from "../../actions/standalone-clean-context.js";
+import { requireStandaloneClean as check } from "../../actions/cleaning/index.js";
 import type { CleanCycleInput } from "./clean-cycle-context.js";
 import { StandaloneCleanCycleContext } from "./standalone-clean-cycle-context.js";
 import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";

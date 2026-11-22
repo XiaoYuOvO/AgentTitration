@@ -5,7 +5,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { AddPostCleanContext } from "../../src/application/actions/post-clean-position.js";
+import { AddPostCleanContext } from "../../src/application/actions/cleaning/index.js";
 import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
 import { postCleanDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
 import { fixtureId } from "../fixtures/action-context.js";

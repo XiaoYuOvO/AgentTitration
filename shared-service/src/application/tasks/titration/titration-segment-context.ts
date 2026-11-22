@@ -20,11 +20,8 @@ import type { ExecutableDoseLimit } from "../../../domain/dose-allowance.js";
 import { adjustVolumeNl, nominalVolumeNl, NumericError, quantizeVolumeNl, volumeMlToNl } from "../../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
-import { PumpContextError } from "../../actions/pump-context-support.js";
-import { fixedTitrationProject, TitrationInspectionError } from "../../actions/titration-inspection-context.js";
-import { atDispenseTarget, syringeDispenseCommand } from "../../actions/syringe-dispense-command.js";
-import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { PumpContextError, atDispenseTarget, syringeDispenseCommand, intakeDependencyVersions } from "../../actions/transfer/index.js";
+import { fixedTitrationProject, TitrationInspectionError, type TitrationVisionInput } from "../../actions/titration/index.js";
 
 export enum TitrationSegmentErrorCode { InvalidInput = "invalid_input", InvalidState = "invalid_state", PreconditionFailed = "precondition_failed", BudgetExceeded = "budget_exceeded", RefillRequired = "refill_required" }
 export class TitrationSegmentError extends Error {

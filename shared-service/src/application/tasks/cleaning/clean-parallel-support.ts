@@ -1,7 +1,6 @@
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import type { StandaloneCleanContext } from "../../actions/standalone-clean-context.js";
-import type { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import type { StandaloneCleanContext, DeliveredPostCleanContext } from "../../actions/cleaning/index.js";
 import type { ParallelUnit } from "../../../../../contracts/src/execution-unit.js";
 import { EntityKind, Uuid } from "../../../../../contracts/src/common.js";
 import { CounterSource, Effect, EvidenceBasis, TerminalCode } from "../../../../../contracts/src/device-results.js";
@@ -18,7 +17,7 @@ import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commi
 import type { SimulationEntityChange } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
 import type { PumpDispatchBinding, SavedPumpObservation, SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
 

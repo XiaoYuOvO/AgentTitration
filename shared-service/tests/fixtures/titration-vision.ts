@@ -1,7 +1,7 @@
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { TitrationVisionInput } from "../../src/application/actions/titration-vision-context.js";
+import type { TitrationVisionInput } from "../../src/application/actions/titration/index.js";
 import { TitrationDispenseValveReservation } from "../../src/application/tasks/titration/titration-dispense-valve-transition.js";
 import type { VisionPreparationRequest } from "../../src/application/tasks/titration/titration-vision-session.js";
 import type { Clock } from "../../src/ports/clock.js";

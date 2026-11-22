@@ -12,9 +12,8 @@ import { UvProgressSchema } from "../../../contracts/src/action-progress.js";
 import type { UvProgress } from "../../../contracts/src/action-progress.js";
 import type { ActionOf } from "../../../contracts/src/plan.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import type { ActionContext, ActionIdentity, SavedActionFact } from "../../src/application/actions/action-command.js";
-import { UvAction, UvActionError } from "../../src/application/actions/uv-action.js";
-import { validateUvActionDecision } from "../../src/application/actions/validated-uv-decision.js";
+import type { ActionContext, ActionIdentity, SavedActionFact } from "../../src/application/actions/core/index.js";
+import { UvAction, UvActionError, validateUvActionDecision } from "../../src/application/actions/uv/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
 const action: ActionOf<ActionType.Uv> = { action: ActionType.Uv, volume_ml: 0.00875 };

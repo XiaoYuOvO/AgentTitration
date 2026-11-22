@@ -16,10 +16,8 @@ import { remainingBudgetSteps } from "../../../domain/dose-allowance.js";
 import { adjustVolumeNl, minimumRequestNl, nominalVolumeNl, quantizeVolumeNl } from "../../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
-import { PumpContextError } from "../../actions/pump-context-support.js";
-import { atDispenseTarget, syringeDispenseCommand } from "../../actions/syringe-dispense-command.js";
-import { fixedTitrationProject } from "../../actions/titration-inspection-context.js";
-import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
+import { PumpContextError, atDispenseTarget, syringeDispenseCommand } from "../../actions/transfer/index.js";
+import { fixedTitrationProject, type TitrationVisionInput } from "../../actions/titration/index.js";
 import { TitrationSegmentError, TitrationSegmentErrorCode as Code, titrationSegmentAllowance } from "../titration/titration-segment-context.js";
 
 const validCommit = createValidator(NextVisionWindowDraftSchema);

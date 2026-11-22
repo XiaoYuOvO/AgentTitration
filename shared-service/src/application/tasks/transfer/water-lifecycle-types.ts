@@ -2,7 +2,7 @@ import { versionIncrement } from "../../../domain/numeric.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import type { ActionResult } from "../../../../../contracts/src/action-decision.js";
 import type { SimulationEntityChange } from "../../../../../contracts/src/simulation-commit.js";
-import type { ActionContext } from "../../actions/action-command.js";
+import type { ActionContext } from "../../actions/core/index.js";
 
 import { WaterLifecycleOperation } from "../../../../../contracts/src/water-lifecycle-commit.js";
 export { WaterLifecycleOperation };

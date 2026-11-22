@@ -8,7 +8,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { StandaloneCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
 import { StandaloneCleanDriverStatus as Status, StandaloneCleanDriverCode as Code } from "../../src/application/tasks/cleaning/standalone-clean-driver-execution.js";
 import type { StandaloneCleanDriverOptions, StandaloneCleanDriverRequest } from "../../src/application/tasks/cleaning/standalone-clean-driver-execution.js";

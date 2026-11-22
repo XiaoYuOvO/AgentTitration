@@ -7,8 +7,8 @@ import type { SimulationCleanCompletionDraft } from "../../../../../contracts/sr
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requireStandaloneClean as check } from "../../actions/standalone-clean-context.js";
-import { parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { requireStandaloneClean as check } from "../../actions/cleaning/index.js";
+import { parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
 import { StandaloneCleanCompletionContext } from "./standalone-clean-completion-context.js";
 import type { StandaloneCleanCompletionInput } from "./standalone-clean-completion-context.js";

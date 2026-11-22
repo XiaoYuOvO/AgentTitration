@@ -8,7 +8,7 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { immutableCopy } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import type { Registered } from "../../../ports/device.js";
-import { PumpContextError } from "../../actions/water-pump-context.js";
+import { PumpContextError } from "../../actions/transfer/index.js";
 import { cleanPumpRequestMatches, cleanPumpPreparationCode } from "./clean-pump-execution.js";
 import type { DeliveredPostCleanParallelReservation } from "./delivered-post-clean-parallel-transition.js";
 import type { StandaloneCleanParallelReservation } from "./standalone-clean-parallel-transition.js";

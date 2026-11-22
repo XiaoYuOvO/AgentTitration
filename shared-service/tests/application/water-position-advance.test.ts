@@ -19,7 +19,7 @@ import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../s
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { SendAuthorizationMode, SynchronizationStatus, WithdrawStatus } from "../../src/ports/device.js";
 import type { DevicePort } from "../../src/ports/device.js";
 import { fixtureId } from "../fixtures/action-context.js";

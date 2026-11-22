@@ -2,7 +2,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { DropwiseIntakeLiftReservation } from "../../src/application/tasks/transfer/dropwise-intake-lift-transition.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { fixtureId } from "./action-context.js";
 import { createDropwiseIntakeInput } from "./dropwise-intake.js";
 import { createDropwiseIntakeLiftInput } from "./dropwise-intake-lift.js";

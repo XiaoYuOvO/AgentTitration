@@ -19,7 +19,7 @@ import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceDropwiseTaskCode } from "../../src/application/service-task-drivers.js";
 import { DropwiseDriver } from "../../src/application/tasks/transfer/dropwise-driver.js";

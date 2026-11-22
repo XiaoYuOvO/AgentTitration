@@ -3,11 +3,9 @@ import type { SimulationInventoryEntity } from "../../../../../contracts/src/inv
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { AddPreCleanContext } from "../../actions/pre-clean-context.js";
-import { AddPostCleanContext } from "../../actions/post-clean-position.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { AddPreCleanContext, AddPostCleanContext } from "../../actions/cleaning/index.js";
+import { requirePump as check, PumpContextErrorCode as Code, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { prepareCleanIntake } from "./clean-intake-preparation.js";
 import type { CleanIntakePrepared } from "./clean-intake-preparation.js";
 

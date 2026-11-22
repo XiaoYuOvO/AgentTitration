@@ -13,7 +13,7 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { nextShakeMotion } from "../../actions/shake-motion.js";
+import { nextShakeMotion } from "../../actions/basic/index.js";
 import { initialShakeTask } from "./shake-start.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";

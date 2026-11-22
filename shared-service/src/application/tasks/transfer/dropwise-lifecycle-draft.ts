@@ -8,7 +8,7 @@ import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requireDropwiseIntake as check, DropwiseIntakeErrorCode as Code } from "./dropwise-intake-context.js";
+import { requireDropwiseIntake as check, DropwiseIntakeErrorCode as Code } from "../../actions/dropwise/index.js";
 import type { DropwiseIntakeInput } from "./dropwise-intake-context.js";
 import { prepareDropwiseIntake } from "./dropwise-intake-preparation.js";
 import { prepareDropwiseTarget } from "./dropwise-target-preparation.js";

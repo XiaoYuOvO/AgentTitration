@@ -5,7 +5,7 @@ import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { CleanParallelContext } from "./clean-parallel-context.js";
 import { cleanParallelTransition as transition } from "./clean-parallel-support.js";
 import type { CleanParallelInput, CleanParallelUnit, CleanParallelTransition, CleanParallelFacts } from "./clean-parallel-support.js";

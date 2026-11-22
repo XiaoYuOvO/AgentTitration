@@ -12,10 +12,10 @@ import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DropwiseInspectionError, initialDropwiseProgress } from "../../actions/dropwise-inspection-context.js";
-import type { DropwiseInspectionInput } from "../../actions/dropwise-inspection-context.js";
-import { inspectDropwise } from "../../actions/dropwise-inspection.js";
-import type { DropwiseInspectionDecision } from "../../actions/dropwise-inspection.js";
+import {
+  DropwiseInspectionError, initialDropwiseProgress, type DropwiseInspectionInput, inspectDropwise,
+  type DropwiseInspectionDecision,
+} from "../../actions/dropwise/index.js";
 
 export type DropwiseInspectionCommitInput = DropwiseInspectionInput & Readonly<{ now_ms: number }>;
 export type DropwiseInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; pause_id: string; correlation: Correlation }>;

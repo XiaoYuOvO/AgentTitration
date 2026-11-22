@@ -6,10 +6,11 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddSourceContext } from "../../actions/add-source-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import { PumpContextError, PumpContextErrorCode as Code, requirePump as check } from "../../actions/water-pump-context.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { AddSourceContext } from "../../actions/add/index.js";
+import {
+  TransferPositionError, PumpContextError, PumpContextErrorCode as Code, requirePump as check,
+  intakeDependencyVersions,
+} from "../../actions/transfer/index.js";
 import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";
 import { sourceIntakeCommand, sourceIntakeInventory, sourceIntakeVolume } from "../core/source-intake-pump-support.js";
 import type { KnownSourceInventory, KnownSourcePath } from "../core/source-intake-pump-support.js";

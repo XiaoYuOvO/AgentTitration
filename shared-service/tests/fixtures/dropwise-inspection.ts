@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { fixtureId } from "./action-context.js";
 import { createAddInspectionInput } from "./add-inspection.js";
 

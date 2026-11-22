@@ -11,7 +11,7 @@ import type { SimulationTaskEntity } from "../../../contracts/src/simulation-tas
 import { LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema, TaskAcceptedRecordSchema, TaskBusinessRecordSchema } from "../../../contracts/src/task-commit.js";
 import type { TaskAcceptedPayload } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/decision/index.js";
 import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskRequest } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskOperation } from "../../src/application/tasks/actions/local-task-transition.js";

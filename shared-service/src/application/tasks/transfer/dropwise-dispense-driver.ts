@@ -3,7 +3,7 @@ import type { ActionType } from "../../../../../contracts/src/plan.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
-import { PumpContextError } from "../../actions/pump-context-support.js";
+import { PumpContextError } from "../../actions/transfer/index.js";
 import type { DispenseExecutors } from "../core/dispense-driver-scope.js";
 import type { PumpControlOutcome, SettledPumpControl } from "../core/dispense-driver.js";
 import { DropwiseDispenseContext } from "./dropwise-dispense-context.js";

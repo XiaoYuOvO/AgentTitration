@@ -1,4 +1,7 @@
-import { pausedForTitrationReadiness, prepareTitrationReadinessControl } from "./titration-readiness-control.js";
+import {
+  pausedForTitrationReadiness, TitrationVisionError, TitrationVisionErrorCode, type TitrationVisionInput,
+} from "../../actions/titration/index.js";
+import { prepareTitrationReadinessControl } from "./titration-readiness-control.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection } from "../../../../../contracts/src/action-subprogress.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
@@ -15,8 +18,6 @@ import type { Clock } from "../../../ports/clock.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
 import type { VisionPort } from "../../../ports/vision.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
-import { TitrationVisionError, TitrationVisionErrorCode } from "../../actions/titration-vision-context.js";
-import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
 import { prepareTitrationInspectionCommit } from "./titration-inspection-commit.js";
 import { prepareTitrationIntakeCommit } from "./titration-intake-commit.js";
 import { prepareTitrationTargetCommit } from "./titration-target-commit.js";

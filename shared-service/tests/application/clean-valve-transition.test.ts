@@ -10,8 +10,8 @@ import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/ph
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

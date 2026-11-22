@@ -3,8 +3,8 @@ import type { SimulationInventoryEntity } from "../../../../../contracts/src/inv
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { nominalVolumeNl } from "../../../domain/numeric.js";
 import { selectIntakeSteps, wholeStepsIn } from "../../../domain/intake-volume.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { requireWaterLifecycle as check, WaterLifecycleErrorCode as Code } from "./water-lifecycle-types.js";
 

@@ -1,7 +1,7 @@
 import type { StartupStage } from "../../../../../contracts/src/action-progress.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import type { StartupInspectionErrorCode } from "../../actions/startup-inspection-context.js";
+import type { StartupInspectionErrorCode } from "../../actions/basic/index.js";
 import type { StartupArmBlockedCode, StartupArmExecutionRequest, StartupArmExecutorOptions, StartupArmRejectedCode } from "./startup-arm-execution.js";
 
 export enum StartupDriverStatus { Succeeded = "succeeded", Paused = "paused", BoundaryPaused = "boundary_paused", Cancelled = "cancelled", Rejected = "rejected", Blocked = "blocked" }

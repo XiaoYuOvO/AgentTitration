@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { prepareAddTarget } from "../../src/application/tasks/transfer/add-target-preparation.js";
 import { prepareAddTargetCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
 import { AddIntakeError, AddIntakeErrorCode as Code } from "../../src/application/tasks/transfer/add-intake-context.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createAddTargetContext as fixture } from "../fixtures/add-target.js";

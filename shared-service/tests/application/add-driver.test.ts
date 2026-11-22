@@ -9,7 +9,7 @@ import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/s
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { AddDriver } from "../../src/application/tasks/transfer/add-driver.js";
 import { AddIntakeErrorCode } from "../../src/application/tasks/transfer/add-intake-context.js";
 import { AddExecutionCode as Code, AddExecutionStatus as Status } from "../../src/application/tasks/transfer/add-execution.js";

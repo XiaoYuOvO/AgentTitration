@@ -13,7 +13,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TitrationTargetDraftSchema, TitrationTargetRecordSchema, TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationTargetDraft } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakeErrorCode as Code } from "../../src/application/tasks/titration/titration-intake-context.js";
 import { prepareTitrationTargetCommit } from "../../src/application/tasks/titration/titration-target-commit.js";
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";

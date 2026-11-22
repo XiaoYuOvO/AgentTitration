@@ -13,7 +13,7 @@ import { CleanWaitExecutor, CleanWaitStatus, CleanWaitCode } from "../../src/app
 import { WriteStatus, WriteRejectionCode } from "../../../contracts/src/journal.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";

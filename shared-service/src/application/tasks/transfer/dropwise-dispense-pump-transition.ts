@@ -7,8 +7,8 @@ import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commi
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/pump-context-support.js";
-import type { WaterPumpInput } from "../../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
+import type { WaterPumpInput } from "../../actions/water/index.js";
 import { DropwiseDispensePumpContext } from "./dropwise-dispense-pump-context.js";
 import { dispensePumpUnit, settleDispenseBudget, pumpTransition as transition, settledDispenseDevice } from "../primitives/pump-transition-support.js";
 import type { PumpTransition } from "../primitives/pump-transition-support.js";

@@ -1,11 +1,10 @@
 import { isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { StandaloneCleanContext, StandaloneCleanError } from "../../actions/standalone-clean-context.js";
-import { StandaloneCleanPositionContext } from "../../actions/standalone-clean-position.js";
-import { StandaloneCleanPostLiftContext } from "../../actions/standalone-clean-lift-after.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import type { PositionMotionDecision } from "../../actions/position-motion.js";
+import {
+  StandaloneCleanContext, StandaloneCleanError, StandaloneCleanPositionContext, StandaloneCleanPostLiftContext,
+} from "../../actions/cleaning/index.js";
+import { TransferPositionError, type PositionMotionDecision } from "../../actions/transfer/index.js";
 import { initialStandaloneCleanTask } from "./standalone-clean-start.js";
 import { StandaloneCleanCompletionContext } from "./standalone-clean-completion-context.js";
 import { StandaloneCleanPositionQueryContext } from "./standalone-clean-position-query.js";

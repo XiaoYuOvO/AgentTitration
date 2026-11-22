@@ -5,10 +5,8 @@ import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { AddCleanPositionContext, CleanPositionError } from "../../src/application/actions/clean-position.js";
-import { PostCleanPositionContext } from "../../src/application/actions/post-clean-position.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { AddCleanPositionContext, CleanPositionError, PostCleanPositionContext } from "../../src/application/actions/cleaning/index.js";
+import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
 import { CleanPositionQueryContext } from "../../src/application/tasks/cleaning/clean-position-query.js";
 import { preparePostCleanPositionAdvance } from "../../src/application/tasks/cleaning/post-clean-position-advance.js";

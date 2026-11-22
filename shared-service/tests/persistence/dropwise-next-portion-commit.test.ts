@@ -10,7 +10,7 @@ import { SimulationPumpEffectDraftSchema } from "../../../contracts/src/simulati
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";
 import { DropwiseDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
 import { DropwiseNextPortionContext } from "../../src/application/tasks/transfer/dropwise-next-portion-context.js";

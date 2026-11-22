@@ -1,7 +1,7 @@
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
-import { StandaloneCleanPositionContext } from "../../actions/standalone-clean-position.js";
-import { TransferPositionDecisionKind } from "../../actions/position-motion.js";
+import { StandaloneCleanPositionContext } from "../../actions/cleaning/index.js";
+import { TransferPositionDecisionKind } from "../../actions/transfer/index.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { initialStandaloneCleanTask } from "./standalone-clean-start.js";
 import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";

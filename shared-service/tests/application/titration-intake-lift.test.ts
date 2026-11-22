@@ -9,9 +9,10 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { nextTitrationIntakeLift, TitrationIntakeLiftContext } from "../../src/application/actions/titration-intake-lift.js";
-import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { nextTitrationIntakeLift, TitrationIntakeLiftContext } from "../../src/application/actions/titration/index.js";
+import {
+  TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
 import { prepareTitrationIntakeLiftAdvance } from "../../src/application/tasks/titration/titration-intake-lift-advance.js";
 import { TitrationIntakeLiftReservation } from "../../src/application/tasks/titration/titration-intake-lift-transition.js";
 import { titrationIntakeLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";

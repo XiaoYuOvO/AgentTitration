@@ -5,8 +5,9 @@ import type { SavedVisionReady } from "../../../../../contracts/src/vision-ready
 import { ResumeVisionWindowDraftSchema, VisionContextOperation, visionWindowSettlementKey } from "../../../../../contracts/src/vision-window-commit.js";
 import type { ResumeVisionWindowDraft, ResumeVisionWindowIdentity, VisionWindowDraft } from "../../../../../contracts/src/vision-window-commit.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
-import { TitrationVisionContext, requireVision, TitrationVisionErrorCode as Code } from "../../actions/titration-vision-context.js";
-import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
+import {
+  TitrationVisionContext, requireVision, TitrationVisionErrorCode as Code, type TitrationVisionInput,
+} from "../../actions/titration/index.js";
 import { nextTitrationIntakeVersion as next, titrationIntakeTimestamp } from "./titration-intake-context.js";
 
 const validCommit = createValidator(ResumeVisionWindowDraftSchema);

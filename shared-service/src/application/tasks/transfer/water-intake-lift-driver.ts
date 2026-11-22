@@ -1,7 +1,7 @@
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
-import { TransferPositionDecisionKind } from "../../actions/transfer-position.js";
+import { TransferPositionDecisionKind } from "../../actions/transfer/index.js";
 import { WaterExecutionError } from "./water-execution.js";
 import type { WaterContext } from "./water-context.js";
 import type { WaterPositionExecutor } from "../primitives/position-executors.js";

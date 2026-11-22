@@ -6,7 +6,7 @@ import { AxisDirection } from "../../../../../contracts/src/simulation-snapshot.
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { nominalVolumeNl } from "../../../domain/numeric.js";
-import { positionDependencyVersions } from "../../actions/transfer-position.js";
+import { positionDependencyVersions } from "../../actions/transfer/index.js";
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { WaterBatchDecisionKind, WaterLifecycleOperation, WaterLifecycleErrorCode as Code,
   requireWaterLifecycle as check, nextWaterLifecycleVersion as next } from "./water-lifecycle-types.js";

@@ -13,8 +13,8 @@ import type { BusinessCommitDraft, Correlation, DurableReceipt, StorageFault } f
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { BusinessCommitPort } from "../../../ports/storage.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import type { ActionDecisionRegistry } from "../../actions/action-decision-registry.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import type { ActionDecisionRegistry } from "../../actions/decision/index.js";
 import { LocalTaskTransitionError, LocalTaskTransitionErrorCode, transitionLocalTask } from "./local-task-transition.js";
 import type { LocalTaskOperation } from "./local-task-transition.js";
 

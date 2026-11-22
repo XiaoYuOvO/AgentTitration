@@ -6,7 +6,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { StartupLifecycleOperation } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
-import { initialStartupProgress, StartupInspectionError, StartupInspectionErrorCode } from "../../src/application/actions/startup-inspection-context.js";
+import { initialStartupProgress, StartupInspectionError, StartupInspectionErrorCode } from "../../src/application/actions/basic/index.js";
 import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createStartupInspectionCommitInput, startupInspectionIdentity } from "../fixtures/startup-inspection-commit.js";

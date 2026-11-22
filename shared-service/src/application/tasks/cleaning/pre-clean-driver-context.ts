@@ -1,10 +1,7 @@
 import { isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
-import { TransferPositionDecisionKind, TransferPositionError } from "../../actions/position-motion.js";
-import type { PositionMotionDecision } from "../../actions/position-motion.js";
-import { AddCleanPositionContext } from "../../actions/clean-position.js";
-import { AddPreCleanContext, CleanPositionError } from "../../actions/pre-clean-context.js";
-import type { PreCleanInput } from "../../actions/pre-clean-context.js";
+import { TransferPositionDecisionKind, TransferPositionError, type PositionMotionDecision } from "../../actions/transfer/index.js";
+import { AddCleanPositionContext, AddPreCleanContext, CleanPositionError, type PreCleanInput } from "../../actions/cleaning/index.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { CleanDriverError, CleanDriverCode as Code, requireCleanDriver as check } from "./clean-driver-execution.js";
 import type { CleanDriverOptions, CleanDriverRequest } from "./clean-driver-execution.js";

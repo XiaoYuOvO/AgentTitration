@@ -1,8 +1,7 @@
 import { batchPositionReady } from "../core/transfer-device-readiness.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
-import { AddDispenseLiftContext } from "../../actions/add-dispense-lift.js";
-import type { AddTargetInput } from "../../actions/add-target-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
+import { AddDispenseLiftContext, type AddTargetInput } from "../../actions/add/index.js";
+import { TransferPositionError } from "../../actions/transfer/index.js";
 import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check } from "./add-intake-context.js";
 
 export type AddBatchInput = AddTargetInput & Readonly<{ now_ms: number }>;

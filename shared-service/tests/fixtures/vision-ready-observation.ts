@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import type { VisionReady } from "../../../contracts/src/vision-session.js";
-import type { TitrationVisionInput } from "../../src/application/actions/titration-vision-context.js";
+import type { TitrationVisionInput } from "../../src/application/actions/titration/index.js";
 import { TitrationDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";

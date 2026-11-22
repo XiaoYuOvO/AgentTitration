@@ -14,9 +14,11 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
-import { WaterValveContext, ValveContextErrorCode as Code, valveDependencyVersions } from "../../src/application/actions/water-valve-context.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import {
+  positionDependencyVersions, ValveContextErrorCode as Code, valveDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
+import { WaterValveContext } from "../../src/application/actions/water/index.js";
 import { prepareWaterPositionAdvance } from "../../src/application/tasks/transfer/water-position-advance.js";
 import { WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
 import { WaterValveReservation } from "../../src/application/tasks/transfer/water-valve-transition.js";

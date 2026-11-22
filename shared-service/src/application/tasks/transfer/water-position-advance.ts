@@ -1,7 +1,7 @@
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { TransferPositionDecisionKind } from "../../actions/transfer-position.js";
+import { TransferPositionDecisionKind } from "../../actions/transfer/index.js";
 import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";
 import { requirePosition as check, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
 import { waterPositionDecision } from "./water-position-state.js";

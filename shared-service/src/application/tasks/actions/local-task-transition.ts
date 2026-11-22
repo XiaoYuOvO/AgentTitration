@@ -9,9 +9,8 @@ import { sameValue } from "../../../domain/collections.js";
 import { NumericError } from "../../../domain/numeric.js";
 import { WaitDecisionError, WaitDecisionErrorCode } from "../../../domain/wait-decision.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { ActionRegistryError } from "../../actions/action-decision-registry.js";
-import type { ActionDecisionRegistry } from "../../actions/action-decision-registry.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { ActionRegistryError, type ActionDecisionRegistry } from "../../actions/decision/index.js";
 import { checkLocal, LocalTaskContext, LocalTaskTransitionError, LocalTaskTransitionErrorCode, WaitAdvanceContext } from "./local-task-context.js";
 
 export { LocalTaskTransitionError, LocalTaskTransitionErrorCode } from "./local-task-context.js";

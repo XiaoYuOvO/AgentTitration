@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration/titration-inspection-commit.js";
 import { TitrationIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { prepareTitrationTargetCommit } from "../../src/application/tasks/titration/titration-target-commit.js";

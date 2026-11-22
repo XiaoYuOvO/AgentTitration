@@ -11,11 +11,10 @@ import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../co
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions, ValveContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { PostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

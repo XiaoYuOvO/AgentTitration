@@ -7,7 +7,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshDraftSchema } from "../../../contracts/src/task-position-refresh.js";
 import type { TaskPositionRefreshDraft } from "../../../contracts/src/task-position-refresh.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
+import { positionDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterPositionQueryContext } from "../../src/application/tasks/transfer/water-position-query.js";
 import type { SavedPositionObservation } from "../../src/application/tasks/transfer/water-position-transition.js";

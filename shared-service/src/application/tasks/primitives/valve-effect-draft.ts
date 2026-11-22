@@ -3,7 +3,7 @@ import { SimulationEffectOperation, SimulationValveEffectDraftSchema } from "../
 import type { SimulationValveEffectDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { ValveContextError, ValveContextErrorCode } from "../../actions/valve-context-support.js";
+import { ValveContextError, ValveContextErrorCode } from "../../actions/transfer/index.js";
 import type { ValveTransition } from "./valve-transition-support.js";
 
 const validate = createValidator(SimulationValveEffectDraftSchema);

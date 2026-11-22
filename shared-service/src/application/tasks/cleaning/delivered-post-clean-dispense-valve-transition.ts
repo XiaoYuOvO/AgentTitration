@@ -1,9 +1,8 @@
-import type { DeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
+import { type DeliveredCleanProgress, DeliveredPostCleanDispenseValveContext } from "../../actions/cleaning/index.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DeliveredPostCleanDispenseValveContext } from "../../actions/delivered-post-clean-dispense-valve-context.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "../primitives/valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "../primitives/valve-transition-support.js";
 

@@ -20,7 +20,7 @@ import type { FactDraft } from "../../../contracts/src/journal.js";
 import { singleMemberSettlementKey } from "../../../contracts/src/simulation-commit.js";
 import type { SimulationEffectDraft, SimulationInitializationDraft } from "../../../contracts/src/simulation-commit.js";
 import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
-import { UvAction } from "../../src/application/actions/uv-action.js";
+import { UvAction } from "../../src/application/actions/uv/index.js";
 import { BusinessCommitState } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { GENESIS_HASH } from "../../src/infrastructure/persistence/journal-codec.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

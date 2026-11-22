@@ -1,4 +1,4 @@
-import { runningDropwiseProgress } from "../../actions/transfer-context-progress.js";
+import { DropwiseIntakeError, DropwiseIntakeErrorCode, requireDropwiseIntake, runningDropwiseProgress } from "../../actions/dropwise/index.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import { initialIntakeContents, knownIntakeInventory } from "../core/intake-source-state.js";
@@ -23,14 +23,9 @@ import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../.
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 
-export enum DropwiseIntakeErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed" }
-export class DropwiseIntakeError extends Error {
-  constructor(readonly code: DropwiseIntakeErrorCode) { super(code); this.name = "DropwiseIntakeError"; }
-}
-export function requireDropwiseIntake(condition: boolean, code = DropwiseIntakeErrorCode.InvalidState): asserts condition { if (!condition) throw new DropwiseIntakeError(code); }
 export const nextDropwiseIntakeVersion = versionIncrement(requireDropwiseIntake);
 export type DropwiseIntakeInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
 type Action = Readonly<ActionOf<ActionType.Dropwise>>;

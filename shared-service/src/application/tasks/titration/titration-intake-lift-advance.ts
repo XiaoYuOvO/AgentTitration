@@ -1,6 +1,6 @@
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
-import { TitrationIntakeLiftContext } from "../../actions/titration-intake-lift.js";
+import { TitrationIntakeLiftContext } from "../../actions/titration/index.js";
 import { advancePositionFrom } from "../primitives/position-effect-draft.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 

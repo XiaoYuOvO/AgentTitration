@@ -1,10 +1,10 @@
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { describe, expect, it } from "vitest";
-import type { ActionCommand } from "../../src/application/actions/action-command.js";
-import { ActionDecisionRegistry, ActionRegistryError } from "../../src/application/actions/action-decision-registry.js";
-import { UvAction } from "../../src/application/actions/uv-action.js";
-import { WaitAction } from "../../src/application/actions/wait-action.js";
+import type { ActionCommand } from "../../src/application/actions/core/index.js";
+import { ActionDecisionRegistry, ActionRegistryError } from "../../src/application/actions/decision/index.js";
+import { UvAction } from "../../src/application/actions/uv/index.js";
+import { WaitAction } from "../../src/application/actions/basic/index.js";
 import { createActionContext, waitAction, waitIdentity } from "../fixtures/action-context.js";
 
 

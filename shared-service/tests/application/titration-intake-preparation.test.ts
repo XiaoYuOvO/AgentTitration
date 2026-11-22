@@ -8,8 +8,8 @@ import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-ta
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RefillStage } from "../../../contracts/src/titration-progress.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakeContext, TitrationIntakeError, TitrationIntakeErrorCode as Code } from "../../src/application/tasks/titration/titration-intake-context.js";
 import { prepareTitrationIntake, TitrationIntakeOperation } from "../../src/application/tasks/titration/titration-intake-preparation.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";

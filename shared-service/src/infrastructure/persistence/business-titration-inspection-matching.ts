@@ -6,9 +6,8 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { TitrationInspectionDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";
-import { inspectTransferResidue } from "../../application/actions/inspect-transfer-residue.js";
-import { fixedTitrationProject, requireInitialTitrationBudget, TitrationInspectionError } from "../../application/actions/titration-inspection-context.js";
-import { intakeDependencyVersions } from "../../application/actions/water-transfer-dependencies.js";
+import { inspectTransferResidue, intakeDependencyVersions } from "../../application/actions/transfer/index.js";
+import { fixedTitrationProject, requireInitialTitrationBudget, TitrationInspectionError } from "../../application/actions/titration/index.js";
 import { inspectionTimestamp } from "../../application/tasks/core/task-inspection-state.js";
 import { inspectionStartProgress } from "../../application/tasks/titration/titration-inspection-commit.js";
 import { sameValue } from "../../domain/collections.js";

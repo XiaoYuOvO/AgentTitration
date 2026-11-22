@@ -4,9 +4,10 @@ import { TransferLocationKind, TransferStage } from "../../../contracts/src/acti
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { DropwiseTargetPositionContext, nextDropwiseTargetPosition } from "../../src/application/actions/dropwise-target-position.js";
-import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { DropwiseTargetPositionContext, nextDropwiseTargetPosition } from "../../src/application/actions/dropwise/index.js";
+import {
+  TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
 import { dropwiseTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseTargetPositionInput as fixture } from "../fixtures/dropwise-target-position.js";

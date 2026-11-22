@@ -12,7 +12,7 @@ import { LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema, TaskAccepted
 } from "../../contracts/src/task-commit.js";
 import type { TaskBusinessDraft } from "../../contracts/src/task-commit.js";
 import { createActionContext, fixtureId, waitAction } from "../../shared-service/tests/fixtures/action-context.js";
-import { WaitAction } from "../../shared-service/src/application/actions/wait-action.js";
+import { WaitAction } from "../../shared-service/src/application/actions/basic/index.js";
 import { waitIdentity } from "../../shared-service/tests/fixtures/action-context.js";
 
 const validate = createValidator(TaskBusinessDraftSchema);

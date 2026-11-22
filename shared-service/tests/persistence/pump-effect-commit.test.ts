@@ -11,7 +11,7 @@ import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulatio
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { valveDependencyVersions } from "../../src/application/actions/water-valve-context.js";
+import { valveDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { pumpEffectDraft } from "../../src/application/tasks/primitives/pump-effect-draft.js";
 import { WaterPumpReservation } from "../../src/application/tasks/transfer/water-pump-transition.js";
 import type { SavedPumpObservation } from "../../src/application/tasks/transfer/water-pump-transition.js";

@@ -1,8 +1,8 @@
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { CleanPositionError } from "../../actions/pre-clean-context.js";
-import { PumpContextError, PumpContextErrorCode } from "../../actions/water-pump-context.js";
+import { CleanPositionError } from "../../actions/cleaning/index.js";
+import { PumpContextError, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import type { IntakePumpExecutionRequest, IntakePumpIdentityRequest } from "../primitives/intake-pump-execution.js";
 
 export type CleanPumpExecutionRequest = IntakePumpExecutionRequest<ActionType.Add>;

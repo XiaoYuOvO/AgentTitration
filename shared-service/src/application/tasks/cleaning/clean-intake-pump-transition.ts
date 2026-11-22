@@ -10,7 +10,7 @@ import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commi
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { CleanIntakePumpContext } from "./clean-intake-pump-context.js";
 import type { CleanIntakePumpInput } from "./clean-intake-pump-context.js";
 import { intakePumpTransition as transition, nextPumpVersion as next, reservedSyringeDevice, updatedSyringeTask } from "../primitives/water-syringe-motion.js";

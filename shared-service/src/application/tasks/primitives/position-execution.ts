@@ -1,5 +1,5 @@
 import type { ActionType } from "../../../../../contracts/src/plan.js";
-import type { ActionIdentity } from "../../actions/action-command.js";
+import type { ActionIdentity } from "../../actions/core/index.js";
 import type { WaterPositionExecutionRequest, WaterPositionAdvanceRequest } from "./water-position-execution.js";
 
 export type PositionAction = ActionType.Water | ActionType.Add | ActionType.Dropwise | ActionType.Titrate | ActionType.Shake | ActionType.Clean;

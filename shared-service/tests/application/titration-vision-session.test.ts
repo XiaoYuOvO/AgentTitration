@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import type { VisionBinding, VisionReady } from "../../../contracts/src/vision-session.js";
-import { TitrationVisionError, TitrationVisionErrorCode as Code } from "../../src/application/actions/titration-vision-context.js";
-import type { TitrationVisionInput } from "../../src/application/actions/titration-vision-context.js";
+import {
+  TitrationVisionError, TitrationVisionErrorCode as Code, type TitrationVisionInput,
+} from "../../src/application/actions/titration/index.js";
 import { TitrationDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { TitrationVisionSession, VisionSessionPhase as Phase } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";

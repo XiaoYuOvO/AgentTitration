@@ -5,7 +5,7 @@ import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { RefillRequestPhase, RefillStage } from "../../../../../contracts/src/titration-progress.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { TitrationDispenseValveContext } from "../../actions/titration-dispense-valve-context.js";
+import { TitrationDispenseValveContext } from "../../actions/titration/index.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "../primitives/valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "../primitives/valve-transition-support.js";
 

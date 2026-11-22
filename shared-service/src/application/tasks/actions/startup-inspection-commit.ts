@@ -8,11 +8,10 @@ import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../../co
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
-import { requireStartupInspection as check } from "../../actions/startup-inspection-context.js";
+import {
+  requireStartupInspection as check, type StartupInspectionInput, inspectStartup, type StartupInspectionDecision,
+} from "../../actions/basic/index.js";
 import { nextStartupVersion as next, StartupTaskContext } from "./startup-task-context.js";
-import type { StartupInspectionInput } from "../../actions/startup-inspection-context.js";
-import { inspectStartup } from "../../actions/startup-inspection.js";
-import type { StartupInspectionDecision } from "../../actions/startup-inspection.js";
 
 export type StartupInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; pause_id: string; correlation: Correlation }>;
 const validCommit = createValidator(StartupInspectionDraftSchema);

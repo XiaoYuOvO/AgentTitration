@@ -1,4 +1,7 @@
-import { runningTitrationProgress } from "../../actions/transfer-context-progress.js";
+import {
+  runningTitrationProgress, TitrationIntakeLiftContext, initialTitrationProgress, requireInitialTitrationBudget,
+  TitrationInspectionError, type TitrationSourceInput, requireTitrationRefillSourceState,
+} from "../../actions/titration/index.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
@@ -17,13 +20,7 @@ import { nominalVolumeNl } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { TitrationIntakeLiftContext } from "../../actions/titration-intake-lift.js";
-import { initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError } from "../../actions/titration-inspection-context.js";
-import type { TitrationSourceInput } from "../../actions/titration-source-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import { requireTitrationRefillSourceState } from "../../actions/titration-refill-source-state.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { TransferPositionError, isAxisAtPosition, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { TitrationIntakeError, TitrationIntakeErrorCode as Code, requireTitrationIntake as check } from "./titration-intake-context.js";
 
 export type TitrationTargetInput = TitrationSourceInput & Readonly<{ now_ms: number }>;

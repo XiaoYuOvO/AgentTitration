@@ -6,11 +6,11 @@ import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { findUnique, immutableCopy } from "../../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DropwiseTargetContext } from "../../actions/dropwise-target-context.js";
-import type { DropwiseTargetInput } from "../../actions/dropwise-target-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../../actions/pump-context-support.js";
-import { atDispenseTarget, syringeDispenseCommand } from "../../actions/syringe-dispense-command.js";
+import { DropwiseTargetContext, type DropwiseTargetInput } from "../../actions/dropwise/index.js";
+import {
+  TransferPositionError, requirePump as check, PumpContextError, PumpContextErrorCode as Code, atDispenseTarget,
+  syringeDispenseCommand,
+} from "../../actions/transfer/index.js";
 
 export type DropwiseDispensePumpInput = DropwiseTargetInput & Readonly<{ now_ms: number }>;
 export enum DropwiseIntervalDecisionKind { Waiting = "waiting", Ready = "ready" }

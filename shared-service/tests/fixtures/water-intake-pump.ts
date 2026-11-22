@@ -1,5 +1,5 @@
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { prepareWaterIntakeCommit } from "../../src/application/tasks/transfer/water-lifecycle-draft.js";
 import { prepareWaterPositionAdvance } from "../../src/application/tasks/transfer/water-position-advance.js";
 import { WaterValveReservation } from "../../src/application/tasks/transfer/water-valve-transition.js";

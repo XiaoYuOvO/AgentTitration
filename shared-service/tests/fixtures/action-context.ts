@@ -6,7 +6,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ResourcePhysicalState } from "../../../contracts/src/simulation-device.js";
-import type { ActionContext, ActionIdentity } from "../../src/application/actions/action-command.js";
+import type { ActionContext, ActionIdentity } from "../../src/application/actions/core/index.js";
 import { createSimulationInventories } from "../../src/infrastructure/simulation/inventory-fixture.js";
 import { createSimulationSnapshot } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 

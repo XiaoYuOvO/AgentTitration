@@ -8,11 +8,12 @@ import { SimulationCleanWaitDraftSchema, SimulationEffectOperation } from "../..
 import type { SimulationCleanWaitDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
-import { AddPreCleanContext, requireCleanContents, requirePreClean as check } from "../../actions/pre-clean-context.js";
-import { AddPostCleanContext } from "../../actions/post-clean-position.js";
-import { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import {
+  AddPreCleanContext, requireCleanContents, requirePreClean as check, AddPostCleanContext,
+  DeliveredPostCleanContext,
+} from "../../actions/cleaning/index.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";
 
 export enum CleanWaitDecisionKind { Waiting = "waiting", Advance = "advance" }

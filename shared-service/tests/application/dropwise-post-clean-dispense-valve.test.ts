@@ -5,10 +5,10 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { AddCleanValveContext } from "../../src/application/actions/clean-valve-context.js";
-import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
-import { DeliveredPostCleanDispenseValveContext } from "../../src/application/actions/delivered-post-clean-dispense-valve-context.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import {
+  AddCleanValveContext, DeliveredPostCleanContext, DeliveredPostCleanDispenseValveContext,
+} from "../../src/application/actions/cleaning/index.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { DeliveredPostCleanDispenseValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-dispense-valve-transition.js";
 import { DeliveredPostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-valve-transition.js";
 import { deliveredPostCleanDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";

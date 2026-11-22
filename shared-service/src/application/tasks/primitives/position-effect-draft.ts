@@ -1,9 +1,8 @@
-import { TransferPositionDecisionKind, type PositionMotionDecision } from "../../actions/position-motion.js";
+import { TransferPositionDecisionKind, type PositionMotionDecision, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { nextPositionVersion as next } from "./position-transition-support.js";
-import { parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 import type { ActionProgress } from "../../../../../contracts/src/action-progress.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";

@@ -11,7 +11,7 @@ import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requirePump, PumpContextErrorCode } from "../../actions/pump-context-support.js";
+import { requirePump, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import { pumpTransition, settledDispenseDevice } from "../primitives/pump-transition-support.js";
 import type { PumpTransition } from "../primitives/pump-transition-support.js";
 import { projectTitrationAbort } from "./titration-abort-settlement.js";

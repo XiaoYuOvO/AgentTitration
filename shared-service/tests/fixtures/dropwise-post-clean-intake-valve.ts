@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
-import { DeliveredPostCleanPositionContext } from "../../src/application/actions/delivered-post-clean-position.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
+import { DeliveredPostCleanPositionContext } from "../../src/application/actions/cleaning/index.js";
+import { TransferPositionDecisionKind } from "../../src/application/actions/transfer/index.js";
 import type { DeliveredPostCleanIntakeValveExecutionRequest } from "../../src/application/tasks/primitives/valve-executors.js";
 import { DeliveredPostCleanPositionReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-position-transition.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";

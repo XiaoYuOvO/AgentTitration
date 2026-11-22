@@ -4,6 +4,7 @@ import { API } from "typescript/unstable/sync";
 import * as ts from "typescript/unstable/ast";
 import { inspectEnums } from "./enum-lint.mjs";
 import { inspectErrorBoundaries } from "./error-boundary-lint.mjs";
+import { actionImportCycles, actionImportViolation } from "./action-package-lint.mjs";
 
 const normalize = (value) => value.replaceAll("\\", "/");
 function permittedPrefixes(path) {
@@ -17,6 +18,7 @@ function permittedPrefixes(path) {
 }
 function moduleSpecifier(node, source) {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return node.argument.literal;
   if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === "require")) {
     return node.arguments[0];
   }
@@ -24,6 +26,7 @@ function moduleSpecifier(node, source) {
 }
 
 const violations = [];
+const runtimeImports = new Map();
 const roots = ["contracts/src/**/*.ts", "shared-service/src/**/*.ts", "shared-service/tests/**/*.ts", "tests/**/*.ts", "dsh/src/**/*.ts", "dsh/src/**/*.tsx", "dsh/tests/**/*.ts"];
 const files = [];
 for await (const file of glob(roots, { exclude: ["**/node_modules/**"] })) files.push(file);
@@ -38,6 +41,8 @@ try {
       const source = project?.program.getSourceFile(absolute);
       if (!source) throw new Error(`Source AST unavailable: ${path}`);
       const permitted = permittedPrefixes(path);
+      const dependencies = new Set();
+      runtimeImports.set(path.replace(/\.tsx?$/, ".js"), dependencies);
       function inspect(node) {
         if (node.kind === ts.SyntaxKind.AnyKeyword) violations.push(`${path}: explicit any`);
         const specifier = moduleSpecifier(node, source);
@@ -48,6 +53,10 @@ try {
             if (permitted && !permitted.some((prefix) => target.startsWith(prefix))) {
               violations.push(`${path}: dependency boundary -> ${imported}`);
             }
+            const actionViolation = actionImportViolation(path, target);
+            if (actionViolation) violations.push(actionViolation);
+            if ((ts.isImportDeclaration(node) && node.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword)
+              || (ts.isExportDeclaration(node) && !node.isTypeOnly)) dependencies.add(target);
             if (!/\.(?:js|mjs|json)$/.test(imported)) violations.push(`${path}: explicit ESM extension required -> ${imported}`);
           } else if (permitted && !path.startsWith("contracts/")) {
             violations.push(`${path}: external dependency -> ${imported}`);
@@ -70,6 +79,7 @@ try {
 } finally {
   api.close();
 }
+violations.push(...actionImportCycles(runtimeImports));
 if (violations.length) {
   for (const violation of violations) console.error(violation);
   process.exitCode = 1;

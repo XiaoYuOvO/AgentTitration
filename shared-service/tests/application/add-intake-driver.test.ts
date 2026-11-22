@@ -10,7 +10,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { AddIntakeDriver } from "../../src/application/tasks/transfer/add-intake-driver.js";
 import { AddDispenseDriver } from "../../src/application/tasks/transfer/add-dispense-driver.js";
 import { prepareAddTargetCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";

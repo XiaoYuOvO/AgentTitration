@@ -8,7 +8,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { completeStandaloneCleanTaskCommit } from "../../src/application/tasks/cleaning/standalone-clean-completion.js";
 import { StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

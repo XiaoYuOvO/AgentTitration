@@ -2,7 +2,7 @@ import { AddLifecycleOperation, AddPreCleanCycleDraftSchema } from "../../../../
 import type { AddPreCleanCycleDraft } from "../../../../../contracts/src/add-lifecycle-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requirePreClean as check } from "../../actions/pre-clean-context.js";
+import { requirePreClean as check } from "../../actions/cleaning/index.js";
 import { PreCleanCycleContext } from "./pre-clean-cycle-context.js";
 import type { PreCleanCycleInput } from "./pre-clean-cycle-context.js";
 import { addCleanCycleDraft } from "./add-clean-cycle.js";

@@ -8,8 +8,7 @@ import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-s
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { nextShakeMotion, ShakeMotionErrorCode } from "../../src/application/actions/shake-motion.js";
-import type { ShakeMotionInput } from "../../src/application/actions/shake-motion.js";
+import { nextShakeMotion, ShakeMotionErrorCode, type ShakeMotionInput } from "../../src/application/actions/basic/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 

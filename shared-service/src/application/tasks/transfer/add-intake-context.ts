@@ -23,8 +23,8 @@ import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../../domain
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 
 export enum AddIntakeErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed" }
 export class AddIntakeError extends Error {

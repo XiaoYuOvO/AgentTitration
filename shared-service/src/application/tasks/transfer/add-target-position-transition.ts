@@ -1,7 +1,7 @@
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddTargetPositionContext } from "../../actions/add-target-position.js";
+import { AddTargetPositionContext } from "../../actions/add/index.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
 export class AddTargetPositionReservation extends SubprogressPositionReservation<ActiveAddProgress> {

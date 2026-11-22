@@ -24,7 +24,7 @@ import { ShakeDriverCode, ShakeDriverStatus } from "./tasks/actions/shake-driver
 import type { ShakeDriverFailure } from "./tasks/actions/shake-driver-execution.js";
 import { sameValue } from "../domain/collections.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { StandaloneCleanError } from "./actions/standalone-clean-context.js";
+import { StandaloneCleanError } from "./actions/cleaning/index.js";
 import { CleanDriverStatus, CleanDriverCode } from "./tasks/cleaning/clean-driver-execution.js";
 import type { CleanDriverFailure } from "./tasks/cleaning/clean-driver-execution.js";
 import { completeStandaloneCleanTaskCommit } from "./tasks/cleaning/standalone-clean-completion.js";
@@ -33,12 +33,12 @@ import { WaterPositionError, WaterPositionErrorCode } from "./tasks/primitives/p
 import { prepareAddInspectionCommit } from "./tasks/transfer/add-inspection-commit.js";
 import { DropwiseExecutionCode, DropwiseExecutionStatus } from "./tasks/transfer/dropwise-execution.js";
 import type { DropwiseExecutionFailure } from "./tasks/transfer/dropwise-execution.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./tasks/transfer/dropwise-intake-context.js";
+import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./actions/dropwise/index.js";
 import { prepareDropwiseInspectionCommit } from "./tasks/transfer/dropwise-inspection-commit.js";
 import { StartupDriverCode, StartupDriverStatus } from "./tasks/actions/startup-driver-execution.js";
 import type { StartupDriverFailure } from "./tasks/actions/startup-driver-execution.js";
 import { StartupArmError, StartupArmErrorCode } from "./tasks/actions/startup-arm-transition.js";
-import { TitrationInspectionError } from "./actions/titration-inspection-context.js";
+import { TitrationInspectionError } from "./actions/titration/index.js";
 import { TitrationFinishStatus } from "./tasks/titration/titration-finish-driver.js";
 import { prepareTitrationInspectionCommit } from "./tasks/titration/titration-inspection-commit.js";
 import { TitrationDoseStatus } from "./tasks/titration/titration-dose-driver.js";

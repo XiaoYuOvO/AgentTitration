@@ -6,8 +6,8 @@ import type { SimulationPumpEffectDraft } from "../../../../../contracts/src/sim
 import { immutableCopy } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import type { Registered } from "../../../ports/device.js";
-import { PumpContextError } from "../../actions/pump-context-support.js";
-import type { WaterPumpInput } from "../../actions/water-pump-context.js";
+import { PumpContextError } from "../../actions/transfer/index.js";
+import type { WaterPumpInput } from "../../actions/water/index.js";
 import { pumpEffectDraft } from "./pump-effect-draft.js";
 import type { PumpReservation } from "./pump-execution-policy.js";
 import type { PumpAction, PumpExecutionRequest } from "./pump-execution.js";

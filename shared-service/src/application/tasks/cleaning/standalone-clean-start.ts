@@ -6,7 +6,7 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { requirePosition as check } from "../primitives/position-transition-support.js";
 
 export function initialStandaloneCleanTask(task: SimulationTaskEntity, device: SimulationDeviceEntity, parent_node_id: string | undefined, now_ms: number): SimulationTaskEntity {

@@ -5,7 +5,7 @@ import type { DispenseExecutionRequest } from "../core/dispense-driver-scope.js"
 import type { WaterDispenseExecutorOptions, WaterDispenseFailureCode } from "./water-dispense-execution.js";
 import type { CleanDriverFailure } from "../cleaning/clean-driver-execution.js";
 import type { AddIntakeErrorCode } from "./add-intake-context.js";
-import type { AddInspectionErrorCode } from "../../actions/add-inspection-context.js";
+import type { AddInspectionErrorCode } from "../../actions/add/index.js";
 
 export enum AddExecutionStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", BoundaryPaused = "boundary_paused", Cancelled = "cancelled", Rejected = "rejected", Blocked = "blocked" }
 export enum AddExecutionCode {

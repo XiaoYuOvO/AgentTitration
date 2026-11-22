@@ -18,7 +18,7 @@ import { PostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clea
 import { CleanWaitExecutor, CleanWaitStatus as WaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
 import { CleanWaitDecisionKind, preparePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
 import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

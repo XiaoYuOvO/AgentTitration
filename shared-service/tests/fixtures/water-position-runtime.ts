@@ -1,6 +1,6 @@
 import { TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";

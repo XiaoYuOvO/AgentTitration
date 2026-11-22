@@ -7,7 +7,7 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../src/application/actions/cleaning/index.js";
 import { CleanParallelContext } from "../../src/application/tasks/cleaning/clean-parallel-context.js";
 import { DeliveredPostCleanParallelReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-parallel-transition.js";
 import { CleanParallelReservation } from "../../src/application/tasks/cleaning/clean-parallel-transition.js";

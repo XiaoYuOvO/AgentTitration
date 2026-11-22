@@ -19,7 +19,7 @@ import type { ResourcePhysicalState, SimulationDeviceEntity } from "../../../../
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import type { ActionContext, SavedActionFact } from "../../actions/action-command.js";
+import type { ActionContext, SavedActionFact } from "../../actions/core/index.js";
 import { deviceStateCommandMatches, prepareDeviceStateCommit } from "../../device/prepare-device-state.js";
 
 export enum WaterPositionErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed", InvalidFact = "invalid_fact" }

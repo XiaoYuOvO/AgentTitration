@@ -2,7 +2,7 @@ import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
-import { AddInspectionError } from "../../actions/add-inspection-context.js";
+import { AddInspectionError } from "../../actions/add/index.js";
 import { AddIntakeError } from "./add-intake-context.js";
 import { AddDriverContext } from "./add-driver-context.js";
 import { AddDriverRuntime } from "./add-driver-runtime.js";

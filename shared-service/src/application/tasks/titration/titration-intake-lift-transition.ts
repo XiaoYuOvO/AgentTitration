@@ -1,7 +1,7 @@
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { TitrationIntakeLiftContext } from "../../actions/titration-intake-lift.js";
+import { TitrationIntakeLiftContext } from "../../actions/titration/index.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
 export class TitrationIntakeLiftReservation extends SubprogressPositionReservation<ActiveTitrationProgress> {

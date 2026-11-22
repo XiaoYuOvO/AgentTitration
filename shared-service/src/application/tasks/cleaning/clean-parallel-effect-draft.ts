@@ -3,7 +3,7 @@ import { SimulationEffectOperation, SimulationCleanParallelDraftSchema } from ".
 import type { SimulationCleanParallelDraft } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { PumpContextError, PumpContextErrorCode } from "../../actions/water-pump-context.js";
+import { PumpContextError, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import type { CleanParallelTransition } from "./clean-parallel-support.js";
 
 const validate = createValidator(SimulationCleanParallelDraftSchema);

@@ -7,9 +7,10 @@ import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { nextTitrationSourcePosition, TitrationSourcePositionContext } from "../../src/application/actions/titration-source-position.js";
-import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { nextTitrationSourcePosition, TitrationSourcePositionContext } from "../../src/application/actions/titration/index.js";
+import {
+  TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
 import { prepareTitrationIntake } from "../../src/application/tasks/titration/titration-intake-preparation.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createTitrationIntakeInput } from "../fixtures/titration-intake.js";

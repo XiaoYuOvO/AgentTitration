@@ -14,7 +14,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { adjustVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { WaterIntakePumpContext } from "./water-intake-pump-context.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { waterIntakeCancellationMatches, waterIntakePauseMatches } from "./water-intake-cancel.js";

@@ -9,7 +9,7 @@ import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
-import { PumpContextErrorCode as Code } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode as Code } from "../../src/application/actions/transfer/index.js";
 import { DropwiseIntakePumpReservation } from "../../src/application/tasks/transfer/dropwise-intake-pump-transition.js";
 import { dropwiseIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

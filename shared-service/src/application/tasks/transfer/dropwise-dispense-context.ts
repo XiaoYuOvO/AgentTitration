@@ -3,14 +3,12 @@ import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DropwiseTargetContext } from "../../actions/dropwise-target-context.js";
-import type { DropwiseTargetInput } from "../../actions/dropwise-target-context.js";
-import { DropwiseTargetPositionContext } from "../../actions/dropwise-target-position.js";
-import { DropwiseDispenseLiftContext } from "../../actions/dropwise-dispense-lift.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import type { PositionMotionDecision } from "../../actions/position-motion.js";
+import {
+  DropwiseTargetContext, type DropwiseTargetInput, DropwiseTargetPositionContext,
+  DropwiseDispenseLiftContext, DropwiseIntakeError,
+} from "../../actions/dropwise/index.js";
+import { TransferPositionError, type PositionMotionDecision } from "../../actions/transfer/index.js";
 import { transferPositionQueryNeeded } from "../primitives/position-query-support.js";
-import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { DropwiseBatchContext } from "./dropwise-batch-context.js";
 import type { DispenseContext } from "../core/dispense-driver-scope.js";
 import { DropwiseDispenseError, DropwiseDispenseExecutionCode as Code, requireDropwiseDispense as check } from "./dropwise-dispense-execution.js";

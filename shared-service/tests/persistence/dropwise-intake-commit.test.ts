@@ -11,7 +11,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { prepareDropwiseIntakeCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
-import { DropwiseIntakeErrorCode } from "../../src/application/tasks/transfer/dropwise-intake-context.js";
+import { DropwiseIntakeErrorCode } from "../../src/application/actions/dropwise/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakeStore as setup, replayDropwiseIntake as replay } from "../fixtures/dropwise-intake-store.js";

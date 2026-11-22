@@ -3,8 +3,8 @@ import { DeviceResource } from "../../../contracts/src/device.js";
 import { CounterSource } from "../../../contracts/src/device-results.js";
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";
 

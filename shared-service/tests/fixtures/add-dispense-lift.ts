@@ -1,7 +1,7 @@
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import type { SimulationBusinessPort } from "../../src/ports/storage.js";
 import { createWaterValveContext } from "./water-valve.js";
 import { seedWaterPosition } from "./water-position-store.js";

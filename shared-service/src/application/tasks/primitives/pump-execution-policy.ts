@@ -1,6 +1,6 @@
 import { DropwiseDispensePumpReservation } from "../transfer/dropwise-dispense-pump-transition.js";
 import { AddDispensePumpReservation } from "../transfer/add-dispense-pump-transition.js";
-import type { WaterPumpInput } from "../../actions/water-pump-context.js";
+import type { WaterPumpInput } from "../../actions/water/index.js";
 import { WaterPumpReservation } from "../transfer/water-pump-transition.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { AddStage, DropwiseStage } from "../../../../../contracts/src/action-progress.js";

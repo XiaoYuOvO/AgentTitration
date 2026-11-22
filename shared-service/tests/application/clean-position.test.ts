@@ -7,10 +7,9 @@ import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/ph
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { AddCleanPositionContext, CleanPositionError, nextPreCleanPosition } from "../../src/application/actions/clean-position.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { AddCleanPositionContext, CleanPositionError, nextPreCleanPosition } from "../../src/application/actions/cleaning/index.js";
+import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createCleanPositionContext as fixture } from "../fixtures/clean-position.js";
 

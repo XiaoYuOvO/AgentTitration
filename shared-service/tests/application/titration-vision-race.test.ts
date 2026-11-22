@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { VisionBinding } from "../../../contracts/src/vision-session.js";
-import { TitrationVisionErrorCode as Code } from "../../src/application/actions/titration-vision-context.js";
+import { TitrationVisionErrorCode as Code } from "../../src/application/actions/titration/index.js";
 import { TitrationDispenseValveReservation } from "../../src/application/tasks/titration/titration-dispense-valve-transition.js";
 import { TitrationVisionSession, VisionSessionPhase } from "../../src/application/tasks/titration/titration-vision-session.js";
 import type { Clock } from "../../src/ports/clock.js";

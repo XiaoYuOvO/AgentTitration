@@ -1,5 +1,5 @@
 import { initialReadinessMatches } from "../../application/tasks/core/prepare-vision-window.js";
-import { TitrationVisionError } from "../../application/actions/titration-vision-context.js";
+import { TitrationVisionError, TitrationVisionContext } from "../../application/actions/titration/index.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -27,7 +27,6 @@ import type { SavedTitrationRefill } from "../../../../contracts/src/titration-r
 import type { InitialVisionWindowDraft, NextVisionWindowDraft, RefillVisionWindowDraft, ResumeVisionWindowDraft } from "../../../../contracts/src/vision-window-commit.js";
 import type { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
-import { TitrationVisionContext } from "../../application/actions/titration-vision-context.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 
 export enum VisionObservationPreparationStatus { Prepared = "prepared" }

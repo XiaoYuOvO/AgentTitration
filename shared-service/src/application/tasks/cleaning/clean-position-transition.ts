@@ -3,9 +3,7 @@ import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.j
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { settleControlledPosition } from "../core/controlled-position-settlement.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddCleanPositionContext } from "../../actions/clean-position.js";
-import { PostCleanPositionContext } from "../../actions/post-clean-position.js";
-import { PostCleanPostLiftContext } from "../../actions/post-clean-lift-after.js";
+import { AddCleanPositionContext, PostCleanPositionContext, PostCleanPostLiftContext } from "../../actions/cleaning/index.js";
 import { createPositionUnit, positionIdentity, positionResources, positionTransition,
   requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";

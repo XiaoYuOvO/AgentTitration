@@ -3,7 +3,7 @@ import { TransferDirection, TransferStage } from "../../../../../contracts/src/a
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { positionDependencyVersions } from "../../actions/transfer-position.js";
+import { positionDependencyVersions } from "../../actions/transfer/index.js";
 import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "../primitives/position-query-support.js";
 import type { PositionQueryIdentity, PositionQuerySelector } from "../primitives/position-query-support.js";
 import { waterPositionProgress } from "./water-position-state.js";

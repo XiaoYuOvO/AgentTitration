@@ -6,8 +6,8 @@ import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/ph
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { positionDependencyVersions } from "../../src/application/actions/transfer-position.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { positionDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { prepareWaterBatch } from "../../src/application/tasks/transfer/water-batch-transition.js";
 import { completeWaterTask } from "../../src/application/tasks/transfer/water-completion-transition.js";
 import { initialWaterProgress } from "../../src/application/tasks/transfer/water-lifecycle-context.js";

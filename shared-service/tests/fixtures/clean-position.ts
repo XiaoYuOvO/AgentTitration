@@ -1,9 +1,8 @@
 import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { initialAddProgress } from "../../src/application/actions/add-inspection-context.js";
-import { AddInspectionDecisionKind, inspectAdd } from "../../src/application/actions/add-inspection.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { initialAddProgress, AddInspectionDecisionKind, inspectAdd } from "../../src/application/actions/add/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createWaterPositionContext } from "./water-position.js";

@@ -1,8 +1,8 @@
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { prepareAddIntake } from "../../src/application/tasks/transfer/add-intake-preparation.js";
 import { fixtureId } from "./action-context.js";
 import { createAddSourceContext } from "./add-source.js";

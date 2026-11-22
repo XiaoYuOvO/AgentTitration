@@ -8,7 +8,7 @@ import type { ActionResult } from "../../../../../contracts/src/action-decision.
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
 import { EffectCommitPhase, type SimulationEffectDraft } from "../../../../../contracts/src/simulation-commit.js";
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
-import type { SavedActionFact } from "../../actions/action-command.js";
+import type { SavedActionFact } from "../../actions/core/index.js";
 
 export type UvEffectTransition = Readonly<{
   phase: EffectCommitPhase;

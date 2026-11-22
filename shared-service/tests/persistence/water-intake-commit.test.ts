@@ -9,7 +9,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { WaterLifecycleOperation } from "../../../contracts/src/water-lifecycle-commit.js";
 import type { WaterIntakeDraft } from "../../../contracts/src/water-lifecycle-commit.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { prepareWaterIntakeCommit } from "../../src/application/tasks/transfer/water-lifecycle-draft.js";
 import { reserveUvTask } from "../../src/application/tasks/actions/uv-task-reserve.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

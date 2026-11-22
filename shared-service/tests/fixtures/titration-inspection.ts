@@ -1,5 +1,5 @@
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { ActionContext, ActionIdentity } from "../../src/application/actions/action-command.js";
+import type { ActionContext, ActionIdentity } from "../../src/application/actions/core/index.js";
 import { createAcceptanceResourcesFixture } from "./acceptance-resources.js";
 import { fixtureId } from "./action-context.js";
 import { createDropwiseInspectionInput } from "./dropwise-inspection.js";

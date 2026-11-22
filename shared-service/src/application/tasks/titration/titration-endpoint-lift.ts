@@ -11,9 +11,9 @@ import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { RefillRequestPhase, TitrationConclusion } from "../../../../../contracts/src/titration-progress.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { PositionMotionContext, TransferPositionDecisionKind } from "../../actions/position-motion.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import {
+  PositionMotionContext, TransferPositionDecisionKind, isAxisAtPosition, intakeDependencyVersions,
+} from "../../actions/transfer/index.js";
 import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";
 import { settleControlledPosition } from "../core/controlled-position-settlement.js";
 import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition,

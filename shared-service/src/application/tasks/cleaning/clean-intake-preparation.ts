@@ -14,9 +14,9 @@ import { findUnique, immutableCopy, sameValue } from "../../../domain/collection
 import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import {
+  isAxisAtPosition, requirePump as check, PumpContextErrorCode as Code, intakeDependencyVersions,
+} from "../../actions/transfer/index.js";
 
 type Configuration = ValidatedTaskDefinition["snapshot"]["actions"]["post_clean"];
 type KnownPath = Extract<LiquidPath, { knowledge: StateCertainty.Known }>;

@@ -11,8 +11,7 @@ import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../co
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { ValveContextErrorCode } from "../../src/application/actions/valve-context-support.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { ValveContextErrorCode, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { DropwiseDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { DropwiseIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
 import { DeliveredPostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";

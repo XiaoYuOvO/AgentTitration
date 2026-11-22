@@ -12,7 +12,7 @@ import type { Clock } from "../../../ports/clock.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import { settledPumpControl } from "../core/dispense-driver.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
+import { isAxisAtPosition } from "../../actions/transfer/index.js";
 import type { TitrationCompletionIdentity } from "../core/complete-titration.js";
 import type { TitrationResidueIdentity } from "./prepare-titration-residue.js";
 import type { FinalReviewResolutionInput } from "../core/resolve-titration-final-review.js";

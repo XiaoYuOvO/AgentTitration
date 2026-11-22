@@ -8,10 +8,8 @@ import { findUnique, immutableCopy } from "../../../domain/collections.js";
 import { remainingBudgetSteps } from "../../../domain/dose-allowance.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
-import { AddIntakeLiftContext } from "../../actions/add-intake-lift.js";
-import type { AddSourceInput } from "../../actions/add-source-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
+import { AddIntakeLiftContext, type AddSourceInput } from "../../actions/add/index.js";
+import { TransferPositionError, isAxisAtPosition } from "../../actions/transfer/index.js";
 import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check } from "./add-intake-context.js";
 
 export type AddTargetInput = AddSourceInput & Readonly<{ now_ms: number }>;

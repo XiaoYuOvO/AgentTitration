@@ -3,10 +3,10 @@ import { verifiedDispositionProgress } from "../../application/tasks/titration/d
 import { DeliveredPostCleanCycleContext } from "../../application/tasks/cleaning/delivered-post-clean-cycle-context.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { clearedResidueMatches } from "./cleared-residue-matching.js";
-import { intakeDependencyVersions } from "../../application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../application/actions/transfer/index.js";
 import { TitrationIntakeError } from "../../application/tasks/titration/titration-intake-context.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
-import { TitrationVisionError } from "../../application/actions/titration-vision-context.js";
+import { TitrationVisionError } from "../../application/actions/titration/index.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { FinalReviewOutcome, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationLifecycleDraft } from "../../../../contracts/src/titration-lifecycle-commit.js";

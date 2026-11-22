@@ -7,8 +7,9 @@ import { VisionContextOperation, InitialVisionWindowDraftSchema, visionWindowSet
 import type { InitialVisionWindowDraft, VisionWindowIdentity } from "../../../../../contracts/src/vision-window-commit.js";
 import { sameVisionScope } from "../../../domain/vision-binding.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { TitrationVisionContext, TitrationVisionErrorCode as Code, requireVision } from "../../actions/titration-vision-context.js";
-import type { TitrationVisionInput } from "../../actions/titration-vision-context.js";
+import {
+  TitrationVisionContext, TitrationVisionErrorCode as Code, requireVision, type TitrationVisionInput,
+} from "../../actions/titration/index.js";
 
 const validCommit = createValidator(InitialVisionWindowDraftSchema);
 const next = versionIncrement(valid => requireVision(valid, Code.InvalidInput));

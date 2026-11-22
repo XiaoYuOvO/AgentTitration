@@ -7,7 +7,7 @@ import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import { ValveContextError } from "../../src/application/actions/water-valve-context.js";
+import { ValveContextError } from "../../src/application/actions/transfer/index.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { WaterValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";

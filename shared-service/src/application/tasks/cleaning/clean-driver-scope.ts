@@ -4,7 +4,7 @@ import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { PositionMotionDecision } from "../../actions/position-motion.js";
+import type { PositionMotionDecision } from "../../actions/transfer/index.js";
 import type { PositionExecutor } from "../primitives/position-executor.js";
 import type { PositionQueryExecutor } from "../primitives/position-query-executor.js";
 import type { ValveExecutor } from "../primitives/valve-executor.js";

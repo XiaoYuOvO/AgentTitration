@@ -6,7 +6,7 @@ import { DeviceResource, NativeOperation } from "../../../contracts/src/device.j
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { DeliveredPostCleanContext } from "../../src/application/actions/delivered-post-clean-context.js";
+import { DeliveredPostCleanContext } from "../../src/application/actions/cleaning/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
 import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";

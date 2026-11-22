@@ -14,8 +14,7 @@ import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulatio
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { PumpContextErrorCode, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { AddIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { DropwiseIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";

@@ -7,7 +7,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
-import { PumpContextError } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextError } from "../../src/application/actions/transfer/index.js";
 import { AddIntakePumpReservation } from "../../src/application/tasks/transfer/add-intake-pump-transition.js";
 import { addIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

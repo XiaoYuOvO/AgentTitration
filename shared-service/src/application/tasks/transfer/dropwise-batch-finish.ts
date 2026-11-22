@@ -11,7 +11,8 @@ import { nominalVolumeNl, portionSteps } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import { DropwiseBatchContext } from "./dropwise-batch-context.js";
 import type { DropwiseBatchInput } from "./dropwise-batch-context.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check, nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
+import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "../../actions/dropwise/index.js";
+import { nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
 import type { DropwiseTargetPreparation } from "./dropwise-target-preparation.js";
 
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);

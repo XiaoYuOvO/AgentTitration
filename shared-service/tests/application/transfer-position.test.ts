@@ -10,8 +10,10 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { nextTransferPosition, nextTransferSafetyLift, TransferPositionDecisionKind, TransferPositionErrorCode } from "../../src/application/actions/transfer-position.js";
-import type { TransferPositionInput } from "../../src/application/actions/transfer-position.js";
+import {
+  nextTransferPosition, nextTransferSafetyLift, TransferPositionDecisionKind, TransferPositionErrorCode,
+  type TransferPositionInput,
+} from "../../src/application/actions/transfer/index.js";
 import { prepareDeviceStateCommit } from "../../src/application/device/prepare-device-state.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

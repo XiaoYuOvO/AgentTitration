@@ -1,6 +1,6 @@
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
-import { PostCleanPositionContext } from "../../actions/post-clean-position.js";
+import { PostCleanPositionContext } from "../../actions/cleaning/index.js";
 import { advancePositionFrom } from "../primitives/position-effect-draft.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 

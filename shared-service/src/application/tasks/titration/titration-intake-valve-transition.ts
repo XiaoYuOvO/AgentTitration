@@ -3,9 +3,8 @@ import { TitrationStage } from "../../../../../contracts/src/action-progress.js"
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
-import { refillSourceStage } from "../../actions/titration-refill-source-state.js";
+import { refillSourceStage, TitrationIntakeValveContext } from "../../actions/titration/index.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { TitrationIntakeValveContext } from "../../actions/titration-intake-valve-context.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "../primitives/valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "../primitives/valve-transition-support.js";
 

@@ -3,9 +3,8 @@ import type { SimulationInventoryEntity } from "../../../../../contracts/src/inv
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { StandaloneCleanContext } from "../../actions/standalone-clean-context.js";
-import { requirePump as check } from "../../actions/water-pump-context.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { StandaloneCleanContext } from "../../actions/cleaning/index.js";
+import { requirePump as check, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { prepareCleanIntake } from "./clean-intake-preparation.js";
 import type { CleanIntakePrepared } from "./clean-intake-preparation.js";
 import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";

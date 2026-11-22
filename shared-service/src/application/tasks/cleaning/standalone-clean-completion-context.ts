@@ -3,11 +3,9 @@ import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { sameValue } from "../../../domain/collections.js";
-import { cleanLiftSourcesMatch } from "../../actions/clean-position.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { StandaloneCleanContext, requireStandaloneClean as check } from "../../actions/standalone-clean-context.js";
-import { isAxisAtPosition, valveReady } from "../../actions/valve-context-support.js";
-import { parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { cleanLiftSourcesMatch, StandaloneCleanContext, requireStandaloneClean as check } from "../../actions/cleaning/index.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { isAxisAtPosition, valveReady, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 
 export type StandaloneCleanCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
 function readyPumps(context: StandaloneCleanContext): void {

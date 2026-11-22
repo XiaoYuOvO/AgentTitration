@@ -5,8 +5,7 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { initialStartupProgress, requireStartupInspection as check } from "../../actions/startup-inspection-context.js";
-import type { StartupInspectionInput } from "../../actions/startup-inspection-context.js";
+import { initialStartupProgress, requireStartupInspection as check, type StartupInspectionInput } from "../../actions/basic/index.js";
 
 export const nextStartupVersion = versionIncrement(check);
 export function startupTaskTimestamp(task: SimulationTaskEntity, now_ms: number): string {

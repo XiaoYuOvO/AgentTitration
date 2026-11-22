@@ -1,7 +1,7 @@
 import { chargedPumpInventory, requirePumpSettlement } from "../primitives/pump-inventory-settlement.js";
 import { LiquidPathInvalidationReason } from "../../../../../contracts/src/liquid-path.js";
 import { PhysicalBasis } from "../../../../../contracts/src/physical-state.js";
-import { requirePump as check } from "../../actions/water-pump-context.js";
+import { requirePump as check } from "../../actions/transfer/index.js";
 import type { CleanIntakePumpContext } from "./clean-intake-pump-context.js";
 import { projectSyringeSuccess } from "../primitives/water-syringe-motion.js";
 import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";

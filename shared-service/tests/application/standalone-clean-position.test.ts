@@ -7,11 +7,11 @@ import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/ph
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../contracts/src/simulation-device.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { TransferPositionDecisionKind } from "../../src/application/actions/position-motion.js";
-import { StandaloneCleanError } from "../../src/application/actions/standalone-clean-context.js";
-import { nextStandaloneCleanPosition, StandaloneCleanPositionContext } from "../../src/application/actions/standalone-clean-position.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
+import {
+  StandaloneCleanError, nextStandaloneCleanPosition, StandaloneCleanPositionContext,
+} from "../../src/application/actions/cleaning/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createPositionUnit } from "../../src/application/tasks/primitives/position-transition-support.js";
 import { waterPositionExecution } from "../fixtures/water-position.js";

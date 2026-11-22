@@ -6,10 +6,10 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import { TitrationTargetContext } from "../../src/application/actions/titration-target-context.js";
-import { TitrationTargetPositionContext, nextTitrationTargetPosition } from "../../src/application/actions/titration-target-position.js";
-import { TransferPositionDecisionKind, TransferPositionError } from "../../src/application/actions/position-motion.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { TitrationTargetPositionContext, nextTitrationTargetPosition } from "../../src/application/actions/titration/index.js";
+import {
+  TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
+} from "../../src/application/actions/transfer/index.js";
 import { titrationTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
 import { prepareTitrationTargetPositionAdvance } from "../../src/application/tasks/titration/titration-target-position-transition.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
@@ -41,7 +41,8 @@ describe("滴定目标定位候选", () => {
   it("真实完整取液后捕获唯一结算库存，保持分数内容、会话和项目资源", async () => {
     const input = await fixture(TransferStage.Lower, true), before = structuredClone(input), context = TitrationTargetPositionContext.create(input);
     const captured = context.progress.dependency_versions.sources[0], inventory = input.inventories.find(value => value.entity_id === captured?.inventory_id);
-    expect(context).toBeInstanceOf(TitrationTargetContext); expect(context.progress.dependency_versions.sources).toHaveLength(1);
+    expect(context).toBeInstanceOf(TitrationTargetPositionContext);
+    expect(context.progress.dependency_versions.sources).toHaveLength(1);
     expect(captured?.inventory_version).toBe(inventory?.version); expect(captured?.inventory_version).toBeGreaterThan(1);
     expect(context.request).toEqual({ kind: TransferLocationKind.Target, tube_id: 0 });
     expect(context.decide()).toMatchObject({ kind: ExecutionUnitKind.Device, next_progress: { vision_session_id: parent(input).vision_session_id,

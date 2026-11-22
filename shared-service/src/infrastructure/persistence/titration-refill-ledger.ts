@@ -5,7 +5,7 @@ import { RefillRequestPhase, RefillStage } from "../../../../contracts/src/titra
 import { titrationRefillSettlementKey } from "../../../../contracts/src/titration-refill.js";
 import { TitrationSegmentRequestContext, TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
 import { refillSelection } from "../../application/tasks/titration/titration-refill-preparation.js";
-import { intakeDependencyVersions } from "../../application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../application/actions/transfer/index.js";
 import { matchesSingleEvidence, matchesTitrationStep, titrationEntity } from "./business-titration-step.js";
 import { TitrationIntakeError } from "../../application/tasks/titration/titration-intake-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";

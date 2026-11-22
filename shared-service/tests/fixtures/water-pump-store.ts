@@ -1,5 +1,5 @@
 import { ActionType } from "../../../contracts/src/plan.js";
-import { valveDependencyVersions } from "../../src/application/actions/water-valve-context.js";
+import { valveDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import type { SimulationBusinessPort } from "../../src/ports/storage.js";
 import { fixtureId } from "./action-context.js";
 import { seedWaterPosition } from "./water-position-store.js";

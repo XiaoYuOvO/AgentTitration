@@ -11,8 +11,7 @@ import type { VisionBinding } from "../../../../../contracts/src/vision-session.
 import { immutableCopy } from "../../../domain/collections.js";
 import { selectIntakeSteps, wholeStepsIn } from "../../../domain/intake-volume.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
-import { atDispenseTarget } from "../../actions/syringe-dispense-command.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { atDispenseTarget, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { requireTitrationIntake as check, nextTitrationIntakeVersion as next, TitrationIntakeErrorCode as Code,
   requireTitrationIntakeDevice, requireTitrationIntakePump, titrationIntakeSource, titrationIntakeInventory,
   titrationIntakeTarget, titrationIntakeTimestamp } from "./titration-intake-context.js";

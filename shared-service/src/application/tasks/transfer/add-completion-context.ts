@@ -14,10 +14,9 @@ import { findUnique, immutableCopy, sameValue } from "../../../domain/collection
 import { quantizeVolumeNl, volumeMlToNl } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { cleanLiftSourcesMatch } from "../../actions/clean-position.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { cleanLiftSourcesMatch } from "../../actions/cleaning/index.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { isAxisAtPosition, intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 import { AddIntakeError, AddIntakeErrorCode as Code, requireAddIntake as check } from "./add-intake-context.js";
 
 export type AddCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;

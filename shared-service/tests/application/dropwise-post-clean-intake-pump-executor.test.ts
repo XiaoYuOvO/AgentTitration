@@ -13,7 +13,7 @@ import { EffectCommitPhase, SimulationIntakePumpDraftSchema, SimulationCleanWait
 import type { SimulationIntakePumpDraft, SimulationCleanWaitDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
 import { CleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
 import { CleanWaitExecutor, CleanWaitCode as WaitCode, CleanWaitStatus as WaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";

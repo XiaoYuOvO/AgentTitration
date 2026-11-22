@@ -5,13 +5,13 @@ import { EntityKind } from "../../../contracts/src/common.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { DropwiseIntakeLiftContext } from "../../src/application/actions/dropwise-intake-lift.js";
-import { DropwiseSourcePositionContext } from "../../src/application/actions/dropwise-source-position.js";
-import { DropwiseTargetPositionContext } from "../../src/application/actions/dropwise-target-position.js";
-import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
+import {
+  DropwiseIntakeLiftContext, DropwiseSourcePositionContext, DropwiseTargetPositionContext,
+  DropwiseIntakeErrorCode,
+} from "../../src/application/actions/dropwise/index.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";
 import { DropwiseDispensePumpReservation } from "../../src/application/tasks/transfer/dropwise-dispense-pump-transition.js";
-import { DropwiseIntakeErrorCode } from "../../src/application/tasks/transfer/dropwise-intake-context.js";
 import { DropwiseIntakePumpReservation } from "../../src/application/tasks/transfer/dropwise-intake-pump-transition.js";
 import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise-intake-preparation.js";
 import { DropwiseNextPortionContext } from "../../src/application/tasks/transfer/dropwise-next-portion-context.js";

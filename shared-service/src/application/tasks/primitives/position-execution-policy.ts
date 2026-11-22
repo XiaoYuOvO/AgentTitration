@@ -1,6 +1,7 @@
 import type { ActiveAddProgress, ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
-import type { DeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
-import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
+import {
+  type DeliveredCleanProgress, isDeliveredCleanProgress, CleanPositionError, StandaloneCleanError,
+} from "../../actions/cleaning/index.js";
 import { TitrationEndpointLiftReservation, prepareTitrationEndpointLiftAdvance } from "../titration/titration-endpoint-lift.js";
 import { TitrationTargetPositionReservation, prepareTitrationTargetPositionAdvance } from "../titration/titration-target-position-transition.js";
 import { TitrationTargetPositionQueryContext } from "../titration/titration-target-position-query.js";
@@ -51,12 +52,9 @@ import { CleanStage, TransferStage } from "../../../../../contracts/src/action-s
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { AddStage, DropwiseStage, TitrationStage } from "../../../../../contracts/src/action-progress.js";
-import { CleanPositionError } from "../../actions/clean-position.js";
-import { DropwiseIntakeError } from "../transfer/dropwise-intake-context.js";
-import { StandaloneCleanError } from "../../actions/standalone-clean-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import { matchesTitrationSourcePhase } from "../../actions/titration-refill-source-state.js";
-import { matchesTitrationTargetPhase } from "../../actions/titration-refill-target-state.js";
+import { DropwiseIntakeError } from "../../actions/dropwise/index.js";
+import { TransferPositionError } from "../../actions/transfer/index.js";
+import { matchesTitrationSourcePhase, matchesTitrationTargetPhase } from "../../actions/titration/index.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { PositionAction, PositionIdentityRequest } from "./position-execution.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./position-transition-support.js";

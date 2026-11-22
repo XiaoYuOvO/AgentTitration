@@ -7,7 +7,7 @@ import { VisionContextOperation, visionWindowSettlementKey } from "../../../../.
 import type { ResumeVisionWindowDraft } from "../../../../../contracts/src/vision-window-commit.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
-import { TitrationVisionContext, requireVision } from "../../actions/titration-vision-context.js";
+import { TitrationVisionContext, requireVision } from "../../actions/titration/index.js";
 import { prepareTitrationBudgetRevision } from "../titration/titration-budget-revision.js";
 
 type Current = Parameters<typeof prepareTitrationBudgetRevision>[0];

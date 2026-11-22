@@ -1,12 +1,11 @@
-import type { DeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
+import type { DeliveredCleanProgress, DeliveredPostCleanContext } from "../../actions/cleaning/index.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
-import type { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
-import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
+import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { CleanParallelContext } from "./clean-parallel-context.js";
 import { cleanParallelTransition as transition } from "./clean-parallel-support.js";
 import type { CleanParallelInput, CleanParallelUnit, CleanParallelTransition, CleanParallelFacts } from "./clean-parallel-support.js";

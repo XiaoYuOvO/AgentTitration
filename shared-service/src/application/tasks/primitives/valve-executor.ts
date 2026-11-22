@@ -6,7 +6,7 @@ import type { SimulationValveEffectDraft } from "../../../../../contracts/src/si
 import { immutableCopy } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import type { DeviceFactRecorder, Registered } from "../../../ports/device.js";
-import { ValveContextError } from "../../actions/valve-context-support.js";
+import { ValveContextError } from "../../actions/transfer/index.js";
 import { valveEffectDraft } from "./valve-effect-draft.js";
 import type { ValveReservation } from "./valve-execution-policy.js";
 import type { ValveInput } from "./valve-transition-support.js";

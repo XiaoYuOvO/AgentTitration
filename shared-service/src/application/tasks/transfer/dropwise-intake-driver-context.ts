@@ -2,14 +2,12 @@ import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DropwiseSourceContext } from "../../actions/dropwise-source-context.js";
-import type { DropwiseSourceInput } from "../../actions/dropwise-source-context.js";
-import { DropwiseSourcePositionContext } from "../../actions/dropwise-source-position.js";
-import { DropwiseIntakeLiftContext } from "../../actions/dropwise-intake-lift.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import type { PositionMotionDecision } from "../../actions/position-motion.js";
+import {
+  DropwiseSourceContext, type DropwiseSourceInput, DropwiseSourcePositionContext, DropwiseIntakeLiftContext,
+  DropwiseIntakeError,
+} from "../../actions/dropwise/index.js";
+import { TransferPositionError, type PositionMotionDecision } from "../../actions/transfer/index.js";
 import { transferPositionQueryNeeded } from "../primitives/position-query-support.js";
-import { DropwiseIntakeError } from "./dropwise-intake-context.js";
 import { DropwiseTargetContext } from "./dropwise-target-context.js";
 import type { DispenseContext, DispenseExecutionRequest } from "../core/dispense-driver-scope.js";
 import { WaterDispenseError, WaterDispenseExecutionCode as Code } from "./water-dispense-execution.js";

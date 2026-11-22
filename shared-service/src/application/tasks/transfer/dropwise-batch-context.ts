@@ -1,10 +1,11 @@
 import { batchPositionReady } from "../core/transfer-device-readiness.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
-import { DropwiseDispenseLiftContext } from "../../actions/dropwise-dispense-lift.js";
-import type { DropwiseTargetInput } from "../../actions/dropwise-target-context.js";
-import { TransferPositionError } from "../../actions/position-motion.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
+import {
+  DropwiseDispenseLiftContext, type DropwiseTargetInput, DropwiseIntakeError,
+  DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check,
+} from "../../actions/dropwise/index.js";
+import { TransferPositionError } from "../../actions/transfer/index.js";
 
 export type DropwiseBatchInput = DropwiseTargetInput & Readonly<{ now_ms: number }>;
 function completedBatch(input: DropwiseBatchInput): DropwiseDispenseLiftContext {

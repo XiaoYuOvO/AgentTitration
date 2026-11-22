@@ -1,4 +1,4 @@
-import type { ActionIdentity } from "../../actions/action-command.js";
+import type { ActionIdentity } from "../../actions/core/index.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { Correlation, DurableReceipt, SendIntentPayload } from "../../../../../contracts/src/journal.js";
 import type { DeviceFactRecorder, DevicePort, DeviceSendPolicy } from "../../../ports/device.js";

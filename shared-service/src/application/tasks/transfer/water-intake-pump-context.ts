@@ -2,7 +2,10 @@ import { knownIntakeInventory } from "../core/intake-source-state.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../../contracts/src/action-subprogress.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
+import {
+  isAxisAtPosition, requirePump as check, PumpContextError, PumpContextErrorCode as Code,
+  intakeDependencyVersions,
+} from "../../actions/transfer/index.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
@@ -12,10 +15,8 @@ import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
-import type { WaterPumpInput } from "../../actions/water-pump-context.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { WaterPumpInput } from "../../actions/water/index.js";
+import type { ActionContext } from "../../actions/core/index.js";
 import { WaterLifecycleContext } from "./water-lifecycle-context.js";
 import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water-lifecycle-types.js";
 

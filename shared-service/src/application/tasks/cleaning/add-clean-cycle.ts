@@ -3,7 +3,7 @@ import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
-import { requirePreClean as check } from "../../actions/pre-clean-context.js";
+import { requirePreClean as check } from "../../actions/cleaning/index.js";
 import type { PreCleanCycleContext } from "./pre-clean-cycle-context.js";
 import type { PostCleanCycleContext } from "./post-clean-cycle-context.js";
 import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";

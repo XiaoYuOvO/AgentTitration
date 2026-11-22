@@ -8,7 +8,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { TitrationIntakeErrorCode as Code } from "../../src/application/tasks/titration/titration-intake-context.js";
 import { TitrationTargetContext } from "../../src/application/tasks/titration/titration-target-context.js";
 import { prepareTitrationTarget } from "../../src/application/tasks/titration/titration-target-preparation.js";

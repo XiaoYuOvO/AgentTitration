@@ -14,7 +14,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { describe, expect, it } from "vitest";
 import { SimulationEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import type { ActionContext, ActionIdentity } from "../../src/application/actions/action-command.js";
+import type { ActionContext, ActionIdentity } from "../../src/application/actions/core/index.js";
 import { reserveUvTask } from "../../src/application/tasks/actions/uv-task-reserve.js";
 import { settleUvTask } from "../../src/application/tasks/actions/uv-task-settle.js";
 import { prepareUvTaskControl } from "../../src/application/tasks/actions/uv-task-control.js";

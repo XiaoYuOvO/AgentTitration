@@ -13,7 +13,7 @@ import { EffectCommitPhase, SimulationPositionEffectDraftSchema } from "../../..
 import type { SimulationPositionEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { parallelPumpDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { DeliveredPostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";

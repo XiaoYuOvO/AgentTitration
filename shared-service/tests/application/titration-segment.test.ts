@@ -12,8 +12,7 @@ import { EffectCommitPhase, singleMemberSettlementKey } from "../../../contracts
 import { ActiveSegmentPhase } from "../../../contracts/src/titration-progress.js";
 import { TitrationSegmentRequestSchema } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
-import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { intakeDependencyVersions, PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { TitrationSegmentContext, TitrationSegmentError, TitrationSegmentErrorCode as Code } from "../../src/application/tasks/titration/titration-segment-context.js";
 import type { TitrationSegmentInput } from "../../src/application/tasks/titration/titration-segment-context.js";
 import { TitrationSegmentReservation } from "../../src/application/tasks/titration/titration-segment-transition.js";

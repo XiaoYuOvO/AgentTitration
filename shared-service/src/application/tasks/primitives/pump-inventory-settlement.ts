@@ -9,7 +9,7 @@ import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { adjustVolumeNl } from "../../../domain/numeric.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
-import { PumpContextErrorCode, requirePump } from "../../actions/water-pump-context.js";
+import { PumpContextErrorCode, requirePump } from "../../actions/transfer/index.js";
 import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { nextPumpVersion, updatedSyringeTask } from "./water-syringe-motion.js";
 import type { SyringeIntakeCurrent, SyringeIntakeTransition } from "./water-syringe-motion.js";

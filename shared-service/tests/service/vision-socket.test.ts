@@ -16,7 +16,7 @@ import { createHttpService } from "../../src/service/http-service.js";
 import { VisionSocket } from "../../src/service/vision-socket.js";
 import { SocketVisionPort } from "../../src/service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../src/service/external-vision-process.js";
-import { TitrationVisionContext } from "../../src/application/actions/titration-vision-context.js";
+import { TitrationVisionContext } from "../../src/application/actions/titration/index.js";
 import { VisionConnectionState } from "../../src/ports/vision.js";
 import { createTitrationVisionInput } from "../fixtures/titration-vision.js";
 

@@ -5,10 +5,12 @@ import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-s
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { DropwiseInspectionContext, DropwiseInspectionError, initialDropwiseProgress } from "../../src/application/actions/dropwise-inspection-context.js";
-import { DropwiseInspectionDecisionKind, inspectDropwise } from "../../src/application/actions/dropwise-inspection.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
+import {
+  DropwiseInspectionContext, DropwiseInspectionError, initialDropwiseProgress, DropwiseInspectionDecisionKind,
+  inspectDropwise,
+} from "../../src/application/actions/dropwise/index.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { NumericError, volumeMlToNl } from "../../src/domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

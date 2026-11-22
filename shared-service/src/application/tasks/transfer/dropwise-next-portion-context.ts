@@ -1,4 +1,7 @@
-import { runningDropwiseProgress } from "../../actions/transfer-context-progress.js";
+import {
+  runningDropwiseProgress, DropwiseIntakeError, DropwiseIntakeErrorCode as Code,
+  requireDropwiseIntake as check,
+} from "../../actions/dropwise/index.js";
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
@@ -16,10 +19,8 @@ import { wholeStepsIn } from "../../../domain/intake-volume.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { isAxisAtPosition, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import type { DropwiseBatchInput } from "./dropwise-batch-context.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
 
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {

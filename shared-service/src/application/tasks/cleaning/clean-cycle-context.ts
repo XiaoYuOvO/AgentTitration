@@ -6,13 +6,12 @@ import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import type { StandaloneCleanContext } from "../../actions/standalone-clean-context.js";
-import type { DeliveredPostCleanContext } from "../../actions/delivered-post-clean-context.js";
-import type { AddCleanPositionContext } from "../../actions/clean-position.js";
-import { requirePreClean as check } from "../../actions/pre-clean-context.js";
-import { isAxisAtPosition, valveReady } from "../../actions/valve-context-support.js";
-import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import {
+  type StandaloneCleanContext, type DeliveredPostCleanContext, type AddCleanPositionContext,
+  requirePreClean as check,
+} from "../../actions/cleaning/index.js";
+import { isAxisAtPosition, valveReady, intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 
 export type CleanCycleInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
 export type CleanCycleState = Pick<AddCleanPositionContext, "definition" | "task" | "device" | "clean"> & Readonly<{ progress: AddCleanPositionContext["progress"] | StandaloneCleanContext["progress"] | DeliveredPostCleanContext["progress"] }>;

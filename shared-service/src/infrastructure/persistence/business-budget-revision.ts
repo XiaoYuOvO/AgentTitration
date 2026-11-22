@@ -3,7 +3,7 @@ import type { SimulationDeviceEntity } from "../../../../contracts/src/simulatio
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { TitrationBudgetRevisionDraft } from "../../../../contracts/src/titration-budget-revision.js";
-import { TitrationVisionContext } from "../../application/actions/titration-vision-context.js";
+import { TitrationVisionContext } from "../../application/actions/titration/index.js";
 import { pausedTitration, revisedVolume } from "../../application/tasks/titration/titration-budget-revision.js";
 import { sameValue } from "../../domain/collections.js";
 

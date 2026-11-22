@@ -18,7 +18,7 @@ import type { CommitResult, Correlation, DurableReceipt, SendIntentPayload } fro
 import type { DeviceEvidence, DeviceFactRecorder, DevicePort, DeviceSendPolicy, Registered } from "../../../ports/device.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
 import type { SerialCoordinator } from "../../../ports/admission.js";
-import type { ActionContext, ActionIdentity, SavedActionFact } from "../../actions/action-command.js";
+import type { ActionContext, ActionIdentity, SavedActionFact } from "../../actions/core/index.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { reserveUvTask } from "./uv-task-reserve.js";
 import { settleUvTask } from "./uv-task-settle.js";

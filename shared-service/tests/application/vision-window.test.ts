@@ -6,7 +6,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionContextOperation, VisionWindowDraftSchema } from "../../../contracts/src/vision-window-commit.js";
-import { TitrationVisionError } from "../../src/application/actions/titration-vision-context.js";
+import { TitrationVisionError } from "../../src/application/actions/titration/index.js";
 import { prepareVisionWindowCommit } from "../../src/application/tasks/core/prepare-vision-window.js";
 import { visionParent } from "../fixtures/titration-vision.js";
 import { pureVisionWindowFixture } from "../fixtures/vision-window.js";

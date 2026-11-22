@@ -10,7 +10,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { DropwiseDispenseDriver } from "../../src/application/tasks/transfer/dropwise-dispense-driver.js";
 import { DropwiseDispenseExecutionCode as Code, DropwiseDispenseExecutionStatus as Status } from "../../src/application/tasks/transfer/dropwise-dispense-execution.js";
 import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";

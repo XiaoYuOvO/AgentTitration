@@ -15,7 +15,7 @@ import { prepareAddBatchFinishCommit } from "../../src/application/tasks/transfe
 import { WaterDispenseExecutionCode as Code, WaterDispenseExecutionStatus as Status } from "../../src/application/tasks/transfer/water-dispense-execution.js";
 import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
 import { WaterValveExecutionCode } from "../../src/application/tasks/primitives/water-valve-execution.js";
-import { PumpContextErrorCode } from "../../src/application/actions/pump-context-support.js";
+import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { addTargetPositionRuntime } from "../fixtures/add-target-position.js";

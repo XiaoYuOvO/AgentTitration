@@ -7,9 +7,8 @@ import { SimulationInventoryEntitySchema } from "../../../contracts/src/inventor
 import { SimulationDeviceEntitySchema } from "../../../contracts/src/simulation-device.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { ActionCommand } from "../../src/application/actions/action-command.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
-import { WaitAction } from "../../src/application/actions/wait-action.js";
+import { ActionCommand, type ActionContext } from "../../src/application/actions/core/index.js";
+import { WaitAction } from "../../src/application/actions/basic/index.js";
 import { createActionContext, fixtureId, waitAction, waitIdentity } from "../fixtures/action-context.js";
 
 const command = new WaitAction();

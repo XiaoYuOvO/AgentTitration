@@ -6,7 +6,7 @@ import { LocalTaskRunStatus } from "../../src/application/tasks/actions/local-ta
 import { describe, expect, it, vi } from "vitest";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, StorageFault } from "../../../contracts/src/journal.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
-import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/decision/index.js";
 import { LocalTaskRunner } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskRequest, LocalTaskRunnerOptions } from "../../src/application/tasks/actions/local-task-runner.js";
 import type { LocalTaskPayload } from "../../../contracts/src/task-commit.js";

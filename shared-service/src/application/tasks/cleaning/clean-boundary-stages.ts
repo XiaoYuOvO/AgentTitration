@@ -4,7 +4,7 @@ import { DeviceResource, NativeOperation } from "../../../../../contracts/src/de
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import type { ActionIdentity } from "../../actions/action-command.js";
+import type { ActionIdentity } from "../../actions/core/index.js";
 
 type Inflight = SimulationTaskEntity["value"]["inflight_unit"];
 

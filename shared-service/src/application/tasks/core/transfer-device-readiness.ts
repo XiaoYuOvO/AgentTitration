@@ -4,9 +4,9 @@ import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { pumpPositionInRange } from "../../../domain/pump-motion-limits.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { AddDispenseLiftContext } from "../../actions/add-dispense-lift.js";
-import type { DropwiseDispenseLiftContext } from "../../actions/dropwise-dispense-lift.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
+import type { AddDispenseLiftContext } from "../../actions/add/index.js";
+import type { DropwiseDispenseLiftContext } from "../../actions/dropwise/index.js";
+import { isAxisAtPosition } from "../../actions/transfer/index.js";
 
 type Pump = DeviceResource.Syringe | DeviceResource.Water;
 function armedAndIdle({ value }: SimulationDeviceEntity) {

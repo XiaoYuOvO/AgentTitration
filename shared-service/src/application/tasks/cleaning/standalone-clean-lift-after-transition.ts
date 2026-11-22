@@ -1,6 +1,6 @@
 import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { StandaloneCleanPostLiftContext } from "../../actions/standalone-clean-lift-after.js";
+import { StandaloneCleanPostLiftContext } from "../../actions/cleaning/index.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
 type Progress = StandaloneCleanPostLiftContext["progress"];

@@ -17,8 +17,7 @@ import { TitrationConclusion } from "../../../../../contracts/src/titration-prog
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { isAxisAtPosition, intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 import { nextPositionVersion as next, requirePosition as check } from "../primitives/position-transition-support.js";
 
 export type TitrationCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; now_ms: number }>;

@@ -14,7 +14,8 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { DropwiseCompletionContext } from "./dropwise-completion-context.js";
 import type { DropwiseCompletionInput } from "./dropwise-completion-context.js";
-import { requireDropwiseIntake as check, DropwiseIntakeErrorCode as Code, nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
+import { requireDropwiseIntake as check, DropwiseIntakeErrorCode as Code } from "../../actions/dropwise/index.js";
+import { nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
 
 export type DropwiseCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; completion_event_id: string; parent_node_id: string; correlation: Correlation }>;
 const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), validTask = createValidator(SimulationTaskEntitySchema);

@@ -9,7 +9,7 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { nextTransferPosition } from "../../actions/transfer-position.js";
+import { nextTransferPosition } from "../../actions/transfer/index.js";
 import { WaterDispenseError, WaterDispenseExecutionCode as Code } from "./water-dispense-execution.js";
 import { WaterPositionQueryContext } from "./water-position-query.js";
 import { WaterPositionError } from "./water-position-transition.js";

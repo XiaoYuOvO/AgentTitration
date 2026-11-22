@@ -2,7 +2,7 @@ import { ManagementError, error, taskView, requireManagement, executionError } f
 import { prepareResidueConfirmation } from "./service-residue-confirmation.js";
 import { disposeDropwiseResidue, requireDropwiseDispositionRequest } from "./tasks/transfer/dispose-dropwise-residue.js";
 import { DropwiseResumeInputSchema, isDropwiseResume, type DropwiseResumeInput, type ManagementResumeInput } from "../../../contracts/src/titration-management.js";
-import { pausedForTitrationReadiness } from "./tasks/titration/titration-readiness-control.js";
+import { pausedForTitrationReadiness, titrationResumeState } from "./actions/titration/index.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -24,7 +24,6 @@ import { AdmissionStatus } from "../ports/admission.js";
 import type { AdmissionExecution, SerialCoordinator } from "../ports/admission.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
-import { titrationResumeState } from "./actions/titration-resume-state.js";
 import { prepareTitrationBudgetRevision } from "./tasks/titration/titration-budget-revision.js";
 import type { TitrationRunResult } from "./tasks/titration/titration-run-driver.js";
 import { TitrationStartStatus } from "./tasks/titration/titration-start-driver.js";

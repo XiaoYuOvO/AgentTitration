@@ -8,14 +8,15 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
-import { DropwiseDeliveredContext } from "./dropwise-delivered-context.js";
+import {
+  DropwiseDeliveredContext, DropwiseIntakeError, DropwiseIntakeErrorCode as Code,
+  requireDropwiseIntake as check,
+} from "../../actions/dropwise/index.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
-import { isAxisAtPosition } from "../../actions/valve-context-support.js";
-import { cleanLiftSourcesMatch } from "../../actions/clean-position.js";
-import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/water-transfer-dependencies.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIntake as check } from "./dropwise-intake-context.js";
+import type { ActionContext } from "../../actions/core/index.js";
+import { isAxisAtPosition, intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
+import { cleanLiftSourcesMatch } from "../../actions/cleaning/index.js";
 
 export type DropwiseCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);

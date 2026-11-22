@@ -3,8 +3,7 @@ import { TransferStage } from "../../../../../contracts/src/action-subprogress.j
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
-import { TransferPositionDecisionKind } from "../../actions/transfer-position.js";
-import { isPositionStage } from "../../actions/position-motion.js";
+import { TransferPositionDecisionKind, isPositionStage } from "../../actions/transfer/index.js";
 import { WaterDispenseError, WaterDispenseExecutionCode as Code } from "./water-dispense-execution.js";
 import type { WaterDispenseExecutorOptions, WaterDispenseFailureCode, WaterDispensePositionAnchor } from "./water-dispense-execution.js";
 import type { DispenseContext, DispenseExecutionRequest, DispenseExecutors } from "../core/dispense-driver-scope.js";

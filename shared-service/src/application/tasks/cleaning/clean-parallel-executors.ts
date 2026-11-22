@@ -1,11 +1,10 @@
 import { matchesAddPostCleanStage } from "./clean-boundary-stages.js";
-import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
+import { isDeliveredCleanProgress, StandaloneCleanError } from "../../actions/cleaning/index.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { StandaloneCleanError } from "../../actions/standalone-clean-context.js";
-import { PumpContextErrorCode } from "../../actions/water-pump-context.js";
-import { DropwiseIntakeError } from "../transfer/dropwise-intake-context.js";
+import { PumpContextErrorCode } from "../../actions/transfer/index.js";
+import { DropwiseIntakeError } from "../../actions/dropwise/index.js";
 import { CleanParallelPumpExecutor } from "./clean-parallel-pump-executor.js";
 import type { CleanParallelPumpExecutionRequest } from "./clean-parallel-pump-executor.js";
 import type { CleanParallelInput } from "./clean-parallel-support.js";

@@ -12,9 +12,8 @@ import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../../../co
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { immutableActionContext } from "../../actions/action-command.js";
-import type { ActionCommand, ActionContext } from "../../actions/action-command.js";
-import type { ActionDecisionRegistry } from "../../actions/action-decision-registry.js";
+import { immutableActionContext, type ActionCommand, type ActionContext } from "../../actions/core/index.js";
+import type { ActionDecisionRegistry } from "../../actions/decision/index.js";
 
 export enum LocalTaskTransitionErrorCode {
   InvalidTask = "INVALID_TASK", InvalidOperation = "INVALID_OPERATION", InvalidState = "INVALID_STATE",

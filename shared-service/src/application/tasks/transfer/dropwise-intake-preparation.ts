@@ -4,7 +4,8 @@ import type { SimulationEntityChange } from "../../../../../contracts/src/simula
 import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { DropwiseIntakeContext, requireDropwiseIntake as check, nextDropwiseIntakeVersion as next, DropwiseIntakeErrorCode as Code } from "./dropwise-intake-context.js";
+import { DropwiseIntakeContext, nextDropwiseIntakeVersion as next } from "./dropwise-intake-context.js";
+import { requireDropwiseIntake as check, DropwiseIntakeErrorCode as Code } from "../../actions/dropwise/index.js";
 import type { DropwiseIntakeInput } from "./dropwise-intake-context.js";
 
 export enum DropwiseIntakeOperation { Prepare = "prepare" }

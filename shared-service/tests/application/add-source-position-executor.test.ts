@@ -16,7 +16,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { intakeDependencyVersions } from "../../src/application/actions/water-transfer-dependencies.js";
+import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
 import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
 import { addSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";

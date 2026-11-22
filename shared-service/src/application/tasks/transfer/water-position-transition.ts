@@ -7,7 +7,7 @@ import { deviceBoundarySettlement } from "../core/device-boundary-task-control.j
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../../actions/action-command.js";
+import type { ActionContext } from "../../actions/core/index.js";
 import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition,
   projectPositionDevice, requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
 import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";

@@ -1,7 +1,7 @@
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { DropwiseIntakeLiftContext } from "../../actions/dropwise-intake-lift.js";
+import { DropwiseIntakeLiftContext } from "../../actions/dropwise/index.js";
 import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
 export class DropwiseIntakeLiftReservation extends SubprogressPositionReservation<ActiveDropwiseProgress> {

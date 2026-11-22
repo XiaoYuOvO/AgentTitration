@@ -1,4 +1,4 @@
-import { ActionDecisionRegistry } from "../../src/application/actions/action-decision-registry.js";
+import { ActionDecisionRegistry } from "../../src/application/actions/decision/index.js";
 import { LocalTaskRunner, LocalTaskRunStatus } from "../../src/application/tasks/actions/local-task-runner.js";
 import { buildTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";

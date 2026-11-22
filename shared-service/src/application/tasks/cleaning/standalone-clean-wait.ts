@@ -8,9 +8,8 @@ import { SimulationCleanWaitDraftSchema, SimulationEffectOperation } from "../..
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
-import { requireCleanContents } from "../../actions/pre-clean-context.js";
-import { StandaloneCleanContext, requireStandaloneClean as check } from "../../actions/standalone-clean-context.js";
-import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
+import { requireCleanContents, StandaloneCleanContext, requireStandaloneClean as check } from "../../actions/cleaning/index.js";
+import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { CleanWaitDecisionKind } from "./clean-wait.js";
 import type { CleanWaitInput, CleanWaitDecision } from "./clean-wait.js";
 import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";

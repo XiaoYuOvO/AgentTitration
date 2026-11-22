@@ -14,10 +14,9 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { volumeMlToNl } from "../../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddInspectionError, initialAddProgress } from "../../actions/add-inspection-context.js";
-import type { AddInspectionInput } from "../../actions/add-inspection-context.js";
-import { inspectAdd } from "../../actions/add-inspection.js";
-import type { AddInspectionDecision } from "../../actions/add-inspection.js";
+import {
+  AddInspectionError, initialAddProgress, type AddInspectionInput, inspectAdd, type AddInspectionDecision,
+} from "../../actions/add/index.js";
 
 export type AddInspectionCommitInput = AddInspectionInput & Readonly<{ now_ms: number }>;
 export type AddInspectionCommitIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; pause_id: string; correlation: Correlation }>;

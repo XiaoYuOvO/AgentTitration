@@ -4,7 +4,7 @@ import { TransferStage } from "../../../../../contracts/src/action-subprogress.j
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddIntakeValveContext } from "../../actions/add-intake-valve-context.js";
+import { AddIntakeValveContext } from "../../actions/add/index.js";
 import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "../primitives/valve-transition-support.js";
 import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "../primitives/valve-transition-support.js";
 

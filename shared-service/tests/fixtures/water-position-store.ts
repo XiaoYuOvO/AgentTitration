@@ -4,7 +4,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskCommitOperation, TaskCommitPhase } from "../../../contracts/src/task-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import type { ActionContext } from "../../src/application/actions/action-command.js";
+import type { ActionContext } from "../../src/application/actions/core/index.js";
 import type { SimulationBusinessPort } from "../../src/ports/storage.js";
 import { fixtureId } from "./action-context.js";
 

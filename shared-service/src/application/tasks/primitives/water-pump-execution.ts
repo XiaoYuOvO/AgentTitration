@@ -3,7 +3,7 @@ import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { DurableReceipt, SendIntentPayload } from "../../../../../contracts/src/journal.js";
 import type { DeviceFactRecorder, DevicePort, DeviceSendPolicy } from "../../../ports/device.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
-import type { PumpContextErrorCode } from "../../actions/water-pump-context.js";
+import type { PumpContextErrorCode } from "../../actions/transfer/index.js";
 
 export enum WaterPumpExecutionStatus { Succeeded = "succeeded", Rejected = "rejected", Blocked = "blocked" }
 export enum WaterPumpExecutionCode {
