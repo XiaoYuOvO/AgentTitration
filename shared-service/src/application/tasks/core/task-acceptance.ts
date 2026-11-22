@@ -10,7 +10,6 @@ import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { SimulationTaskSchema } from "../../../../../contracts/src/simulation-task.js";
 import { TaskCommitCorrelationSchema } from "../../../../../contracts/src/task-commit.js";
-import { Type } from "@sinclair/typebox";
 import type { PlanAnalysis } from "../../../../../contracts/src/plan-analysis.js";
 import type { SimulationSnapshot } from "../../../../../contracts/src/simulation-snapshot.js";
 import { createDefaultPlanLimits } from "../../../../../contracts/src/snapshot-validation.js";
@@ -28,8 +27,10 @@ import { analyzeTaskAcceptanceResources } from "../../../domain/task-acceptance-
 const validatePlan = createValidator(PlanSchema);
 const validateId = createValidator(Uuid);
 const validateActionIds = createValidator(SimulationTaskSchema.properties.action_ids);
-const validateCorrelation = createValidator(Type.Pick(TaskCommitCorrelationSchema,
-  ["purpose", "session_id", "request_id", "task_id", "operation_id", "logical_operation_id"]));
+const validateCorrelation = createValidator(TaskCommitCorrelationSchema);
+const acceptanceCorrelationFields: ReadonlySet<keyof Correlation> = new Set([
+  "purpose", "session_id", "request_id", "task_id", "operation_id", "logical_operation_id",
+]);
 const validateDraft = createValidator(TaskAcceptedDraftSchema);
 export enum TaskAcceptanceErrorCode {
   InvalidPlan = "INVALID_PLAN",
@@ -62,7 +63,8 @@ function invalidContextField(context: TaskAcceptanceContext): string | null {
   if (!validateId(context.task_id).valid) return "task_id";
   if (!validateId(context.commit_id).valid) return "commit_id";
   if (!validateActionIds(context.action_ids).valid) return "action_ids";
-  if (!validateCorrelation(context.correlation).valid) return "correlation";
+  if (!validateCorrelation(context.correlation).valid
+      || !Object.keys(context.correlation).every(key => acceptanceCorrelationFields.has(key as keyof Correlation))) return "correlation";
   if (!Number.isSafeInteger(context.now_ms) || context.now_ms < -62_167_219_200_000 || context.now_ms > 253_402_300_799_999) return "now_ms";
   return null;
 }
