@@ -20,4 +20,5 @@ export function startupPausedArm(task: SimulationTaskEntity): boolean {
   return status === TaskStatus.Paused && inflight_unit === null && progress.pending_unit_id === null
     && pause?.locked === false && pause.reason === PauseReason.DeviceNotReady && pause.action_id === progress.action_id;
 }
-export const prepareStartupControl = deviceBoundaryControl({ action: ActionType.Start, unit: startupActiveArm, paused: startupPausedArm });
+export const startupBoundary = Object.freeze({ action: ActionType.Start, unit: startupActiveArm, paused: startupPausedArm });
+export const prepareStartupControl = deviceBoundaryControl(startupBoundary);

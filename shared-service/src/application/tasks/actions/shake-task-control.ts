@@ -25,4 +25,5 @@ export function shakeDwellControlChanged(before: SimulationTaskEntity, current: 
   return shakePausedHalf(current) || current.value.status === TaskStatus.Cancelled || shakeIdleDwell(current);
 }
 
-export const prepareShakeTaskControl = deviceBoundaryControl({ action: ActionType.Shake, unit: shakeActiveHalf, paused: shakePausedHalf, idle: shakeIdleDwell });
+export const shakeBoundary = Object.freeze({ action: ActionType.Shake, unit: shakeActiveHalf, paused: shakePausedHalf, idle: shakeIdleDwell });
+export const prepareShakeTaskControl = deviceBoundaryControl(shakeBoundary);

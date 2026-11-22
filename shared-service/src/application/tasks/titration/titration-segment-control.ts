@@ -7,7 +7,7 @@ import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { matchesTitrationSourcePhase } from "../../actions/titration-refill-source-state.js";
 import { matchesTitrationTargetPhase } from "../../actions/titration-refill-target-state.js";
-import { deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
+import { type DeviceBoundary, deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
 import { activeDrugPosition, isPausableTransferStage } from "../core/drug-position-control.js";
 
 function intakeTransfer(task: SimulationTaskEntity, refillStage: RefillStage) {
@@ -60,12 +60,9 @@ function titrationPausedValve(task: SimulationTaskEntity): boolean {
     || (progress.stage === TitrationStage.Refill && progress.refill_stage === RefillStage.Done && progress.refill_request?.phase === RefillRequestPhase.Ready));
 }
 
-export const prepareTitrationIntakeControl = deviceBoundaryControl({
-  action: ActionType.Titrate, unit: titrationActiveIntake, paused: titrationPausedIntake,
-});
-const prepareTitrationValveControl = deviceBoundaryControl({
-  action: ActionType.Titrate, unit: titrationActiveValve, paused: titrationPausedValve,
-});
+const intakeBoundary: DeviceBoundary = { action: ActionType.Titrate, unit: titrationActiveIntake, paused: titrationPausedIntake };
+export const prepareTitrationIntakeControl = deviceBoundaryControl(intakeBoundary);
+const valveBoundary: DeviceBoundary = { action: ActionType.Titrate, unit: titrationActiveValve, paused: titrationPausedValve };
 
 type Transfer = NonNullable<ReturnType<typeof closedTransfer>>;
 function locating({ progress, transfer }: Transfer): boolean {
@@ -90,7 +87,7 @@ function pausedPosition(task: SimulationTaskEntity): boolean {
   return locating(current) && isPausableTransferStage(current.transfer)
     || liftingAfterIntake(current) && current.transfer.stage === TransferStage.Done;
 }
-const preparePositionControl = deviceBoundaryControl({ action: ActionType.Titrate, unit: activePosition, paused: pausedPosition });
+const positionBoundary: DeviceBoundary = { action: ActionType.Titrate, unit: activePosition, paused: pausedPosition };
 
 function endpointLiftProgress(task: SimulationTaskEntity) {
   const { progress } = task.value;
@@ -106,14 +103,16 @@ function activeEndpointLift(task: SimulationTaskEntity) {
 function pausedEndpointLift(task: SimulationTaskEntity): boolean {
   return endpointLiftProgress(task)?.transfer_progress === null && isManualBoundaryPause(task, ActionType.Titrate);
 }
-const prepareEndpointLiftControl = deviceBoundaryControl({ action: ActionType.Titrate, unit: activeEndpointLift, paused: pausedEndpointLift });
-
+const endpointLiftBoundary: DeviceBoundary = { action: ActionType.Titrate, unit: activeEndpointLift, paused: pausedEndpointLift };
+const transferBoundaries = [
+  { scope: intakeBoundary, control: prepareTitrationIntakeControl },
+  ...[valveBoundary, positionBoundary, endpointLiftBoundary].map(scope => ({ scope, control: deviceBoundaryControl(scope) })),
+];
+export function titrationTransferBoundary(task: SimulationTaskEntity) {
+  return transferBoundaries.find(({ scope }) => scope.unit(task) !== null || scope.paused(task));
+}
 export function titrationTransferControl(task: SimulationTaskEntity) {
-  if (titrationActiveIntake(task) || titrationPausedIntake(task)) return prepareTitrationIntakeControl;
-  if (titrationActiveValve(task) || titrationPausedValve(task)) return prepareTitrationValveControl;
-  if (activePosition(task) || pausedPosition(task)) return preparePositionControl;
-  if (activeEndpointLift(task) || pausedEndpointLift(task)) return prepareEndpointLiftControl;
-  return null;
+  return titrationTransferBoundary(task)?.control ?? null;
 }
 
 export function titrationActiveSegment({ value }: SimulationTaskEntity) {
@@ -124,6 +123,7 @@ export function titrationActiveSegment({ value }: SimulationTaskEntity) {
     && progress.active_segment.operation_id === unit.operation_id ? unit : null;
 }
 
-export const prepareTitrationSegmentControl = deviceBoundaryControl({
+export const titrationSegmentBoundary: DeviceBoundary = {
   action: ActionType.Titrate, unit: titrationActiveSegment, paused: () => false,
-});
+};
+export const prepareTitrationSegmentControl = deviceBoundaryControl(titrationSegmentBoundary);

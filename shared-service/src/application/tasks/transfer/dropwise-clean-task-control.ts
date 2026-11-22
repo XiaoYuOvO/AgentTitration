@@ -58,4 +58,5 @@ export function dropwisePausedBoundary(task: SimulationTaskEntity): boolean {
   return (transfer.stage === TransferStage.PostLift || transfer.stage === TransferStage.Done) && transfer.confirmed_steps === transfer.selected_steps;
 }
 
-export const prepareDropwiseBoundaryControl = deviceBoundaryControl({ action: ActionType.Dropwise, unit: dropwiseActiveBoundary, paused: dropwisePausedBoundary });
+export const dropwiseBoundary = Object.freeze({ action: ActionType.Dropwise, unit: dropwiseActiveBoundary, paused: dropwisePausedBoundary });
+export const prepareDropwiseBoundaryControl = deviceBoundaryControl(dropwiseBoundary);

@@ -12,4 +12,5 @@ export function cleanPausedBoundary(task: SimulationTaskEntity): boolean {
   const { progress } = task.value;
   return progress?.action === ActionType.Clean && isCleanBoundaryStage(progress.stage) && isManualBoundaryPause(task, ActionType.Clean);
 }
-export const prepareStandaloneCleanControl = deviceBoundaryControl({ action: ActionType.Clean, unit: cleanActiveBoundary, paused: cleanPausedBoundary });
+export const standaloneCleanBoundary = Object.freeze({ action: ActionType.Clean, unit: cleanActiveBoundary, paused: cleanPausedBoundary });
+export const prepareStandaloneCleanControl = deviceBoundaryControl(standaloneCleanBoundary);

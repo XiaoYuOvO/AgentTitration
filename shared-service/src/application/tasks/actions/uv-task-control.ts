@@ -81,7 +81,7 @@ class CancelHandler extends UvControlHandler<TaskCommitOperation.Cancel> {
 const handlers: { readonly [K in TaskControlOperation]: UvControlHandler<K> } = Object.freeze({
   [TaskCommitOperation.Pause]: new PauseHandler(), [TaskCommitOperation.Resume]: new ResumeHandler(), [TaskCommitOperation.Cancel]: new CancelHandler(),
 });
-function dispatch<K extends TaskControlOperation>(kind: K, task: SimulationTask, action_id: string, now: string, operation: OperationOf<K>): State {
+export function uvControlState<K extends TaskControlOperation>(kind: K, task: SimulationTask, action_id: string, now: string, operation: OperationOf<K>): State {
   return handlers[kind].next(task, action_id, now, operation);
 }
 
@@ -93,7 +93,7 @@ export function prepareUvTaskControl(task: SimulationTaskEntity, operation: UvCo
   checkLocal(action_id !== undefined && value.plan.move_list[value.action_index]?.action === ActionType.Uv, Code.UnsupportedAction);
   checkLocal(value.started_at !== null && value.finished_at === null, Code.InvalidState);
   checkLocal(validLocalTime(now_ms) && Date.parse(value.updated_at) <= now_ms, Code.InvalidTime);
-  const now = new Date(now_ms).toISOString(), next = dispatch(operation.kind, value, action_id, now, operation);
+  const now = new Date(now_ms).toISOString(), next = uvControlState(operation.kind, value, action_id, now, operation);
   const handoff = next.status === TaskStatus.Succeeded && value.action_index + 1 < value.plan.move_list.length;
   const replacement = { ...task, version: nextUvVersion(task.version), value: {
     ...value, ...next, ...(handoff && { status: TaskStatus.Running, finished_at: null, action_index: value.action_index + 1, progress: null, progress_seq: nextUvVersion(value.progress_seq) }), task_version: nextUvVersion(value.task_version), updated_at: now,

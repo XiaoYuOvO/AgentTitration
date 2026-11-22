@@ -30,7 +30,7 @@ function update(task: SimulationTaskEntity, now: string, status: TaskStatus, pau
     cancel_intent: cancelled || status === TaskStatus.Cancelling, finished_at: cancelled ? now : null,
     task_version: nextPositionVersion(task.value.task_version), updated_at: now } };
 }
-function manualPause(pause_id: string, action_id: string): TaskPause {
+export function manualBoundaryPause(pause_id: string, action_id: string): TaskPause {
   return { pause_id, action_id, reason: PauseReason.ManualPause, locked: false, reconciliation_id: null,
     allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel], required_items: [] };
 }
@@ -39,7 +39,7 @@ export function deviceBoundarySettlement(reserved: SimulationTaskEntity, current
   const { status, pause, updated_at } = current.value, now = Date.parse(updated_at);
   const action_id = reserved.value.action_ids[reserved.value.action_index];
   if (!validLocalTime(now) || now < Date.parse(reserved.value.updated_at) || !action_id) return null;
-  if (status === TaskStatus.Pausing && pause && matchesPublishedEntity(current, update(reserved, updated_at, status, manualPause(pause.pause_id, action_id)))) return TaskStatus.Paused;
+  if (status === TaskStatus.Pausing && pause && matchesPublishedEntity(current, update(reserved, updated_at, status, manualBoundaryPause(pause.pause_id, action_id)))) return TaskStatus.Paused;
   if (status === TaskStatus.Cancelling && matchesPublishedEntity(current, update(reserved, updated_at, status, null))) return TaskStatus.Cancelled;
   return null;
 }
@@ -49,7 +49,7 @@ abstract class BoundaryControl<K extends TaskControlOperation> {
 }
 class PauseBoundary extends BoundaryControl<TaskCommitOperation.Pause> {
   override apply(scope: DeviceBoundary, task: SimulationTaskEntity, now: string, action_id: string, operation: OperationOf<TaskCommitOperation.Pause>) {
-    const pause = manualPause(operation.pause_id, action_id);
+    const pause = manualBoundaryPause(operation.pause_id, action_id);
     if (scope.idle?.(task)) return update(task, now, TaskStatus.Paused, pause);
     checkLocal(task.value.status === TaskStatus.Running && scope.unit(task) !== null, Code.InvalidState);
     return update(task, now, TaskStatus.Pausing, pause);

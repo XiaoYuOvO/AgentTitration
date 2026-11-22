@@ -51,4 +51,5 @@ export function addPausedBoundary(task: SimulationTaskEntity): boolean {
   return (transfer.stage === TransferStage.PostLift || transfer.stage === TransferStage.Done) && transfer.confirmed_steps === transfer.selected_steps;
 }
 
-export const prepareAddBoundaryControl = deviceBoundaryControl({ action: ActionType.Add, unit: addActiveBoundary, paused: addPausedBoundary });
+export const addBoundary = Object.freeze({ action: ActionType.Add, unit: addActiveBoundary, paused: addPausedBoundary });
+export const prepareAddBoundaryControl = deviceBoundaryControl(addBoundary);

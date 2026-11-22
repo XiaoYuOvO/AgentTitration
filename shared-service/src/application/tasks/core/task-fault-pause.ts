@@ -10,16 +10,21 @@ import { validLocalTime } from "../actions/local-task-context.js";
 
 export type TaskFaultPauseIdentity = Readonly<{ commit_id: string; pause_id: string; now_ms: number }>;
 
+export function faultPauseReason(unit: DeviceUnit, fact: Pick<SavedDeviceFact, "observation" | "operation_id">) {
+  const { observation } = fact;
+  if (unit.operation_id !== fact.operation_id || observation.kind !== ObservationKind.Terminal
+    || observation.result.operation !== unit.command.operation || observation.result.result_code === TerminalCode.Ok) return null;
+  const { result } = observation;
+  return result.result_code === TerminalCode.Unknown || result.effect === Effect.Unknown ? PauseReason.DeviceUnknown : PauseReason.DeviceFailure;
+}
 export function buildTaskFaultPause(task: SimulationTaskEntity, unit: DeviceUnit, fact: SavedDeviceFact,
   { commit_id, pause_id, now_ms }: TaskFaultPauseIdentity): TaskFaultLockDraft | null {
-  const { observation, operation_id, event_id } = fact, { value } = task;
+  const { operation_id, event_id } = fact, { value } = task;
   const action_id = value.action_ids[value.action_index];
-  if (!action_id || unit.operation_id !== operation_id || observation.kind !== ObservationKind.Terminal
-    || observation.result.operation !== unit.command.operation || observation.result.result_code === TerminalCode.Ok) return null;
+  const reason = faultPauseReason(unit, fact);
+  if (!action_id || reason === null) return null;
   if (!validLocalTime(now_ms) || now_ms < Date.parse(value.updated_at)
     || task.version >= Number.MAX_SAFE_INTEGER || value.task_version >= Number.MAX_SAFE_INTEGER) return null;
-  const { result } = observation;
-  const reason = result.result_code === TerminalCode.Unknown || result.effect === Effect.Unknown ? PauseReason.DeviceUnknown : PauseReason.DeviceFailure;
   return immutableCopy({ event_type: JournalEventType.TaskControlCommitted, commit_id,
     correlation: { task_id: task.entity_id, action_id, unit_id: unit.unit_id, operation_id,
       communication_generation: fact.originating_communication_generation, pico_request_id: fact.pico_request_id },

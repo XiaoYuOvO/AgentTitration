@@ -12,13 +12,19 @@ import { nextTitrationIntakeVersion as next } from "../titration/titration-intak
 
 type Identity = Readonly<{ commit_id: string; correlation: Correlation & { operation_id: string }; now_ms: number }>;
 
-function pausedAction(task: SimulationTaskEntity) {
-  const { status, pause, progress, inflight_unit, cancel_intent } = task.value;
-  checkLocal(status === TaskStatus.Paused && pause !== null && !pause.locked && pause.reconciliation_id === null, Code.InvalidState);
-  checkLocal(!cancel_intent && inflight_unit === null && pause.allowed_operations.some(operation => operation === TaskAllowedOperation.Cancel), Code.InvalidState);
-  checkLocal(progress?.action === ActionType.Titrate && !progress.completed && pause.action_id === progress.action_id, Code.InvalidState);
-  checkLocal(progress.dose_epoch === null && progress.active_segment === null && progress.pending_unit_id === null
-    && progress.reserved_steps === "0" && task.value.budgets.every(budget => budget.reserved_steps === "0"), Code.InvalidState);
+function permitsCancellation({ value }: SimulationTaskEntity) {
+  const { status, pause, inflight_unit, cancel_intent } = value;
+  return status === TaskStatus.Paused && pause !== null && !pause.locked && pause.reconciliation_id === null
+    && !cancel_intent && inflight_unit === null && pause.allowed_operations.some(operation => operation === TaskAllowedOperation.Cancel);
+}
+function pausedProgress({ value: { progress, pause } }: SimulationTaskEntity) {
+  return progress?.action === ActionType.Titrate && !progress.completed && pause?.action_id === progress.action_id ? progress : null;
+}
+export function pausedTitrationCancellationAction(task: SimulationTaskEntity) {
+  const progress = pausedProgress(task);
+  if (!permitsCancellation(task) || !progress) return null;
+  if (progress.dose_epoch !== null || progress.active_segment !== null || progress.pending_unit_id !== null || progress.reserved_steps !== "0") return null;
+  if (!task.value.budgets.every(budget => budget.reserved_steps === "0")) return null;
   return progress.action_id;
 }
 
@@ -26,7 +32,7 @@ export function cancelPausedTitration(task: SimulationTaskEntity, expected_task_
   Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }> {
   const { value } = task, { correlation, commit_id, now_ms } = identity;
   checkLocal(value.task_version === expected_task_version, Code.VersionConflict);
-  const action_id = pausedAction(task);
+  const action_id = pausedTitrationCancellationAction(task); checkLocal(action_id !== null, Code.InvalidState);
   const { purpose, request_id, session_id, operation_id } = correlation;
   checkLocal((purpose === ClientPurpose.Management || purpose === ClientPurpose.Mcp) && request_id !== undefined && session_id !== undefined, Code.InvalidOperation);
   checkLocal(validLocalTime(now_ms) && Date.parse(value.updated_at) <= now_ms, Code.InvalidTime);
