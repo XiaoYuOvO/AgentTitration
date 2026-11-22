@@ -1,6 +1,6 @@
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
+import { stoppedPumpPosition, transferDeviceReady } from "../core/transfer-device-readiness.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
@@ -11,6 +11,7 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
+import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { isAxisAtPosition } from "../../actions/valve-context-support.js";
@@ -25,16 +26,11 @@ const validInventory = createValidator(SimulationInventoryEntitySchema);
 export function cleanIntakeVolume(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1) {
   const value = adjustVolumeNl(current, amount, sign); check(value !== null, Code.PreconditionFailed); return value;
 }
-function readyPump(context: Input) {
-  const value = context.device.value, pump = value.resources.SYRINGE, capability = value.capabilities.SYRINGE;
-  const profile = context.definition.snapshot.resource_profiles.SYRINGE;
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion
-    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
-    && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value
-    && pump.resource_version !== null, Code.PreconditionFailed);
-  return { position: pump.position.value, pump_version: pump.resource_version };
+function readyPump({ device, definition }: Input) {
+  check(transferDeviceReady(device), Code.PreconditionFailed);
+  const position = stoppedPumpPosition(device, definition), pump_version = device.value.resources.SYRINGE.resource_version;
+  check(position !== null && pump_version !== null, Code.PreconditionFailed);
+  return { position, pump_version };
 }
 function commandFor(context: Input, path: KnownPath, configuration: Configuration): NativeCommandOf<NativeOperation.PumpMove> {
   const pump = readyPump(context), profile = context.definition.snapshot.resource_profiles.SYRINGE;
@@ -43,12 +39,10 @@ function commandFor(context: Input, path: KnownPath, configuration: Configuratio
   check(isAxisAtPosition(context.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(context.device, DeviceResource.Y, target.y_steps)
     && isAxisAtPosition(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
   const steps = BigInt(configuration.aspirate.delta_steps), delta = steps * BigInt(profile.direction), position = BigInt(pump.position), end = position + delta;
-  check(steps > 0n && steps <= BigInt(profile.max_delta) && delta >= -2147483648n && delta <= 2147483647n
-    && position >= BigInt(profile.min_position) && position <= BigInt(profile.max_position)
-    && end >= BigInt(profile.min_position) && end <= BigInt(profile.max_position), Code.PreconditionFailed);
+  check(steps > 0n && pumpDeltaInRange(profile, steps, delta), Code.PreconditionFailed);
+  check(pumpPositionInRange(profile, position) && pumpPositionInRange(profile, end), Code.PreconditionFailed);
   const speed = configuration.aspirate.speed_raw;
-  check(speed >= 1 && speed <= 10000 && speed >= profile.min_speed && speed <= profile.max_speed
-    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, Code.PreconditionFailed);
+  check(pumpTimingInRange(profile, speed), Code.PreconditionFailed);
   return immutableCopy({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: Number(delta), speed_raw: speed,
     timeout_ms: profile.operation_timeout_ms, pump_version: pump.pump_version, valve_version: path.valve.valve_version } });
 }

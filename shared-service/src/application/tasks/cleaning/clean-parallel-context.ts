@@ -1,6 +1,6 @@
 import { CleanStage, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
-import { ReferenceKind } from "../../../../../contracts/src/device-results.js";
+import { stoppedPumpPosition } from "../core/transfer-device-readiness.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
@@ -9,6 +9,7 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
+import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { nominalVolumeNl } from "../../../domain/numeric.js";
 import { AddPreCleanContext, requireCleanContents } from "../../actions/pre-clean-context.js";
 import { AddPostCleanContext } from "../../actions/post-clean-position.js";
@@ -44,19 +45,16 @@ function sourceDependency(source: Source, inventory: SimulationInventoryEntity) 
   return { source_id: source.source_id, batch_id: source.batch_id, source_version: source.version, inventory_id: inventory.entity_id, inventory_version: inventory.version };
 }
 function readyPump(context: CleanContext, pump: CleanPump) {
-  const axis = context.device.value.resources[pump], capability = context.device.value.capabilities[pump], profile = context.definition.snapshot.resource_profiles[pump];
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion, Code.PreconditionFailed);
-  check(axis.reference.knowledge === StateCertainty.Known && axis.reference.value !== ReferenceKind.None && axis.position.knowledge === StateCertainty.Known
-    && axis.stopped.knowledge === StateCertainty.Known && axis.stopped.value && axis.resource_version !== null, Code.PreconditionFailed);
-  return { position: axis.position.value, version: axis.resource_version };
+  const position = stoppedPumpPosition(context.device, context.definition, pump), version = context.device.value.resources[pump].resource_version;
+  check(position !== null && version !== null, Code.PreconditionFailed);
+  return { position, version };
 }
 function commandFor<P extends CleanPump>(context: CleanContext, pump: P, step: Readonly<{ delta_steps: number; speed_raw: number }>): CleanPumpCommand<P> {
   const axis = readyPump(context, pump), profile = context.definition.snapshot.resource_profiles[pump], delta = BigInt(step.delta_steps) * BigInt(profile.direction);
   const absolute = delta < 0n ? -delta : delta, start = BigInt(axis.position), end = start + delta;
-  check(absolute > 0n && absolute <= BigInt(profile.max_delta) && delta >= -2147483648n && delta <= 2147483647n, Code.PreconditionFailed);
-  check(start >= BigInt(profile.min_position) && start <= BigInt(profile.max_position) && end >= BigInt(profile.min_position) && end <= BigInt(profile.max_position), Code.PreconditionFailed);
-  check(step.speed_raw >= 1 && step.speed_raw <= 10000 && step.speed_raw >= profile.min_speed && step.speed_raw <= profile.max_speed
-    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, Code.PreconditionFailed);
+  check(absolute > 0n && pumpDeltaInRange(profile, absolute, delta), Code.PreconditionFailed);
+  check(pumpPositionInRange(profile, start) && pumpPositionInRange(profile, end), Code.PreconditionFailed);
+  check(pumpTimingInRange(profile, step.speed_raw), Code.PreconditionFailed);
   return immutableCopy({ operation: NativeOperation.PumpMove, params: { pump, delta_steps: Number(delta), speed_raw: step.speed_raw,
     pump_version: axis.version, valve_version: pump === DeviceResource.Syringe ? context.device.value.liquid_path.valve.valve_version! : 0, timeout_ms: profile.operation_timeout_ms } });
 }

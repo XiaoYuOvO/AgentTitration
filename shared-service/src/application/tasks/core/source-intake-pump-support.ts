@@ -7,6 +7,7 @@ import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../
 import type { LiquidPath } from "../../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
+import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { AddSourceContext } from "../../actions/add-source-context.js";
@@ -68,9 +69,8 @@ export function sourceIntakeCommand(context: SourceContext, path: KnownSourcePat
 function pumpDelta(context: SourceContext, current: number): number {
   const profile = context.definition.snapshot.resource_profiles.SYRINGE;
   const steps = BigInt(context.transfer.selected_steps), delta = steps * BigInt(profile.direction), position = BigInt(current), target = position + delta;
-  check(steps <= BigInt(profile.max_delta) && delta >= -2147483648n && delta <= 2147483647n && position >= BigInt(profile.min_position)
-    && position <= BigInt(profile.max_position) && target >= BigInt(profile.min_position) && target <= BigInt(profile.max_position), Code.PreconditionFailed);
-  check(profile.speed_raw >= 1 && profile.speed_raw <= 10000 && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed
-    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, Code.PreconditionFailed);
+  check(pumpDeltaInRange(profile, steps, delta), Code.PreconditionFailed);
+  check(pumpPositionInRange(profile, position) && pumpPositionInRange(profile, target), Code.PreconditionFailed);
+  check(pumpTimingInRange(profile, profile.speed_raw), Code.PreconditionFailed);
   return Number(delta);
 }

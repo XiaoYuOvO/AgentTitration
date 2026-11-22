@@ -2,7 +2,7 @@ import type { ActiveWaterProgress } from "../../../domain/active-action-progress
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
+import { stoppedPumpPosition, transferDeviceReady } from "../core/transfer-device-readiness.js";
 import type { LiquidPath } from "../../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -13,6 +13,7 @@ import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
+import { pumpPositionInRange } from "../../../domain/pump-motion-limits.js";
 import { positionDependencyVersions } from "../../actions/transfer-position.js";
 import { intakeDependencyVersions } from "../../actions/water-transfer-dependencies.js";
 import { quantizeVolumeNl, volumeMlToNl } from "../../../domain/numeric.js";
@@ -39,14 +40,10 @@ function sourceBudget(task: SimulationTaskEntity, actionProgress: ActiveWaterPro
   return { source, budget_index: task.value.budgets.indexOf(budget) };
 }
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition): number {
-  const value = device.value, pump = value.resources.SYRINGE, capability = value.capabilities.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE;
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion
-    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
-    && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
-  check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
-  return pump.position.value;
+  check(transferDeviceReady(device), Code.PreconditionFailed);
+  const position = stoppedPumpPosition(device, definition);
+  check(position !== null && pumpPositionInRange(definition.snapshot.resource_profiles.SYRINGE, position), Code.PreconditionFailed);
+  return position;
 }
 export function initialWaterProgress(definition: ValidatedTaskDefinition, action_index: number, node_id: string): ActiveWaterProgress {
   check(definition instanceof ValidatedTaskDefinition && Number.isSafeInteger(action_index) && action_index >= 0);

@@ -1,15 +1,14 @@
+import { runningDropwiseProgress } from "../../actions/transfer-context-progress.js";
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
+import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../../../domain/dropwise-portion.js";
@@ -24,11 +23,9 @@ import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIn
 
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed && actionProgress.stage === DropwiseStage.Interval);
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null
-    && actionProgress.transfer_progress === null && actionProgress.clean_progress === null && actionProgress.portion_index > 0 && actionProgress.portion_delivered_steps === "0");
+  const { action, actionProgress } = runningDropwiseProgress(task, definition, check);
+  check(actionProgress.stage === DropwiseStage.Interval && actionProgress.transfer_progress === null
+    && actionProgress.portion_index > 0 && actionProgress.portion_delivered_steps === "0");
   validatePortionAndBudget(task, definition, actionProgress, volumeMlToNl(action.volume_ml));
   return { actionProgress, action };
 }
@@ -40,12 +37,8 @@ function validatePortionAndBudget(task: SimulationTaskEntity, definition: Valida
     && budget.calibration_version === calibration.version && budget.used_steps === actionProgress.delivered_steps && task.value.budgets.every(entry => entry.reserved_steps === "0"));
 }
 function readyDevice(definition: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
-  const value = device.value, pump = value.resources.SYRINGE, capability = value.capabilities.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE, path = value.liquid_path;
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(path.knowledge === StateCertainty.Known && pump.resource_version !== null && pump.reference.knowledge === StateCertainty.Known
-    && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
+  const path = device.value.liquid_path;
+  check(transferDeviceReady(device) && path.knowledge === StateCertainty.Known && transferPumpPosition(device, definition) !== null, Code.PreconditionFailed);
   return path;
 }
 function stageFor(definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, { actionProgress, action }: ReturnType<typeof currentActionProgress>): DropwiseStage.Source | DropwiseStage.Target {

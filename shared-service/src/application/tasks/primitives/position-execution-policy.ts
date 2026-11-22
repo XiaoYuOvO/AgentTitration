@@ -1,4 +1,4 @@
-import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
+import type { ActiveAddProgress, ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import type { DeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { TitrationEndpointLiftReservation, prepareTitrationEndpointLiftAdvance } from "../titration/titration-endpoint-lift.js";
@@ -252,6 +252,13 @@ class TitrationSourcePositionPolicy extends PositionExecutionPolicy<ActionType.T
   override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
 export const titrationSourcePositionPolicy = Object.freeze(new TitrationSourcePositionPolicy());
+function matchesTitrationLiftRequest(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>,
+  progress: ActiveTitrationProgress, node_id: string): boolean {
+  const { identity } = request;
+  return task.value.task_version === request.expected_task_version && progress.action_id === identity.action_id
+    && progress.action_index === identity.action_index && node_id === identity.node_id && progress.vision_session_id === identity.vision_session_id;
+}
+
 class TitrationIntakeLiftPolicy extends PositionExecutionPolicy<ActionType.Titrate> {
   override createReservation(input: PositionTransitionInput): TitrationIntakeLiftReservation { return TitrationIntakeLiftReservation.create(input); }
   override prepareAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft { return prepareTitrationIntakeLiftAdvance(input, commit_id, correlation); }
@@ -259,9 +266,7 @@ class TitrationIntakeLiftPolicy extends PositionExecutionPolicy<ActionType.Titra
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Titrate && !progress.completed && matchesTitrationSourcePhase(progress, TitrationStage.Aspirate)
-      && progress.transfer_progress?.stage === TransferStage.PostLift && task.value.task_version === request.expected_task_version
-      && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
-      && progress.transfer_progress.node_id === request.identity.node_id && progress.vision_session_id === request.identity.vision_session_id;
+      && progress.transfer_progress?.stage === TransferStage.PostLift && matchesTitrationLiftRequest(task, request, progress, progress.transfer_progress.node_id);
   }
   override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
@@ -287,9 +292,7 @@ class TitrationEndpointLiftPolicy extends PositionExecutionPolicy<ActionType.Tit
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Titrate>): boolean {
     const progress = task.value.progress;
     return progress?.action === ActionType.Titrate && !progress.completed && progress.stage === TitrationStage.PostClean
-      && progress.transfer_progress?.stage === TransferStage.Done && task.value.task_version === request.expected_task_version
-      && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
-      && progress.node_id === request.identity.node_id && progress.vision_session_id === request.identity.vision_session_id;
+      && progress.transfer_progress?.stage === TransferStage.Done && matchesTitrationLiftRequest(task, request, progress, progress.node_id);
   }
   override errorCode(error: unknown) { return error instanceof TransferPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }

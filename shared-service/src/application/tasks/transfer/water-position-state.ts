@@ -1,3 +1,5 @@
+import { runningWaterProgress } from "../../actions/transfer-context-progress.js";
+import { waterSourceDependencyMatches } from "../../actions/transfer-source-dependency.js";
 import type { ActiveWaterProgress } from "../../../domain/active-action-progress.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
@@ -7,7 +9,6 @@ import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { ActionContext } from "../../actions/action-command.js";
@@ -50,9 +51,7 @@ class IntakePositionHandler extends WaterPositionHandler {
       && transfer.location.source_id === transfer.source_id);
     check(transfer.confirmed_steps === "0" && transfer.selected_steps === actionProgress.batch_steps && BigInt(transfer.selected_steps) > 0n
       && BigInt(transfer.selected_steps) <= BigInt(actionProgress.total_steps) - BigInt(actionProgress.delivered_steps));
-    const sources = actionProgress.dependency_versions.sources, source = definition.snapshot.sources.find(value => value.source_id === transfer.source_id);
-    check(sources.length === 1 && source !== undefined && sources[0]?.source_id === source.source_id
-      && sources[0].batch_id === source.batch_id && sources[0].source_version === source.version);
+    check(waterSourceDependencyMatches(definition, transfer.source_id, actionProgress.dependency_versions.sources));
   }
   override next(input: PositionInput, definition: ValidatedTaskDefinition, { actionProgress, transfer }: PositionState): TransferPositionDecision {
     try { WaterLifecycleContext.create(input, definition); }
@@ -78,10 +77,7 @@ const handlers: Readonly<Record<TransferDirection, WaterPositionHandler>> = Obje
   [TransferDirection.Aspirate]: new IntakePositionHandler(), [TransferDirection.Dispense]: new DispensePositionHandler(),
 });
 export function waterPositionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): PositionState {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.pause === null && value.inflight_unit === null && !value.cancel_intent);
-  check(action?.action === ActionType.Water && actionProgress?.action === ActionType.Water && !actionProgress.completed);
-  check(actionProgress.action_index === value.action_index && actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.pending_unit_id === null);
+  const { actionProgress } = runningWaterProgress(task, definition, check);
   const transfer = actionProgress.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null);
   const sources = definition.snapshot.sources.filter(source => source.source_id === definition.snapshot.bindings.valve_water), source = sources[0];
   const calibration = definition.snapshot.calibrations.SYRINGE;

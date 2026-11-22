@@ -40,18 +40,24 @@ const validateProgress = createValidator(WaitProgressSchema);
 const E = LocalTaskTransitionErrorCode;
 function isWaitProgress(progress: ActionProgress): progress is WaitProgress { return progress.action === ActionType.Wait; }
 
+function withinTimeRange(time: number, earliest: number, latest: number): boolean {
+  return validLocalTime(time) && earliest <= time && time <= latest;
+}
+function checkWaitDeadline(progress: ActionProgress | null, earliest: number): void {
+  if (progress?.action === ActionType.Wait && progress.deadline_at !== null) {
+    const deadline = Date.parse(progress.deadline_at);
+    checkLocal(validLocalTime(deadline) && deadline >= earliest, E.InvalidTime);
+  }
+}
 function checkTimes(task: SimulationTask, now_ms: number): string {
   const created = Date.parse(task.created_at), updated = Date.parse(task.updated_at);
   const started = task.started_at === null ? null : Date.parse(task.started_at);
   const finished = task.finished_at === null ? null : Date.parse(task.finished_at);
-  checkLocal(validLocalTime(now_ms) && validLocalTime(created) && validLocalTime(updated) && created <= updated && updated <= now_ms, E.InvalidTime);
-  checkLocal(started === null || (validLocalTime(started) && created <= started && started <= updated), E.InvalidTime);
-  checkLocal(finished === null || (validLocalTime(finished) && created <= finished && finished <= updated
-    && (started === null || started <= finished)), E.InvalidTime);
-  if (task.progress?.action === ActionType.Wait && task.progress.deadline_at !== null) {
-    const deadline = Date.parse(task.progress.deadline_at);
-    checkLocal(validLocalTime(deadline) && deadline >= (started ?? created), E.InvalidTime);
-  }
+  checkLocal(validLocalTime(now_ms) && validLocalTime(created) && withinTimeRange(updated, created, now_ms), E.InvalidTime);
+  if (started !== null) checkLocal(withinTimeRange(started, created, updated), E.InvalidTime);
+  const earliest = started ?? created;
+  if (finished !== null) checkLocal(withinTimeRange(finished, earliest, updated), E.InvalidTime);
+  checkWaitDeadline(task.progress, earliest);
   return new Date(now_ms).toISOString();
 }
 

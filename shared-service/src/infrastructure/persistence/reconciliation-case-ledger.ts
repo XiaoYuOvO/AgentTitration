@@ -1,5 +1,5 @@
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { DeviceResource } from "../../../../contracts/src/device.js";
+import { DeviceResource, type StateResource } from "../../../../contracts/src/device.js";
 import { EffectDestinationKind, JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ReconciliationItemKind, ReconciliationScope, ReconciliationStatus } from "../../../../contracts/src/reconciliation-query.js";
@@ -36,27 +36,27 @@ function affectedOperations({ device, tasks, inventories }: Sources): Set<string
   for (const { value } of tasks) if (value.inflight_unit) ids.add(value.inflight_unit.operation_id);
   return ids;
 }
+function stoppedItem(resource_id: StateResource, stop: ReconciliationStop | null): ReconciliationItem {
+  return { kind: ReconciliationItemKind.Stopped, resource_id, ...(stop && { evidence_id: stop.event_id }) };
+}
+function resourceItems(resource_id: StateResource, device: Sources["device"]["value"], unknownDose: boolean, stop: ReconciliationStop | null): ReconciliationItem[] {
+  if (resource_id === DeviceResource.Valve) {
+    return device.liquid_path.valve.output_us.knowledge === StateCertainty.Unknown ? [{ kind: ReconciliationItemKind.ValveState, resource_id }] : [];
+  }
+  if (resource_id === DeviceResource.System || resource_id === DeviceResource.Platform) return [];
+  const items = [stoppedItem(resource_id, stop)], state = device.resources[resource_id];
+  if ((unknownDose && resource_id === DeviceResource.Syringe) || state.reference.knowledge === StateCertainty.Unknown
+    || state.position.knowledge === StateCertainty.Unknown) items.push({ kind: ReconciliationItemKind.AxisReference, resource_id });
+  return items;
+}
 function remaining(sources: Sources, ids: Set<string>, intents: readonly SendIntentPayload[], stop: ReconciliationStop | null): ReconciliationItem[] {
   const items: ReconciliationItem[] = [...ids].map(operation_id => ({ kind: ReconciliationItemKind.HistoricalEffect, operation_id }));
   for (const { value } of sources.inventories) items.push({ kind: ReconciliationItemKind.SourceStock, source_id: value.source_id, batch_id: value.batch_id });
   const { device } = sources;
   const unknownDose = sources.tasks.some(task => isLockedUnknownDose(task) !== null);
   const resources = new Set(intents.flatMap(intent => intent.resources));
-  for (const resource_id of resources) {
-    if (resource_id === DeviceResource.Valve) {
-      if (device.value.liquid_path.valve.output_us.knowledge === StateCertainty.Unknown) items.push({ kind: ReconciliationItemKind.ValveState, resource_id });
-      continue;
-    }
-    if (resource_id === DeviceResource.System || resource_id === DeviceResource.Platform) continue;
-    const state = device.value.resources[resource_id];
-    items.push({ kind: ReconciliationItemKind.Stopped, resource_id, ...(stop ? { evidence_id: stop.event_id } : {}) });
-    if ((unknownDose && resource_id === DeviceResource.Syringe) || state.reference.knowledge === StateCertainty.Unknown
-      || state.position.knowledge === StateCertainty.Unknown) {
-      items.push({ kind: ReconciliationItemKind.AxisReference, resource_id });
-    }
-  }
-  if (ids.size > 0 && resources.size === 0) items.push({ kind: ReconciliationItemKind.Stopped, resource_id: DeviceResource.System,
-    ...(stop ? { evidence_id: stop.event_id } : {}) });
+  for (const resource of resources) items.push(...resourceItems(resource, device.value, unknownDose, stop));
+  if (ids.size > 0 && resources.size === 0) items.push(stoppedItem(DeviceResource.System, stop));
   if (resources.has(DeviceResource.Syringe) && (unknownDose || device.value.liquid_path.syringe_contents.knowledge === StateCertainty.Unknown)) {
     items.push({ kind: ReconciliationItemKind.SyringeContents, resource_id: DeviceResource.Syringe });
   }

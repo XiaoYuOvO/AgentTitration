@@ -115,11 +115,18 @@ abstract class TerminalProjector<O extends TerminalOperation> {
   abstract matches(command: NativeCommandDescription, result: TerminalMap[O], current: SimulationDevice): boolean;
   abstract project(context: DeviceStateContext, result: TerminalMap[O]): ObservationChanges;
 }
+function orderedLimits(min: number | null, max: number | null): boolean {
+  return min === null || max === null || min <= max;
+}
+function positiveLimit(value: number | null): boolean {
+  return value !== null && value > 0;
+}
 abstract class CapabilityProjector<P extends DeviceStateCapabilityResource> {
   abstract readonly resource: P;
   protected abstract validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void;
   project(context: DeviceStateContext, capability: TerminalMap[NativeOperation.Capabilities]["payload"]): ObservationChanges {
     const current = context.input.device.value;
+    requireState(capability.next_page === -1 || capability.next_page > capability.page);
     this.validate(capability);
     const value = capability.verified ? context.known(capability.can_move, PhysicalBasis.BoardReported)
       : context.reported<boolean>(null, current.capabilities[this.resource], PhysicalBasis.BoardReported);
@@ -131,13 +138,11 @@ abstract class CapabilityProjector<P extends DeviceStateCapabilityResource> {
 }
 abstract class MotionCapabilityProjector<P extends DeviceStateMotionResource> extends CapabilityProjector<P> {
   protected override validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
-    requireState(capability.next_page === -1 || capability.next_page > capability.page);
     const { min_position, max_position, min_speed, max_speed, max_delta } = capability;
-    if (min_position !== null && max_position !== null) requireState(min_position <= max_position);
-    if (min_speed !== null && max_speed !== null) requireState(min_speed <= max_speed);
+    requireState(orderedLimits(min_position, max_position) && orderedLimits(min_speed, max_speed));
     if (!capability.verified) return;
     requireState(capability.unit === CapabilityUnit.Step && min_position !== null && max_position !== null
-      && max_delta !== null && max_delta > 0 && min_speed !== null && min_speed > 0 && max_speed !== null && max_speed > 0);
+      && positiveLimit(max_delta) && positiveLimit(min_speed) && positiveLimit(max_speed));
   }
 }
 class SyringeCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Syringe> { override readonly resource = DeviceResource.Syringe; }
@@ -151,10 +156,9 @@ class PlatformCapabilityProjector extends MotionCapabilityProjector<DeviceResour
 class ValveCapabilityProjector extends CapabilityProjector<DeviceResource.Valve> {
   override readonly resource = DeviceResource.Valve;
   protected override validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
-    requireState(capability.next_page === -1 || capability.next_page > capability.page);
     const { min_position, max_position } = capability;
     requireState(min_position === null || min_position >= 0); requireState(max_position === null || max_position >= 0);
-    if (min_position !== null && max_position !== null) requireState(min_position <= max_position);
+    requireState(orderedLimits(min_position, max_position));
     requireState(capability.max_delta === null && capability.min_speed === null && capability.max_speed === null);
     if (!capability.verified) return;
     requireState(capability.unit === CapabilityUnit.Us && min_position !== null && max_position !== null);
@@ -163,7 +167,6 @@ class ValveCapabilityProjector extends CapabilityProjector<DeviceResource.Valve>
 class ParSyringeWaterCapabilityProjector extends CapabilityProjector<DeviceResource.ParSyringeWater> {
   override readonly resource = DeviceResource.ParSyringeWater;
   protected override validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
-    requireState(capability.next_page === -1 || capability.next_page > capability.page);
     requireState(capability.unit === CapabilityUnit.None && capability.min_position === null && capability.max_position === null
       && capability.max_delta === null && capability.min_speed === null && capability.max_speed === null);
   }

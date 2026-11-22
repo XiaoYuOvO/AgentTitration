@@ -1,6 +1,6 @@
 import { checkReservationRequest, isDeviceReservationCurrent } from "./device-reservation-checks.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
-import { resolveDurableReceipt, executeReservedCommand } from "./durable-device-transaction.js";
+import { resolveDurableReceipt, executeReservedCommand, matchesRegisteredObservation } from "./durable-device-transaction.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
 import type { TaskFaultLockDraft } from "../../../../../contracts/src/task-commit.js";
@@ -136,9 +136,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
     }
   }
   private async lockFault(stage: PreparedExecution<A>, registered: Registered, saved: Extract<SavedDeviceObservationResult, { status: SavedObservationStatus.Saved }>): Promise<Failure> {
-    const { fact, receipt } = saved;
-    if (fact.event_id !== receipt.event_id || fact.originating_service_instance_id !== this.options.service_instance_id
-      || fact.originating_communication_generation !== registered.communication_generation || fact.pico_request_id !== registered.pico_request_id) {
+    if (!matchesRegisteredObservation(saved, registered, this.options.service_instance_id)) {
       return this.block(Code.DeviceTerminalUnavailable);
     }
     const store = this.options.store, { task_id, settle_commit_id } = stage.request;
@@ -146,7 +144,7 @@ export abstract class PositionExecutor<A extends PositionAction> {
     const build = () => {
       const task = store.readTask(task_id);
       if (this.options.device.snapshot().communication_generation !== stage.generation) throw new PositionGenerationChanged();
-      const draft = task && preparePositionFaultPause(task, fact, { commit_id: settle_commit_id,
+      const draft = task && preparePositionFaultPause(task, saved.fact, { commit_id: settle_commit_id,
         pause_id: task.value.pause?.pause_id ?? settle_commit_id, now_ms: this.options.now() });
       if (!draft) throw new WaterPositionError(WaterPositionErrorCode.InvalidFact);
       candidate.draft = draft;

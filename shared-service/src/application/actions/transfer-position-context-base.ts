@@ -30,7 +30,7 @@ export abstract class TransferPositionContextBase<P extends ActiveProgress> {
     if (!Number.isSafeInteger(node_index)) throw new TransferPositionError();
     return { ...this.progress, node_index, dependency_versions, transfer_progress };
   }
-  private knownSyringe() {
+  protected knownSyringe() {
     const { liquid_path, resources, unresolved_effects } = this.device.value;
     const pump = resources.SYRINGE;
     if (liquid_path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown
@@ -52,7 +52,7 @@ export abstract class TransferPositionContextBase<P extends ActiveProgress> {
     if (!sameValue(this.progress.dependency_versions, this.dependencies()) || !contentsMatch(syringe.path)) return this.pause(PauseReason.PreconditionFailed);
     return null;
   }
-  private syringeMotionReady(): boolean {
+  protected syringeMotionReady(): boolean {
     const { liquid_path, resources, capabilities } = this.device.value;
     const pump = resources.SYRINGE, capability = capabilities.SYRINGE;
     return pump.resource_version !== null && liquid_path.valve.valve_version !== null

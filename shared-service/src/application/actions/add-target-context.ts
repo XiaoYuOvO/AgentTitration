@@ -4,8 +4,6 @@ import { TransferPositionContextBase } from "./transfer-position-context-base.js
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -57,13 +55,11 @@ export class AddTargetContext extends TransferPositionContextBase<ActiveAddProgr
   }
   override get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
   override preconditionFailure(): AddTargetPositionDecision | null {
-    const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE;
-    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
-      || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
-    if (pump.resource_version === null || path.valve.valve_version === null || pump.reference.knowledge !== StateCertainty.Known || pump.reference.value === ReferenceKind.None
-      || capability.knowledge !== StateCertainty.Known || !capability.value || !this.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
-    if (!pump.stopped.value || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
-    const contents = path.syringe_contents.value, amount = nominalVolumeNl(BigInt(this.transfer.selected_steps), this.definition.snapshot.calibrations.SYRINGE);
+    const syringe = this.knownSyringe();
+    if (syringe === null) return this.pause(PauseReason.DeviceUnknown);
+    if (!this.syringeMotionReady()) return this.pause(PauseReason.DeviceNotReady);
+    if (!syringe.stopped || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
+    const contents = syringe.path.syringe_contents.value, amount = nominalVolumeNl(BigInt(this.transfer.selected_steps), this.definition.snapshot.calibrations.SYRINGE);
     const difference = adjustVolumeNl(contents.volume_nl, amount, -1);
     if (contents.source_id !== this.transfer.source_id || contents.batch_id !== this.transfer.batch_id || difference === null || BigInt(difference.numerator) !== 0n) return this.pause(PauseReason.PreconditionFailed);
     return null;

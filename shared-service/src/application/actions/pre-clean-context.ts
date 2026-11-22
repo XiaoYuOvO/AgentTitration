@@ -1,6 +1,7 @@
+import { cleanCycleSourceMatches } from "./transfer-source-dependency.js";
 import type { ActiveAddProgress } from "../../domain/active-action-progress.js";
 import { AddStage } from "../../../../contracts/src/action-progress.js";
-import { CleanStage, CleanStrategy } from "../../../../contracts/src/action-subprogress.js";
+import { CleanStrategy } from "../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress } from "../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -41,11 +42,7 @@ function currentClean(actionProgress: ActiveAddProgress, definition: ValidatedTa
   requirePreClean(clean !== null && clean.strategy === CleanStrategy.Pre && clean.cycle_index < clean.cycle_count);
   requirePreClean(clean.cycle_count === configuration.cycles && clean.waste_id === configuration.waste_id);
   requirePreClean(clean.pending_unit_id === null && clean.node_id !== actionProgress.node_id);
-  if (clean.cycle_index > 0 && (clean.stage === CleanStage.IntakeValve || clean.stage === CleanStage.Aspirate)) {
-    const source = findUnique(definition.snapshot.sources, entry => entry.source_id === definition.snapshot.bindings.syringe_clean), captured = actionProgress.dependency_versions.sources[0];
-    requirePreClean(source !== undefined && source.active && actionProgress.dependency_versions.sources.length === 1 && captured !== undefined
-      && captured.source_id === source.source_id && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id);
-  }
+  requirePreClean(cleanCycleSourceMatches(definition, clean, actionProgress.dependency_versions.sources));
   return clean;
 }
 export class AddPreCleanContext {

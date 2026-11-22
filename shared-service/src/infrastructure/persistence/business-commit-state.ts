@@ -97,6 +97,11 @@ function reject(code: CommitRejection["code"], message: string): CommitRejection
 function entityKey(entity: { entity_kind: string; entity_id: string }): string {
   return `${entity.entity_kind}/${entity.entity_id}`;
 }
+function taskReferencesInventory(draft: SimulationBusinessDraft, id: string, version: number): boolean {
+  const replacement = draft.changes.find(change => change.entity_kind === EntityKind.Task)?.replacement;
+  return replacement?.entity_kind === EntityKind.Task && replacement.value.progress?.dependency_versions.sources.some(
+    source => source.inventory_id === id && source.inventory_version === version) === true;
+}
 export function snapshotBusinessCommit(input: unknown, simulation = false): CommitSnapshot {
   const text = canonicalJson(input);
   const copy: unknown = JSON.parse(text);
@@ -619,14 +624,15 @@ export class BusinessCommitState {
     const payload = draft.payload;
     if ("expected_device_version" in payload && "device_id" in payload && this.entities.get(`device/${payload.device_id}`)?.version !== payload.expected_device_version)
       return reject(WriteRejectionCode.VersionConflict, "Device dependency changed.");
-    if ("expected_inventory_version" in payload && "inventory_id" in payload && this.entities.get(`inventory/${payload.inventory_id}`)?.version !== payload.expected_inventory_version)
+    return this.inventoryReadConflict(draft);
+  }
+  private inventoryReadConflict(draft: SimulationBusinessDraft): CommitRejection | null {
+    const payload = draft.payload;
+    if (!("expected_inventory_version" in payload && "inventory_id" in payload)) return null;
+    if (this.entities.get(`inventory/${payload.inventory_id}`)?.version !== payload.expected_inventory_version)
       return reject(WriteRejectionCode.VersionConflict, "Inventory dependency changed.");
-    if ("expected_inventory_version" in payload && "inventory_id" in payload && "transfer_node_id" in payload) {
-      const replacement = draft.changes.find(change => change.entity_kind === EntityKind.Task)?.replacement;
-      const sources = replacement?.entity_kind === EntityKind.Task ? replacement.value.progress?.dependency_versions.sources : null;
-      if (!sources?.some(source => source.inventory_id === payload.inventory_id && source.inventory_version === payload.expected_inventory_version))
-        return reject(WriteRejectionCode.VersionConflict, "Inventory reference differs from task progress.");
-    }
+    if ("transfer_node_id" in payload && !taskReferencesInventory(draft, payload.inventory_id, payload.expected_inventory_version))
+      return reject(WriteRejectionCode.VersionConflict, "Inventory reference differs from task progress.");
     return null;
   }
   private dropwiseIntervalConflict(draft: SimulationBusinessDraft, task: SimulationTaskEntity | null): CommitRejection | null {

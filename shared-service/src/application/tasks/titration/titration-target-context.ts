@@ -1,3 +1,4 @@
+import { runningTitrationProgress } from "../../actions/transfer-context-progress.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
@@ -5,12 +6,10 @@ import { TitrationStage } from "../../../../../contracts/src/action-progress.js"
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { wholeStepsIn } from "../../../domain/intake-volume.js";
@@ -41,10 +40,8 @@ function fixedActionProgress(task: SimulationTaskEntity, definition: ValidatedTa
   } catch (error) { if (error instanceof TitrationInspectionError || error instanceof TransferPositionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
 }
 function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Titrate && actionProgress?.action === ActionType.Titrate && !actionProgress.completed);
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null);
+  const { action, actionProgress } = runningTitrationProgress(task, definition, check);
+  check(actionProgress.pending_unit_id === null);
   fixedActionProgress(task, definition, actionProgress); return { actionProgress, action };
 }
 abstract class TargetEntry { abstract verify(input: TitrationTargetInput, definition: ValidatedTaskDefinition, actionProgress: ActiveTitrationProgress): void; }

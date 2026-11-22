@@ -1,16 +1,15 @@
+import { runningTitrationProgress, targetTransfer } from "./transfer-context-progress.js";
 import type { ActiveTitrationProgress } from "../../domain/active-action-progress.js";
 import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
-import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
+import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { wholeStepsIn } from "../../domain/intake-volume.js";
@@ -27,12 +26,10 @@ export type TitrationTargetInput = Pick<ActionContext, "task" | "device">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 function stateFor(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, initialWindow: boolean) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Titrate && actionProgress?.action === ActionType.Titrate && !actionProgress.completed && (initialWindow ? actionProgress.stage === TitrationStage.Vision : matchesTitrationTargetPhase(actionProgress)));
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null && actionProgress.node_index >= 2);
-  const transfer = actionProgress.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null && transfer.direction === TransferDirection.Dispense);
-  check(transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);
+  const { action, actionProgress } = runningTitrationProgress(task, definition, check);
+  check(initialWindow ? actionProgress.stage === TitrationStage.Vision : matchesTitrationTargetPhase(actionProgress));
+  check(actionProgress.pending_unit_id === null && actionProgress.node_index >= 2);
+  const transfer = targetTransfer(actionProgress.transfer_progress, action.target_tube);
   return { actionProgress, transfer, action };
 }
 function fixedState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, actionProgress: ActiveTitrationProgress): void {

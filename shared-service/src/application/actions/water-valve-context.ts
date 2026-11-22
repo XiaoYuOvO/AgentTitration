@@ -1,3 +1,5 @@
+import { runningWaterProgress } from "./transfer-context-progress.js";
+import { waterSourceDependencyMatches } from "./transfer-source-dependency.js";
 import type { ActiveWaterProgress } from "../../domain/active-action-progress.js";
 import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
@@ -10,7 +12,6 @@ import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulati
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -25,10 +26,7 @@ export { ValveContextError, ValveContextErrorCode, requireValve } from "./valve-
 export type WaterValveInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 const validateDevice = createValidator(SimulationDeviceEntitySchema);
 function actionProgressState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): Readonly<{ actionProgress: ActiveWaterProgress; transfer: TransferProgress }> {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  requireValve(value.status === TaskStatus.Running && value.pause === null && value.inflight_unit === null && !value.cancel_intent);
-  requireValve(action?.action === ActionType.Water && actionProgress?.action === ActionType.Water && !actionProgress.completed);
-  requireValve(actionProgress.action_index === value.action_index && actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.pending_unit_id === null);
+  const { actionProgress } = runningWaterProgress(task, definition, requireValve);
   const transfer = actionProgress.transfer_progress;
   requireValve(transfer !== null && transfer.stage === TransferStage.Valve && transfer.pending_unit_id === null);
   requireValve(BigInt(transfer.selected_steps) > 0n && transfer.confirmed_steps === "0");
@@ -95,9 +93,7 @@ class IntakeValveHandler extends ValveDirectionHandler {
   override validate(input: WaterValveInput, definition: ValidatedTaskDefinition, { actionProgress, transfer }: ValveState): void {
     requireValve(actionProgress.stage === WaterStage.Source && transfer.location.kind === TransferLocationKind.Source && transfer.location.source_id === transfer.source_id);
     requireValve(transfer.selected_steps === actionProgress.batch_steps && BigInt(transfer.selected_steps) <= BigInt(actionProgress.total_steps) - BigInt(actionProgress.delivered_steps));
-    const sources = actionProgress.dependency_versions.sources, source = definition.snapshot.sources.find(value => value.source_id === transfer.source_id);
-    requireValve(sources.length === 1 && source !== undefined && sources[0]?.source_id === source.source_id
-      && sources[0].batch_id === source.batch_id && sources[0].source_version === source.version);
+    requireValve(waterSourceDependencyMatches(definition, transfer.source_id, actionProgress.dependency_versions.sources));
     try { WaterLifecycleContext.create(input, definition); }
     catch (cause) {
       if (!(cause instanceof WaterLifecycleError)) throw cause;

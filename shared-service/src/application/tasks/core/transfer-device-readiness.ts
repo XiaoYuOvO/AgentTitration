@@ -2,6 +2,7 @@ import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../co
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
+import { pumpPositionInRange } from "../../../domain/pump-motion-limits.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { AddDispenseLiftContext } from "../../actions/add-dispense-lift.js";
 import type { DropwiseDispenseLiftContext } from "../../actions/dropwise-dispense-lift.js";
@@ -20,11 +21,15 @@ function pumpMotionReady(device: SimulationDeviceEntity, definition: ValidatedTa
   return reference.knowledge === StateCertainty.Known && reference.value !== ReferenceKind.None && capability.knowledge === StateCertainty.Known
     && capability.value && definition.snapshot.resource_profiles[resource].capabilities.motion;
 }
+export function stoppedPumpPosition(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: Pump = DeviceResource.Syringe) {
+  const pump = device.value.resources[resource];
+  if (!pumpMotionReady(device, definition, resource) || pump.stopped.knowledge !== StateCertainty.Known || !pump.stopped.value) return null;
+  return pump.position.knowledge === StateCertainty.Known ? pump.position.value : null;
+}
 export function transferPumpPosition(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: Pump = DeviceResource.Syringe) {
-  const pump = device.value.resources[resource], profile = definition.snapshot.resource_profiles[resource];
-  if (!pumpMotionReady(device, definition, resource) || pump.resource_version === null || pump.stopped.knowledge !== StateCertainty.Known || !pump.stopped.value) return null;
-  if (pump.position.knowledge !== StateCertainty.Known || pump.position.value < profile.min_position || pump.position.value > profile.max_position) return null;
-  return pump.position.value;
+  const position = stoppedPumpPosition(device, definition, resource), profile = definition.snapshot.resource_profiles[resource];
+  if (position === null || device.value.resources[resource].resource_version === null || !pumpPositionInRange(profile, position)) return null;
+  return position;
 }
 export function batchPositionReady(context: AddDispenseLiftContext | DropwiseDispenseLiftContext) {
   if (context.preconditionFailure() !== null || !armedAndIdle(context.device)) return false;

@@ -3,38 +3,63 @@ import { TransferDirection, TransferLocationKind, type TransferProgress } from "
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import type { ActiveAddProgress, ActiveDropwiseProgress } from "../../domain/active-action-progress.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { TransferPositionError } from "./position-motion.js";
 
 function check(condition: boolean): asserts condition { if (!condition) throw new TransferPositionError(); }
 
-function runningAction(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
+type StateCheck = (condition: boolean) => asserts condition;
+
+export function runningAction(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, requireState: StateCheck) {
   const value = task.value;
-  check(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
+  requireState(value.status === TaskStatus.Running && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
   return definition.plan.move_list[value.action_index];
 }
 
-function requireCurrentProgress(task: SimulationTaskEntity, progress: ActiveAddProgress | ActiveDropwiseProgress): void {
-  const value = task.value;
-  check(progress.action_id === value.action_ids[value.action_index] && progress.action_index === value.action_index
-    && progress.pending_unit_id === null && progress.clean_progress === null);
+function startedAction(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, requireState: StateCheck) {
+  const action = runningAction(task, definition, requireState);
+  requireState(task.value.started_at !== null && task.value.finished_at === null);
+  return action;
+}
+
+export function matchesCurrentAction(task: SimulationTaskEntity, progress: { readonly action_id: string; readonly action_index: number }): boolean {
+  const { action_ids, action_index } = task.value;
+  return progress.action_index === action_index && progress.action_id === action_ids[action_index];
 }
 
 export function addTransferProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition,
   stage: AddStage.Source | AddStage.Aspirate | AddStage.Target | AddStage.Dispense) {
-  const action = runningAction(task, definition), actionProgress = task.value.progress;
+  const action = runningAction(task, definition, check), actionProgress = task.value.progress;
   check(action?.action === ActionType.Add && actionProgress?.action === ActionType.Add && !actionProgress.completed && actionProgress.stage === stage);
-  requireCurrentProgress(task, actionProgress);
+  check(matchesCurrentAction(task, actionProgress) && actionProgress.pending_unit_id === null && actionProgress.clean_progress === null);
   return { action, actionProgress };
 }
 
 export function dropwiseTransferProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition,
   stage: DropwiseStage.Source | DropwiseStage.Aspirate | DropwiseStage.Target | DropwiseStage.Dispense) {
-  const action = runningAction(task, definition), { progress: actionProgress, started_at, finished_at } = task.value;
-  check(started_at !== null && finished_at === null);
-  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed && actionProgress.stage === stage);
-  requireCurrentProgress(task, actionProgress);
+  const { action, actionProgress } = runningDropwiseProgress(task, definition, check);
+  check(actionProgress.stage === stage);
+  return { action, actionProgress };
+}
+
+export function runningDropwiseProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, requireState: StateCheck) {
+  const action = startedAction(task, definition, requireState), actionProgress = task.value.progress;
+  requireState(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed);
+  requireState(matchesCurrentAction(task, actionProgress) && actionProgress.pending_unit_id === null && actionProgress.clean_progress === null);
+  return { action, actionProgress };
+}
+
+export function runningTitrationProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, requireState: StateCheck) {
+  const action = startedAction(task, definition, requireState), actionProgress = task.value.progress;
+  requireState(action?.action === ActionType.Titrate && actionProgress?.action === ActionType.Titrate && !actionProgress.completed);
+  requireState(matchesCurrentAction(task, actionProgress));
+  return { action, actionProgress };
+}
+
+export function runningWaterProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, requireState: StateCheck) {
+  const action = runningAction(task, definition, requireState), actionProgress = task.value.progress;
+  requireState(action?.action === ActionType.Water && actionProgress?.action === ActionType.Water && !actionProgress.completed);
+  requireState(matchesCurrentAction(task, actionProgress) && actionProgress.pending_unit_id === null);
   return { action, actionProgress };
 }
 

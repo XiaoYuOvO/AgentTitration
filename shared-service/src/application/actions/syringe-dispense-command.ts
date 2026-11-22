@@ -5,6 +5,7 @@ import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { immutableCopy } from "../../domain/collections.js";
+import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../domain/pump-motion-limits.js";
 import type { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { requirePump, PumpContextErrorCode } from "./pump-context-support.js";
 
@@ -24,10 +25,9 @@ export function atDispenseTarget(device: SimulationDeviceEntity, target: ReturnT
 }
 function motionParameters(profile: SimulationSnapshot["resource_profiles"][DeviceResource.Syringe], position: number, steps: bigint) {
   const delta = -steps * BigInt(profile.direction), current = BigInt(position), target = current + delta;
-  requirePump(delta >= -2147483648n && delta <= 2147483647n && steps <= BigInt(profile.max_delta), PumpContextErrorCode.PreconditionFailed);
-  requirePump(current >= BigInt(profile.min_position) && current <= BigInt(profile.max_position) && target >= BigInt(profile.min_position) && target <= BigInt(profile.max_position), PumpContextErrorCode.PreconditionFailed);
-  requirePump(profile.speed_raw >= 1 && profile.speed_raw <= 10000 && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed
-    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, PumpContextErrorCode.PreconditionFailed);
+  requirePump(pumpDeltaInRange(profile, steps, delta), PumpContextErrorCode.PreconditionFailed);
+  requirePump(pumpPositionInRange(profile, current) && pumpPositionInRange(profile, target), PumpContextErrorCode.PreconditionFailed);
+  requirePump(pumpTimingInRange(profile, profile.speed_raw), PumpContextErrorCode.PreconditionFailed);
   return { delta_steps: Number(delta), speed_raw: profile.speed_raw, timeout_ms: profile.operation_timeout_ms };
 }
 export function requireSyringeDispenseReady(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity) {

@@ -2,6 +2,9 @@ import type { Ajv } from "ajv";
 import type { TSchema } from "@sinclair/typebox";
 
 type SchemaObject = Record<string, unknown>;
+const propertyGroups = ["properties", "patternProperties"];
+const alternatives = ["anyOf", "oneOf", "allOf"];
+const compoundKeys = [...propertyGroups, ...alternatives, "items"];
 function object(value: unknown): value is SchemaObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -27,12 +30,19 @@ export class ReferencedSchemaCompiler {
   }
   private reference(schema: SchemaObject): SchemaObject {
     const cached = this.transformed.get(schema); if (cached) return cached;
+    const result = this.transformChildren(schema);
+    const compiled = typeof result["type"] === "string" && !("$ref" in result) && compoundKeys.some(key => key in result)
+      ? this.sharedDefinition(result) : result;
+    this.transformed.set(schema, compiled);
+    return compiled;
+  }
+  private transformChildren(schema: SchemaObject): SchemaObject {
     const result = { ...schema };
-    for (const key of ["properties", "patternProperties"]) {
+    for (const key of propertyGroups) {
       const children = schema[key];
       if (object(children)) result[key] = Object.fromEntries(Object.entries(children).map(([name, child]) => [name, this.child(child)]));
     }
-    for (const key of ["anyOf", "oneOf", "allOf"]) {
+    for (const key of alternatives) {
       const children = schema[key];
       if (Array.isArray(children)) result[key] = children.map(child => this.child(child));
     }
@@ -41,16 +51,15 @@ export class ReferencedSchemaCompiler {
     for (const key of ["additionalProperties", "additionalItems", "not", "contains", "propertyNames", "if", "then", "else"]) {
       if (object(schema[key])) result[key] = this.child(schema[key]);
     }
-    const compound = "properties" in result || "patternProperties" in result || "items" in result
-      || "anyOf" in result || "oneOf" in result || "allOf" in result;
-    if (!compound || typeof result["type"] !== "string" || "$ref" in result) { this.transformed.set(schema, result); return result; }
+    return result;
+  }
+  private sharedDefinition(result: SchemaObject): SchemaObject {
     const content = JSON.stringify(result);
     let id = this.definitions.get(content);
     if (!id) {
       id = `urn:agent-titration:compiled-schema:${this.definitions.size}`;
       this.ajv.addSchema(result, id); this.definitions.set(content, id);
     }
-    const reference = { $ref: id };
-    this.transformed.set(schema, reference); return reference;
+    return { $ref: id };
   }
 }

@@ -19,6 +19,11 @@ type UnitIdentity = Readonly<{ operation_id: string; unit_id: string; kind: Exec
 type Saved = Extract<SavedDeviceObservationResult, { status: SavedObservationStatus.Saved }>;
 type EffectIdentity = Readonly<{ operation_id: string; generation: string; epoch: number; correlation: Correlation }>;
 
+export function matchesRegisteredObservation({ fact, receipt }: Saved, registered: Registered, service_instance_id: string): boolean {
+  return fact.event_id === receipt.event_id && fact.originating_service_instance_id === service_instance_id
+    && fact.originating_communication_generation === registered.communication_generation && fact.pico_request_id === registered.pico_request_id;
+}
+
 export function currentReservedTask(task: SimulationTaskEntity, version: number, unit: UnitIdentity): boolean {
   const current = task.value.inflight_unit;
   return task.version === version && (current?.kind === ExecutionUnitKind.Device || current?.kind === ExecutionUnitKind.Parallel) && current.kind === unit.kind && current.unit_id === unit.unit_id

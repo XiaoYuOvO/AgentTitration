@@ -1,3 +1,4 @@
+import { runningTitrationProgress } from "../../actions/transfer-context-progress.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import { initialIntakeContents, knownIntakeInventory } from "../core/intake-source-state.js";
@@ -14,7 +15,6 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import type { SourceContainer } from "../../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { selectIntakeSteps, wholeStepsIn } from "../../../domain/intake-volume.js";
@@ -46,10 +46,7 @@ function firstSource(task: SimulationTaskEntity, definition: ValidatedTaskDefini
   } catch (error) { if (error instanceof TitrationInspectionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
 }
 function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Titrate && actionProgress?.action === ActionType.Titrate && !actionProgress.completed);
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index);
+  const { action, actionProgress } = runningTitrationProgress(task, definition, check);
   firstSource(task, definition, actionProgress); return { actionProgress, action };
 }
 function sourceFor(definition: ValidatedTaskDefinition, action: Action): Source {

@@ -1,3 +1,4 @@
+import { matchesAddPostCleanStage } from "../cleaning/clean-boundary-stages.js";
 import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { AddIntakePumpReservation } from "../transfer/add-intake-pump-transition.js";
 import { DeliveredPostCleanIntakePumpReservation } from "../cleaning/delivered-post-clean-intake-pump-transition.js";
@@ -56,11 +57,7 @@ class PreCleanIntakePumpPolicy extends IntakePumpExecutionPolicy<ActionType.Add>
 class PostCleanIntakePumpPolicy extends IntakePumpExecutionPolicy<ActionType.Add> {
   override createReservation(input: IntakePumpInput): CleanIntakePumpReservation { return CleanIntakePumpReservation.createPost(input); }
   override matches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Add>): boolean {
-    const progress = task.value.progress;
-    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.PostClean
-      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
-      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
-      && progress.clean_progress?.stage === CleanStage.Aspirate;
+    return matchesAddPostCleanStage(task, request, CleanStage.Aspirate);
   }
   override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.syringe_clean; }
   override errorCode(error: unknown) { return cleanPumpPreparationCode(error); }

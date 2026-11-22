@@ -1,3 +1,4 @@
+import { runningDropwiseProgress } from "../../actions/transfer-context-progress.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import { initialIntakeContents, knownIntakeInventory } from "../core/intake-source-state.js";
@@ -14,7 +15,6 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import type { SourceContainer } from "../../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { selectIntakeSteps } from "../../../domain/intake-volume.js";
@@ -39,11 +39,8 @@ type Inventory = SimulationInventoryEntity & Readonly<{ value: Extract<Simulatio
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 const check: typeof requireDropwiseIntake = requireDropwiseIntake, Code = DropwiseIntakeErrorCode;
 function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed);
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null);
-  check(actionProgress.stage === DropwiseStage.Source && actionProgress.clean_progress === null && actionProgress.transfer_progress === null && dropwisePreparationDeadlineMatches(actionProgress));
+  const { action, actionProgress } = runningDropwiseProgress(task, definition, check);
+  check(actionProgress.stage === DropwiseStage.Source && actionProgress.transfer_progress === null && dropwisePreparationDeadlineMatches(actionProgress));
   return { actionProgress, action };
 }
 function currentPortion(actionProgress: ActiveDropwiseProgress, definition: ValidatedTaskDefinition, action: Action): void {

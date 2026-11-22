@@ -4,15 +4,12 @@ import { TransferPositionContextBase } from "./transfer-position-context-base.js
 import { AddStage } from "../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { ReferenceKind } from "../../../../contracts/src/device-results.js";
-import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { requireAddSourceDependency } from "./transfer-source-dependency.js";
-import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
+import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { addBatchMatches } from "../../domain/add-batch.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -59,13 +56,6 @@ export class AddSourceContext extends TransferPositionContextBase<ActiveAddProgr
   }
   override get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
   override preconditionFailure(): AddSourcePositionDecision | null {
-    const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE;
-    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
-      || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
-    if (BigInt(path.syringe_contents.value.volume_nl.numerator) !== 0n || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
-    if (pump.resource_version === null || path.valve.valve_version === null || !pump.stopped.value || pump.reference.knowledge !== StateCertainty.Known
-      || pump.reference.value === ReferenceKind.None || capability.knowledge !== StateCertainty.Known || !capability.value
-      || !this.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
-    return null;
+    return this.checkSourceDevice(path => BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n);
   }
 }

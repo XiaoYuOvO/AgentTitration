@@ -75,10 +75,8 @@ abstract class PicoStateHandler<R extends SimulatedStateResource> {
 }
 class SystemStateHandler extends PicoStateHandler<DeviceResource.System> {
   override handle(_resource: DeviceResource.System, request: RegisteredRequest, context: PicoContext, now: number): void {
-    const control = context.activeControl();
     context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, context.mode,
-      Number(context.armed), CommunicationState.Synced, context.lastReceived, context.active?.request.id ?? 0, context.active?.operation ?? ResultPresence.None,
-      context.active?.count ?? 0, context.lastTerminal, control?.id ?? 0, control?.command?.operation ?? ResultPresence.None,
+      Number(context.armed), CommunicationState.Synced, context.lastReceived, ...context.executionFields(),
       Math.max(0, Math.ceil(context.heartbeat - now)), context.fault].join(","));
   }
 }
@@ -480,10 +478,13 @@ class PicoContext {
   private synchronize(challenge: string, now: number): void {
     if (!decodeSync(challenge).ok) { this.protocolError(ParameterError.BadArgument, 0); return; }
     this.revoke(); this.synced = true; this.heartbeat = now + 3000; this.bump();
-    const control = this.activeControl();
     this.send(FrameKind.R, 0, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, challenge, "simulated-1", 1, this.lastReceived,
-      CommunicationState.Synced, this.mode, this.version, this.active?.request.id ?? 0, this.active?.operation ?? ResultPresence.None,
-      this.active?.count ?? 0, this.lastTerminal, control?.id ?? 0, control?.command?.operation ?? ResultPresence.None, 4096, 2, 3000, 60000].join(","));
+      CommunicationState.Synced, this.mode, this.version, ...this.executionFields(), 4096, 2, 3000, 60000].join(","));
+  }
+  executionFields() {
+    const motion = this.active, control = this.activeControl();
+    const active = motion ? [motion.request.id, motion.operation, motion.count] : [0, ResultPresence.None, 0];
+    return [...active, this.lastTerminal, control?.id ?? 0, control?.command?.operation ?? ResultPresence.None];
   }
   activeControl(): RegisteredRequest | undefined { return this.stop?.request ?? this.abort?.request; }
 

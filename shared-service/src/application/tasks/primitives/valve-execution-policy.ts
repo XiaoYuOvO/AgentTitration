@@ -1,3 +1,4 @@
+import { matchesAddPostCleanStage } from "../cleaning/clean-boundary-stages.js";
 import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { AddIntakeValveReservation } from "../transfer/add-intake-valve-transition.js";
 import { DeliveredPostCleanDispenseValveReservation } from "../cleaning/delivered-post-clean-dispense-valve-transition.js";
@@ -73,22 +74,14 @@ class PreCleanValvePolicy extends ValveExecutionPolicy<ActionType.Add> {
 class PostCleanIntakeValvePolicy extends ValveExecutionPolicy<ActionType.Add> {
   override createReservation(input: ValveInput): CleanValveReservation { return CleanValveReservation.createPost(input); }
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
-    const progress = task.value.progress;
-    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.PostClean
-      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
-      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
-      && progress.clean_progress?.stage === CleanStage.IntakeValve;
+    return matchesAddPostCleanStage(task, request, CleanStage.IntakeValve);
   }
   override errorCode(error: unknown) { return error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }
 class PostCleanDispenseValvePolicy extends ValveExecutionPolicy<ActionType.Add> {
   override createReservation(input: ValveInput): CleanValveReservation { return CleanValveReservation.createPostDispense(input); }
   override matches(task: SimulationTaskEntity, request: ValveIdentityRequest<ActionType.Add>): boolean {
-    const progress = task.value.progress;
-    return progress?.action === ActionType.Add && !progress.completed && progress.stage === AddStage.PostClean
-      && task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
-      && progress.action_index === request.identity.action_index && progress.clean_progress?.node_id === request.identity.node_id
-      && progress.clean_progress?.stage === CleanStage.DispenseValve;
+    return matchesAddPostCleanStage(task, request, CleanStage.DispenseValve);
   }
   override errorCode(error: unknown) { return error instanceof CleanPositionError ? ValveContextErrorCode.InvalidState : super.errorCode(error); }
 }

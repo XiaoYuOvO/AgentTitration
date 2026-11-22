@@ -1,3 +1,4 @@
+import { runningWaterProgress } from "./transfer-context-progress.js";
 import type { ActiveWaterProgress } from "../../domain/active-action-progress.js";
 import { WaterStage } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../contracts/src/action-subprogress.js";
@@ -8,12 +9,10 @@ import type { NativeCommandOf } from "../../../../contracts/src/device.js";
 import type { NonNegativeRationalValue } from "../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
@@ -28,10 +27,8 @@ export type WaterPumpInput = Pick<ActionContext, "task" | "device" | "now_ms"> &
 const validateDevice = createValidator(SimulationDeviceEntitySchema);
 type TargetTransfer = TransferProgress & Readonly<{ location: Extract<TransferProgress["location"], { kind: TransferLocationKind.Target }> }>;
 function actionProgressState(task: SimulationTaskEntity, fixed: ValidatedTaskDefinition) {
-  const value = task.value, actionProgress = value.progress, action = fixed.plan.move_list[value.action_index];
-  requirePump(value.status === TaskStatus.Running && value.pause === null && value.inflight_unit === null && !value.cancel_intent);
-  requirePump(action?.action === ActionType.Water && actionProgress?.action === ActionType.Water && !actionProgress.completed && actionProgress.stage === WaterStage.Dispense);
-  requirePump(actionProgress.action_index === value.action_index && actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.pending_unit_id === null);
+  const { actionProgress, action } = runningWaterProgress(task, fixed, requirePump);
+  requirePump(actionProgress.stage === WaterStage.Dispense);
   const transfer = actionProgress.transfer_progress;
   requirePump(transfer !== null && transfer.stage === TransferStage.Pump && transfer.pending_unit_id === null && transfer.confirmed_steps === "0");
   requirePump(transfer.direction === TransferDirection.Dispense && transfer.location.kind === TransferLocationKind.Target && transfer.location.tube_id === action.target_tube);

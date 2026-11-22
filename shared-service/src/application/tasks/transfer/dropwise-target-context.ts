@@ -1,3 +1,4 @@
+import { runningDropwiseProgress } from "../../actions/transfer-context-progress.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
@@ -5,13 +6,11 @@ import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../../../contracts/src/simulation-snapshot.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
-import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { remainingBudgetSteps } from "../../../domain/dose-allowance.js";
@@ -32,10 +31,9 @@ export type DropwiseTargetInput = DropwiseSourceInput & Readonly<{ now_ms: numbe
 type TargetPosition = ResolvedTransferPosition & Readonly<{ location: Extract<ResolvedTransferPosition["location"], { kind: TransferLocationKind.Target }> }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
-  const value = task.value, actionProgress = value.progress, action = definition.plan.move_list[value.action_index];
-  check(value.status === TaskStatus.Running && value.started_at !== null && value.finished_at === null && value.pause === null && !value.cancel_intent && value.inflight_unit === null);
-  check(action?.action === ActionType.Dropwise && actionProgress?.action === ActionType.Dropwise && !actionProgress.completed);
-  check(actionProgress.action_id === value.action_ids[value.action_index] && actionProgress.action_index === value.action_index && actionProgress.pending_unit_id === null && actionProgress.clean_progress === null && dropwisePreparationDeadlineMatches(actionProgress));
+  const { action, actionProgress } = runningDropwiseProgress(task, definition, check);
+  check(dropwisePreparationDeadlineMatches(actionProgress));
+  const value = task.value;
   const requested = volumeMlToNl(action.volume_ml), calibration = definition.snapshot.calibrations.SYRINGE;
   check(dropwisePortionMatches(actionProgress, quantizeVolumeNl(requested, calibration), definition.snapshot.actions.dropwise_portions));
   const budget = findUnique(value.budgets, entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);

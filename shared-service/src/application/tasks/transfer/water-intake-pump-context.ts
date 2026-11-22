@@ -2,13 +2,14 @@ import { knownIntakeInventory } from "../core/intake-source-state.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../../contracts/src/action-subprogress.js";
-import { ReferenceKind } from "../../../../../contracts/src/device-results.js";
+import { isAxisAtPosition } from "../../actions/valve-context-support.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
@@ -43,15 +44,13 @@ function inventoryFor(input: WaterIntakePumpInput, context: WaterLifecycleContex
 }
 function commandFor(context: WaterLifecycleContext, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
   const { device, definition, position, path } = context, profile = definition.snapshot.resource_profiles.SYRINGE, valve = definition.snapshot.actions.transfer_valve;
-  const z = device.value.resources.Z, version = device.value.resources.SYRINGE.resource_version;
-  check(z.reference.knowledge === StateCertainty.Known && z.reference.value !== ReferenceKind.None && z.position.knowledge === StateCertainty.Known
-    && z.position.value === 0 && z.stopped.knowledge === StateCertainty.Known && z.stopped.value, Code.PreconditionFailed);
+  const version = device.value.resources.SYRINGE.resource_version;
+  check(isAxisAtPosition(device, DeviceResource.Z, 0), Code.PreconditionFailed);
   check(version !== null && valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.value === valve.intake_us, Code.PreconditionFailed);
   const delta = steps * BigInt(profile.direction), target = BigInt(position) + delta;
-  check(steps <= BigInt(profile.max_delta) && delta >= -2147483648n && delta <= 2147483647n
-    && target >= BigInt(profile.min_position) && target <= BigInt(profile.max_position), Code.PreconditionFailed);
-  check(profile.speed_raw >= 1 && profile.speed_raw <= 10000 && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed
-    && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000, Code.PreconditionFailed);
+  check(pumpDeltaInRange(profile, steps, delta), Code.PreconditionFailed);
+  check(pumpPositionInRange(profile, target), Code.PreconditionFailed);
+  check(pumpTimingInRange(profile, profile.speed_raw), Code.PreconditionFailed);
   return immutableCopy({ operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: Number(delta), speed_raw: profile.speed_raw,
     timeout_ms: profile.operation_timeout_ms, pump_version: version, valve_version: path.valve.valve_version } });
 }
