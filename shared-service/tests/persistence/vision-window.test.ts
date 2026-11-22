@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -9,6 +9,7 @@ import type { SimulationBusinessEntity } from "../../../contracts/src/simulation
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionWindowDraftSchema, VisionWindowRecordSchema } from "../../../contracts/src/vision-window-commit.js";
+import * as windowApplication from "../../src/application/tasks/core/prepare-vision-window.js";
 import { prepareVisionWindowCommit } from "../../src/application/tasks/core/prepare-vision-window.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
@@ -138,6 +139,7 @@ describe("首次视觉窗口持久化", () => {
     await active.session.prepare(active.request);
     const entered = visionObservationGate(), released = visionObservationGate();
     env.files.beforeSync = async () => { entered.release(); await released.promise; };
+    const prepare = vi.spyOn(windowApplication, "prepareVisionWindowCommit");
     const ready = env.writer.recordVisionReady(active.session, visionBindingId);
     try {
       await Promise.race([entered.promise, ready.then(() => { throw new Error("Ready observation did not reach sync."); })]);
@@ -149,8 +151,10 @@ describe("首次视觉窗口持久化", () => {
       expect(window.status).toBe(WriteStatus.Durable);
       if (observation.status !== WriteStatus.Durable) throw new Error("Durable observation required.");
       expect(env.writer.readVisionWindow(identity.commit_id)?.commit.input_event_ids).toEqual([observation.receipt.event_id]);
+      expect(prepare).toHaveBeenCalledTimes(1);
       expectReplay(env);
-    } finally { released.release(); await ready; active.session.release(visionBindingId); }
+      expect(prepare).toHaveBeenCalledTimes(1);
+    } finally { prepare.mockRestore(); released.release(); await ready; active.session.release(visionBindingId); }
   });
 
   it("队列等待期间释放、断开或实体快照过期均在追加窗口前拒绝", async () => {
