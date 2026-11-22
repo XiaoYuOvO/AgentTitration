@@ -1,5 +1,7 @@
 import { ActionDecisionKind } from "../../../../contracts/src/action-decision.js";
 import type { DependencyVersions, TransferPositionRequest, TransferProgress } from "../../../../contracts/src/action-subprogress.js";
+import { ReferenceKind } from "../../../../contracts/src/device-results.js";
+import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -27,6 +29,21 @@ export abstract class TransferPositionContextBase<P extends ActiveProgress> {
     const node_index = this.progress.node_index + 1;
     if (!Number.isSafeInteger(node_index)) throw new TransferPositionError();
     return { ...this.progress, node_index, dependency_versions, transfer_progress };
+  }
+  protected checkSourceDevice(contentsMatch: (path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>) => boolean): Decision<P> | null {
+    const { liquid_path, resources, unresolved_effects } = this.device.value;
+    const pump = resources.SYRINGE;
+    if (liquid_path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown
+      || pump.stopped.knowledge === StateCertainty.Unknown || unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
+    if (!contentsMatch(liquid_path) || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
+    return this.sourcePumpReady() ? null : this.pause(PauseReason.DeviceNotReady);
+  }
+  private sourcePumpReady(): boolean {
+    const { liquid_path, resources, capabilities } = this.device.value;
+    const pump = resources.SYRINGE, capability = capabilities.SYRINGE;
+    return pump.resource_version !== null && liquid_path.valve.valve_version !== null && pump.stopped.value === true
+      && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
+      && capability.knowledge === StateCertainty.Known && capability.value && this.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion;
   }
   protected checkPostLiftDevice() {
     const { liquid_path, resources, unresolved_effects } = this.device.value;
