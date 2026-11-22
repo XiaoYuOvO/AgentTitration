@@ -2,7 +2,7 @@ import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../contracts/src/plan.js";
-import type { TaskAcceptanceContext } from "../../../contracts/src/plan-analysis.js";
+import type { TaskAcceptanceContext } from "../../src/application/tasks/core/task-acceptance.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { TaskAcceptedDraftSchema } from "../../../contracts/src/task-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";

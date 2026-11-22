@@ -1,3 +1,4 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { createFixtureJournalCodec } from "../fixtures/journal-codec.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
@@ -17,7 +18,7 @@ import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 const context = (count = 2) => ({ task_id: fixtureId(203), action_ids: Array.from({ length: count }, (_, i) => fixtureId(201 + i)),
-  commit_id: fixtureId(3000), correlation: { purpose: "mcp", task_id: fixtureId(203), operation_id: fixtureId(2000) }, now_ms: 1000 });
+  commit_id: fixtureId(3000), correlation: { purpose: ClientPurpose.Mcp, task_id: fixtureId(203), operation_id: fixtureId(2000) }, now_ms: 1000 });
 const original = { move_list: [{ action: ActionType.Wait, seconds: 1 }, { action: ActionType.Wait, seconds: 2 }] };
 const selected = createSimulationSnapshot();
 function setup() {

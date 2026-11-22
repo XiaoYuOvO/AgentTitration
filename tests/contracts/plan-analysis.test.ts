@@ -1,18 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { PlanAnalysisResultSchema, PlanAnalysisSchema, PlanIssueSchema, TaskAcceptanceContextSchema } from "../../contracts/src/plan-analysis.js";
+import { PlanAnalysisResultSchema, PlanAnalysisSchema, PlanIssueSchema } from "../../contracts/src/plan-analysis.js";
 import { createValidator } from "../../contracts/src/validation.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const issue = createValidator(PlanIssueSchema), analysis = createValidator(PlanAnalysisSchema);
-const result = createValidator(PlanAnalysisResultSchema), context = createValidator(TaskAcceptanceContextSchema);
+const result = createValidator(PlanAnalysisResultSchema);
 const empty = { fixed_plan: { move_list: [{ action: "wait", seconds: 1 }], initial_volumes_ml: {} }, liquid_actions: [],
   wait_actions: [{ action_index: 0, duration_ms: "1000" }], target_totals: [] };
 const uv = { action: "uv", action_index: 0, pump: "UV", source_id: id(44), batch_id: null, target_tube: null,
   requested_nl: "18", total_steps: "1", nominal_volume_nl: { numerator: "3500000", denominator: "200000" },
   calibration_id: id(73), calibration_version: 1 };
-const accepted = { task_id: id(1), action_ids: [id(2)], commit_id: id(3),
-  correlation: { task_id: id(1), operation_id: id(4), purpose: "mcp" }, now_ms: 1000 };
-
 describe("计划分析闭合模型", () => {
   it("区分完整成功与非空错误数组", () => {
     expect(result({ valid: true, value: empty }).valid).toBe(true);
@@ -47,22 +44,5 @@ describe("计划分析闭合模型", () => {
     expect(analysis({ ...empty, wait_actions: [{ action_index: 0, duration_ms: 1000 }] }).valid).toBe(false);
     expect(analysis({ ...empty, target_totals: [{ tube_id: 0, capacity_nl: "3", initial_nl: "0", planned_nl: "1", maximum_nl: "1" }] }).valid).toBe(true);
     expect(analysis({ ...empty, extra: true }).valid).toBe(false);
-  });
-});
-
-describe("受理上下文", () => {
-  it.each([-62_167_219_200_000, 253_402_300_799_999])("保留四位年份边界 %s", (now_ms) => {
-    expect(context({ ...accepted, now_ms }).valid).toBe(true);
-  });
-  it.each([-62_167_219_200_001, 253_402_300_800_000, 0.5, Infinity, NaN, "1000"])("拒绝无效注入时间 %s", (now_ms) => {
-    expect(context({ ...accepted, now_ms }).valid).toBe(false);
-  });
-  it("要求唯一动作身份与受理关联字段", () => {
-    expect(context(accepted).valid).toBe(true);
-    for (const invalid of [{ ...accepted, action_ids: [id(2), id(2)] }, { ...accepted, task_id: "bad" },
-      { ...accepted, action_ids: [] }, { ...accepted, correlation: { task_id: id(1) } },
-      { ...accepted, correlation: { ...accepted.correlation, unit_id: id(5) } }, { ...accepted, extra: true }]) {
-      expect(context(invalid).valid).toBe(false);
-    }
   });
 });

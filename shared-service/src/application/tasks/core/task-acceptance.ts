@@ -6,8 +6,12 @@ import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { TaskCommitOperation } from "../../../../../contracts/src/task-commit.js";
 import { PlanSchema } from "../../../../../contracts/src/plan.js";
 import type { Plan } from "../../../../../contracts/src/plan.js";
-import { TaskAcceptanceContextSchema } from "../../../../../contracts/src/plan-analysis.js";
-import type { PlanAnalysis, TaskAcceptanceContext } from "../../../../../contracts/src/plan-analysis.js";
+import type { Correlation } from "../../../../../contracts/src/journal.js";
+import { Uuid } from "../../../../../contracts/src/common.js";
+import { SimulationTaskSchema } from "../../../../../contracts/src/simulation-task.js";
+import { TaskCommitCorrelationSchema } from "../../../../../contracts/src/task-commit.js";
+import { Type } from "@sinclair/typebox";
+import type { PlanAnalysis } from "../../../../../contracts/src/plan-analysis.js";
 import type { SimulationSnapshot } from "../../../../../contracts/src/simulation-snapshot.js";
 import { createDefaultPlanLimits } from "../../../../../contracts/src/snapshot-validation.js";
 import type { PlanLimits } from "../../../../../contracts/src/snapshot-validation.js";
@@ -22,7 +26,10 @@ import { buildInitialTaskBudgets } from "../../../domain/initial-task-budgets.js
 import { analyzeTaskAcceptanceResources } from "../../../domain/task-acceptance-resources.js";
 
 const validatePlan = createValidator(PlanSchema);
-const validateContext = createValidator(TaskAcceptanceContextSchema);
+const validateId = createValidator(Uuid);
+const validateActionIds = createValidator(SimulationTaskSchema.properties.action_ids);
+const validateCorrelation = createValidator(Type.Pick(TaskCommitCorrelationSchema,
+  ["purpose", "session_id", "request_id", "task_id", "operation_id", "logical_operation_id"]));
 const validateDraft = createValidator(TaskAcceptedDraftSchema);
 export enum TaskAcceptanceErrorCode {
   InvalidPlan = "INVALID_PLAN",
@@ -41,18 +48,32 @@ export class TaskAcceptanceError extends Error {
     this.name = "TaskAcceptanceError";
   }
 }
+export type TaskAcceptanceContext = Readonly<{
+  task_id: string; action_ids: readonly string[]; commit_id: string; now_ms: number;
+  correlation: Readonly<Pick<Correlation, "purpose" | "session_id" | "request_id" | "logical_operation_id"> & { task_id: string; operation_id: string }>;
+}>;
 export type TaskAcceptanceInput = Readonly<{
-  submitted_plan: unknown; snapshot: SimulationSnapshot; context: unknown; limits?: PlanLimits;
+  submitted_plan: unknown; snapshot: SimulationSnapshot; context: TaskAcceptanceContext; limits?: PlanLimits;
 }>;
 
 type AcceptedDraft = Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskAccepted }>;
 
+function invalidContextField(context: TaskAcceptanceContext): string | null {
+  if (!validateId(context.task_id).valid) return "task_id";
+  if (!validateId(context.commit_id).valid) return "commit_id";
+  if (!validateActionIds(context.action_ids).valid) return "action_ids";
+  if (!validateCorrelation(context.correlation).valid) return "correlation";
+  if (!Number.isSafeInteger(context.now_ms) || context.now_ms < -62_167_219_200_000 || context.now_ms > 253_402_300_799_999) return "now_ms";
+  return null;
+}
 function validateAcceptanceInput(input: TaskAcceptanceInput): { plan: Plan; context: TaskAcceptanceContext } {
   const plan = validatePlan(input.submitted_plan);
   if (!plan.valid) throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidPlan, plan.issues);
-  const checked = validateContext(input.context);
-  if (!checked.valid) throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidContext, checked.issues.map((issue) => ({ ...issue, path: `/context${issue.path}` })));
-  const context = checked.value;
+  const context = input.context;
+  const invalid = invalidContextField(context);
+  if (invalid) throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidContext, [{
+    path: `/context/${invalid}`, code: TaskAcceptanceErrorCode.InvalidContext, message: "受理字段无效。",
+  }]);
   if (context.task_id !== context.correlation.task_id || context.action_ids.length !== plan.value.move_list.length) {
     throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidIdentity, [{
       path: context.task_id !== context.correlation.task_id ? "/context/correlation/task_id" : "/context/action_ids",

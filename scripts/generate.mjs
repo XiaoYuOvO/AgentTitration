@@ -28,7 +28,7 @@ import { TaskControlHttpSchema, TaskControlViewSchema } from "../dist/contracts/
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
-import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema, TaskAcceptanceContextSchema } from "../dist/contracts/src/plan-analysis.js";
+import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema } from "../dist/contracts/src/plan-analysis.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { TailQuarantineEvidenceSchema, TailQuarantinePayloadSchema, TailQuarantineRecordSchema } from "../dist/contracts/src/tail-quarantine.js";
 import { DeviceObservationSchema, DeviceObservationRecordSchema, FactDraftSchema } from "../dist/contracts/src/device-observation.js";
@@ -258,7 +258,6 @@ const schemas = {
   PlanIssue: PlanIssueSchema,
   PlanAnalysis: PlanAnalysisSchema,
   PlanAnalysisResult: PlanAnalysisResultSchema,
-  TaskAcceptanceContext: TaskAcceptanceContextSchema,
   SnapshotValidationIssue: SnapshotValidationIssueSchema,
   SnapshotValidationIssues: SnapshotValidationIssuesSchema,
   RegisteredRecord: RegisteredRecordSchema,

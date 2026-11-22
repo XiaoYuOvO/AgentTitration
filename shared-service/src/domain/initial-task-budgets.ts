@@ -1,9 +1,9 @@
-import { TaskAcceptanceContextSchema } from "../../../contracts/src/plan-analysis.js";
+import { SimulationTaskSchema } from "../../../contracts/src/simulation-task.js";
 import type { PlanAnalysis } from "../../../contracts/src/plan-analysis.js";
 import type { TaskBudget } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 
-const validateActionIds = createValidator(TaskAcceptanceContextSchema.properties.action_ids);
+const validateActionIds = createValidator(SimulationTaskSchema.properties.action_ids);
 type InitialTaskBudget = TaskBudget & Readonly<{ used_steps: "0"; reserved_steps: "0" }>;
 
 export function buildInitialTaskBudgets(analysis: PlanAnalysis, action_ids: readonly string[]): readonly InitialTaskBudget[] {

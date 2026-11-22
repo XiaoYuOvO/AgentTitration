@@ -1,3 +1,4 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -38,7 +39,7 @@ describe("完整受理资源组合入口", () => {
     const task_id = fixtureId(203);
     expect(() => prepareTaskAcceptance({ ...value, context: {
       task_id, action_ids: [fixtureId(201)], commit_id: fixtureId(3000), now_ms: 1000,
-      correlation: { purpose: "mcp", task_id, operation_id: fixtureId(2000) },
+      correlation: { purpose: ClientPurpose.Mcp, task_id, operation_id: fixtureId(2000) },
     } })).toThrowError(expect.objectContaining({ code: "UNSUPPORTED_ACTION" }));
   });
 

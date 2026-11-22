@@ -1,3 +1,4 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -14,7 +15,7 @@ import { prepareTaskAcceptance } from "../../src/infrastructure/simulation/task-
 import { fixtureId } from "../fixtures/action-context.js";
 
 const context = (count = 1) => ({ task_id: fixtureId(203), action_ids: Array.from({ length: count }, (_, i) => fixtureId(201 + i)),
-  commit_id: fixtureId(3000), correlation: { purpose: "mcp", task_id: fixtureId(203), operation_id: fixtureId(2000) }, now_ms: 1000 });
+  commit_id: fixtureId(3000), correlation: { purpose: ClientPurpose.Mcp, task_id: fixtureId(203), operation_id: fixtureId(2000) }, now_ms: 1000 });
 const snapshot = createSimulationSnapshot();
 const wait: Plan = { move_list: [{ action: ActionType.Wait, seconds: 1 }] };
 const validateDraft = createValidator(TaskAcceptedDraftSchema);
@@ -118,7 +119,7 @@ describe("全等待任务受理候选", () => {
     { ...context(), correlation: { ...context().correlation, unit_id: fixtureId(9) } },
     { ...context(), now_ms: 0.5 }, { ...context(), now_ms: Infinity }, { ...context(), now_ms: 253_402_300_800_000 },
   ])("拒绝无效上下文 %j", (metadata) => {
-    expect(() => buildTaskAcceptance({ submitted_plan: wait, snapshot, context: metadata })).toThrowError(expect.objectContaining({ code: "INVALID_CONTEXT" }));
+    expect(() => buildTaskAcceptance({ submitted_plan: wait, snapshot, context: metadata as ReturnType<typeof context> })).toThrowError(expect.objectContaining({ code: "INVALID_CONTEXT" }));
   });
   it.each([-62_167_219_200_000, 253_402_300_799_999])("保留四位年份边界 %s", (now_ms) => {
     const draft = buildTaskAcceptance({ submitted_plan: wait, snapshot, context: { ...context(), now_ms } });

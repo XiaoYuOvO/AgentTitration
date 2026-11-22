@@ -15,7 +15,6 @@ import type { Static } from "@sinclair/typebox";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { FixedPlanSchema } from "./simulation-task.js";
-import { TaskCommitCorrelationSchema } from "./task-commit.js";
 
 export const PlanIssueSchema = Type.Object({
   path: Type.String({ pattern: "^/", minLength: 1 }),
@@ -54,10 +53,3 @@ export const PlanAnalysisResultSchema = Type.Union([
   Type.Object({ valid: Type.Literal(false), issues: Type.Array(PlanIssueSchema, { minItems: 1 }) }, { additionalProperties: false }),
 ]);
 export type PlanAnalysisResult = DeepReadonly<Static<typeof PlanAnalysisResultSchema>>;
-
-export const TaskAcceptanceContextSchema = Type.Object({
-  task_id: Uuid, action_ids: Type.Array(Uuid, { minItems: 1, uniqueItems: true }), commit_id: Uuid,
-  correlation: Type.Pick(TaskCommitCorrelationSchema, ["purpose", "session_id", "request_id", "task_id", "operation_id", "logical_operation_id"]),
-  now_ms: Type.Integer({ minimum: -62_167_219_200_000, maximum: 253_402_300_799_999 }),
-}, { additionalProperties: false });
-export type TaskAcceptanceContext = DeepReadonly<Static<typeof TaskAcceptanceContextSchema>>;
