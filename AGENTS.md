@@ -68,6 +68,7 @@ Do not remove existing comments unless they are directly related to what you are
 5. 提交成功后，开始编写或修改对应代码。
 6. 验证代码与已提交方案一致，再提交代码变更。
 
+- 提交使用Conventional Commits, 具体消息为中文
 - 方案提交与对应代码提交必须分开。
 - 编码期间发现方案需要修改时，必须先返回文档阶段。
 - 方案修改必须重新提交成功，才能继续编写对应代码。
