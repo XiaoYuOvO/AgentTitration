@@ -12,6 +12,8 @@
 
 添加和滴加在取液、排液后，滴定在取液后，都由 `checkPostLiftDevice` 按[末次抬针的设备复核顺序](../spec/transfer-and-position.md#设备阶段)取得可信的针筒内容。各抬针上下文据此检查本阶段余量。添加取液要求针筒液量等于本批确认量，排液要求为空。滴加取液允许带入不足一步的余量，排液允许保留容量以内的同批余液。滴定首次取液沿用不足一步的限制，补取时允许带入同批整步余液。设备或余液检查失败时，动作保留当前进度。通过后，`decidePosition` 生成定位决策，并用所属动作的进度 Schema 校验下一节点。
 
+滴加和滴定的来源上下文调用 `checkSourceDevice` 复核设备状态和依赖版本。该方法确认液路和泵状态已知后，调用所属动作的 `contentsMatch` 判断余液。滴定在构造上下文时核对补取子阶段，定位决策继续使用已核对的阶段。[定位上下文](../../src/application/actions/transfer-position-context-base.ts) · [滴定补取阶段](../../src/application/actions/titration-refill-source-state.ts)
+
 ## 查询与直接推进
 
 位移为零且已有可信的停止依据时，驱动提交进度推进。需要执行设备操作的分支等待匹配的终态。定位版本缺失时，查询上下文选择平台或 Z：平台检查成功终态与原观测。Z 同时检查 STATE 终态、Z 资源观测及其原始载荷相等。查询保存事实后重读任务和设备，匹配原版本才发布刷新。后续动作可引用本次位置操作及提交作为定位依据。[位置查询执行器](../../src/application/tasks/primitives/position-query-executor.ts) · [观测选择与匹配](../../src/application/tasks/primitives/position-query-support.ts)
