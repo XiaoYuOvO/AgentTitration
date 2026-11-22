@@ -495,23 +495,22 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     const action = task.value.plan.move_list[task.value.action_index]?.action;
     if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation, nextId);
-    if (kind === TaskCommitOperation.Resume && !boundaryResumeReady(task, () => this.options.context(task).device.value)) return null;
-    if (hasDeviceBoundaryControl(action)) {
-      const boundary = deviceBoundaryControls[action], unit = boundary.unit(task);
-      if (unit ? !this.options.hasTaskUnitRegistration?.(task)
-        : !boundary.paused(task) && !("idle" in boundary && boundary.idle(task))) return null;
-      const { expected_task_version } = input;
-      const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: nextId() } : { kind, expected_task_version };
-      const draft = boundary.prepare(task, operation, {
-        correlation, commit_id: nextId(), now_ms: this.options.clock.now(),
-      });
-      return async () => {
-        const current = await this.publishControl(draft);
-        if (current) this.deviceControlWake.abort();
-        return current;
-      };
-    }
+    if (hasDeviceBoundaryControl(action)) return this.prepareDeviceBoundaryControl(action, task, kind, input.expected_task_version, correlation, nextId);
     return action === ActionType.Titrate ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation, nextId) : null;
+  }
+  private prepareDeviceBoundaryControl(action: keyof typeof deviceBoundaryControls, task: SimulationTaskEntity, kind: TaskControlOperation,
+    expected_task_version: number, correlation: Correlation & { operation_id: string }, nextId: () => string) {
+    if (kind === TaskCommitOperation.Resume && !boundaryResumeReady(task, () => this.options.context(task).device.value)) return null;
+    const boundary = deviceBoundaryControls[action], unit = boundary.unit(task);
+    if (unit ? !this.options.hasTaskUnitRegistration?.(task)
+      : !boundary.paused(task) && !("idle" in boundary && boundary.idle(task))) return null;
+    const operation = kind === TaskCommitOperation.Pause ? { kind, expected_task_version, pause_id: nextId() } : { kind, expected_task_version };
+    const draft = boundary.prepare(task, operation, { correlation, commit_id: nextId(), now_ms: this.options.clock.now() });
+    return async () => {
+      const current = await this.publishControl(draft);
+      if (current) this.deviceControlWake.abort();
+      return current;
+    };
   }
   private prepareTitrationControl(task: SimulationTaskEntity, kind: TaskControlOperation,
     expected_task_version: number, correlation: Correlation & { operation_id: string }, nextId: () => string) {
