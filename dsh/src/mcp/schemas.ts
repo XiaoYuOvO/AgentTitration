@@ -4,7 +4,7 @@ import { PlanSchema } from "../../../contracts/src/plan.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { TaskControlHttpSchema, TaskControlInputSchema } from "../../../contracts/src/task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
-import { TitrationManagementResumeInputSchema } from "../../../contracts/src/titration-management.js";
+import { DropwiseResumeInputSchema, TitrationManagementResumeInputSchema } from "../../../contracts/src/titration-management.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../../contracts/src/vision-project-create.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../../../contracts/src/vision-model-query.js";
@@ -101,7 +101,8 @@ export const RequestStatusSchema = Type.Object({ request_id: Uuid,
 export const WaitControlSchema = Type.Object({ ...TaskControlInputSchema.properties,
   service_instance_id: TaskControlHttpSchema.properties.service_instance_id, request_id: Type.Optional(Uuid),
 }, { additionalProperties: false });
-const resumeProperties = { ...WaitControlSchema.properties, ...TitrationManagementResumeInputSchema.properties };
+const resumeProperties = { ...WaitControlSchema.properties, ...TitrationManagementResumeInputSchema.properties,
+  residue_disposition: Type.Optional(Type.Union([TitrationManagementResumeInputSchema.properties.residue_disposition, DropwiseResumeInputSchema.properties.residue_disposition])) };
 const titrationResume = Type.Object(resumeProperties, { additionalProperties: false });
 export const ResumeControlSchema = Object.assign(Type.Union([WaitControlSchema, titrationResume], {
   additionalProperties: false, properties: { ...resumeProperties, expected_plan_revision: Type.Optional(resumeProperties.expected_plan_revision),

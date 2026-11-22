@@ -3,7 +3,7 @@ import type { OperationInput, OperationOutput, QueryOperation, QueryResult, Subm
 import type { AdmissionResult } from "./admission.js";
 import type { ReconciliationSubmitted, ReconciliationSubmitInput } from "../../../contracts/src/reconciliation-submit.js";
 import type { VisionProjectCreateInput, VisionProjectCreated } from "../../../contracts/src/vision-project-create.js";
-import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
+import type { DropwiseResumeInput, TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import type { TaskControlInput, TaskControlOperation, TaskControlView } from "../../../contracts/src/task-control.js";
 
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
@@ -13,6 +13,7 @@ export interface ServiceApplicationPort {
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;
   createVisionProject?(context: RequestContext, input: VisionProjectCreateInput): Promise<AdmissionResult<VisionProjectCreated>>;
   reviseTitrationBudget?(context: RequestContext, input: TitrationBudgetManagementInput): Promise<AdmissionResult<TaskControlView>>;
+  resumeDropwise?(context: RequestContext, input: DropwiseResumeInput): Promise<AdmissionResult<TaskControlView>>;
   resumeTitration?(context: RequestContext, input: TitrationResumeInput): Promise<AdmissionResult<TaskControlView>>;
   controlTask?(operation: TaskControlOperation, context: RequestContext, input: TaskControlInput): Promise<AdmissionResult<TaskControlView>>;
   submit<K extends SubmitOperation>(operation: K, context: RequestContext, input: OperationInput<K>): Promise<AdmissionResult<OperationOutput<K>>>;

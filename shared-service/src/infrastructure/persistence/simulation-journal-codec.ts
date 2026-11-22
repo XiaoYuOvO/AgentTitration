@@ -10,7 +10,7 @@ import { VisionWindowEventValidator } from "./vision-window-journal-validator.js
 import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema, StartupPreparationReserveRecordSchema, StartupPreparationSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
-import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema, DropwiseDispositionRecordSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionRecordSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionRecordSchema, AddIntakeRecordSchema, AddTargetRecordSchema, AddBatchFinishRecordSchema, AddCompletionRecordSchema, AddPostCleanCycleRecordSchema, AddPreCleanCycleRecordSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
@@ -149,10 +149,10 @@ class AddLifecycleEventValidator extends JournalEventValidator<JournalEventType.
     return checked;
   }
 }
-enum DropwiseLifecycleRecordIssueCode { BindingMismatch = "dropwise_completion_binding_mismatch" }
+enum DropwiseLifecycleRecordIssueCode { BindingMismatch = "dropwise_completion_binding_mismatch", DispositionIdentityMismatch = "dropwise_disposition_identity_mismatch" }
 class DropwiseLifecycleEventValidator extends JournalEventValidator<JournalEventType.DropwiseLifecycleCommitted> {
   override readonly event_type = JournalEventType.DropwiseLifecycleCommitted;
-  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema);
+  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema, DropwiseDispositionRecordSchema);
   override validate(input: unknown) {
     const checked = this.validator(input); if (!checked.valid) return checked;
     const record = checked.value;
@@ -160,6 +160,9 @@ class DropwiseLifecycleEventValidator extends JournalEventValidator<JournalEvent
       return { valid: false as const, issues: [{ path: "/payload/completion_event_id", code: DropwiseLifecycleRecordIssueCode.BindingMismatch,
         message: "Dropwise completion event identity does not match its record." }] };
     }
+    if (record.payload.operation === DropwiseLifecycleOperation.DisposeResidue && record.event_id !== record.payload.commit_id)
+      return { valid: false as const, issues: [{ path: "/payload/commit_id", code: DropwiseLifecycleRecordIssueCode.DispositionIdentityMismatch,
+        message: "Dropwise disposition event identity does not match its record." }] };
     return checked;
   }
 }

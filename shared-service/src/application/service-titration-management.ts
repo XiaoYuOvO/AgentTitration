@@ -1,3 +1,7 @@
+import { ManagementError, error, taskView, requireManagement, executionError } from "./service-management-result.js";
+import { prepareResidueConfirmation } from "./service-residue-confirmation.js";
+import { disposeDropwiseResidue, requireDropwiseDispositionRequest } from "./tasks/transfer/dispose-dropwise-residue.js";
+import { DropwiseResumeInputSchema, isDropwiseResume, type DropwiseResumeInput, type ManagementResumeInput } from "../../../contracts/src/titration-management.js";
 import { pausedForTitrationReadiness } from "./tasks/titration/titration-readiness-control.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
@@ -11,8 +15,6 @@ import { TitrationBudgetManagementInputSchema, TitrationManagementOperation } fr
 import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { TitrationManagementResumeInputSchema } from "../../../contracts/src/titration-management.js";
-import { matchesPublishedEntity } from "../domain/published-entity.js";
-import { MotionMode } from "../../../contracts/src/device-results.js";
 import { requireDispositionRequest, disposeTitrationResidue } from "./tasks/titration/dispose-titration-residue.js";
 import type { TitrationResidueDisposition } from "../../../contracts/src/titration-residue.js";
 import type { ResumeVisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
@@ -29,14 +31,10 @@ import { TitrationStartStatus } from "./tasks/titration/titration-start-driver.j
 import type { TitrationStartResult } from "./tasks/titration/titration-start-driver.js";
 import { previewAtomicBudgetRevision } from "./tasks/core/prepare-atomic-budget-revision.js";
 
+const validateDropwiseResume = createValidator(DropwiseResumeInputSchema);
 const validateRevision = createValidator(TitrationBudgetManagementInputSchema);
 const validateResume = createValidator(TitrationManagementResumeInputSchema);
-const error = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const rejected = (failure: ApiError) => ({ status: AdmissionStatus.Rejected, request_registered: false, error: failure } as const);
-function taskView({ value }: SimulationTaskEntity): AdmissionExecution<TaskControlView> {
-  const { task_id, task_version, plan_revision, progress_seq, status } = value;
-  return { status: RequestStatus.Succeeded, task_id, result: { task_id, task_version, plan_revision, progress_seq, status }, error: null };
-}
 function authority(context: RequestContext, operation_id: string): Pick<ResumeVisionWindowIdentity, "purpose" | "session_id" | "request_id" | "operation_id"> {
   const { purpose, session_id } = context.principal;
   if (purpose !== ClientPurpose.Mcp && purpose !== ClientPurpose.Management) throw new Error("任务管理权限不足。");
@@ -44,17 +42,11 @@ function authority(context: RequestContext, operation_id: string): Pick<ResumeVi
 }
 type Driver = ReturnType<NonNullable<ServiceApplicationOptions["titration_factory"]>>;
 type Launch = (task: SimulationTaskEntity, run: () => Promise<TitrationRunResult>) => void;
-class ManagementError extends Error { constructor(readonly failure: ApiError) { super(failure.message); } }
-function requireManagement(condition: boolean, code: ApiErrorCode, message: string): asserts condition {
-  if (!condition) throw new ManagementError(error(code, message));
-}
-function executionError(task_id: string, status: RequestStatus.Failed | RequestStatus.Unknown, failure: ApiError): AdmissionExecution<TaskControlView> {
-  return { status, task_id, result: null, error: failure };
-}
 
 export class ServiceTitrationManagement {
   constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator,
-    private readonly driverStore: SimulationBusinessPort, private readonly canManage: (task_id: string) => boolean, private readonly launch: Launch) {}
+    private readonly driverStore: SimulationBusinessPort, private readonly canManage: (task_id: string) => boolean, private readonly launch: Launch,
+    private readonly canDisposeDropwise: (task_id: string) => boolean, private readonly wakeDropwise: () => void) {}
 
   revise(context: RequestContext, input: TitrationBudgetManagementInput) {
     const checked = validateRevision(input);
@@ -95,8 +87,23 @@ export class ServiceTitrationManagement {
     });
   }
 
+  async resumeDropwise(context: RequestContext, input: DropwiseResumeInput) {
+    const checked = validateDropwiseResume(input);
+    if (!checked.valid) return rejected(error(ApiErrorCode.InvalidRequest, "滴加余液处置参数无效。"));
+    const request = this.normalized(checked.value), disposition = request.residue_disposition;
+    const { uuid, clock } = this.options;
+    return this.admit(context, TitrationManagementOperation.Resume, request, task => {
+      const { device } = this.options.context(task);
+      requireDropwiseDispositionRequest(task, device, disposition);
+      const correlation = { ...authority(context, uuid()), task_id: task.entity_id, action_id: disposition.action_id };
+      return prepareResidueConfirmation(this.options, task, device, disposition, correlation, () => this.permission(context.principal),
+        confirmed => disposeDropwiseResidue(task, confirmed, { expected_task_version: request.expected_task_version, expected_plan_revision: request.expected_plan_revision,
+          pause_id: request.pause_id, device_id: device.entity_id, disposition, verified_device_state_version: confirmed.value.device_state_version, now_ms: clock.now() }, uuid(), correlation),
+        this.wakeDropwise);
+    });
+  }
   private async disposeResidue(context: RequestContext, input: TitrationResumeInput, disposition: TitrationResidueDisposition) {
-    const { uuid, clock, store, titration_factory, shutdown_signal } = this.options;
+    const { uuid, clock, titration_factory, shutdown_signal } = this.options;
     const signal = shutdown_signal ?? new AbortController().signal;
     const work: { launch?: () => void } = {};
     const result = await this.admit(context, TitrationManagementOperation.Resume, input, task => {
@@ -108,32 +115,10 @@ export class ServiceTitrationManagement {
       requireManagement(finish !== undefined, ApiErrorCode.TaskStateConflict, "终点收尾不可用。");
       const correlation = { ...authority(context, uuid()), task_id: task.entity_id, action_id: progress.action_id };
       requireDispositionRequest(task, device, disposition);
-      const refresh = device.value.resources.SYRINGE.position.value !== disposition.syringe_position_steps || device.value.mode !== MotionMode.Idle;
-      const confirmReference = this.options.confirm_residue_reference;
-      requireManagement(!refresh || confirmReference !== undefined, ApiErrorCode.PreconditionFailed, "注射泵参考校对不可用。");
-      const epoch = this.options.storage().storage_epoch;
-      const authorized = () => !signal.aborted && this.permission(context.principal) === null && this.options.storage().writable
-        && this.options.storage().storage_epoch === epoch && matchesPublishedEntity(store.peekTask?.(task.entity_id) ?? store.readTask(task.entity_id), task);
-      return async () => {
-        if (!authorized()) return executionError(task.entity_id, RequestStatus.Failed, error(ApiErrorCode.PermissionDenied, "当前恢复授权无效。"));
-        const latest = this.options.context(task).device;
-        if (latest.version !== device.version) return executionError(task.entity_id, RequestStatus.Failed, error(ApiErrorCode.TaskStateConflict, "设备状态已变化。"));
-        if (refresh && confirmReference) {
-          try { await confirmReference(disposition.syringe_position_steps, task.value.snapshot.profile_version, correlation, authorized); }
-          catch { return executionError(task.entity_id, RequestStatus.Failed, error(ApiErrorCode.PreconditionFailed, "注射泵参考和运动许可尚未确认。")); }
-        }
-        const confirmed = this.options.context(task).device;
-        if (!authorized() || confirmed.value.communication_generation !== device.value.communication_generation)
-          return executionError(task.entity_id, RequestStatus.Failed, error(ApiErrorCode.TaskStateConflict, "任务或通信状态已变化。"));
-        const draft = disposeTitrationResidue(task, confirmed, { expected_task_version: input.expected_task_version, expected_plan_revision: input.expected_plan_revision,
-          pause_id: input.pause_id, device_id: device.entity_id, disposition, verified_device_state_version: confirmed.value.device_state_version, now_ms: clock.now() }, uuid(), correlation);
-        const written = await store.commit(draft), current = store.peekTask?.(task.entity_id) ?? store.readTask(task.entity_id);
-        if (written.status === WriteStatus.Rejected) return executionError(task.entity_id, RequestStatus.Failed, error(ApiErrorCode.TaskStateConflict, "任务或设备状态已变化。"));
-        if (written.status !== WriteStatus.Durable || written.receipt.storage_epoch !== epoch || !current || !matchesPublishedEntity(current, draft.changes[0].replacement))
-          return executionError(task.entity_id, RequestStatus.Unknown, error(ApiErrorCode.StorageUnavailable, "余液处置尚未确认。"));
-        work.launch = () => this.launch(current, () => finish(current, disposition.endpoint_event_id, signal));
-        return taskView(current);
-      };
+      return prepareResidueConfirmation(this.options, task, device, disposition, correlation, () => this.permission(context.principal),
+        confirmed => disposeTitrationResidue(task, confirmed, { expected_task_version: input.expected_task_version, expected_plan_revision: input.expected_plan_revision,
+          pause_id: input.pause_id, device_id: device.entity_id, disposition, verified_device_state_version: confirmed.value.device_state_version, now_ms: clock.now() }, uuid(), correlation),
+        current => { work.launch = () => this.launch(current, () => finish(current, disposition.endpoint_event_id, signal)); });
     });
     work.launch?.();
     return result;
@@ -167,34 +152,35 @@ export class ServiceTitrationManagement {
     return result;
   }
 
-  private normalized<Input extends TitrationResumeInput>(input: Input): Input {
+  private normalized<Input extends ManagementResumeInput>(input: Input): Input {
     return { ...input, task_id: input.task_id.toLowerCase(), pause_id: input.pause_id.toLowerCase() };
   }
   private permission(principal: Principal): ApiError | null {
     if (principal.purpose === ClientPurpose.Vision) return error(ApiErrorCode.PermissionDenied, "视觉用途无任务管理权限。");
     return this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal);
   }
-  private requirePausedTask(input: TitrationResumeInput): SimulationTaskEntity {
+  private requirePausedTask(input: ManagementResumeInput): SimulationTaskEntity {
     const task = this.options.store.peekTask?.(input.task_id) ?? this.options.store.readTask(input.task_id);
     requireManagement(task !== null, ApiErrorCode.TaskNotFound, "任务不存在。");
     requireManagement(task.value.task_version === input.expected_task_version && task.value.plan_revision === input.expected_plan_revision,
       ApiErrorCode.TaskVersionConflict, "任务版本或计划修订已变化。");
-    requireManagement(this.canManage(input.task_id) && task.value.status === TaskStatus.Paused && task.value.progress?.action === ActionType.Titrate
-      && task.value.pause?.pause_id === input.pause_id, ApiErrorCode.TaskStateConflict, "当前任务不接受滴定预算管理。");
+    const eligible = isDropwiseResume(input) ? this.canDisposeDropwise(input.task_id) : this.canManage(input.task_id) && task.value.progress?.action === ActionType.Titrate;
+    requireManagement(eligible && task.value.status === TaskStatus.Paused && task.value.pause?.pause_id === input.pause_id,
+      ApiErrorCode.TaskStateConflict, "当前任务或暂停身份不接受该操作。");
     requireManagement(this.options.storage().writable, ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
     return task;
   }
-  private admit<Input extends TitrationResumeInput>(context: RequestContext, operation: TitrationManagementOperation, input: Input,
+  private admit<Input extends ManagementResumeInput>(context: RequestContext, operation: TitrationManagementOperation, input: Input,
     prepare: (task: SimulationTaskEntity) => () => Promise<AdmissionExecution<TaskControlView>>) {
     let execute: (() => Promise<AdmissionExecution<TaskControlView>>) | undefined;
     return this.serial.run(() => this.options.admission.admit<TaskControlView>({ context, operation, canonical_content: input, control_priority: true }, {
       validateCurrentIdentity: principal => this.permission(principal),
       check: () => {
         try { execute = prepare(this.requirePausedTask(input)); return null; }
-        catch (failure) { return failure instanceof ManagementError ? failure.failure : error(ApiErrorCode.PreconditionFailed, "滴定预算管理条件未满足。"); }
+        catch (failure) { return failure instanceof ManagementError ? failure.failure : error(ApiErrorCode.PreconditionFailed, "任务管理条件未满足。"); }
       },
       execute: async () => {
-        if (!execute) throw new Error("滴定预算管理候选缺失。");
+        if (!execute) throw new Error("任务管理候选缺失。");
         return execute();
       },
     }));

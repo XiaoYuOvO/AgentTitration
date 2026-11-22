@@ -23,6 +23,7 @@ import { prepareWaterBoundaryControl, settledWaterBoundaryPause, waterControlUni
 import { prepareShakeTaskControl, shakeActiveHalf, shakeIdleDwell, shakePausedHalf } from "./tasks/actions/shake-task-control.js";
 import { cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl } from "./tasks/cleaning/standalone-clean-task-control.js";
 import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/transfer/add-clean-task-control.js";
+import { dropwiseDispositionAvailable } from "./tasks/transfer/dispose-dropwise-residue.js";
 import { dropwiseResiduePause, dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/transfer/dropwise-clean-task-control.js";
 import { startupMayResume } from "./actions/startup-preparation.js";
 import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/actions/startup-task-control.js";
@@ -81,7 +82,7 @@ import { TitrationInspectionError } from "./actions/titration-inspection-context
 import type { TitrationRunDriver } from "./tasks/titration/titration-run-driver.js";
 import { ServiceTitrationTaskCode, titrationTaskOutcome } from "./service-task-drivers.js";
 import { ServiceTitrationManagement } from "./service-titration-management.js";
-import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
+import type { DropwiseResumeInput, TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import type { ServiceWaitRun } from "./service-wait-run.js";
 import { LocalTaskRunStatus } from "./tasks/actions/local-task-runner.js";
 import { LocalTaskTransitionError, LocalTaskTransitionErrorCode } from "./tasks/actions/local-task-transition.js";
@@ -369,7 +370,7 @@ export class ServiceApplication implements ServiceApplicationPort {
         this.track(task_id, () => prepared && prepared.definition.task_id === task_id
           ? this.actionRegistry.drive(prepared, task, { drive: resumed }, [this.serializedStore, this.serial, runner => this.bindWaitStep(task_id, runner)])
           : resumed());
-      });
+      }, task_id => this.activeTaskId === task_id && !this.blocked.has(task_id), () => this.deviceControlWake.abort());
   }
   private readPublishedTask(store: SimulationBusinessPort, id: string): SimulationTaskEntity | null {
     const entity = store.peekTask ? store.peekTask(id) : store.readTask(id);
@@ -383,6 +384,9 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   reviseTitrationBudget(context: RequestContext, input: TitrationBudgetManagementInput) {
     return this.titrationManagement.revise(context, input);
+  }
+  resumeDropwise(context: RequestContext, input: DropwiseResumeInput) {
+    return this.titrationManagement.resumeDropwise(context, input);
   }
   resumeTitration(context: RequestContext, input: TitrationResumeInput) {
     return this.titrationManagement.resume(context, input);
@@ -654,15 +658,21 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.background.add(pending);
     void pending.then(() => this.background.delete(pending));
   }
-  private allowedOperations(task: SimulationTaskEntity, principal: Principal): TaskAllowedOperation[] {
+  private mayReconcile(task: SimulationTaskEntity, principal: Principal): boolean {
     const { task_id, pause, status } = task.value;
-    const operations: TaskAllowedOperation[] = [];
-    if ((pause?.locked || status === TaskStatus.Interrupted) && this.options.reconciliation_writable?.()
+    return Boolean((pause?.locked || status === TaskStatus.Interrupted) && this.options.reconciliation_writable?.()
       && !this.options.authorize(principal, ServiceCapability.ReconciliationSubmit)
-      && this.options.reconciliation?.()?.tasks.some(entry => entry.task_id === task_id)) operations.push(TaskAllowedOperation.Reconcile);
-    if (this.activeTaskId !== task_id || !this.options.storage().writable || principal.purpose === ClientPurpose.Vision
-      || this.options.authorize(principal, ServiceCapability.TaskManage)) return operations;
+      && this.options.reconciliation?.()?.tasks.some(entry => entry.task_id === task_id));
+  }
+  private mayManage(task_id: string, principal: Principal): boolean {
+    return this.activeTaskId === task_id && this.options.storage().writable && principal.purpose !== ClientPurpose.Vision
+      && !this.options.authorize(principal, ServiceCapability.TaskManage);
+  }
+  private allowedOperations(task: SimulationTaskEntity, principal: Principal): TaskAllowedOperation[] {
+    const operations: TaskAllowedOperation[] = this.mayReconcile(task, principal) ? [TaskAllowedOperation.Reconcile] : [];
+    if (!this.mayManage(task.entity_id, principal)) return operations;
     operations.push(...this.availableControls(task, principal));
+    if (!this.blocked.has(task.entity_id) && dropwiseResiduePause(task) && dropwiseDispositionAvailable(task, this.options.context(task).device)) operations.push(TaskAllowedOperation.Resume);
     const titration = this.availableTitrationControl(task);
     if (titration && !operations.includes(titration)) operations.push(titration);
     return operations;

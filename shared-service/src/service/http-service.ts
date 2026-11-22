@@ -35,7 +35,7 @@ import type { VisionSocket } from "./vision-socket.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import type { TaskControlHttp } from "../../../contracts/src/task-control.js";
-import { TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema } from "../../../contracts/src/titration-management.js";
+import { isDropwiseResume, TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema } from "../../../contracts/src/titration-management.js";
 import type { TaskResumeHttp, TitrationBudgetManagementHttp } from "../../../contracts/src/titration-management.js";
 import type { AdmissionResult } from "../ports/admission.js";
 import type { TaskControlView } from "../../../contracts/src/task-control.js";
@@ -273,9 +273,10 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       const { service_instance_id, request_id, ...input } = request.body;
       const context = { service_instance_id, request_id, principal: principal(request) }, task_id = request.params.task_id;
       const application = options.application;
-      const result = "pause_id" in input
-        ? await application.resumeTitration?.(context, { task_id, ...input })
-        : await application.controlTask?.(TaskCommitOperation.Resume, context, { task_id, ...input });
+      const operation = { task_id, ...input };
+      const result = "pause_id" in operation
+        ? isDropwiseResume(operation) ? await application.resumeDropwise?.(context, operation) : await application.resumeTitration?.(context, operation)
+        : await application.controlTask?.(TaskCommitOperation.Resume, context, operation);
       return result ? controlResponse(request, reply, request_id, result)
         : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "任务恢复不可用。"));
     });

@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties, TUnion } from "@sinclair/typebox";
-import { EntityKind, PositiveInteger, Uuid, UnixMilliseconds } from "./common.js";
+import { DropwiseResidueDispositionSchema } from "./titration-residue.js";
+import { ClientPurpose, EntityKind, PositiveInteger, Uuid, UnixMilliseconds } from "./common.js";
 import { ActionResultSchema } from "./action-decision.js";
 import { DropwiseProgressSchema } from "./action-progress.js";
 import { SimulationDeviceEntitySchema } from "./simulation-device.js";
@@ -8,7 +9,7 @@ import type { DeepReadonly } from "./common.js";
 import { CorrelationSchema, createJournalRecordSchema, JournalEventType } from "./journal-schema.js";
 import { TaskEntityChangeSchema } from "./task-commit.js";
 
-export enum DropwiseLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", FinishBatch = "finish_batch", PrepareNextPortion = "prepare_next_portion", ContinuePostClean = "continue_post_clean", Complete = "complete" }
+export enum DropwiseLifecycleOperation { Inspect = "inspect", PrepareIntake = "prepare_intake", PrepareTarget = "prepare_target", FinishBatch = "finish_batch", PrepareNextPortion = "prepare_next_portion", ContinuePostClean = "continue_post_clean", Complete = "complete", DisposeResidue = "dispose_residue" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const correlation = closed({ ...Type.Omit(CorrelationSchema, ["unit_id", "communication_generation", "pico_request_id", "member_index"]).properties,
   task_id: Uuid, action_id: Uuid, operation_id: Uuid });
@@ -62,8 +63,19 @@ export const DropwiseCompletionDraftSchema = closed({ event_type: Type.Literal(J
 const completeEnvelope = createJournalRecordSchema(JournalEventType.DropwiseLifecycleCommitted, closed({ ...completePayload.properties, ...completeFields }));
 export const DropwiseCompletionRecordSchema = closed({ ...completeEnvelope.properties, correlation });
 export type DropwiseCompletionDraft = DeepReadonly<Static<typeof DropwiseCompletionDraftSchema>>;
-export const DropwiseLifecycleDraftSchema: TUnion<[typeof DropwiseInspectionDraftSchema, typeof DropwiseIntakeDraftSchema, typeof DropwiseTargetDraftSchema, typeof DropwiseBatchFinishDraftSchema, typeof DropwiseNextPortionDraftSchema, typeof DropwisePostCleanCycleDraftSchema, typeof DropwiseCompletionDraftSchema]>
-  = Type.Union([DropwiseInspectionDraftSchema, DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwisePostCleanCycleDraftSchema, DropwiseCompletionDraftSchema]);
-export const DropwiseLifecycleRecordSchema: TUnion<[typeof DropwiseInspectionRecordSchema, typeof DropwiseIntakeRecordSchema, typeof DropwiseTargetRecordSchema, typeof DropwiseBatchFinishRecordSchema, typeof DropwiseNextPortionRecordSchema, typeof DropwisePostCleanCycleRecordSchema, typeof DropwiseCompletionRecordSchema]>
-  = Type.Union([DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema]);
-export type DropwiseLifecycleDraft = DropwiseInspectionDraft | DropwiseIntakeDraft | DropwiseTargetDraft | DropwiseBatchFinishDraft | DropwiseNextPortionDraft | DropwisePostCleanCycleDraft | DropwiseCompletionDraft;
+const dispositionCorrelation = closed({ purpose: Type.Union([Type.Literal(ClientPurpose.Management), Type.Literal(ClientPurpose.Mcp)]),
+  task_id: Uuid, action_id: Uuid, operation_id: Uuid, request_id: Uuid, session_id: Uuid });
+const dispositionPayload = closed({ operation: Type.Literal(DropwiseLifecycleOperation.DisposeResidue), action_result: Type.Null(),
+  disposition: DropwiseResidueDispositionSchema, verified_device_state_version: PositiveInteger, expected_task_version: PositiveInteger,
+  expected_plan_revision: PositiveInteger, pause_id: Uuid, device_id: Uuid, now_ms: UnixMilliseconds });
+const dispositionFields = { ...completeFields, input_event_ids: Type.Union([Type.Tuple([]), Type.Tuple([Uuid])]), settlement_keys: Type.Tuple([Type.String()]) };
+export const DropwiseDispositionDraftSchema = closed({ event_type: Type.Literal(JournalEventType.DropwiseLifecycleCommitted),
+  correlation: dispositionCorrelation, ...dispositionFields, payload: dispositionPayload });
+const dispositionEnvelope = createJournalRecordSchema(JournalEventType.DropwiseLifecycleCommitted, closed({ ...dispositionPayload.properties, ...dispositionFields }));
+export const DropwiseDispositionRecordSchema = closed({ ...dispositionEnvelope.properties, correlation: dispositionCorrelation });
+export type DropwiseDispositionDraft = DeepReadonly<Static<typeof DropwiseDispositionDraftSchema>>;
+export const DropwiseLifecycleDraftSchema: TUnion<[typeof DropwiseInspectionDraftSchema, typeof DropwiseIntakeDraftSchema, typeof DropwiseTargetDraftSchema, typeof DropwiseBatchFinishDraftSchema, typeof DropwiseNextPortionDraftSchema, typeof DropwisePostCleanCycleDraftSchema, typeof DropwiseCompletionDraftSchema, typeof DropwiseDispositionDraftSchema]>
+  = Type.Union([DropwiseInspectionDraftSchema, DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwisePostCleanCycleDraftSchema, DropwiseCompletionDraftSchema, DropwiseDispositionDraftSchema]);
+export const DropwiseLifecycleRecordSchema: TUnion<[typeof DropwiseInspectionRecordSchema, typeof DropwiseIntakeRecordSchema, typeof DropwiseTargetRecordSchema, typeof DropwiseBatchFinishRecordSchema, typeof DropwiseNextPortionRecordSchema, typeof DropwisePostCleanCycleRecordSchema, typeof DropwiseCompletionRecordSchema, typeof DropwiseDispositionRecordSchema]>
+  = Type.Union([DropwiseInspectionRecordSchema, DropwiseIntakeRecordSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionRecordSchema, DropwiseDispositionRecordSchema]);
+export type DropwiseLifecycleDraft = DropwiseInspectionDraft | DropwiseIntakeDraft | DropwiseTargetDraft | DropwiseBatchFinishDraft | DropwiseNextPortionDraft | DropwisePostCleanCycleDraft | DropwiseCompletionDraft | DropwiseDispositionDraft;

@@ -107,7 +107,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       ...(input.wait_for_control ? { wait_for_control: input.wait_for_control } : {}),
       vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
     }) : undefined;
-    const factories = device === null ? {} : deviceFactories(device, context.service_instance_id, config.data.simulation_device_id);
+    const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
+      capture_reconciliation_state: () => device.captureReconciliationState(), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
@@ -118,12 +119,11 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       check_reconciliation: input => writer.checkReconciliation(input), record_reconciliation: writer.recordReconciliation.bind(writer),
       occupied_task_ids: () => writer.unfinishedTaskIds(),
       reconciliation_writable: () => this.journalWritable(),
-      ...(device ? { capture_reconciliation_state: () => device.captureReconciliationState() } : {}),
       pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursorCodec() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal,
       shutdown: { check: () => this.checkShutdown(), closeAdmission: () => { this.enabled = false; } },
-      ...(titration_factory && device ? { titration_factory, confirm_residue_reference: device.confirmResidueReference.bind(device) } : {}),
+      ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
         page_default: config.limits.page_default, page_max: config.limits.page_max,
         withLogRead: operation => writer.withLogRead(operation), archived: id => writer.archivedLogs(id), pruned: id => writer.readPrunedTask(id) !== null,

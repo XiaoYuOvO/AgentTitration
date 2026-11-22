@@ -40,7 +40,7 @@ import { SimulationLiquidResetDraftSchema, SimulationLiquidResetRecordSchema } f
 import { WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleDraftSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
 import { ShakeCompletionDraftSchema, ShakeCompletionRecordSchema } from "../dist/contracts/src/shake-completion-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
-import { DropwiseInspectionDraftSchema, DropwiseInspectionRecordSchema, DropwiseIntakeDraftSchema, DropwiseIntakeRecordSchema, DropwiseTargetDraftSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishDraftSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionDraftSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleDraftSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionDraftSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleDraftSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseDispositionDraftSchema, DropwiseDispositionRecordSchema, DropwiseInspectionDraftSchema, DropwiseInspectionRecordSchema, DropwiseIntakeDraftSchema, DropwiseIntakeRecordSchema, DropwiseTargetDraftSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishDraftSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionDraftSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleDraftSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionDraftSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleDraftSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
 import { TaskLogEntrySchema, TaskLogsGetInputSchema, TaskLogsPageSchema } from "../dist/contracts/src/task-log.js";
 import { AddInspectionDraftSchema, AddInspectionRecordSchema, AddIntakeDraftSchema, AddIntakeRecordSchema, AddTargetDraftSchema, AddTargetRecordSchema, AddBatchFinishDraftSchema, AddBatchFinishRecordSchema, AddLifecycleDraftSchema, AddLifecycleRecordSchema, AddCompletionDraftSchema, AddCompletionRecordSchema, AddPreCleanCycleDraftSchema, AddPreCleanCycleRecordSchema } from "../dist/contracts/src/add-lifecycle-commit.js";
 import { VisionRecorderSchema, VisionRecordingSchema, VisionProjectGetInputSchema, VisionProjectInputSchema, VisionProjectContentSchema, VisionProjectSnapshotSchema, VisionModelSnapshotSchema } from "../dist/contracts/src/vision-project.js";
@@ -58,8 +58,8 @@ import { RuntimeServiceResultSchema } from "../dist/contracts/src/runtime-servic
 
 import { TitrationBudgetRevisionInputSchema, TitrationBudgetRevisionDraftSchema, TitrationBudgetRevisionRecordSchema } from "../dist/contracts/src/titration-budget-revision.js";
 
-import { TitrationResidueDispositionSchema } from "../dist/contracts/src/titration-residue.js";
-import { TitrationManagementResumeInputSchema, TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema, TitrationBudgetManagementInputSchema } from "../dist/contracts/src/titration-management.js";
+import { DropwiseResidueDispositionSchema, TitrationResidueDispositionSchema } from "../dist/contracts/src/titration-residue.js";
+import { DropwiseResumeInputSchema, ManagementResumeInputSchema, TitrationManagementResumeInputSchema, TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema, TitrationBudgetManagementInputSchema } from "../dist/contracts/src/titration-management.js";
 
 const schemas = {
   TaskResumeHttp: TaskResumeHttpSchema,
@@ -76,6 +76,11 @@ const schemas = {
   TitrationFinalReviewResolutionRecord: TitrationFinalReviewResolutionRecordSchema,
   TitrationResidueDraft: TitrationResidueDraftSchema,
   TitrationResidueRecord: TitrationResidueRecordSchema,
+  DropwiseResidueDisposition: DropwiseResidueDispositionSchema,
+  DropwiseResumeInput: DropwiseResumeInputSchema,
+  ManagementResumeInput: ManagementResumeInputSchema,
+  DropwiseDispositionDraft: DropwiseDispositionDraftSchema,
+  DropwiseDispositionRecord: DropwiseDispositionRecordSchema,
   TitrationResidueDisposition: TitrationResidueDispositionSchema,
   TitrationManagementResumeInput: TitrationManagementResumeInputSchema,
   TitrationDispositionDraft: TitrationDispositionDraftSchema,

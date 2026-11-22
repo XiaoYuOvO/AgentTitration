@@ -20,7 +20,7 @@
 
 滴加分别记录批次和份额。同来源同批次的可信药品余量可以用于首份。总量一次量化为总脉冲，按固定份数分配。每份可能用多批取液完成。每次排液只采用该份剩余量与针筒可供整脉冲中的可用量。当前份尚未送完时，若余量足够，继续目标阶段。否则返回来源补取。非末份的最后一次排液结算保存下一份的最早排液时间。此次抬针和批次收尾结束后，驱动推进份下标。准备和定位可在等待期间进行。[份额计算](../../src/domain/dropwise-portion.ts) · [下一份准备](../../src/application/tasks/transfer/dropwise-next-portion.ts) · [滴加规格](../spec/action-dropwise.md)
 
-总量交付完毕后，零次后置清洗允许保留可信余量。要求清洗且余液已知非空时，批次提交写入普通暂停及余液原因，停止发送本次清洗命令。处置后驱动重查清洗前提。已完成的清洗须有末次抬针和空针筒依据，之后才提交滴加结果。[批次收尾与暂停](../../src/application/tasks/transfer/dropwise-batch-finish.ts) · [完成条件](../../src/application/tasks/transfer/dropwise-completion-context.ts)
+总量交付完毕后，零次后置清洗允许保留可信余量。要求清洗且余液已知非空时，批次提交写入普通暂停及余液原因。服务收到本次授权的恢复请求后核对暂停、动作和设备；需要重建注射泵参考时取得 REF 与 STATE 依据。余液处置提交将现场声明、空针筒状态及恢复进度一起刷盘。驱动继续原后置清洗，确认末次抬针和空针筒后提交滴加结果并交接下一动作。[批次收尾与暂停](../../src/application/tasks/transfer/dropwise-batch-finish.ts) · [现场确认](../../src/application/service-residue-confirmation.ts) · [余液处置](../../src/application/tasks/transfer/dispose-dropwise-residue.ts) · [完成条件](../../src/application/tasks/transfer/dropwise-completion-context.ts)
 
 ## 共用排液驱动
 

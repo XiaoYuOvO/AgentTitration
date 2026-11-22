@@ -5,7 +5,7 @@ import { TitrationInspectionDraftSchema, TitrationIntakeDraftSchema, TitrationTa
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
 import { StartupInspectionDraftSchema, StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupPreparationReserveDraftSchema, StartupPreparationSettleDraftSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
 import { createStartupLifecycleValidator } from "./startup-lifecycle-validation.js";
-import { DropwiseInspectionDraftSchema, DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwisePostCleanCycleDraftSchema, DropwiseCompletionDraftSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
+import { DropwiseInspectionDraftSchema, DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwisePostCleanCycleDraftSchema, DropwiseCompletionDraftSchema, DropwiseDispositionDraftSchema } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { createDropwiseLifecycleValidator } from "./dropwise-lifecycle-validation.js";
 import { ShakeCompletionDraftSchema } from "../../../../contracts/src/shake-completion-commit.js";
 import { AddInspectionDraftSchema, AddIntakeDraftSchema, AddTargetDraftSchema, AddBatchFinishDraftSchema, AddCompletionDraftSchema, AddPostCleanCycleDraftSchema, AddPreCleanCycleDraftSchema } from "../../../../contracts/src/add-lifecycle-commit.js";
@@ -86,7 +86,7 @@ class AddLifecycleValidator extends CommitValidator<JournalEventType.AddLifecycl
 }
 class DropwiseLifecycleValidator extends CommitValidator<JournalEventType.DropwiseLifecycleCommitted> {
   override readonly event_type = JournalEventType.DropwiseLifecycleCommitted;
-  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionDraftSchema, DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwisePostCleanCycleDraftSchema, DropwiseCompletionDraftSchema);
+  private readonly validator = createDropwiseLifecycleValidator(DropwiseInspectionDraftSchema, DropwiseIntakeDraftSchema, DropwiseTargetDraftSchema, DropwiseBatchFinishDraftSchema, DropwiseNextPortionDraftSchema, DropwisePostCleanCycleDraftSchema, DropwiseCompletionDraftSchema, DropwiseDispositionDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class SimulationLiquidResetValidator extends CommitValidator<JournalEventType.SimulationLiquidReset> {

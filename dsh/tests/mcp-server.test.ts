@@ -38,9 +38,10 @@ describe("MCP 工具发现与输入边界", () => {
     expect(validateStatus({ task_id }).valid).toBe(true);
     expect(validateStatus({ task_id, detail: McpDetail.Logs, limit: 1 }).valid).toBe(true);
   });
-  it("余液处置随恢复工具的请求转交服务", async () => {
+  it.each([{ endpoint_event_id: "44444444-4444-4444-8444-444444444444" },
+    { action_id: "44444444-4444-4444-8444-444444444444", authorization_source: "现场操作员" }])("余液处置随恢复工具的请求转交服务 %j", async identity => {
     const client = await connect(), task_id = "22222222-2222-4222-8222-222222222222", pause_id = "33333333-3333-4333-8333-333333333333";
-    const residue_disposition = { endpoint_event_id: "44444444-4444-4444-8444-444444444444", expected_device_state_version: 12,
+    const residue_disposition = { ...identity, expected_device_state_version: 12,
       syringe_volume_ml: 0, syringe_position_steps: 0, note: "已现场清空" };
     const body = { expected_task_version: 3, expected_plan_revision: 1, pause_id, residue_disposition };
     const result = await client.callTool({ name: McpToolName.ResumeExecution,

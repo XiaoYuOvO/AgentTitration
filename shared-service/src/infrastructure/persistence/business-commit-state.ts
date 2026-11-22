@@ -1,3 +1,4 @@
+import { isDropwiseDisposition, dropwiseDispositionMatches } from "./business-dropwise-disposition.js";
 import type { PrunedTaskView } from "../../../../contracts/src/service-requests.js";
 import { PrunedTaskViewSchema } from "../../../../contracts/src/service-requests.js";
 import { SimulationBusinessEntitySchema } from "../../../../contracts/src/simulation-commit.js";
@@ -53,7 +54,6 @@ import type { SavedTitrationEndpoint, TitrationFinalReviewStartDraft } from "../
 import { isTitrationSegmentEffect } from "../../application/tasks/titration/titration-segment-effect-draft.js";
 import type { VisionReady } from "../../../../contracts/src/vision-session.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
-import { WaterLifecycleOperation } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { AddLifecycleOperation } from "../../../../contracts/src/add-lifecycle-commit.js";
 import { DropwiseLifecycleOperation } from "../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { publishedPositionAnchor, resumedPositionAnchor } from "./business-position-anchor.js";
@@ -99,21 +99,27 @@ export function snapshotBusinessCommit(input: unknown, simulation = false): Comm
   if (!checked.valid) throw new Error("Invalid closed business commit.");
   return snapshotVerifiedCommit(checked.value, text);
 }
+const transferCompletions: ReadonlySet<JournalEventType> = new Set([JournalEventType.WaterLifecycleCommitted, JournalEventType.AddLifecycleCommitted, JournalEventType.DropwiseLifecycleCommitted]);
+const titrationRecordOperations: ReadonlySet<TitrationLifecycleOperation> = new Set([TitrationLifecycleOperation.ResolveFinalReview, TitrationLifecycleOperation.RecordVisionControl, TitrationLifecycleOperation.Complete]);
+function completionIdentity(draft: SimulationBusinessDraft): string | null {
+  if (!("completion_event_id" in draft.payload)) return null;
+  if (draft.event_type === JournalEventType.ShakeLifecycleCommitted || (draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.CleanComplete))
+    return draft.payload.completion_event_id;
+  return transferCompletions.has(draft.event_type) ? draft.payload.completion_event_id : null;
+}
+function recordIdentity(draft: SimulationBusinessDraft): BusinessRecordIdentity | null {
+  if (draft.event_type === JournalEventType.RecoveryCommitted)
+    return { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } };
+  if (draft.event_type === JournalEventType.SimulationLiquidReset) return { event_id: draft.payload.reset_event_id, previous: null };
+  if (isDropwiseDisposition(draft) || (draft.event_type === JournalEventType.BudgetRevisionCommitted && isAtomicBudgetRevision(draft)))
+    return { event_id: draft.commit_id, previous: null };
+  if (draft.event_type === JournalEventType.TitrationLifecycleCommitted && titrationRecordOperations.has(draft.payload.operation))
+    return { event_id: draft.commit_id, previous: null };
+  const id = completionIdentity(draft);
+  return id === null ? null : { event_id: id, previous: null };
+}
 export function snapshotVerifiedCommit(draft: SimulationBusinessDraft, text = canonicalJson(draft)): CommitSnapshot {
-  const record_identity = draft.event_type === JournalEventType.BudgetRevisionCommitted && isAtomicBudgetRevision(draft)
-    ? { event_id: draft.commit_id, previous: null }
-    : draft.event_type === JournalEventType.RecoveryCommitted
-    ? { event_id: draft.payload.recovery_event_id, previous: { ...draft.payload.previous_boundary } }
-    : "completion_event_id" in draft.payload && (draft.event_type === JournalEventType.ShakeLifecycleCommitted || (draft.event_type === JournalEventType.EffectCommitted && draft.payload.operation === SimulationEffectOperation.CleanComplete)) ? { event_id: draft.payload.completion_event_id, previous: null }
-    : ((draft.event_type === JournalEventType.WaterLifecycleCommitted && draft.payload.operation === WaterLifecycleOperation.Complete)
-       || (draft.event_type === JournalEventType.AddLifecycleCommitted && draft.payload.operation === AddLifecycleOperation.Complete)
-        || (draft.event_type === JournalEventType.DropwiseLifecycleCommitted && draft.payload.operation === DropwiseLifecycleOperation.Complete))
-      ? { event_id: draft.payload.completion_event_id, previous: null }
-      : draft.event_type === JournalEventType.SimulationLiquidReset ? { event_id: draft.payload.reset_event_id, previous: null }
-       : draft.event_type === JournalEventType.TitrationLifecycleCommitted
-          && (draft.payload.operation === TitrationLifecycleOperation.ResolveFinalReview || draft.payload.operation === TitrationLifecycleOperation.RecordVisionControl
-            || draft.payload.operation === TitrationLifecycleOperation.Complete)
-         ? { event_id: draft.commit_id, previous: null } : null;
+  const record_identity = recordIdentity(draft);
   return { draft, record_identity, content_hash: createHash("sha256").update(text, "utf8").digest("hex") };
 }
 function replacementReferencesMatch(entity: SimulationBusinessEntity, task_id: string | undefined, result: ActionResult | null): boolean {
@@ -519,7 +525,11 @@ export class BusinessCommitState {
       && !shakeCompletionMatches({ entities: this.entities, anchors: this.positionAnchors, settlements: this.settlements }, draft) ? reject(WriteRejectionCode.IdentityConflict, "Missing final return.") : null,
     [JournalEventType.WaterLifecycleCommitted]: () => null,
     [JournalEventType.AddLifecycleCommitted]: () => null,
-    [JournalEventType.DropwiseLifecycleCommitted]: () => null,
+    [JournalEventType.DropwiseLifecycleCommitted]: draft => {
+      if (!isDropwiseDisposition(draft)) return null;
+      return dropwiseDispositionMatches(this.peekTask(draft.correlation.task_id), this.peekDevice(draft.payload.device_id), this.facts, draft)
+        ? null : reject(WriteRejectionCode.IdentityConflict, "滴加余液处置与任务、设备或现场证据不符。");
+    },
   } satisfies Record<SimulationBusinessDraft["event_type"], (draft: SimulationBusinessDraft) => CommitRejection | null>;
   private dependencyConflict(draft: SimulationBusinessDraft): CommitRejection | null {
     const task = "task_id" in draft.correlation ? this.peekTask(draft.correlation.task_id) : null;

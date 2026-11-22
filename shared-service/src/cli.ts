@@ -46,9 +46,9 @@ import type { RuntimeServiceResult } from "../../contracts/src/runtime-service.j
 import { TaskCommitOperation } from "../../contracts/src/task-commit.js";
 import { TaskControlInputSchema } from "../../contracts/src/task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../contracts/src/titration-management.js";
-import { TitrationManagementResumeInputSchema } from "../../contracts/src/titration-management.js";
+import { ManagementResumeInputSchema } from "../../contracts/src/titration-management.js";
 import type { TaskControlInput, TaskControlOperation } from "../../contracts/src/task-control.js";
-import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../contracts/src/titration-management.js";
+import type { TitrationBudgetManagementInput, ManagementResumeInput } from "../../contracts/src/titration-management.js";
 
 const validateUuid = createValidator(Uuid), validatePurpose = createValidator(Purpose), validatePlan = createValidator(PlanSchema);
 const validateShutdownReason = createValidator(ShutdownReasonSchema);
@@ -57,7 +57,7 @@ const validateWaitControl = createValidator(TaskControlInputSchema);
 const controlOptions = ["task-id", "service-instance-id", "request-id", "expected-task-version"] as const;
 const resumeOptions = ["expected-plan-revision", "pause-id"] as const;
 const budgetOptions = ["declared-current-volume-ml", "additional-budget-ml", "reason", "authorization-source"] as const;
-const validateTitrationResume = createValidator(TitrationManagementResumeInputSchema);
+const validateManagementResume = createValidator(ManagementResumeInputSchema);
 const validateBudgetRevision = createValidator(TitrationBudgetManagementInputSchema);
 export enum CliCommandKind {
   Init = "init",
@@ -453,7 +453,7 @@ class TaskLogsCommand extends ConnectedCliCommand<TaskLogsInput> {
       response_schema: TaskLogsResponseSchema, timeout_ms });
   }
 }
-type ParsedControlInput = TaskControlInput | TitrationResumeInput | TitrationBudgetManagementInput;
+type ParsedControlInput = TaskControlInput | ManagementResumeInput | TitrationBudgetManagementInput;
 type TaskControlOptions = Readonly<{ control: ParsedControlInput; instance: string; request_id: string }>;
 function readTaskControl(options: ReadonlyMap<string, string>): TaskControlInput {
   const version = required(options, "expected-task-version");
@@ -492,7 +492,7 @@ function resumeFields(options: ReadonlyMap<string, string>) {
 }
 class ResumeCommand extends TaskControlCommand {
   constructor() { super(TaskCommitOperation.Resume); }
-  protected override parseControl(options: ReadonlyMap<string, string>): TaskControlInput | TitrationResumeInput {
+  protected override parseControl(options: ReadonlyMap<string, string>): TaskControlInput | ManagementResumeInput {
     const control = readTaskControl(options);
     if (!options.has("expected-plan-revision") && !options.has("pause-id") && !options.has("residue-disposition")) return validInput(validateWaitControl(control));
     const disposition = options.get("residue-disposition");
@@ -500,7 +500,7 @@ class ResumeCommand extends TaskControlCommand {
     if (disposition !== undefined) {
       try { parsed = JSON.parse(disposition); } catch { fail(CliErrorCode.InvalidArguments); }
     }
-    const resume = validInput(validateTitrationResume({ ...control, ...resumeFields(options),
+    const resume = validInput(validateManagementResume({ ...control, ...resumeFields(options),
       ...(disposition !== undefined && { residue_disposition: parsed }) }));
     return { ...resume, pause_id: resume.pause_id.toLowerCase() };
   }

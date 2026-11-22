@@ -1,3 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { createHttpService } from "../../src/service/http-service.js";
+import { StartupStatus } from "../../../contracts/src/runtime.js";
+import { StorageStatus } from "../../../contracts/src/service-requests.js";
+import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage, TransferStage } from "../../../contracts/src/action-subprogress.js";
@@ -89,6 +94,52 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
       const next = taskId(await env.app.submit(ServiceOperation.TaskSubmit, env.request(ClientPurpose.Mcp), { move_list: [{ action: ActionType.Wait, seconds: 0.001 }], confirm: true }));
       await env.app.drain(); expect(env.writer.readTask(next)?.value.status).toBe(TaskStatus.Succeeded); expect(env.factory).toHaveBeenCalledTimes(1);
     } finally { await env.close(); }
+  });
+
+  it("滴加已知余液经管理 HTTP 声明恢复同一清洗节点，完成后续等待且可重放", async () => {
+    const env = await setup({ same_source_residue: true }), shutdown = new AbortController();
+    const app = new ServiceApplication({ ...env.options, shutdown_signal: shutdown.signal });
+    const identity = { canonical_path: "H:/dropwise-fixture", volume_id: "volume", directory_file_id: "directory" };
+    const server = await createHttpService({ application: app, authority: env.authority, service_instance_id: env.options.service_instance_id, runtime_identity: identity,
+      snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.Ready, storage_status: StorageStatus.Verified,
+        storage_epoch: 1, device_ready: true, device_mode: DeviceMode.Simulated, hardware_verified: false,
+        capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_actions: [ActionType.Dropwise, ActionType.Wait] } }) });
+    try {
+      const request = env.request(), first = plan(1);
+      const id = taskId(await app.submit(ServiceOperation.TaskSubmit, request, { ...first, move_list: [...first.move_list, { action: ActionType.Wait, seconds: 0.001 }] }));
+      await Promise.race([vi.waitFor(() => expect(env.writer.peekTask(id)?.value.pause?.reason).toBe(PauseReason.ResidueRemaining), { timeout: 50000, interval: 100 }),
+        app.drain().then(async () => { const view = await app.query(ServiceOperation.TaskGet, request.principal, { task_id: id });
+          throw new Error(JSON.stringify(view)); })]);
+      const before = env.writer.readTask(id)!.value, device = env.writer.readDevice(env.input.device.entity_id)!.value;
+      const request_id = randomUUID(), pause_id = before.pause!.pause_id;
+      const receipt = { service_instance_id: request.service_instance_id, expected_task_version: before.task_version, expected_plan_revision: before.plan_revision, pause_id };
+      const disposition = { action_id: before.action_ids[0], authorization_source: "现场操作员", expected_device_state_version: device.device_state_version,
+        syringe_volume_ml: 0, syringe_position_steps: 0, note: "已现场清空针筒" };
+      expect(device.resources.SYRINGE.position.value).toBe(77);
+      const post = (payload: object, token = "b") => server.inject({ method: "POST", url: `/v1/tasks/${id}/resume`, headers: { authorization: `Bearer ${token.repeat(43)}` },
+        payload: { ...receipt, residue_disposition: disposition, request_id, ...payload } });
+      expect(await app.query(ServiceOperation.TaskGet, request.principal, { task_id: id })).toMatchObject({ data: { allowed_operations: expect.arrayContaining(["resume"]) } });
+      expect((await post({}, "c")).statusCode).toBe(403);
+      for (const patch of [{ pause_id: randomUUID() }, { residue_disposition: { ...disposition, action_id: randomUUID() } },
+        { residue_disposition: { ...disposition, expected_device_state_version: device.device_state_version + 1 } },
+        { residue_disposition: { ...disposition, authorization_source: " " } }, { residue_disposition: { ...disposition, syringe_position_steps: 1 } }]) {
+        const rejected = await post({ ...patch, request_id: randomUUID() });
+        expect(rejected.json()).toMatchObject({ request_registered: false, error: expect.any(Object) });
+      }
+      expect(env.writer.readTask(id)!.value).toEqual(before);
+      const resumed = await post({});
+      expect(resumed.json()).toMatchObject({ data: { result: { status: TaskStatus.Running } } });
+      expect((await post({})).json()).toEqual(resumed.json());
+      await app.drain(); await env.pauseHeartbeat();
+      const [record] = lifecycle(env, id, DropwiseLifecycleOperation.DisposeResidue);
+      expect(record).toMatchObject({ event_id: record.payload.commit_id, correlation: { purpose: ClientPurpose.Mcp, request_id, task_id: id, action_id: disposition.action_id },
+        payload: { disposition, pause_id, input_event_ids: [expect.any(String)], changes: [{ replacement: { value: { budgets: before.budgets, progress: { delivered_steps: "23", clean_progress: { node_id: pause_id, stage: CleanStage.Inspect } } } } },
+          { replacement: { value: { liquid_path: { syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } }, evidence_ids: [record.event_id] } } } } }] } });
+      expect(lifecycle(env, id, DropwiseLifecycleOperation.DisposeResidue)).toHaveLength(1);
+      expect(lifecycle(env, id, DropwiseLifecycleOperation.Complete)).toHaveLength(1);
+      expect(env.writer.readTask(id)?.value).toMatchObject({ action_index: 1, status: TaskStatus.Succeeded, budgets: before.budgets, progress: { action: ActionType.Wait } });
+      replay(env, id);
+    } finally { shutdown.abort(); await app.drain(); await server.close(); await env.close(); }
   });
 
   it("等待支持查询、去重和跨用途名额，提前醒来只等原期限余下1ms并复用实例", async () => {

@@ -41,9 +41,10 @@ describe("CLI 参数消费与拒绝顺序", () => {
     expect(console.log).toHaveBeenLastCalledWith(JSON.stringify({ kind: "failure", code: "UNSUPPORTED_MODE" }));
     expect(createLocalServiceClient).not.toHaveBeenCalled();
   });
-  it("余液处置从恢复命令传入当前任务的管理请求", async () => {
+  it.each([{ endpoint_event_id: "44444444-4444-4444-8444-444444444444" },
+    { action_id: "44444444-4444-4444-8444-444444444444", authorization_source: "现场操作员" }])("余液处置从恢复命令传入当前任务的管理请求 %j", async identity => {
     const task_id = "22222222-2222-4222-8222-222222222222", pause_id = "33333333-3333-4333-8333-333333333333";
-    const residue_disposition = { endpoint_event_id: "44444444-4444-4444-8444-444444444444", expected_device_state_version: 12,
+    const residue_disposition = { ...identity, expected_device_state_version: 12,
       syringe_volume_ml: 0, syringe_position_steps: 0, note: "已现场清空" };
     expect(await runCli(["task", "resume", "--runtime=.", "--service-instance-id=11111111-1111-4111-8111-111111111111",
       "--task-id", task_id, "--expected-task-version=3", "--expected-plan-revision=1", "--pause-id", pause_id,
