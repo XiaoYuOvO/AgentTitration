@@ -1,4 +1,4 @@
-import { EntityKind } from "../../../../contracts/src/common.js";
+import { ClientPurpose, EntityKind } from "../../../../contracts/src/common.js";
 import type { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -18,7 +18,8 @@ export function controlTask(entities: ReadonlyMap<string, SimulationBusinessEnti
 export function managementIdentity(task: SimulationTaskEntity, draft: Control, unit: { unit_id: string } | null): boolean {
   const { purpose, session_id, request_id, operation_id } = draft.correlation;
   const action_id = task.value.action_ids[task.value.action_index];
-  return Boolean(purpose && session_id && request_id && action_id) && sameValue(draft.correlation,
+  if (purpose !== ClientPurpose.Management && purpose !== ClientPurpose.Mcp) return false;
+  return Boolean(session_id && request_id && action_id) && sameValue(draft.correlation,
     { purpose, session_id, request_id, operation_id, task_id: task.entity_id, action_id, ...(unit && { unit_id: unit.unit_id }) });
 }
 

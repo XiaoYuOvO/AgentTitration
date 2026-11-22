@@ -10,7 +10,7 @@ import { ClientPurpose } from "../../../contracts/src/common.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/device-results.js";
 import { DropwiseLifecycleOperation } from "../../../contracts/src/dropwise-lifecycle-commit.js";
-import { ObservationKind, WriteOutcome } from "../../../contracts/src/journal.js";
+import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -18,10 +18,12 @@ import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
+import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { PumpContextErrorCode } from "../../src/application/actions/water-pump-context.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceDropwiseTaskCode } from "../../src/application/service-task-drivers.js";
 import { DropwiseDriver } from "../../src/application/tasks/transfer/dropwise-driver.js";
+import { prepareDropwiseBoundaryControl } from "../../src/application/tasks/transfer/dropwise-clean-task-control.js";
 import { DropwiseExecutionCode } from "../../src/application/tasks/transfer/dropwise-execution.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -49,6 +51,23 @@ function replay(env: Runtime, task_id: string) {
   for (const inventory of env.input.inventories) expect(reader.readInventory(inventory.entity_id)).toEqual(env.writer.readInventory(inventory.entity_id));
 }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
+async function checkPausedControls(env: Runtime, task_id: string) {
+  const task = env.writer.readTask(task_id)!, reader = new SimulationJournalReplay(2);
+  for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) reader.consumeLine(Buffer.from(line + "\n"), env.segment);
+  const boundary = reader.status().last_verified_boundary!;
+  for (const [purpose, kind] of [[ClientPurpose.Management, TaskCommitOperation.Resume], [ClientPurpose.Vision, TaskCommitOperation.Cancel]] as const) {
+    const draft = prepareDropwiseBoundaryControl(task, { kind, expected_task_version: task.value.task_version },
+      { correlation: { purpose, session_id: randomUUID(), request_id: randomUUID(), operation_id: randomUUID() }, commit_id: randomUUID(), now_ms: env.current() });
+    expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Rejected);
+    const { event_type, correlation, payload, ...fields } = draft;
+    const entry = env.codec.encode({ event_type, correlation, payload: { ...payload, ...fields } }, {
+      record_seq: boundary.record_seq + 1, prev_record_hash: boundary.record_hash, event_id: draft.commit_id,
+      service_instance_id: env.options.service_instance_id, segment_id: env.segment, recorded_at: task.value.updated_at });
+    expect(() => reader.consumeLine(entry.bytes, env.segment)).toThrow();
+    expect(reader.status().last_verified_boundary).toEqual(boundary);
+  }
+  expect(env.writer.readTask(task_id)).toEqual(task);
+}
 async function fixedResult(app: ServiceApplication, request: ReturnType<Runtime["request"]>, accepted: Awaited<ReturnType<ServiceApplication["submit"]>>) {
   expect(await app.query(ServiceOperation.RequestGet, request.principal, { purpose: request.principal.purpose, request_id: request.request_id }))
     .toMatchObject({ data: accepted.status === AdmissionStatus.Rejected ? undefined : accepted.record });
@@ -111,6 +130,7 @@ describe("单滴加服务受理与后台继续", { timeout: 180000 }, () => {
         app.drain().then(async () => { const view = await app.query(ServiceOperation.TaskGet, request.principal, { task_id: id });
           throw new Error(JSON.stringify(view)); })]);
       const before = env.writer.readTask(id)!.value, device = env.writer.readDevice(env.input.device.entity_id)!.value;
+      await checkPausedControls(env, id);
       const request_id = randomUUID(), pause_id = before.pause!.pause_id;
       const receipt = { service_instance_id: request.service_instance_id, expected_task_version: before.task_version, expected_plan_revision: before.plan_revision, pause_id };
       const disposition = { action_id: before.action_ids[0], authorization_source: "现场操作员", expected_device_state_version: device.device_state_version,

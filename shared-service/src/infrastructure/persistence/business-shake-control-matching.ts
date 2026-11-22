@@ -6,6 +6,7 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { shakeBoundary } from "../../application/tasks/actions/shake-task-control.js";
+import { boundaryResumeReady } from "../../application/tasks/core/boundary-resume.js";
 import { startupBoundary } from "../../application/tasks/actions/startup-task-control.js";
 import { standaloneCleanBoundary } from "../../application/tasks/cleaning/standalone-clean-task-control.js";
 import { manualBoundaryPause, type DeviceBoundary } from "../../application/tasks/core/device-boundary-task-control.js";
@@ -57,7 +58,13 @@ export function deviceBoundaryControlMatches(entities: ReadonlyMap<string, Simul
   if (task?.entity_kind !== EntityKind.Task) return true;
   const action = task.value.plan.move_list[task.value.action_index], scope = action && boundaries.get(action.action);
   if (!scope) return true;
-  if (task.value.cancel_intent || task.value.finished_at !== null) return false;
-  if (task.value.inflight_unit !== null && !hasTaskUnitRegistration(facts, task)) return false;
+  if (!controlAvailable(task, facts)) return false;
+  if (draft.payload.operation === TaskCommitOperation.Resume && !boundaryResumeReady(task, () =>
+    [...entities.values()].find(entity => entity.entity_kind === EntityKind.Device)?.value)) return false;
   return controlOutcome(task, draft, scope);
+}
+
+function controlAvailable(task: SimulationTaskEntity, facts: ReadonlyMap<string, DurableFact>): boolean {
+  return !task.value.cancel_intent && task.value.finished_at === null
+    && (task.value.inflight_unit === null || hasTaskUnitRegistration(facts, task));
 }

@@ -6,7 +6,7 @@ import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../con
 import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
+import { TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { residueDispositionAvailable } from "./tasks/titration/dispose-titration-residue.js";
 import { titrationResumeState } from "./actions/titration-resume-state.js";
 import type { ApiError, Principal, RequestContext } from "../../../contracts/src/runtime.js";
@@ -25,7 +25,7 @@ import { cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl
 import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/transfer/add-clean-task-control.js";
 import { dropwiseDispositionAvailable } from "./tasks/transfer/dispose-dropwise-residue.js";
 import { dropwiseResiduePause, dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/transfer/dropwise-clean-task-control.js";
-import { startupMayResume } from "./actions/startup-preparation.js";
+import { boundaryResumeReady } from "./tasks/core/boundary-resume.js";
 import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/actions/startup-task-control.js";
 import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
@@ -495,7 +495,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     const action = task.value.plan.move_list[task.value.action_index]?.action;
     if (action === ActionType.Uv) return this.prepareUvControl(task, kind, input.expected_task_version, correlation, nextId);
-    if (kind === TaskCommitOperation.Resume && !this.boundaryResumeReady(task)) return null;
+    if (kind === TaskCommitOperation.Resume && !boundaryResumeReady(task, () => this.options.context(task).device.value)) return null;
     if (hasDeviceBoundaryControl(action)) {
       const boundary = deviceBoundaryControls[action], unit = boundary.unit(task);
       if (unit ? !this.options.hasTaskUnitRegistration?.(task)
@@ -512,13 +512,6 @@ export class ServiceApplication implements ServiceApplicationPort {
       };
     }
     return action === ActionType.Titrate ? this.prepareTitrationControl(task, kind, input.expected_task_version, correlation, nextId) : null;
-  }
-  private boundaryResumeReady(task: SimulationTaskEntity): boolean {
-    if (task.value.progress?.action === ActionType.Start && task.value.pause?.reason === PauseReason.DeviceNotReady)
-      return startupMayResume(task, this.options.context(task).device.value);
-    if (!dropwiseResiduePause(task)) return true;
-    const { liquid_path, unresolved_effects } = this.options.context(task).device.value;
-    return unresolved_effects.length === 0 && liquid_path.syringe_contents.value?.volume_nl.numerator === "0";
   }
   private prepareTitrationControl(task: SimulationTaskEntity, kind: TaskControlOperation,
     expected_task_version: number, correlation: Correlation & { operation_id: string }, nextId: () => string) {
