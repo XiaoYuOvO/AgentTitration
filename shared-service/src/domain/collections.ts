@@ -18,6 +18,17 @@ export function sameValue(left: unknown, right: unknown): boolean {
     && keys.every((key) => Object.hasOwn(right, key) && sameValue(Reflect.get(left, key), Reflect.get(right, key)));
 }
 
+export function sameFieldsExcept<T extends object>(before: T, after: T, changed: readonly (keyof T)[]): boolean {
+  const keys = (value: T) => (Object.keys(value) as (keyof T)[]).filter(key => !changed.includes(key));
+  const previous = keys(before);
+  return previous.length === keys(after).length && previous.every(key => Object.hasOwn(after, key) && sameValue(before[key], after[key]));
+}
+
+export function matchesFieldChanges<T extends object>(before: T, after: T, changes: Partial<T>): boolean {
+  const fields = Object.keys(changes) as (keyof T)[];
+  return fields.every(field => Object.hasOwn(after, field) && sameValue(after[field], changes[field])) && sameFieldsExcept(before, after, fields);
+}
+
 export function immutableCopy<T>(value: T): T {
   const copied = structuredClone(value);
   function freeze(input: unknown): void {

@@ -17,7 +17,7 @@ import { StateCertainty, PhysicalUnknownReason } from "../../../../../contracts/
 import { EffectCommitPhase, singleMemberSettlementKey } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationEntityChange } from "../../../../../contracts/src/simulation-commit.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
-import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
+import type { SimulationDevice, SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulation-task.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
@@ -50,7 +50,7 @@ function readyDevice(device: SimulationDeviceEntity, preparation: boolean): Simu
     && current.unresolved_effects.length === 0, StartupArmErrorCode.PreconditionFailed);
   return immutableCopy(device);
 }
-export function reservedStartupDevice(device: SimulationDeviceEntity, command: StartupPreparationCommand): SimulationDeviceEntity {
+export function reservedStartupDeviceChanges(device: SimulationDeviceEntity, command: StartupPreparationCommand): Partial<SimulationDevice> {
   const armed = device.value.armed, version = next(device.value.device_state_version); check(armed.knowledge === StateCertainty.Known);
   const z = device.value.resources.Z;
   const home = command.operation === NativeOperation.Home ? { platform_version: null, resources: { ...device.value.resources, Z: { ...z,
@@ -58,10 +58,10 @@ export function reservedStartupDevice(device: SimulationDeviceEntity, command: S
     position: z.position.knowledge === StateCertainty.Known ? reservePhysical(z.position, version) : z.position,
     board_position: z.board_position.knowledge === StateCertainty.Known ? reservePhysical(z.board_position, version) : z.board_position,
     stopped: z.stopped.knowledge === StateCertainty.Known ? reservePhysical(z.stopped, version) : z.stopped } } } : {};
-  return { ...device, version: next(device.version), value: { ...device.value, ...home, device_state_version: version, protocol_state_version: null, mode: null,
+  return { ...home, device_state_version: version, protocol_state_version: null, mode: null,
     armed: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: version,
       unknown_reason: PhysicalUnknownReason.OperationUnknown, candidate: { value: armed.value, basis: armed.basis,
-        evidence_ids: armed.evidence_ids, device_state_version: armed.device_state_version } } } };
+        evidence_ids: armed.evidence_ids, device_state_version: armed.device_state_version } } };
 }
 function unit(context: StartupTaskContext, device: SimulationDeviceEntity, input: StartupArmInput): ArmUnit {
   const identity = input.execution_identity;
@@ -114,17 +114,16 @@ function startupObservation(command: StartupPreparationCommand, saved: SavedStar
   check(checked.valid && saved.receipt.event_id === event_id, StartupArmErrorCode.InvalidFact);
   return { evidence: checked.value, fact };
 }
-export function settledStartupDevice(before: SimulationDeviceEntity, current: SimulationDeviceEntity, unit: ArmUnit,
+export function settledStartupDeviceChanges(before: SimulationDeviceEntity, current: SimulationDeviceEntity, unit: ArmUnit,
   binding: StartupArmDispatchBinding, saved: SavedStartupArmObservation, commit_id: string) {
-  const baseline = { ...before, version: current.version, value: { ...before.value, device_state_version: current.value.device_state_version } };
   const { evidence, fact } = startupObservation(unit.command, saved);
   check(binding.unit_id === unit.unit_id && binding.operation_id === unit.operation_id
-    && binding.communication_generation === baseline.value.communication_generation, StartupArmErrorCode.InvalidIdentity);
+    && binding.communication_generation === before.value.communication_generation, StartupArmErrorCode.InvalidIdentity);
   check(fact.operation_id === binding.operation_id && fact.originating_service_instance_id === binding.service_instance_id
     && fact.originating_communication_generation === binding.communication_generation && fact.observed_communication_generation === binding.communication_generation
     && fact.pico_request_id === binding.pico_request_id, StartupArmErrorCode.InvalidFact);
-  check(deviceStateCommandMatches(unit.command, evidence.fact.observation, baseline.value), StartupArmErrorCode.InvalidFact);
-  return observedDeviceState({ device: baseline, evidence, commit_id }).replacement;
+  check(deviceStateCommandMatches(unit.command, evidence.fact.observation, before.value), StartupArmErrorCode.InvalidFact);
+  return observedDeviceState({ device: before, evidence, commit_id }, current).changes;
 }
 export class StartupArmReservation {
   get resources() { return startupArmResources(this.unit.command); }
@@ -133,15 +132,17 @@ export class StartupArmReservation {
   static create(input: StartupArmInput, fixed?: ValidatedTaskDefinition): StartupArmReservation {
     const { context, device, execution, pending } = startupArmIntent(input, fixed);
     const before = immutableCopy({ task: context.task, device });
+    const reservedDevice = { ...device, version: next(device.version), value: { ...device.value, ...reservedStartupDeviceChanges(device, execution.command) } };
     return new StartupArmReservation(before, execution, transition(!!input.preparation, EffectCommitPhase.Reserve, execution, before,
-      updatedTask(context.running, pending, execution, context.now), reservedStartupDevice(device, execution.command), []));
+      updatedTask(context.running, pending, execution, context.now), reservedDevice, []));
   }
   settle(current: StartupInspectionInput, binding: StartupArmDispatchBinding, saved: SavedStartupArmObservation, commit_id: string): StartupArmTransition {
     const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
     check(status !== null && matchesPublishedEntity(current.device, this.reservation.changes[1].replacement));
     const now = startupTaskTimestamp(current.task, current.now_ms); check(validId(commit_id).valid, StartupArmErrorCode.InvalidIdentity);
     const event_id = saved.fact.event_id;
-    const device = settledStartupDevice(this.before.device, current.device, this.unit, binding, saved, commit_id);
+    const changes = settledStartupDeviceChanges(this.before.device, current.device, this.unit, binding, saved, commit_id);
+    const device = { ...this.before.device, version: next(current.device.version), value: { ...this.before.device.value, ...changes } };
     const updated = updatedTask(current.task, this.unit.next_progress, null, now);
     const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? now : null } };
     return transition(this.reservation.preparation, EffectCommitPhase.Settle, this.unit, current, task, device, [event_id]);

@@ -8,7 +8,7 @@ import type { SimulationBusinessEntity } from "../../../../contracts/src/simulat
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { deviceStateCommandMatches } from "../../application/device/prepare-device-state.js";
 import { deviceObservationProjection } from "../../application/device/prepare-device-state-operation.js";
-import { sameValue } from "../../domain/collections.js";
+import { matchesFieldChanges, sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 
 const validateEvidence = createValidator(DeviceStateEvidenceSchema);
@@ -42,8 +42,8 @@ function observedEvidence(fact: DurableFact, draft: DeviceStateDraft): DeviceSta
   return sameValue(draft.correlation, { operation_id, communication_generation: observed_communication_generation, pico_request_id }) ? evidence.value : null;
 }
 function projectedStateMatches(device: SimulationDeviceEntity, evidence: DeviceStateEvidence, draft: DeviceStateDraft): boolean {
-  const projected = deviceObservationProjection(draft.payload.operation, { device, evidence, commit_id: draft.commit_id });
-  return draft.payload.resource === projected.resource && sameValue(draft.changes[0].replacement.value, projected.replacement.value);
+  const { changes, resource } = deviceObservationProjection(draft.payload.operation, { device, evidence, commit_id: draft.commit_id });
+  return draft.payload.resource === resource && matchesFieldChanges(device.value, draft.changes[0].replacement.value, changes);
 }
 function observedFact(facts: ReadonlyMap<string, DurableFact>, draft: DeviceStateDraft) {
   const fact = facts.get(draft.input_event_ids[0]);

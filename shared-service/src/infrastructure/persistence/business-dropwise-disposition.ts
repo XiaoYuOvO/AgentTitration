@@ -3,7 +3,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationBusinessDraft } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
-import { clearedResidueDevice } from "../../application/tasks/core/residue-device.js";
+import { clearedResidueMatches } from "./cleared-residue-matching.js";
 import { intakeDependencyVersions } from "../../application/actions/water-transfer-dependencies.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { confirmDropwiseDisposition } from "../../application/tasks/transfer/dispose-dropwise-residue.js";
@@ -35,7 +35,7 @@ export function dropwiseDispositionMatches(task: SimulationTaskEntity | null, de
     const current = draft.changes[0].replacement, updatedDevice = draft.changes[1].replacement;
     if (!sameValue(input_event_ids, draft.input_event_ids) || draft.settlement_keys[0] !== `dropwise/residue/${payload.pause_id}/dispose`) return false;
     return resumedTaskMatches(task, current, updatedDevice, progress, payload.now_ms)
-      && sameValue(updatedDevice, clearedResidueDevice(device, draft.commit_id, next));
+      && clearedResidueMatches(device, updatedDevice, draft.commit_id);
   }
   catch (error) { if (error instanceof DropwiseIntakeError) return false; throw error; }
 }

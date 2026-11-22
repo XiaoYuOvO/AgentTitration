@@ -2,9 +2,9 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { verifiedDispositionProgress } from "../../application/tasks/titration/dispose-titration-residue.js";
 import { DeliveredPostCleanCycleContext } from "../../application/tasks/cleaning/delivered-post-clean-cycle-context.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
-import { clearedResidueDevice } from "../../application/tasks/core/residue-device.js";
+import { clearedResidueMatches } from "./cleared-residue-matching.js";
 import { intakeDependencyVersions } from "../../application/actions/water-transfer-dependencies.js";
-import { TitrationIntakeError, nextTitrationIntakeVersion } from "../../application/tasks/titration/titration-intake-context.js";
+import { TitrationIntakeError } from "../../application/tasks/titration/titration-intake-context.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
 import { TitrationVisionError } from "../../application/actions/titration-vision-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
@@ -189,7 +189,7 @@ class DispositionMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOpe
     const cleared = draft.changes[1].replacement, event = endpoint.receipt.event_id;
     const inputs = payload.verified_device_state_version === payload.disposition.expected_device_state_version ? [event] : [event, device.value.resources.SYRINGE.position.evidence_ids[0]];
     return sameValue(draft.input_event_ids, inputs) && sameValue(draft.settlement_keys, [`titration/residue/${event}/dispose`])
-      && sameValue(cleared, clearedResidueDevice(device, draft.commit_id, nextTitrationIntakeVersion))
+      && clearedResidueMatches(device, cleared, draft.commit_id)
       && matchesTitrationStep(task, draft.changes[0].replacement, payload.now_ms,
         { stage: TitrationStage.PostClean, dependency_versions: intakeDependencyVersions(cleared, progress.dependency_versions.sources) }, TaskStatus.Running, null);
   }

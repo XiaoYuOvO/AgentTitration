@@ -15,9 +15,11 @@ class PumpStopPreparer extends DeviceStatePreparer {
   override project(input: DeviceStatePreparation) {
     const checked = validatePumpStop(input.evidence.fact.observation);
     if (!checked.valid) throw new DeviceStatePreparationError("Confirmed idle HALT evidence required.");
-    const { replacement: device } = observedDeviceState(input), stopped = device.value.resources.UV.stopped;
-    return { resource: DeviceResource.System as const, replacement: { ...device, value: { ...device.value, resources: { ...device.value.resources,
-      SYRINGE: { ...device.value.resources.SYRINGE, stopped }, WATER: { ...device.value.resources.WATER, stopped } } } } };
+    const { changes } = observedDeviceState(input), { resources } = changes;
+    if (!resources) throw new DeviceStatePreparationError("HALT observation must update UV stop evidence.");
+    const stopped = resources.UV.stopped;
+    return { resource: DeviceResource.System as const, changes: { ...changes, resources: { ...resources,
+      SYRINGE: { ...resources.SYRINGE, stopped }, WATER: { ...resources.WATER, stopped } } } };
   }
 }
 const preparers: Readonly<Record<DeviceStateOperation, DeviceStatePreparer>> = Object.freeze({
@@ -27,5 +29,5 @@ export function deviceObservationProjection(operation: DeviceStateOperation, inp
   return preparers[operation].project(input);
 }
 export function prepareDeviceStateOperation(operation: DeviceStateOperation, input: DeviceStatePreparation): DeviceStateDraft {
-  return prepareDeviceStateCommit(input, operation, deviceObservationProjection(operation, input));
+  return prepareDeviceStateCommit(input, operation, fixed => deviceObservationProjection(operation, fixed));
 }
