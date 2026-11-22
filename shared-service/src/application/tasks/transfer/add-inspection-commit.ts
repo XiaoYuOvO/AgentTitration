@@ -1,3 +1,4 @@
+import { inspectionTimestamp, requireInspectionStart } from "../core/task-inspection-state.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import { AddInspectionDraftSchema, AddLifecycleOperation } from "../../../../../contracts/src/add-lifecycle-commit.js";
 import type { AddInspectionDraft } from "../../../../../contracts/src/add-lifecycle-commit.js";
@@ -23,11 +24,6 @@ export type AddInspectionCommitIdentity = Readonly<{ commit_id: string; operatio
 function check(condition: boolean): asserts condition { if (!condition) throw new AddInspectionError(); }
 const next = versionIncrement(check);
 const validCommit = createValidator(AddInspectionDraftSchema);
-function timestamp(task: SimulationTaskEntity, now_ms: number): string {
-  const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at;
-  const now = new Date(now_ms); check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
-  check(started === null || (created <= Date.parse(started) && Date.parse(started) <= updated)); return now.toISOString();
-}
 function checkBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): void {
   const value = task.value, action = definition.plan.move_list[value.action_index], calibration = definition.snapshot.calibrations.SYRINGE;
   check(action?.action === ActionType.Add && value.budgets.every(budget => budget.reserved_steps === "0"));
@@ -37,10 +33,7 @@ function checkBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefini
 }
 function runningTask(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent_node_id: string, now: string): SimulationTaskEntity {
   const value = task.value;
-  check(value.status === TaskStatus.Accepted || value.status === TaskStatus.Running);
-  check(value.pause === null && value.inflight_unit === null && !value.cancel_intent && value.finished_at === null);
-  if (value.status === TaskStatus.Accepted) check(value.action_index === 0 && value.started_at === null && value.progress === null);
-  else check(value.started_at !== null);
+  requireInspectionStart(value, check);
   const progress = initialAddProgress(definition, value.action_index, parent_node_id);
   check(value.progress === null || sameValue(value.progress, progress));
   return { ...task, value: { ...value, status: TaskStatus.Running, started_at: value.started_at ?? now, progress } };
@@ -53,7 +46,7 @@ function pause(decision: Extract<AddInspectionDecision, { kind: ActionDecisionKi
 export function prepareAddInspectionCommit(input: AddInspectionCommitInput, identity: AddInspectionCommitIdentity): AddInspectionDraft {
   const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
   const task = definition.current(input.task); check(task !== undefined); checkBudget(task, definition);
-  const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity.parent_node_id, now);
+  const now = inspectionTimestamp(task, input.now_ms, check), running = runningTask(task, definition, identity.parent_node_id, now);
   const decision = inspectAdd({ task: running, device: input.device }, identity.clean_node_id, definition);
   const paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;

@@ -1,3 +1,4 @@
+import { inspectionTimestamp, requireInspectionStart } from "../core/task-inspection-state.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import { TitrationInspectionDraftSchema, TitrationLifecycleOperation } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import type { TitrationInspectionDraft } from "../../../../../contracts/src/titration-lifecycle-commit.js";
@@ -23,17 +24,9 @@ export type TitrationInspectionCommitIdentity = Readonly<{
 function check(condition: boolean): asserts condition { if (!condition) throw new TitrationInspectionError(); }
 const next = versionIncrement(check);
 const validCommit = createValidator(TitrationInspectionDraftSchema);
-function timestamp(task: SimulationTaskEntity, now_ms: number): string {
-  const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
-  check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
-  check(started === null || (created <= Date.parse(started) && Date.parse(started) <= updated)); return now.toISOString();
-}
 function runningTask(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, identity: TitrationInspectionCommitIdentity, now: string): SimulationTaskEntity {
   const value = task.value;
-  check(value.status === TaskStatus.Accepted || value.status === TaskStatus.Running);
-  check(value.pause === null && value.inflight_unit === null && !value.cancel_intent && value.finished_at === null);
-  if (value.status === TaskStatus.Accepted) check(value.action_index === 0 && value.started_at === null && value.progress === null);
-  else check(value.started_at !== null);
+  requireInspectionStart(value, check);
   const progress = initialTitrationProgress(definition, { action_id: definition.action_ids[value.action_index]!, action_index: value.action_index,
     node_id: identity.parent_node_id, vision_session_id: identity.vision_session_id }, value.plan_revision);
   check(value.progress === null || sameValue(value.progress, progress));
@@ -47,7 +40,7 @@ function pause(decision: Extract<TitrationInspectionDecision, { kind: ActionDeci
 export function prepareTitrationInspectionCommit(input: TitrationInspectionCommitInput, identity: TitrationInspectionCommitIdentity): TitrationInspectionDraft {
   const captured = ValidatedTaskDefinition.capture(input.task); check(captured !== undefined);
   const { definition, task } = captured;
-  const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity, now);
+  const now = inspectionTimestamp(task, input.now_ms, check), running = runningTask(task, definition, identity, now);
   const decision = inspectTitration({ task: running, device: input.device }, definition), paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validCommit({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,

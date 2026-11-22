@@ -1,3 +1,4 @@
+import { inspectionTimestamp } from "../core/task-inspection-state.js";
 import type { ActiveStartupProgress } from "../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
@@ -9,9 +10,7 @@ import type { StartupInspectionInput } from "../../actions/startup-inspection-co
 
 export const nextStartupVersion = versionIncrement(check);
 export function startupTaskTimestamp(task: SimulationTaskEntity, now_ms: number): string {
-  const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
-  check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
-  check(started === null || (created <= Date.parse(started) && Date.parse(started) <= updated)); return now.toISOString();
+  return inspectionTimestamp(task, now_ms, check);
 }
 function runningTask(task: SimulationTaskEntity, progress: ActiveStartupProgress, now: string): SimulationTaskEntity {
   const value = task.value;

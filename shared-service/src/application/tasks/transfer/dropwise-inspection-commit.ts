@@ -1,3 +1,4 @@
+import { inspectionTimestamp, requireInspectionStart } from "../core/task-inspection-state.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import { DropwiseInspectionDraftSchema, DropwiseLifecycleOperation } from "../../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { DropwiseInspectionDraft } from "../../../../../contracts/src/dropwise-lifecycle-commit.js";
@@ -21,17 +22,9 @@ export type DropwiseInspectionCommitIdentity = Readonly<{ commit_id: string; ope
 function check(condition: boolean): asserts condition { if (!condition) throw new DropwiseInspectionError(); }
 const next = versionIncrement(check);
 const validCommit = createValidator(DropwiseInspectionDraftSchema);
-function timestamp(task: SimulationTaskEntity, now_ms: number): string {
-  const created = Date.parse(task.value.created_at), updated = Date.parse(task.value.updated_at), started = task.value.started_at, now = new Date(now_ms);
-  check(Number.isSafeInteger(now_ms) && Number.isFinite(now.getTime()) && created <= updated && updated <= now_ms);
-  check(started === null || (created <= Date.parse(started) && Date.parse(started) <= updated)); return now.toISOString();
-}
 function runningTask(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, parent_node_id: string, now: string): SimulationTaskEntity {
   const value = task.value;
-  check(value.status === TaskStatus.Accepted || value.status === TaskStatus.Running);
-  check(value.pause === null && value.inflight_unit === null && !value.cancel_intent && value.finished_at === null);
-  if (value.status === TaskStatus.Accepted) check(value.action_index === 0 && value.started_at === null && value.progress === null);
-  else check(value.started_at !== null);
+  requireInspectionStart(value, check);
   const progress = initialDropwiseProgress(definition, value.action_index, parent_node_id);
   check(value.progress === null || sameValue(value.progress, progress));
   return { ...task, value: { ...value, status: TaskStatus.Running, started_at: value.started_at ?? now, progress } };
@@ -44,7 +37,7 @@ function pause(decision: Extract<DropwiseInspectionDecision, { kind: ActionDecis
 export function prepareDropwiseInspectionCommit(input: DropwiseInspectionCommitInput, identity: DropwiseInspectionCommitIdentity): DropwiseInspectionDraft {
   const definition = ValidatedTaskDefinition.create(input.task); check(definition !== undefined);
   const task = definition.current(input.task); check(task !== undefined);
-  const now = timestamp(task, input.now_ms), running = runningTask(task, definition, identity.parent_node_id, now);
+  const now = inspectionTimestamp(task, input.now_ms, check), running = runningTask(task, definition, identity.parent_node_id, now);
   const decision = inspectDropwise({ task: running, device: input.device }, definition), paused = decision.kind === ActionDecisionKind.Pause ? pause(decision, identity.pause_id) : null;
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, member_index: _member, ...trace } = identity.correlation;
   const checked = validCommit({ event_type: JournalEventType.DropwiseLifecycleCommitted, commit_id: identity.commit_id,
