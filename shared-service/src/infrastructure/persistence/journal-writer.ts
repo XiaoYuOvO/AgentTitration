@@ -97,7 +97,7 @@ export type JournalWriterOptions = Readonly<{
   recorded_at?: () => string;
   generation?: PublicationGeneration;
   retention?: Readonly<{ days: number; withLogRead<T>(operation: () => Promise<T>): Promise<T>; archived(id: string): readonly TaskLogEntry[]; retryCleanup(): Promise<void>;
-    compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[]): Promise<JournalTarget & {
+    compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: ReturnType<BusinessCommitState["checkpoint"]>): Promise<JournalTarget & {
       generation: PublicationGeneration; state: ReturnType<BusinessCommitState["checkpoint"]> }> }>;
   rollover?: JournalRollover;
 }>;
@@ -198,7 +198,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
         const expired = this.business.expiredTasks(now - retention.days * 86400000);
         if (expired.length) {
           const previous_segment_id = this.target.segment_id;
-          const next = await retention.compact({ ...this.target, boundary: this.boundary, offset: this.offset }, expired);
+          const next = await retention.compact({ ...this.target, boundary: this.boundary, offset: this.offset }, expired, this.business.checkpoint(expired));
           const business = new BusinessCommitState(); business.restore(next.state);
           this.business = business; this.target = { handle: next.handle, segment_id: next.segment_id, generation: next.generation }; this.offset = 0;
           const result = await this.appendAt({ event_type: JournalEventType.SegmentPublished, correlation: {},

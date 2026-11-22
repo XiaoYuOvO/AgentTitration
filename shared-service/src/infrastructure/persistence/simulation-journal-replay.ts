@@ -1,6 +1,5 @@
-import type { PrunedTaskView } from "../../../../contracts/src/service-requests.js";
-import { archiveRecord, retainArchive } from "./retention-archive.js";
-import type { ArchivedRecord } from "./retention-archive.js";
+import type { RetainedJournalHistory } from "./retention-archive.js";
+import type { RetentionBaseline } from "./retention-baseline.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { WriteStatus } from "../../../../contracts/src/journal.js";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
@@ -163,20 +162,14 @@ export class SimulationJournalReplay {
   #claimed = false;
   readonly #segments = new Set<string>();
 
-  private archived: ArchivedRecord[] = [];
-  expiredTasks(cutoff: number) { return this.#business.expiredTasks(cutoff); }
-  retentionState(expired: readonly PrunedTaskView[]) {
-    if (!this.#boundary || this.#failure || this.#isolation.pending) throw new Error("Retention needs a verified durable boundary.");
-    return { business: this.#business.checkpoint(expired), archive: retainArchive(this.archived, new Set(expired.map(t => t.task_id))),
-      boundary: this.#boundary, segments: [...this.#segments] };
-  }
-  restoreRetention(saved: ReturnType<SimulationJournalReplay["retentionState"]>): void {
+  restoreRetention(saved: RetentionBaseline["state"]): void {
     if (this.#boundary || this.#failure || this.#sealed) throw new Error("Baseline requires an empty replay.");
-    this.#business.restore(saved.business); this.archived = saved.archive;
+    this.#business.restore(saved.business);
+    this.history?.restore(saved.archive, saved.segments);
     for (const id of saved.segments) this.#segments.add(id);
     this.#boundary = Object.freeze({ ...saved.boundary, storage_epoch: this.storage_epoch });
   }
-  constructor(private readonly storage_epoch: number, private readonly archiveExclusions?: ReadonlySet<string>) {
+  constructor(private readonly storage_epoch: number, private readonly history?: RetainedJournalHistory) {
     if (!Number.isSafeInteger(storage_epoch) || storage_epoch < 1 || storage_epoch === Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid recovery storage epoch.");
   }
   configureTailQuarantineEvidence(evidence: readonly TailQuarantineEvidence[]): void {
@@ -211,9 +204,7 @@ export class SimulationJournalReplay {
       const receipt = Object.freeze({ event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash,
         segment_id: record.segment_id, storage_epoch: this.storage_epoch });
       handler.apply(record, { business: this.#business, isolation: this.#isolation, receipt, previous: this.#boundary });
-      if (this.archiveExclusions) {
-        const entry = archiveRecord(record); if (entry) this.archived.push(...retainArchive([entry], this.archiveExclusions));
-      }
+      this.history?.include(record);
       this.#segments.add(record.segment_id);
       this.#boundary = receipt;
       return { ...receipt };

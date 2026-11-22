@@ -2,18 +2,25 @@ import { randomUUID } from "node:crypto";
 import { FileOpenMode, FileStatus, PublicationStatus } from "../../ports/platform.js";
 import { verifyActiveJournal } from "../persistence/verify-active-journal.js";
 import { CandidatePreparationStatus } from "../persistence/candidate-file.js";
-import type { JournalRollover } from "../persistence/journal-writer.js";
+import type { JournalRollover, JournalRolloverSource } from "../persistence/journal-writer.js";
+import type { RetainedJournalHistory } from "../persistence/retention-archive.js";
 import type { PublishedJournalReader } from "../persistence/published-journal-reader.js";
 import { prepareCompletePublication, publishRecoveryPublication } from "../persistence/tail-publication.js";
 import type { RuntimeRecoveryFiles } from "./runtime-recovery-types.js";
 
-export function runtimeJournalRollover(files: RuntimeRecoveryFiles, reader: PublishedJournalReader): JournalRollover {
-  return async ({ handle, segment_id, generation, boundary, offset }) => {
+export async function verifyRolloverSource(files: RuntimeRecoveryFiles, reader: PublishedJournalReader, history: RetainedJournalHistory, source: JournalRolloverSource) {
+  const { generation, boundary, offset, segment_id } = source;
+  if (!generation) throw new Error("Missing active journal generation.");
+  const summary = await verifyActiveJournal(files, generation.active_segment, boundary, history);
+  if (summary.segment_id !== segment_id || summary.valid_prefix_bytes !== offset || summary.file_sha256 === null) throw new Error("Active journal changed before rollover.");
+  reader.updateActiveSummary(generation.generation_id, summary);
+  return { generation, file: { path: summary.path, byte_length: summary.observed_bytes, sha256: summary.file_sha256 } };
+}
+export function runtimeJournalRollover(files: RuntimeRecoveryFiles, reader: PublishedJournalReader, history: RetainedJournalHistory): JournalRollover {
+  return async source => {
+    const { handle, boundary } = source;
     const epoch = boundary.storage_epoch;
-    if (!generation) throw new Error("Missing active journal generation.");
-    const summary = await verifyActiveJournal(files, generation.active_segment, boundary);
-    if (summary.segment_id !== segment_id || summary.valid_prefix_bytes !== offset) throw new Error("Active journal changed before rollover.");
-    reader.updateActiveSummary(generation.generation_id, summary);
+    await verifyRolloverSource(files, reader, history, source);
     const generation_id = randomUUID(), active_segment_id = randomUUID();
     const prepared = await prepareCompletePublication(reader, files, {
       generation_id, generation_path: `journal/generations/${generation_id}.json`, active_segment_id,

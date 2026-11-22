@@ -7,7 +7,8 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { FileStatus } from "../../ports/platform.js";
 import type { FileResult } from "../../ports/platform.js";
 import { BusinessCommitState } from "./business-commit-state.js";
-import type { SimulationJournalReplay } from "./simulation-journal-replay.js";
+import type { DurableReceipt } from "../../../../contracts/src/journal.js";
+import type { ArchivedRecord } from "./retention-archive.js";
 import { BaselineLineKind, PublicationReadCode, PublicationReadFailure } from "./publication-types.js";
 import type { PublicationGeneration } from "./publication-types.js";
 import type { JournalReadPort } from "./journal-segment-types.js";
@@ -16,7 +17,7 @@ import { withPublicationFile } from "./read-publication-file.js";
 import type { FileReference } from "./file-verification.js";
 import type { SourceEvidence } from "./source-evidence-types.js";
 
-type State = ReturnType<SimulationJournalReplay["retentionState"]>;
+type State = { business: ReturnType<BusinessCommitState["checkpoint"]>; boundary: DurableReceipt; archive: ArchivedRecord[]; segments: string[] };
 export type RetentionBaseline = { state: State; cleanup: FileReference[]; evidence: { source: SourceEvidence; prefix_hash: string }[] };
 type Row = { kind: BaselineLineKind; field: string; value: unknown; boundary?: unknown; schema_version?: number; count?: number; content_sha256?: string };
 function parseRow(line: Buffer, decoder: TextDecoder): Row {

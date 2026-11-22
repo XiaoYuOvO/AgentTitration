@@ -7,14 +7,16 @@ import type { JournalReadPort } from "./journal-segment-types.js";
 import type { PublicationGeneration } from "./publication-types.js";
 import { withPublicationFile } from "./read-publication-file.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
+import type { RetainedJournalHistory } from "./retention-archive.js";
 
-export async function verifyActiveJournal(files: JournalReadPort, active: PublicationGeneration["active_segment"], expected: DurableReceipt) {
+export async function verifyActiveJournal(files: JournalReadPort, active: PublicationGeneration["active_segment"], expected: DurableReceipt, history?: RetainedJournalHistory) {
   const codec = createSimulationJournalCodec();
   let boundary: DurableReceipt | null = null;
   const scanner = new JournalLineScanner({
     consumeLine(line, segment_id) {
       const record = codec.verifyLine(line, boundary ?? { record_seq: active.first_record_seq - 1, record_hash: active.prev_record_hash });
       if (record.segment_id !== segment_id) throw new Error("Active record belongs to another segment.");
+      history?.include(record);
       return boundary = { event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash, segment_id, storage_epoch: expected.storage_epoch };
     },
     status: () => ({ last_verified_boundary: boundary }),

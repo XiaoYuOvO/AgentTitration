@@ -10,6 +10,24 @@ function taskId(change: unknown): string | null {
 }
 export type ArchivedRecord = Readonly<{ owners: readonly string[]; record: RecordData }>;
 
+export class RetainedJournalHistory {
+  private rows: ArchivedRecord[] = [];
+  private segments = new Set<string>();
+
+  restore(rows: readonly ArchivedRecord[], segments: readonly string[]): void {
+    this.rows = [...rows];
+    this.segments = new Set(segments);
+  }
+  include(record: RecordData): void {
+    this.segments.add(record.segment_id);
+    const entry = archiveRecord(record);
+    if (entry) this.rows.push(entry);
+  }
+  retained(expired: ReadonlySet<string>) {
+    return { archive: retainArchive(this.rows, expired), segments: [...this.segments] };
+  }
+}
+
 export function archiveRecord(record: RecordData): ArchivedRecord | null {
   const owners = new Set<string>();
   if (record.correlation.task_id) owners.add(record.correlation.task_id.toLowerCase());

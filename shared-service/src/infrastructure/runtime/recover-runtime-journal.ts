@@ -21,6 +21,7 @@ import { loadRuntimeConfiguration } from "./runtime-configuration.js";
 import type { RuntimeConfiguration } from "./runtime-configuration.js";
 import { prepareRuntimeRecoverySource } from "./runtime-recovery-source.js";
 import { RuntimeJournalRetention } from "./runtime-journal-retention.js";
+import { RetainedJournalHistory } from "../persistence/retention-archive.js";
 import { RuntimeRecoveryCode, RuntimeRecoveryFailure, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
 import type { RuntimeRecoveryFiles, RuntimeRecoveryInput, RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 
@@ -28,6 +29,7 @@ const validateUuid = createValidator(Uuid);
 class RuntimeJournalRecovery {
   private phase = RuntimeRecoveryPhase.Validate;
   private handle: FileHandle | null = null;
+  private readonly history = new RetainedJournalHistory();
   private readonly input: RuntimeRecoveryInput;
   constructor(private readonly files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput) { this.input = { ...input }; }
   async run(): Promise<RuntimeRecoveryResult> {
@@ -44,7 +46,7 @@ class RuntimeJournalRecovery {
       this.phase = RuntimeRecoveryPhase.Publish;
       const published = await publishRecoveryPublication(prepared, this.files, storage_epoch);
       if (published.status !== PublicationStatus.Published) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.PublicationFailed, { publication: published });
-      const retention = new RuntimeJournalRetention(this.files, published.reader);
+      const retention = new RuntimeJournalRetention(this.files, published.reader, this.history);
       const writer = await this.openWriter(prepared.publication, published.reader, configuration.config.persistence.detail_retention_days, retention);
       const projectIds = new Set(writer.readVisionProjects().map(project => project.vision_project_id.toLowerCase()));
       if (configuration.resources.projects.some(project => projectIds.has(project.vision_project_id.toLowerCase()))) {
@@ -61,7 +63,7 @@ class RuntimeJournalRecovery {
   }
   private async prepare(configuration: RuntimeConfiguration): Promise<PreparedRecoveryPublication> {
     this.phase = RuntimeRecoveryPhase.Read;
-    const reader = new PublishedJournalReader(this.files, this.input.storage_epoch), loaded = await reader.read();
+    const reader = new PublishedJournalReader(this.files, this.input.storage_epoch, this.history), loaded = await reader.read();
     if (loaded.status === PublicationReadStatus.Rejected) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ReadFailed, { read_error: loaded.error });
     if (!reader.readDevice(configuration.config.data.simulation_device_id)
       || !configuration.snapshot.sources.every(source => reader.readInventory(source.source_id)?.value.batch_id === source.batch_id)) {

@@ -123,6 +123,24 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     value(await session.close(next.writer.activeHandle()));
   }, 60000);
 
+  it("持锁启动只读取一次历史发布链，到期换代保留另一任务的分页记录", async () => {
+    const first = ready(await recoverRuntimeJournal(session, input()));
+    const expired = await seed(first, Date.now() - 100 * 86400000);
+    const retained = await seed(first, Date.now());
+    value(await session.close(first.writer.activeHandle()));
+    const opened: string[] = [];
+    const observed = files({ open: async path => {
+      opened.push(path);
+      return session.open(path);
+    } });
+    const next = ready(await recoverRuntimeJournal(observed, input()));
+    expect(opened.filter(path => path === "journal/manifest.json")).toHaveLength(1);
+    expect(opened.filter(path => path === "journal/initial.jsonl")).toHaveLength(1);
+    expect(next.writer.readPrunedTask(expired.task_id)?.pruned).toBe(true);
+    expect(next.writer.archivedLogs(retained.task_id)).toHaveLength(2);
+    value(await session.close(next.writer.activeHandle()));
+  }, 60000);
+
   it("清理失败时保留同名替换文件并在下次维护重试", async () => {
     const originalPath = "journal/initial.jsonl", target = join(runtime, originalPath), original = await readFile(target);
     let replaced = false;

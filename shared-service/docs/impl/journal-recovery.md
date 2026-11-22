@@ -35,6 +35,6 @@
 
 启动恢复提交刷盘后，宿主执行一次保留期维护；常驻期间按 `persistence.maintenance_interval_ms` 调度。写入器在自己的串行队列中检查各任务的结束时间、锁定状态、在途执行、预算预留、设备和库存未决操作，以及当前核对案例。中断任务须已完成核对。到期任务的 UUID、终态及结束时间写入摘要，其他任务继续保留详情。[保留条件及索引](<../../src/infrastructure/persistence/business-commit-state.ts>)、[常驻宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)
 
-发生清理时，运行层在写入边界内重读发布日志，核对活动段偏移和末条回执，把设备、库存、保留任务、幂等和结算索引、原始事实及保留任务的日志写入新基线。头行保存边界回执，数据按表分行，尾行保存行数和前部字节的 SHA-256。文件同步、关闭并重读后，新世代以整个文件哈希绑定基线，后续段从同一序号和哈希继续。[基线编解码](<../../src/infrastructure/persistence/retention-baseline.ts>)、[维护装配](<../../src/infrastructure/runtime/runtime-journal-retention.ts>)
+启动时，运行层在验证历史发布链和日志段的同一次读取中收集任务日志。后续滚动和到期清理只核对当前活动段的偏移和末条回执，补齐该段的任务日志。写入队列在同一边界生成设备、库存、保留任务、幂等和结算索引及原始事实的检查点，与筛选后的日志一起写入新基线。头行保存边界回执，数据按表分行，尾行保存行数和前部字节的 SHA-256。文件同步、关闭并重读后，新世代以整个文件哈希绑定基线，后续段从同一序号和哈希继续。[基线编解码](<../../src/infrastructure/persistence/retention-baseline.ts>)、[维护装配](<../../src/infrastructure/runtime/runtime-journal-retention.ts>)
 
-运行层重新从固定入口验证新世代，再按已替代文件清单处理旧段及旧基线。每项必须来自发布历史，且与当前使用的文件分离。Worker 打开目标，核对长度、SHA-256、父目录与文件身份后删除；文件已缺失视为完成，失败项留待下次维护。读取旧段中的查询结束后才清理对应文件。隔离尾部单独保留并继续核验；原文件的有效前缀与尾部摘要保存在基线。[发布读取](<../../src/infrastructure/persistence/published-journal-reader.ts>)、[文件 Worker](<../../src/infrastructure/platform/file-session-backend.ts>)
+发布后，运行层从已验证的链末端核对新增发布记录、世代文件、新活动段和基线，再按已替代文件清单处理旧段及旧基线。每项必须来自发布历史，且与当前使用的文件分离。Worker 打开目标，核对长度、SHA-256、父目录与文件身份后删除；文件已缺失视为完成，失败项留待下次维护。读取旧段中的查询结束后才清理对应文件。隔离尾部单独保留并继续核验；原文件的有效前缀与尾部摘要保存在基线。[发布读取](<../../src/infrastructure/persistence/published-journal-reader.ts>)、[文件 Worker](<../../src/infrastructure/platform/file-session-backend.ts>)

@@ -1,5 +1,7 @@
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
 import type { TailQuarantineEvidence } from "../../../../contracts/src/tail-quarantine.js";
+import type { RetainedJournalHistory } from "./retention-archive.js";
+import type { RetentionBaseline } from "./retention-baseline.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { FileStatus } from "../../ports/platform.js";
 import type { FileHandle, PlatformFault } from "../../ports/platform.js";
@@ -36,12 +38,12 @@ export class SimulationJournalReader {
   private activeRead = false;
   private activeComplete = false;
 
-  constructor(private readonly files: JournalReadPort, storage_epoch: number, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS, archiveExclusions?: ReadonlySet<string>) {
+  constructor(private readonly files: JournalReadPort, storage_epoch: number, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS, history?: RetainedJournalHistory) {
     validateLimits(limits);
     this.limits = { ...limits };
-    this.replay = new SimulationJournalReplay(storage_epoch, archiveExclusions);
+    this.replay = new SimulationJournalReplay(storage_epoch, history);
   }
-  restoreRetention(saved: ReturnType<SimulationJournalReplay["retentionState"]>) { this.replay.restoreRetention(saved); }
+  restoreRetention(saved: RetentionBaseline["state"]) { this.replay.restoreRetention(saved); }
   configureTailQuarantineEvidence(evidence: readonly TailQuarantineEvidence[]): void {
     if (this.reading || this.failure || this.activeRead) throw new Error("Tail evidence must be configured before reading segments.");
     this.replay.configureTailQuarantineEvidence(evidence);

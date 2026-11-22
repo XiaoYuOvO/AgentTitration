@@ -1,5 +1,6 @@
 import { readRetentionBaseline } from "./retention-baseline.js";
 import type { RetentionBaseline } from "./retention-baseline.js";
+import type { RetainedJournalHistory } from "./retention-archive.js";
 import { JournalReadFailure, JournalSegmentKind, JournalSegmentStatus } from "./journal-segment-types.js";
 import type { JournalReadPort, JournalSegmentSummary } from "./journal-segment-types.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure, PublicationReadPhase, PublicationReadStatus } from "./publication-types.js";
@@ -43,8 +44,8 @@ export class PublishedJournalReader {
   private retention: RetentionBaseline | null = null;
   get retainedBaseline() { return this.retention; }
 
-  constructor(private readonly files: JournalReadPort, private readonly storage_epoch: number, archiveExclusions?: ReadonlySet<string>) {
-    this.journal = new SimulationJournalReader(files, storage_epoch, undefined, archiveExclusions);
+  constructor(private readonly files: JournalReadPort, private readonly storage_epoch: number, history?: RetainedJournalHistory) {
+    this.journal = new SimulationJournalReader(files, storage_epoch, undefined, history);
   }
   async read(): Promise<PublicationReadResult> {
     if (this.reading) return this.rejected(this.error(PublicationReadCode.Busy, "Publication read is already in progress."), null, []);
