@@ -1,7 +1,7 @@
+import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
@@ -20,13 +20,7 @@ import { DropwiseIntakeError, DropwiseIntakeErrorCode as Code, requireDropwiseIn
 export type DropwiseCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
 const validDevice = createValidator(SimulationDeviceEntitySchema);
 function readyDevice(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: DeviceResource.Syringe | DeviceResource.Water = DeviceResource.Syringe): void {
-  const value = device.value, pump = value.resources[resource], capability = value.capabilities[resource], profile = definition.snapshot.resource_profiles[resource];
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
-    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
-    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
-  check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
+  check(transferDeviceReady(device) && transferPumpPosition(device, definition, resource) !== null, Code.PreconditionFailed);
 }
 function sourceContents(definition: ValidatedTaskDefinition, device: SimulationDeviceEntity, { actionProgress, action }: Pick<DropwiseDeliveredContext, "actionProgress" | "action">) {
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);

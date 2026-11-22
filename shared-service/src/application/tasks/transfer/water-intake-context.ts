@@ -1,8 +1,6 @@
-import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
+import { knownIntakeInventory } from "../core/intake-source-state.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
-import { createValidator } from "../../../../../contracts/src/validation.js";
-import { findUnique, immutableCopy } from "../../../domain/collections.js";
 import { nominalVolumeNl } from "../../../domain/numeric.js";
 import { selectIntakeSteps, wholeStepsIn } from "../../../domain/intake-volume.js";
 import type { ActionContext } from "../../actions/action-command.js";
@@ -12,13 +10,10 @@ import { requireWaterLifecycle as check, WaterLifecycleErrorCode as Code } from 
 
 export type WaterIntakeInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;
 type KnownInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
-const validInventory = createValidator(SimulationInventoryEntitySchema);
 function inventoryFor(input: WaterIntakeInput, context: WaterLifecycleContext): KnownInventory {
-  const inventory = findUnique(input.inventories, entry => entry.value.source_id === context.source.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid, Code.PreconditionFailed);
-  check(inventory.value.knowledge === StateCertainty.Known && inventory.value.batch_id === context.source.batch_id
-    && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  return immutableCopy({ ...inventory, value: inventory.value });
+  const inventory = knownIntakeInventory(input.inventories, context.source);
+  check(inventory !== null, Code.PreconditionFailed);
+  return inventory;
 }
 export class WaterIntakeContext {
   private constructor(readonly lifecycle: WaterLifecycleContext, readonly inventory: KnownInventory, readonly selected_steps: bigint, readonly batch_index: number) { Object.freeze(this); }

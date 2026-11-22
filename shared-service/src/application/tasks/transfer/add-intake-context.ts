@@ -1,10 +1,10 @@
+import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
+import { knownIntakeInventory } from "../core/intake-source-state.js";
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
-import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -36,7 +36,7 @@ export type AddIntakeInput = Pick<ActionContext, "task" | "device" | "inventorie
 type Action = Readonly<ActionOf<ActionType.Add>>;
 type Source = Extract<SourceContainer, { kind: SourceContainerKind.Grid }>;
 type Inventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
-const validDevice = createValidator(SimulationDeviceEntitySchema), validInventory = createValidator(SimulationInventoryEntitySchema);
+const validDevice = createValidator(SimulationDeviceEntitySchema);
 const check: typeof requireAddIntake = requireAddIntake;
 const Code = AddIntakeErrorCode;
 function currentActionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition) {
@@ -60,17 +60,9 @@ function sourceBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefin
     && budget.calibration_version === calibration.version && budget.used_steps === actionProgress.delivered_steps && budget.reserved_steps === "0");
   return source;
 }
-function readyDevice(device: SimulationDeviceEntity): void {
-  const value = device.value;
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-}
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition): number {
-  const pump = device.value.resources.SYRINGE, capability = device.value.capabilities.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE;
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion
-    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
-    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value && pump.resource_version !== null, Code.PreconditionFailed);
-  check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed); return pump.position.value;
+  const position = transferPumpPosition(device, definition);
+  check(position !== null, Code.PreconditionFailed); return position;
 }
 function currentDependencies(actionProgress: ActiveAddProgress, device: SimulationDeviceEntity, definition: ValidatedTaskDefinition): void {
   const captured = actionProgress.dependency_versions;
@@ -83,11 +75,9 @@ function currentDependencies(actionProgress: ActiveAddProgress, device: Simulati
   }), Code.PreconditionFailed);
 }
 function inventoryFor(input: AddIntakeInput, source: Source): Inventory {
-  const inventory = findUnique(input.inventories, value => value.value.source_id === source.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid, Code.PreconditionFailed);
-  check(inventory.entity_id === source.source_id && inventory.value.knowledge === StateCertainty.Known
-    && inventory.value.batch_id === source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  return immutableCopy({ ...inventory, value: inventory.value });
+  const inventory = knownIntakeInventory(input.inventories, source);
+  check(inventory !== null && inventory.entity_id === source.source_id, Code.PreconditionFailed);
+  return inventory;
 }
 function sourceTarget(definition: ValidatedTaskDefinition, source: Source, action: Action): ResolvedTransferPosition {
   try { return definition.resolvePosition({ kind: TransferLocationKind.Source, source_id: source.source_id, depth_z: action.source.depth_z }); }
@@ -104,7 +94,7 @@ export class AddIntakeContext {
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, { actionProgress, action } = currentActionProgress(copied.task, definition); readyBatch(actionProgress);
-    const source = sourceBudget(copied.task, definition, actionProgress, action); readyDevice(copied.device); const position = readyPump(copied.device, definition);
+    const source = sourceBudget(copied.task, definition, actionProgress, action); check(transferDeviceReady(copied.device), Code.PreconditionFailed); const position = readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known, Code.PreconditionFailed);
     check(BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n && path.valve.valve_version !== null, Code.PreconditionFailed);
     currentDependencies(actionProgress, copied.device, definition); const inventory = inventoryFor(input, source), target = sourceTarget(definition, source, action);

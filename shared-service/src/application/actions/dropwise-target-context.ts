@@ -1,18 +1,17 @@
+import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
 import type { ActiveDropwiseProgress } from "../../domain/active-action-progress.js";
 import { dropwiseTransferProgress, targetTransfer } from "./transfer-context-progress.js";
 import { TransferPositionContextBase } from "./transfer-position-context-base.js";
 import { DropwiseStage } from "../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { PauseReason } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
+import { findUnique, immutableCopy } from "../../domain/collections.js";
 import { dropwisePortionMatches, dropwisePreparationDeadlineMatches } from "../../domain/dropwise-portion.js";
 import { adjustVolumeNl, nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
@@ -75,16 +74,11 @@ export class DropwiseTargetContext extends TransferPositionContextBase<ActiveDro
   }
   override get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }
   override preconditionFailure(): DropwiseTargetPositionDecision | null {
-    const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE, profile = this.definition.snapshot.resource_profiles.SYRINGE;
-    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
-      || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
-    if (pump.resource_version === null || path.valve.valve_version === null || pump.reference.knowledge !== StateCertainty.Known || pump.reference.value === ReferenceKind.None
-      || capability.knowledge !== StateCertainty.Known || !capability.value || !profile.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
-    if (!pump.stopped.value || pump.position.value < profile.min_position || pump.position.value > profile.max_position
-      || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
+    return this.checkTargetDevice(path => this.contentsMatch(path));
+  }
+  private contentsMatch(path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>): boolean {
     const contents = path.syringe_contents.value, difference = adjustVolumeNl(contents.volume_nl, nominalVolumeNl(BigInt(this.transfer.selected_steps), this.definition.snapshot.calibrations.SYRINGE), -1);
-    if (contents.source_id !== this.transfer.source_id || contents.batch_id !== this.transfer.batch_id || difference === null
-      || BigInt(contents.volume_nl.numerator) > BigInt(this.definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.volume_nl.denominator)) return this.pause(PauseReason.PreconditionFailed);
-    return null;
+    return contents.source_id === this.transfer.source_id && contents.batch_id === this.transfer.batch_id && difference !== null
+      && BigInt(contents.volume_nl.numerator) <= BigInt(this.definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.volume_nl.denominator);
   }
 }

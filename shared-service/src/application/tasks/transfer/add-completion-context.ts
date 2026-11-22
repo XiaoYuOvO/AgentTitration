@@ -1,8 +1,8 @@
+import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
@@ -56,16 +56,8 @@ function location(definition: ValidatedTaskDefinition, state: ReturnType<typeof 
   return { kind: TransferLocationKind.Waste, waste_id: clean.waste_id } as const;
 }
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition, resource: DeviceResource.Syringe | DeviceResource.Water): void {
-  const pump = device.value.resources[resource], capability = device.value.capabilities[resource], profile = definition.snapshot.resource_profiles[resource];
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
-    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
-    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
-  check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
-}
-function readyDevice(device: SimulationDeviceEntity): void {
-  const value = device.value;
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
+  const position = transferPumpPosition(device, definition, resource);
+  check(position !== null, Code.PreconditionFailed);
 }
 export class AddCompletionContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: AddCompletionInput["task"], readonly device: SimulationDeviceEntity,
@@ -75,7 +67,7 @@ export class AddCompletionContext {
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = currentState(copied.task, definition);
-    budget(copied.task, definition, state); const request = location(definition, state); readyDevice(copied.device);
+    budget(copied.task, definition, state); const request = location(definition, state); check(transferDeviceReady(copied.device), Code.PreconditionFailed);
     const path = copied.device.value.liquid_path;
     check(path.knowledge === StateCertainty.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
       && path.valve.valve_version !== null, Code.PreconditionFailed);

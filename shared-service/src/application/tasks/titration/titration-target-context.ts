@@ -1,8 +1,8 @@
 import { runningTimestamp } from "../core/task-inspection-state.js";
+import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -69,17 +69,9 @@ const entries: Readonly<Record<TitrationStage, TargetEntry>> = Object.freeze({
   [TitrationStage.FinalReview]: unsupported, [TitrationStage.Residue]: unsupported, [TitrationStage.PostClean]: unsupported, [TitrationStage.Done]: unsupported,
 });
 function isTargetStage(stage: string): stage is TitrationStage { return Object.hasOwn(entries, stage); }
-function readyDevice(device: SimulationDeviceEntity): void {
-  const value = device.value;
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-}
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition): void {
-  const pump = device.value.resources.SYRINGE, capability = device.value.capabilities.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE;
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
-    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
-    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
-  check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed);
+  const position = transferPumpPosition(device, definition);
+  check(position !== null, Code.PreconditionFailed);
 }
 function targetFor(definition: ValidatedTaskDefinition, tube_id: number): TargetPosition {
   try {
@@ -100,7 +92,7 @@ export class TitrationTargetContext {
     const copied = { task, device: immutableCopy(input.device) }, { actionProgress, action } = currentActionProgress(copied.task, definition);
     check(isTargetStage(actionProgress.stage)); entries[actionProgress.stage].verify({ ...copied, now_ms: input.now_ms }, definition, actionProgress);
     const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
-    check(source !== undefined, Code.PreconditionFailed); readyDevice(copied.device); readyPump(copied.device, definition);
+    check(source !== undefined, Code.PreconditionFailed); check(transferDeviceReady(copied.device), Code.PreconditionFailed); readyPump(copied.device, definition);
     const path = copied.device.value.liquid_path; check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null, Code.PreconditionFailed);
     const contents = path.syringe_contents.value, captured = actionProgress.dependency_versions;
     check(contents.source_id === source.source_id && contents.batch_id === source.batch_id

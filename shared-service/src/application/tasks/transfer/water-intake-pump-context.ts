@@ -1,15 +1,14 @@
+import { knownIntakeInventory } from "../core/intake-source-state.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../../contracts/src/action-subprogress.js";
 import { ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
-import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
-import { createValidator } from "../../../../../contracts/src/validation.js";
-import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
+import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { requirePump as check, PumpContextError, PumpContextErrorCode as Code } from "../../actions/water-pump-context.js";
@@ -21,7 +20,6 @@ import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water-lifecycle-
 
 export type WaterIntakePumpInput = WaterPumpInput & Pick<ActionContext, "inventories">;
 export type KnownIntakeInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;
-const validInventory = createValidator(SimulationInventoryEntitySchema);
 function adjust(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1): NonNegativeRationalValue {
   const value = adjustVolumeNl(current, amount, sign); check(value !== null, Code.PreconditionFailed); return value;
 }
@@ -39,10 +37,9 @@ function transferFor(context: WaterLifecycleContext): TransferProgress {
   return transfer;
 }
 function inventoryFor(input: WaterIntakePumpInput, context: WaterLifecycleContext): KnownIntakeInventory {
-  const inventory = findUnique(input.inventories, entry => entry.value.source_id === context.source.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid, Code.PreconditionFailed);
-  check(inventory.value.knowledge === StateCertainty.Known && inventory.value.batch_id === context.source.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  return immutableCopy({ ...inventory, value: inventory.value });
+  const inventory = knownIntakeInventory(input.inventories, context.source);
+  check(inventory !== null, Code.PreconditionFailed);
+  return inventory;
 }
 function commandFor(context: WaterLifecycleContext, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
   const { device, definition, position, path } = context, profile = definition.snapshot.resource_profiles.SYRINGE, valve = definition.snapshot.actions.transfer_valve;

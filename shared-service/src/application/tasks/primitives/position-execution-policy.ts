@@ -1,3 +1,5 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
+import type { DeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { isDeliveredCleanProgress } from "../../actions/delivered-clean-progress.js";
 import { TitrationEndpointLiftReservation, prepareTitrationEndpointLiftAdvance } from "../titration/titration-endpoint-lift.js";
 import { TitrationTargetPositionReservation, prepareTitrationTargetPositionAdvance } from "../titration/titration-target-position-transition.js";
@@ -141,6 +143,13 @@ class PreCleanPositionPolicy extends PositionExecutionPolicy<ActionType.Add> {
   }
   override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
+function matchesPostCleanPosition(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add | ActionType.Dropwise | ActionType.Titrate>,
+  progress: ActiveAddProgress | DeliveredCleanProgress) {
+  const clean = progress.clean_progress;
+  return task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
+    && progress.action_index === request.identity.action_index && clean !== null && clean.node_id === request.identity.node_id
+    && (clean.stage === CleanStage.Inspect || clean.stage === CleanStage.Lift || clean.stage === CleanStage.Waste || clean.stage === CleanStage.Lower);
+}
 class PostCleanPositionPolicy extends PositionExecutionPolicy<ActionType.Add> {
   override createReservation(input: PositionTransitionInput): CleanPositionReservation { return CleanPositionReservation.createPost(input); }
   override createQuery(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.createPost(input); }
@@ -148,10 +157,7 @@ class PostCleanPositionPolicy extends PositionExecutionPolicy<ActionType.Add> {
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Add>): boolean {
     const progress = task.value.progress;
     if (progress?.action !== ActionType.Add || progress.completed || progress.stage !== AddStage.PostClean) return false;
-    const clean = progress.clean_progress;
-    return task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
-      && progress.action_index === request.identity.action_index && clean !== null && clean.node_id === request.identity.node_id
-      && (clean.stage === CleanStage.Inspect || clean.stage === CleanStage.Lift || clean.stage === CleanStage.Waste || clean.stage === CleanStage.Lower);
+    return matchesPostCleanPosition(task, request, progress);
   }
   override errorCode(error: unknown) { return error instanceof CleanPositionError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }
@@ -205,10 +211,7 @@ class DeliveredPostCleanPositionPolicy extends PositionExecutionPolicy<ActionTyp
   override matches(task: SimulationTaskEntity, request: PositionIdentityRequest<ActionType.Dropwise | ActionType.Titrate>): boolean {
     const progress = task.value.progress;
     if (!isDeliveredCleanProgress(progress, request.identity)) return false;
-    const clean = progress.clean_progress;
-    return task.value.task_version === request.expected_task_version && progress.action_id === request.identity.action_id
-      && progress.action_index === request.identity.action_index && clean !== null && clean.node_id === request.identity.node_id
-      && (clean.stage === CleanStage.Inspect || clean.stage === CleanStage.Lift || clean.stage === CleanStage.Waste || clean.stage === CleanStage.Lower);
+    return matchesPostCleanPosition(task, request, progress);
   }
   override errorCode(error: unknown) { return error instanceof DropwiseIntakeError ? WaterPositionErrorCode.InvalidState : super.errorCode(error); }
 }

@@ -30,33 +30,43 @@ export abstract class TransferPositionContextBase<P extends ActiveProgress> {
     if (!Number.isSafeInteger(node_index)) throw new TransferPositionError();
     return { ...this.progress, node_index, dependency_versions, transfer_progress };
   }
-  protected checkSourceDevice(contentsMatch: (path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>) => boolean): Decision<P> | null {
+  private knownSyringe() {
     const { liquid_path, resources, unresolved_effects } = this.device.value;
     const pump = resources.SYRINGE;
     if (liquid_path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown
-      || pump.stopped.knowledge === StateCertainty.Unknown || unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
-    if (!contentsMatch(liquid_path) || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
-    return this.sourcePumpReady() ? null : this.pause(PauseReason.DeviceNotReady);
+      || pump.stopped.knowledge === StateCertainty.Unknown || unresolved_effects.length > 0) return null;
+    return { path: liquid_path, stopped: pump.stopped.value, position: pump.position.value, version: pump.resource_version };
   }
-  private sourcePumpReady(): boolean {
+  protected checkSourceDevice(contentsMatch: (path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>) => boolean): Decision<P> | null {
+    const syringe = this.knownSyringe();
+    if (syringe === null) return this.pause(PauseReason.DeviceUnknown);
+    if (!contentsMatch(syringe.path) || !sameValue(this.progress.dependency_versions, this.dependencies())) return this.pause(PauseReason.PreconditionFailed);
+    return syringe.stopped && this.syringeMotionReady() ? null : this.pause(PauseReason.DeviceNotReady);
+  }
+  protected checkTargetDevice(contentsMatch: (path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>) => boolean): Decision<P> | null {
+    const syringe = this.knownSyringe();
+    if (syringe === null) return this.pause(PauseReason.DeviceUnknown);
+    if (!this.syringeMotionReady()) return this.pause(PauseReason.DeviceNotReady);
+    const profile = this.definition.snapshot.resource_profiles.SYRINGE;
+    if (!syringe.stopped || syringe.position < profile.min_position || syringe.position > profile.max_position) return this.pause(PauseReason.PreconditionFailed);
+    if (!sameValue(this.progress.dependency_versions, this.dependencies()) || !contentsMatch(syringe.path)) return this.pause(PauseReason.PreconditionFailed);
+    return null;
+  }
+  private syringeMotionReady(): boolean {
     const { liquid_path, resources, capabilities } = this.device.value;
     const pump = resources.SYRINGE, capability = capabilities.SYRINGE;
-    return pump.resource_version !== null && liquid_path.valve.valve_version !== null && pump.stopped.value === true
+    return pump.resource_version !== null && liquid_path.valve.valve_version !== null
       && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
       && capability.knowledge === StateCertainty.Known && capability.value && this.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion;
   }
   protected checkPostLiftDevice() {
-    const { liquid_path, resources, unresolved_effects } = this.device.value;
-    const pump = resources.SYRINGE;
-    if (liquid_path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown
-      || pump.stopped.knowledge === StateCertainty.Unknown || unresolved_effects.length > 0) {
-      return { failure: this.pause(PauseReason.DeviceUnknown) };
-    }
-    if (pump.resource_version === null) return { failure: this.pause(PauseReason.DeviceNotReady) };
-    if (!pump.stopped.value || !sameValue(this.progress.dependency_versions, this.dependencies())) {
+    const syringe = this.knownSyringe();
+    if (syringe === null) return { failure: this.pause(PauseReason.DeviceUnknown) };
+    if (syringe.version === null) return { failure: this.pause(PauseReason.DeviceNotReady) };
+    if (!syringe.stopped || !sameValue(this.progress.dependency_versions, this.dependencies())) {
       return { failure: this.pause(PauseReason.PreconditionFailed) };
     }
-    return { failure: null, contents: liquid_path.syringe_contents.value };
+    return { failure: null, contents: syringe.path.syringe_contents.value };
   }
   protected decidePosition(validateProgress?: (progress: P) => ValidationResult<{ completed: boolean }>): Decision<P> {
     const failure = this.preconditionFailure();

@@ -1,13 +1,13 @@
+import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
+import { knownIntakeInventory } from "./intake-source-state.js";
 import { CommunicationState, MotionMode } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
-import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
 import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import type { LiquidPath } from "../../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
-import { createValidator } from "../../../../../contracts/src/validation.js";
-import { findUnique, immutableCopy } from "../../../domain/collections.js";
-import { adjustVolumeNl } from "../../../domain/numeric.js";
+import { immutableCopy } from "../../../domain/collections.js";
+import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { AddSourceContext } from "../../actions/add-source-context.js";
 import type { DropwiseSourceContext } from "../../actions/dropwise-source-context.js";
@@ -32,15 +32,23 @@ export function settleSourceIntake({ unit, reservation }: SourceReservation, cur
   const entities = settlePumpInventory(current, status, unit.next_progress, projectDevice(), context, context.inventory, event_id);
   return intakePumpTransition(EffectCommitPhase.Settle, unit, current, entities, [event_id]);
 }
-const validInventory = createValidator(SimulationInventoryEntitySchema);
 export function sourceIntakeVolume(current: NonNegativeRationalValue, amount: NonNegativeRationalValue, sign: 1 | -1) {
   const value = adjustVolumeNl(current, amount, sign); check(value !== null, Code.PreconditionFailed); return value;
 }
 export function sourceIntakeInventory(inventories: readonly SimulationInventoryEntity[], context: SourceContext): KnownSourceInventory {
-  const inventory = findUnique(inventories, value => value.value.source_id === context.transfer.source_id);
-  check(inventory !== undefined && validInventory(inventory).valid && inventory.value.knowledge === StateCertainty.Known
-    && inventory.value.batch_id === context.transfer.batch_id && inventory.value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  return immutableCopy({ ...inventory, value: inventory.value });
+  const inventory = knownIntakeInventory(inventories, context.transfer);
+  check(inventory !== null, Code.PreconditionFailed); return inventory;
+}
+export function prepareSourceIntakePump(context: DropwiseSourceContext | TitrationSourceContext, inventories: readonly SimulationInventoryEntity[]) {
+  const path = context.device.value.liquid_path;
+  check(context.transfer.stage === TransferStage.Pump);
+  check(context.preconditionFailure() === null && path.knowledge === StateCertainty.Known, Code.PreconditionFailed);
+  const inventory = sourceIntakeInventory(inventories, context), amount = nominalVolumeNl(BigInt(context.transfer.selected_steps), context.definition.snapshot.calibrations.SYRINGE);
+  const contents_after = sourceIntakeVolume(path.syringe_contents.value.volume_nl, amount, 1);
+  check(BigInt(contents_after.numerator) <= BigInt(context.definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents_after.denominator), Code.PreconditionFailed);
+  const reserved_total = sourceIntakeVolume(inventory.value.reserved, amount, 1); sourceIntakeVolume(inventory.value.remaining, reserved_total, -1);
+  const copied = immutableCopy({ amount, contents_after, reserved_total, remaining_after: sourceIntakeVolume(inventory.value.remaining, amount, -1) });
+  return { path, inventory, command: sourceIntakeCommand(context, path), ...copied };
 }
 function atSource(context: SourceContext): boolean {
   try { const target = context.definition.resolvePosition(context.request);

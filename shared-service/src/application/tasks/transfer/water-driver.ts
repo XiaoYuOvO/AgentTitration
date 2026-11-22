@@ -1,5 +1,7 @@
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
+import { TransferStage } from "../../../../../contracts/src/action-subprogress.js";
+import { ActionType } from "../../../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
@@ -19,6 +21,16 @@ import { WaterIntakePumpExecutor } from "../primitives/intake-pump-executors.js"
 import { runWaterIntakeLift } from "./water-intake-lift-driver.js";
 import { WaterDispenseDriver } from "./water-dispense-driver.js";
 
+function sameWaterTaskVersion(current: SimulationTaskEntity, expected: SimulationTaskEntity) {
+  return current.entity_id === expected.entity_id && current.version === expected.version && current.value.task_version === expected.value.task_version
+    && current.value.progress_seq === expected.value.progress_seq;
+}
+type WaterProgress = NonNullable<WaterContext["actionProgress"]>;
+function sameDispenseProgress(current: WaterProgress, expected: WaterProgress) {
+  return current.action_id === expected.action_id && current.action_index === expected.action_index && current.node_id === expected.node_id
+    && current.node_index === expected.node_index && current.batch_index === expected.batch_index && current.total_steps === expected.total_steps
+    && current.delivered_steps === expected.delivered_steps;
+}
 type WaitForPumpControl = (task: SimulationTaskEntity) => Promise<void>;
 type Session = Readonly<{ request: WaterExecutionRequest; epoch: number; generation: string; wait_for_control?: WaitForPumpControl }>;
 export class WaterDriver {
@@ -61,6 +73,22 @@ export class WaterDriver {
     if (task_delta !== undefined) check(context.task.version === before.task.version + task_delta
       && context.task.value.task_version === before.task.value.task_version + task_delta && context.device.version === before.device.version + device_delta!, Code.StateChanged);
     return context;
+  }
+  private afterDispense(before: WaterContext, session: Session, expected: SimulationTaskEntity) {
+    const context = this.read(before, session), { task, actionProgress } = context;
+    check(sameWaterTaskVersion(task, expected), Code.StateChanged);
+    const progress = expected.value.progress;
+    check(progress?.action === ActionType.Water && !progress.completed && progress.stage === WaterStage.Dispense
+      && actionProgress?.stage === WaterStage.Dispense, Code.StateChanged);
+    check(sameDispenseProgress(actionProgress, progress), Code.StateChanged);
+    this.checkDispenseTransfer(before, actionProgress.transfer_progress, progress.transfer_progress);
+    return context;
+  }
+  private checkDispenseTransfer(before: WaterContext, current: WaterProgress["transfer_progress"],
+    expected: WaterProgress["transfer_progress"]) {
+    check(current?.stage === TransferStage.Done && expected?.stage === TransferStage.Done && current.node_id === expected.node_id
+      && current.node_id === before.actionProgress?.transfer_progress?.node_id && current.confirmed_steps === expected.confirmed_steps
+      && current.confirmed_steps === current.selected_steps, Code.StateChanged);
   }
   private identity(session: Session) { return { commit_id: this.options.next_id(), operation_id: this.options.next_id(), correlation: session.request.correlation }; }
   private effectRequest(context: WaterContext, session: Session) {
@@ -121,7 +149,7 @@ export class WaterDriver {
       const result = await this.dispense.execute(context.childRequest(session.request), (before, receipt) => this.afterSettlement(before, receipt, session));
       if ("code" in result) throw new WaterExecutionError(result.code);
       if (!("position_anchor" in result)) return result;
-      context = this.read(context, session); check(sameValue(context.task, result.task), Code.StateChanged);
+      context = this.afterDispense(context, session, result.task);
       if (context.actionProgress?.delivered_steps !== context.actionProgress?.total_steps) continue;
       const draft = completeWaterTaskCommit(context, { ...this.identity(session), ...result.position_anchor, completion_event_id: this.options.next_id() });
       const receipt = await this.publish(context, session, draft); this.stage = WaterStage.Done;

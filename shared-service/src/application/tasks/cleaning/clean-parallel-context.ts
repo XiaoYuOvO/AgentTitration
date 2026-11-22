@@ -21,6 +21,8 @@ import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../
 import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
 import { checkedParallelFacts, cleanParallelTransition, projectCleanParallel } from "./clean-parallel-support.js";
 import type { CleanParallelFacts, CleanParallelInput, CleanParallelCommand, CleanParallelTransition, CleanParallelUnit, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
+import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
+import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { requirePumpSettlement, settlePumpInventory } from "../primitives/pump-inventory-settlement.js";
 import type { PumpDispatchBinding, SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
@@ -69,6 +71,17 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
   private constructor(readonly before: C, readonly clean_source: Source, readonly clean_inventory: KnownInventory, readonly water_source: Source,
     readonly water_inventory: KnownInventory, readonly command: CleanParallelCommand, readonly amount: ReturnType<typeof cleanIntakeVolume>,
     readonly reserved_total: ReturnType<typeof cleanIntakeVolume>, readonly remaining_after: ReturnType<typeof cleanIntakeVolume>) { Object.freeze(this); }
+  unit(identity: NonNullable<CleanParallelInput["execution_identity"]>, nextProgress: C["progress"], dependencies: DependencyVersions): CleanParallelUnit<C["progress"]> {
+    const { before: { task, clean, definition }, clean_source, water_source: source } = this;
+    return immutableCopy({ schema_version: 1, kind: ExecutionUnitKind.Parallel, unit_id: identity.unit_id, operation_id: identity.operation_id,
+      node_id: clean.node_id, plan_revision: task.value.plan_revision, command: this.command, next_progress: nextProgress, dependency_versions: dependencies,
+      member_effects: [{ member_index: 0, origin: MemberOrigin.Task, kind: MemberEffectKind.Dispense, source_id: clean_source.source_id, batch_id: clean_source.batch_id,
+        calibration_id: definition.snapshot.calibrations.SYRINGE.calibration_id, calibration_version: definition.snapshot.calibrations.SYRINGE.version,
+        requested_steps: this.command.params.members[0].params.delta_steps.toString(), destination: { kind: EffectDestinationKind.Waste, waste_id: clean.waste_id }, liquid_path_effect: LiquidPathEffect.Update },
+      { member_index: 1, origin: MemberOrigin.Task, kind: MemberEffectKind.Transfer, source_id: source.source_id, batch_id: source.batch_id,
+        calibration_id: definition.snapshot.calibrations.WATER.calibration_id, calibration_version: definition.snapshot.calibrations.WATER.version,
+        requested_steps: this.command.params.members[1].params.delta_steps.toString(), destination: { kind: EffectDestinationKind.Waste, waste_id: clean.waste_id }, liquid_path_effect: LiquidPathEffect.Preserve }] });
+  }
   static createPreClean(input: CleanParallelInput): CleanParallelContext {
     const context = AddPreCleanContext.create(input);
     return CleanParallelContext.capture(input, context, context.definition.snapshot.actions.pre_clean);

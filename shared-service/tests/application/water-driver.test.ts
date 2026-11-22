@@ -10,6 +10,7 @@ import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/w
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterLifecycleOperation } from "../../../contracts/src/water-lifecycle-commit.js";
+import { WaterDispenseDriver } from "../../src/application/tasks/transfer/water-dispense-driver.js";
 import { WaterDriver } from "../../src/application/tasks/transfer/water-driver.js";
 import { WaterExecutionCode as Code, WaterExecutionStatus as Status } from "../../src/application/tasks/transfer/water-execution.js";
 import { prepareWaterBatchCommit } from "../../src/application/tasks/transfer/water-lifecycle-draft.js";
@@ -43,6 +44,23 @@ function gate() { let release = () => {}; const promise = new Promise<void>(reso
 const fault = { operation: "sync", phase: "sync", code: "disk_failure", platform_code: null, message: "Injected failure.", write_outcome: WriteOutcome.Uncertain };
 
 describe("完整加水动作驱动", { timeout: 60000 }, () => {
+  it.each(["进度序号过期", "父节点不符"])("排液返回后拒绝%s的任务", async mismatch => {
+    const env = await setup();
+    const execute = WaterDispenseDriver.prototype.execute;
+    const dispense = vi.spyOn(WaterDispenseDriver.prototype, "execute").mockImplementation(async function (this: WaterDispenseDriver, ...args) {
+      const result = await execute.apply(this, args);
+      if (!("position_anchor" in result)) return result;
+      const { task } = result, { progress } = task.value;
+      if (progress?.action !== ActionType.Water || progress.completed) throw new Error("Water progress required.");
+      const value = mismatch === "进度序号过期" ? { ...task.value, progress_seq: task.value.progress_seq - 1 }
+        : { ...task.value, progress: { ...progress, node_id: randomUUID() } };
+      return { ...result, task: { ...task, value } };
+    });
+    try {
+      expect(await env.actor.execute(env.request)).toMatchObject({ status: Status.Blocked, code: Code.StateChanged });
+      expect(records(env).at(-1).payload.operation).not.toBe(WaterLifecycleOperation.Complete);
+    } finally { dispense.mockRestore(); await env.close(); }
+  });
   it.each([
     { name: "可信余液", initial: {}, intake: 0, total: 100, batches: 1 },
     { name: "完成后保留余液", initial: { total_steps: 60 }, intake: 0, total: 60, batches: 1 },

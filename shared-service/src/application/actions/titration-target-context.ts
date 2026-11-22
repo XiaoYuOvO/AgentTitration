@@ -3,7 +3,6 @@ import { TransferPositionContextBase } from "./transfer-position-context-base.js
 import { TitrationStage } from "../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../contracts/src/action-subprogress.js";
-import { ReferenceKind } from "../../../../contracts/src/device-results.js";
 import type { LiquidPath } from "../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
@@ -11,7 +10,7 @@ import { SimulationDeviceEntitySchema } from "../../../../contracts/src/simulati
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
-import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../domain/collections.js";
 import { wholeStepsIn } from "../../domain/intake-volume.js";
@@ -81,13 +80,6 @@ export class TitrationTargetContext extends TransferPositionContextBase<ActiveTi
       && wholeStepsIn(contents.volume_nl, nominalVolumeNl(1n, this.definition.snapshot.calibrations.SYRINGE)) > 0n;
   }
   override preconditionFailure(): TitrationTargetPositionDecision | null {
-    const path = this.device.value.liquid_path, pump = this.device.value.resources.SYRINGE, capability = this.device.value.capabilities.SYRINGE, profile = this.definition.snapshot.resource_profiles.SYRINGE;
-    if (path.knowledge === StateCertainty.Unknown || pump.position.knowledge === StateCertainty.Unknown || pump.stopped.knowledge === StateCertainty.Unknown
-      || this.device.value.unresolved_effects.length > 0) return this.pause(PauseReason.DeviceUnknown);
-    if (pump.resource_version === null || path.valve.valve_version === null || pump.reference.knowledge !== StateCertainty.Known || pump.reference.value === ReferenceKind.None
-      || capability.knowledge !== StateCertainty.Known || !capability.value || !profile.capabilities.motion) return this.pause(PauseReason.DeviceNotReady);
-    if (!pump.stopped.value || pump.position.value < profile.min_position || pump.position.value > profile.max_position
-      || !sameValue(this.progress.dependency_versions, this.dependencies()) || !this.contentsMatch(path)) return this.pause(PauseReason.PreconditionFailed);
-    return null;
+    return this.checkTargetDevice(path => this.contentsMatch(path));
   }
 }

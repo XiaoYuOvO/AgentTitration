@@ -31,13 +31,18 @@ export function requirePumpSettlement(changes: SyringeIntakeTransition["changes"
   return status;
 }
 
+export function chargedPumpInventory(current: SimulationInventoryEntity, baseline: KnownInventory, charge: Pick<PumpInventoryCharge, "amount" | "remaining_after">,
+  device_state_version: number, event_id: string): SimulationInventoryEntity {
+  const reserved = adjustVolumeNl(current.value.reserved, charge.amount, -1);
+  requirePump(reserved !== null, PumpContextErrorCode.PreconditionFailed);
+  return { ...current, version: nextPumpVersion(current.version), value: { ...baseline.value,
+    remaining: charge.remaining_after, reserved, basis: PhysicalBasis.CommandDerived,
+    evidence_ids: [...new Set([...baseline.value.evidence_ids, event_id])], device_state_version: device_state_version } };
+}
+
 export function settlePumpInventory(current: SyringeIntakeCurrent, status: ReturnType<typeof requirePumpSettlement>, nextProgress: PumpProgress,
   device: SimulationDeviceEntity, charge: PumpInventoryCharge, baseline: KnownInventory, event_id: string) {
-  const reserved = adjustVolumeNl(current.inventory.value.reserved, charge.amount, -1);
-  requirePump(reserved !== null, PumpContextErrorCode.PreconditionFailed);
-  const inventory: SimulationInventoryEntity = { ...current.inventory, version: nextPumpVersion(current.inventory.version), value: { ...baseline.value,
-    remaining: charge.remaining_after, reserved, basis: PhysicalBasis.CommandDerived,
-    evidence_ids: [...new Set([...baseline.value.evidence_ids, event_id])], device_state_version: device.value.device_state_version } };
+  const inventory = chargedPumpInventory(current.inventory, baseline, charge, device.value.device_state_version, event_id);
   const progress = { ...nextProgress, dependency_versions: charge.dependencies(device, inventory) };
   const updated = updatedSyringeTask(current.task, progress, null, current.now_ms);
   const task = { ...updated, value: { ...updated.value, status, finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };

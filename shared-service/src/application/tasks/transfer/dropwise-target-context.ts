@@ -1,8 +1,8 @@
 import { runningTimestamp } from "../core/task-inspection-state.js";
+import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -63,13 +63,9 @@ const entries: Readonly<Record<DropwiseStage, TargetEntry>> = Object.freeze({
 });
 function isTargetStage(stage: string): stage is DropwiseStage { return Object.hasOwn(entries, stage); }
 function readyPump(device: SimulationDeviceEntity, definition: ValidatedTaskDefinition): number {
-  const value = device.value, pump = value.resources.SYRINGE, capability = value.capabilities.SYRINGE, profile = definition.snapshot.resource_profiles.SYRINGE;
-  check(value.comm_state === CommunicationState.Synced && value.communication_generation !== null && value.mode === MotionMode.Idle
-    && value.armed.knowledge === StateCertainty.Known && value.armed.value && value.unresolved_effects.length === 0, Code.PreconditionFailed);
-  check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null
-    && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
-    && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
-  check(pump.position.value >= profile.min_position && pump.position.value <= profile.max_position, Code.PreconditionFailed); return pump.position.value;
+  check(transferDeviceReady(device), Code.PreconditionFailed);
+  const position = transferPumpPosition(device, definition);
+  check(position !== null, Code.PreconditionFailed); return position;
 }
 function targetFor(definition: ValidatedTaskDefinition, tube_id: number): TargetPosition {
   try {
