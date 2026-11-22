@@ -24,7 +24,7 @@ get_execution_status 指定 detail=logs，并提供 task_id；可传 limit 和 c
 
 ## 验证
 
-[MCP 主流程](<../../tests/mcp-stdio.windows.test.ts>)使用真实 stdio 子进程、认证 HTTP、文件 Worker 和独立模拟 Pico。验证覆盖默认预览零业务写入、500 步 UV 结算和 MCP 用途请求查询。等待超时及 stdio 退出后任务继续，新会话可查询终态并执行等待计划。
+[MCP 主流程](<../../tests/mcp-stdio.windows.test.ts>)使用真实 stdio 子进程、认证 HTTP、文件 Worker 和独立模拟 Pico。测试核对默认预览时业务写入次数为 0、UV 完成 500 步结算，以及 MCP 用途凭据可查询对应请求。等待超时或 stdio 退出后，任务继续执行。新会话可查询终态并执行等待计划。
 
 [输入边界](<../../tests/mcp-server.test.ts>)验证工具清单、条件必填和单个 JSON 文本结果。[等待回归](<../../tests/mcp-task-wait.test.ts>)验证首次与后续查询耗尽总期限、HTTP 授权失败保留快照，以及提前连接超时。
 

@@ -34,7 +34,7 @@ M1 工具复用共享服务的 HTTP 路由。
 
 工具文本保存 HTTP 客户端的 kind、status、value 或 code、correlation 及 write_outcome。execute_moves 另在顶层保存本次 request_id，等待查询不会覆盖该值。同步结果保留 acceptance 受理记录和已知 task_id。等待结果附 return_reason 与 fresh；无法取得新快照时保留最后任务快照，fresh=false，并另存 connection_error。等待上限为 wait_timeout，连接失败为 connection_lost。HTTP 非成功、传输失败及参数错误设置 isError；成功查询的任务结论不影响 isError。
 
-首批验收使用真实 stdio 子进程、环回 HTTP、文件 Worker 和模拟 Pico。验证默认预览零业务写入、500 步结算、原请求查询、错实例拒绝，以及客户端退出后任务继续。[独立服务验收](<mcp-runtime-acceptance.md>)进一步覆盖正式 CLI 启动、服务重启和恢复后的实验占用检查。每项新增功能分别计验证轮次。
+首批验收使用真实 stdio 子进程、环回 HTTP、文件 Worker 和模拟 Pico，核对默认预览时业务写入次数为 0、500 步结算、原请求查询、实例不匹配时拒绝请求，以及客户端退出后任务继续执行。[独立服务验收](<mcp-runtime-acceptance.md>)覆盖正式 CLI 启动、服务重启和恢复后的实验占用检查。每项新增功能单独计算验证轮次。
 
 ## 输出格式
 

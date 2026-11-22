@@ -4,21 +4,21 @@
 
 ## 首次发布
 
-`initializeSimulationPublication` 独占创建 `journal/initial.jsonl`，用写入器提交初始模拟设备与来源库存。成功后分别准备初始空基线、世代描述和同目录的清单候选文件。描述绑定基线哈希、零序号、初始活动段和前驱，清单绑定世代路径及描述文件哈希。候选文件逐个写入、同步、关闭并核验。最后用 `publishCreateOnly` 建立固定清单，重新从固定入口读取并核对初始回执。[初始化](<../../src/infrastructure/persistence/initial-publication.ts>)、[文件准备](<../../src/infrastructure/persistence/candidate-file.ts>)
+`initializeSimulationPublication` 独占创建 `journal/initial.jsonl`，通过写入器提交初始模拟设备和来源库存。成功后分别准备初始空基线、世代描述和同目录的临时清单文件。世代描述绑定基线哈希、序号 0、初始活动段和前驱，清单绑定世代路径和描述文件哈希。每个临时文件依次写入、同步、关闭、核验。最后通过 `publishCreateOnly` 建立固定清单，从固定入口重读并核对初始回执。[初始化](<../../src/infrastructure/persistence/initial-publication.ts>)、[文件准备](<../../src/infrastructure/persistence/candidate-file.ts>)
 
-平台在同一目录内先以硬链接原子建立目标，再删除候选源名。已有目标保持原内容；目标已建而删除源名失败时，结果为不确定，后续从实际目标与发布链确认。准备文件的存在本身不能证明发布成功。[文件会话规格](<../spec/windows-platform.md>)、[文件会话实现](<../../src/infrastructure/platform/runtime-file-session.ts>)
+平台在同一目录内通过硬链接原子建立目标文件，再删除临时文件名。目标已存在时保留其内容。目标已建但删除临时文件名失败时，发布结果待确认，下次恢复从目标文件和发布链核实结果。单凭临时文件无法确认发布结果。[文件会话规格](<../spec/windows-platform.md>)、[文件会话实现](<../../src/infrastructure/platform/runtime-file-session.ts>)
 
 ## 连续发布链与段读取
 
 `PublicationChainCursor` 以初始清单原始字节的 SHA-256 为首个前驱。在 `journal/publications/` 依次读取左侧补零的 16 位序号，验证序号连续、上一发布哈希与世代 ID 匹配、新世代 ID 和路径唯一。每个世代描述按清单哈希核对。下一条在打开时明确返回 `ENOENT` 才结束查找；已存在但解析失败的文件会阻止可写恢复。[链读取器](<../../src/infrastructure/persistence/read-publication-chain.ts>)、[前驱与路径核对](<../../src/infrastructure/persistence/publication-chain.ts>)
 
-`PublishedJournalReader` 读取链尾世代引用的基线。零序号基线提供初始空状态，非零基线载入被覆盖的实体、索引和末条回执。读取器核对隔离证据，按闭段、活动段的顺序读取。每个文件按块扫描，以 LF 划分记录，跨块拼接同一行。完整行核对事件 Schema、全局序号、前驱、内容哈希和所属段。闭段另核对文件长度、文件哈希与首尾边界。领域重放逐条恢复实体、事实和索引，失败位置之后的记录不能用于交接。[发布读取器](<../../src/infrastructure/persistence/published-journal-reader.ts>)、[分行扫描](<../../src/infrastructure/persistence/journal-line-scanner.ts>)、[领域重放](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)
+`PublishedJournalReader` 读取链尾世代引用的基线。基线序号为 0 时读取初始空状态，序号大于 0 时载入基线覆盖的实体、索引和末条回执。读取器核对隔离证据，按闭段、活动段的顺序读取。每个文件按块扫描，以 LF 划分记录，跨块拼接同一行。完整行核对事件 Schema、全局序号、前驱、内容哈希和所属段。闭段另核对文件长度、文件哈希与首尾边界。领域重放逐条恢复实体、事实和索引，失败位置之后的记录不能用于交接。[发布读取器](<../../src/infrastructure/persistence/published-journal-reader.ts>)、[分行扫描](<../../src/infrastructure/persistence/journal-line-scanner.ts>)、[领域重放](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)
 
 ## 完整前缀与尾部隔离
 
 活动段完整时，将原活动段的已验证记录纳入闭段目录，保留原文件。活动段在 EOF 出现缺少 LF 的尾部时，读取器保存最后有效偏移。隔离过程重新打开原文件，逐块复制有效前缀和尾部，分别计算长度和 SHA-256。前缀为空时只创建尾部文件。同步并关闭后重读输出，核对原文件、前缀及尾部；有前缀时其最后一字节须为 LF，尾部须完全不含 LF。活动段中间损坏、完整行无效或闭段尾不完整均使恢复失败。[尾部隔离](<../../src/infrastructure/persistence/tail-quarantine.ts>)、[原文件与尾部证据](<../../src/infrastructure/persistence/source-evidence-reader.ts>)
 
-两条路径都准备新的空活动段、世代描述和下一条发布记录。尾部隔离还把原段、有效字节数、替代闭段和尾部文件关联到同一证据 ID。发布成功后重读新增发布记录、描述、活动段及本次隔离生成的文件；先前验证的发布链和业务状态直接交接。发布结果不确定时保留候选及引用文件供下次持锁读取。[发布准备与核验](<../../src/infrastructure/persistence/tail-publication.ts>)、[世代布局](<../../src/infrastructure/persistence/tail-publication-plan.ts>)
+两条路径都准备新的空活动段、世代描述和下一条发布记录。尾部隔离将原段、有效字节数、替代闭段和尾部文件关联到同一证据 ID。发布成功后重读新增发布记录、世代文件、活动段及本次隔离生成的文件，直接交接先前验证的发布链和业务状态。发布结果待确认时，保留临时文件及其引用的文件，供下次持锁恢复核对。[发布准备与核验](<../../src/infrastructure/persistence/tail-publication.ts>)、[世代布局](<../../src/infrastructure/persistence/tail-publication-plan.ts>)
 
 ## 恢复交接
 
