@@ -118,7 +118,9 @@ MCP 与 management 可读写项目，vision 通过视觉协作接口取得当前
 
 创建请求接收 `project`、`reason` 和 `authorization_source`。创建时复用预览校验、分配项目 UUID、固定版本 1，并按规范 JSON 的 SHA-256 固定展开后的内容。受理返回公共请求记录，完成结果包含 `vision_project_id`、`vision_project_version`、`content_hash` 和 `path`。创建只保存项目资源。
 
-版本更新检查当前最新项目版本，防止两个编辑者覆盖彼此意图。被任务引用的版本持续受保护。分页和消息上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
+新增固定版本使用 `POST /v1/vision/projects/{project_id}/versions`，请求在创建项目的字段基础上提供正整数 expected_project_version。服务串行复核项目、凭据、模型引用和当前最新版本，按预期版本加一保存展开后的完整内容，返回与创建相同的结果字段。项目缺失返回 404，预期版本过时返回 409。相同用途、请求标识和内容重试返回原受理结果。旧版本仍可精确查询，已受理任务继续使用原固定版本。分页和消息上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
+
+管理 CLI 使用 `vision project new-version --project-id <UUID> --expected-project-version <版本> --project <JSON文件>`，授权与实例参数沿用创建入口。MCP 使用 save_vision_project 的 new_version 模式。初始化资源中已有的项目和通过服务创建的项目均可新增版本。重放与保留见[视觉项目版本记录](../../shared-service/docs/spec/persistence-and-recovery.md#视觉项目版本记录)。
 
 ## 加载与启动
 

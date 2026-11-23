@@ -21,7 +21,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | import_lab_data | 预览或提交现场 JSON 或 XLSX 文件 | GET /lab-data/imports/limits、POST /lab-data/imports/preview、POST /lab-data/imports |
 | export_lab_data | 按范围导出现场 JSON 或 XLSX 并核对文件摘要 | POST /lab-data/exports、GET /lab-data/exports/:export_id |
 | query_lab_data | drugs、batches、sources 查询[来源目录](../../../docs/spec/lab-data.md#来源目录查询)，inventory 查询[现场库存](../../../docs/spec/lab-data.md#来源库存查询)，layout 查询[现场布局](../../../docs/spec/lab-data.md#现场布局查询)，schemas 读取字段契约，vision_projects 与 vision_models 查询视觉项目和模型 | GET /lab-data/{section}、GET /lab-data/schema、GET /vision/projects、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
-| save_vision_project | `preview` 模式校验项目配置，`create` 模式创建版本 1 | POST /vision/projects/preview、POST /vision/projects |
+| save_vision_project | preview 校验项目，create 创建版本 1，new_version 按预期版本登记下一固定版本 | POST /vision/projects/preview、POST /vision/projects、POST /vision/projects/:project_id/versions |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |
 
