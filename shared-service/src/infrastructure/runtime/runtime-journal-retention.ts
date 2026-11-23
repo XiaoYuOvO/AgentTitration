@@ -1,3 +1,4 @@
+import { artifactCleanupTask } from "../artifact-cleanup-path.js";
 import { randomUUID } from "node:crypto";
 import { FileOpenMode, FileStatus, PublicationStatus } from "../../ports/platform.js";
 import type { PrunedTaskView } from "../../../../contracts/src/service-requests.js";
@@ -54,7 +55,7 @@ export class RuntimeJournalRetention {
     if (!this.files.removeVerified) throw new Error("Verified file removal is unavailable.");
     const pending: FileReference[] = [];
     for (const file of this.cleanup) {
-      if (this.archives && /^journal\/[a-z0-9-]+\.jsonl$/iu.test(file.path)) {
+      if (this.archives && (artifactCleanupTask(file.path) || /^journal\/[a-z0-9-]+\.jsonl$/iu.test(file.path))) {
         if (!this.archives.retire(file)) pending.push(file);
         continue;
       }
@@ -64,7 +65,7 @@ export class RuntimeJournalRetention {
     this.cleanup = pending;
   }
 
-  private async saveBaseline(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: RetentionBaseline["state"]["business"], id: string) {
+  private async saveBaseline(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: RetentionBaseline["state"]["business"], artifacts: readonly FileReference[], id: string) {
     const { files } = this;
     const { generation, file } = await verifyRolloverSource(files, this.reader, this.history, source);
     const state = { business, boundary: source.boundary, ...this.history.retained(new Set(expired.map(task => task.task_id))) };
@@ -72,12 +73,12 @@ export class RuntimeJournalRetention {
     const filesToRemove = [...generation.closed_segments.map(({ path, byte_length, sha256 }) => ({ path, byte_length, sha256 })), file];
     const evidence = [...this.evidence, ...generation.source_evidence.map(entry => ({ source: entry,
       prefix_hash: generation.closed_segments.find(s => s.source_evidence_id === entry.evidence_id)?.sha256 ?? publicationHash(new Uint8Array()) }))];
-    const contents: RetentionBaseline = { state, cleanup: [...this.cleanup, ...generation.source_evidence.map(e => ({ path: e.source_path, byte_length: e.source_byte_length, sha256: e.source_sha256 })), ...filesToRemove, { path: prior.path, byte_length: prior.byte_length, sha256: prior.sha256 }], evidence };
+    const contents: RetentionBaseline = { state, cleanup: [...this.cleanup, ...artifacts, ...generation.source_evidence.map(e => ({ path: e.source_path, byte_length: e.source_byte_length, sha256: e.source_sha256 })), ...filesToRemove, { path: prior.path, byte_length: prior.byte_length, sha256: prior.sha256 }], evidence };
     return saveRetentionBaseline(files, `journal/baselines/${id}.jsonl`, contents);
   }
-  async compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: RetentionBaseline["state"]["business"]) {
+  async compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: RetentionBaseline["state"]["business"], artifacts: readonly FileReference[]) {
     const { files } = this, epoch = source.boundary.storage_epoch, id = randomUUID(), nextId = randomUUID();
-    const baseline = await this.saveBaseline(source, expired, business, id);
+    const baseline = await this.saveBaseline(source, expired, business, artifacts, id);
     const candidate = await readRetentionBaseline(files, baseline, epoch);
     new BusinessCommitState().restore(candidate.state.business);
     const prepared = await prepareCompletePublication(this.reader, files, { generation_id: id, generation_path: `journal/generations/${id}.json`,

@@ -15,10 +15,10 @@ import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { createHash, randomUUID } from "node:crypto";
 import { zstdDecompressSync } from "node:zlib";
 import { RuntimeJournalArchives } from "../../src/infrastructure/runtime/runtime-journal-archives.js";
-import { appendFile, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { appendFile, link, mkdir, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RuntimeInitializationStatus } from "../../../contracts/src/runtime-initialization.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { FileOpenMode, FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
@@ -33,6 +33,10 @@ import type { RuntimeRecoveryFiles, RuntimeRecoveryResult } from "../../src/infr
 import { PublishedJournalReader } from "../../src/infrastructure/persistence/published-journal-reader.js";
 import { RUNTIME_VISION_RESOURCES_PATH } from "../../src/infrastructure/runtime/runtime-configuration.js";
 import { createAcceptanceResourcesFixture } from "../fixtures/acceptance-resources.js";
+
+import { VisionArtifactKind, VisionArtifactStatus, type SavedVisionArtifact, type VisionArtifact } from "../../../contracts/src/vision-artifact.js";
+import { artifactPath } from "../../src/infrastructure/runtime/runtime-vision-artifacts.js";
+import { visionReadyObservationRuntime } from "../fixtures/vision-ready-observation.js";
 
 const worker_entry = new URL("../../../dist/shared-service/src/infrastructure/platform/file-session-worker.js", import.meta.url);
 const injected: PlatformFault = { operation: "test", phase: "test", code: "INJECTED_FAILURE", platform_code: null,
@@ -135,6 +139,65 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       value(await session.close(first.writer.activeHandle()));
     }
   }, 30000);
+
+  it("到期产物按登记内容回收，按任务延后采样并在重启后重试", async () => {
+    const first = ready(await recoverRuntimeJournal(session, input()));
+    const now = Date.now(), expiredAt = now - 100 * 86400000;
+    const expired = await seed(first, expiredAt), deferred = await seed(first, expiredAt), retained = await seed(first, now);
+    const { ready: observation } = await visionReadyObservationRuntime(true);
+    const rows = new Map<string, SavedVisionArtifact[]>();
+    async function register(task: typeof expired, artifact: VisionArtifact, contents: Buffer) {
+      const binding = { ...observation.binding, task_id: task.task_id, action_id: task.draft.changes[0].replacement.value.action_ids[0]! };
+      const row = { binding, artifact, request_id: randomUUID(), event_id: randomUUID(), recorded_at: new Date().toISOString() };
+      rows.set(task.task_id, [...rows.get(task.task_id) ?? [], row]);
+      const path = join(runtime, artifactPath(binding, artifact));
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, contents);
+      return path;
+    }
+    const good = Buffer.from("verified"), partial = Buffer.alloc(1048580, 23);
+    const complete = { kind: VisionArtifactKind.Json, status: VisionArtifactStatus.Complete as const, artifact_id: randomUUID(),
+      size_bytes: good.length, hash: createHash("sha256").update(good).digest("hex") };
+    const incomplete = { kind: VisionArtifactKind.Video, status: VisionArtifactStatus.Incomplete as const, artifact_id: randomUUID(), size_bytes: null, hash: null };
+    const replaced = await register(expired, complete, Buffer.from("modified"));
+    const duplicate = await register(expired, { ...complete, artifact_id: randomUUID() }, good);
+    const duplicateLink = join(dirname(duplicate), "copy.json");
+    await link(duplicate, duplicateLink);
+    const video = await register(expired, incomplete, partial);
+    const missing = await register(expired, { ...incomplete, artifact_id: randomUUID(), status: VisionArtifactStatus.Missing }, good);
+    const sibling = join(dirname(video), "unregistered.mkv");
+    await writeFile(sibling, good);
+    const protectedFile = await register(retained, { ...complete, artifact_id: randomUUID() }, good);
+    const linked = await register(deferred, { ...incomplete, artifact_id: randomUUID(), status: VisionArtifactStatus.Writing }, partial);
+    const alias = join(dirname(linked), "other.mkv");
+    await link(linked, alias);
+    const registrations = vi.spyOn(first.writer, "peekVisionArtifacts").mockImplementation(id => rows.get(id) ?? []);
+    await first.writer.maintainRetention(now);
+    expect(registrations).not.toHaveBeenCalledWith(retained.task_id);
+    expect(first.writer.readPrunedTask(expired.task_id)?.pruned).toBe(true);
+    expect(first.writer.readPrunedTask(deferred.task_id)).toBeNull();
+    await expect(readFile(video)).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await readFile(replaced)).toString()).toBe("modified");
+    for (const path of [sibling, missing, protectedFile]) expect(await readFile(path)).toEqual(good);
+    expect(await readFile(duplicate)).toEqual(good);
+    await rm(duplicateLink);
+    await rm(alias);
+    await first.writer.maintainRetention(now);
+    expect(first.writer.readPrunedTask(deferred.task_id)?.pruned).toBe(true);
+    await expect(readFile(duplicate)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(linked)).rejects.toMatchObject({ code: "ENOENT" });
+    value(await session.close(first.writer.activeHandle()));
+    await writeFile(replaced, good);
+    const archives = new RuntimeJournalArchives(lease.identity, new URL("./journal-archive-worker.js", worker_entry));
+    const second = ready(await recoverRuntimeJournal(session, input(), archives));
+    try {
+      archives.start();
+      await archives.drain();
+      await expect(readFile(replaced)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(second.writer.readTask(retained.task_id)?.value.status).toBe(TaskStatus.Cancelled);
+      for (const path of [sibling, missing, protectedFile]) expect(await readFile(path)).toEqual(good);
+    } finally { archives.stop(); value(await session.close(second.writer.activeHandle())); }
+  }, 60000);
 
   it("目录编辑刷盘失败时维持已发布视图，恢复按日志核对实际落盘的整组", async () => {
     let failSync = false;

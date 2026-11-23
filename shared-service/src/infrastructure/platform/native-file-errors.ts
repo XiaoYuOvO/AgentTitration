@@ -1,5 +1,6 @@
 export enum Win32ApiCall {
   CreateFileW = "CreateFileW",
+  ReadFile = "ReadFile",
   ReplaceFileW = "ReplaceFileW",
   CloseHandle = "CloseHandle",
   CreateDirectoryW = "CreateDirectoryW",
@@ -12,6 +13,7 @@ export enum Win32ApiCall {
 
 export enum Win32ValidationErrorCode {
   DirectoryReparsePoint = "DirectoryReparsePoint",
+  ArtifactReparsePoint = "ArtifactReparsePoint",
   LockReparsePoint = "LockReparsePoint",
   DirectoryRequired = "DirectoryRequired",
   RuntimePath = "RuntimePath",

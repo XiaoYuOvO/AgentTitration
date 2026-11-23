@@ -1,4 +1,6 @@
 import { TextDecoder } from "node:util";
+import { artifactCleanupTask } from "../artifact-cleanup-path.js";
+import { INITIAL_RUNTIME_PATHS } from "../../../../contracts/src/service-config.js";
 import { validateArchive } from "./retention-archive.js";
 import { createHash } from "node:crypto";
 import { Type } from "@sinclair/typebox";
@@ -80,6 +82,15 @@ export async function saveRetentionBaseline(files: TailPublicationFiles, path: s
   const { record_seq, record_hash } = contents.state.boundary;
   return { path, sha256: hash.digest("hex"), through_record_seq: record_seq, through_record_hash: record_hash };
 }
+function validateCleanup(saved: RetentionBaseline) {
+  const pruned = new Set(saved.state.business.prunedTasks.map(task => task.task_id.toLowerCase()));
+  for (const file of saved.cleanup) {
+    if (!Number.isSafeInteger(file.byte_length) || file.byte_length < 0 || !/^[a-f0-9]{64}(?![\s\S])/u.test(file.sha256)) invalid();
+    if (!file.path.startsWith(INITIAL_RUNTIME_PATHS.artifacts + "/")) continue;
+    const task = artifactCleanupTask(file.path);
+    if (!task || !pruned.has(task)) invalid();
+  }
+}
 function restoreReceiptEpoch(state: State["business"], epoch: number): void {
   function setEpoch(entry: { receipt: unknown }): void {
     const checked = validReceipt(entry.receipt);
@@ -145,6 +156,7 @@ export async function readRetentionBaseline(files: JournalReadPort, ref: Publica
   });
   if (!finished || !saved || hash.digest("hex") !== ref.sha256) invalid();
   validateArchive(saved.state.archive, ref.through_record_seq);
+  validateCleanup(saved);
   restoreReceiptEpoch(saved.state.business, epoch);
   return saved;
 }

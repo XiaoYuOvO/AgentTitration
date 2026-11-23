@@ -9,8 +9,14 @@ const validateSource = createValidator(Type.Object({
   byte_length: Type.Integer({ minimum: 0, maximum: FILE_SESSION_LIMITS.read_bytes }), sha256: Sha256,
 }, { additionalProperties: false }));
 
+import { artifactCleanupTask } from "../artifact-cleanup-path.js";
+
 export class FileSessionPath {
   private constructor(readonly parent: readonly string[], readonly name: string) {}
+
+  static cleanup(raw: string): FileSessionPath {
+    return artifactCleanupTask(raw) ? this.parse(raw) : this.retiredJournal(raw);
+  }
 
   static retiredJournal(raw: string): FileSessionPath {
     if (!/^journal\/(?:baselines\/)?[a-z0-9-]+\.jsonl$/iu.test(raw)) throw new RuntimePathError();

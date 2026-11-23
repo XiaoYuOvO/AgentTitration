@@ -1,3 +1,4 @@
+import { artifactCleanupTask } from "../artifact-cleanup-path.js";
 import { readRetentionBaseline } from "./retention-baseline.js";
 import type { RetentionBaseline } from "./retention-baseline.js";
 import type { RetainedJournalHistory } from "./retention-archive.js";
@@ -147,8 +148,9 @@ export class PublishedJournalReader {
         ...generation.source_evidence.flatMap(e => [e.source_path, e.tail_path]), ...this.retention.evidence.map(e => e.source.tail_path)].map(p => p.toLowerCase()));
       const historical = new Set(selected.historical_data_paths);
       for (const ref of this.retention.cleanup) {
+        if (artifactCleanupTask(ref.path)) continue;
         if (!historical.has(ref.path) || !/^journal\/(?:baselines\/)?[a-z0-9-]+\.jsonl$/iu.test(ref.path)
-          || live.has(ref.path.toLowerCase()) || !Number.isSafeInteger(ref.byte_length) || ref.byte_length < 0 || !/^[a-f0-9]{64}$/u.test(ref.sha256)) {
+          || live.has(ref.path.toLowerCase())) {
           throw new PublicationReadFailure(PublicationReadCode.InvalidBaseline, "Baseline cleanup refers to an unverified file.");
         }
       }

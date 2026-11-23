@@ -1,5 +1,6 @@
-import { artifactFile, VisionArtifactStatus, type VisionArtifact } from "../../../../contracts/src/vision-artifact.js";
-import { verifyCandidateFile, type CandidateReadPort } from "../persistence/file-verification.js";
+import { createHash } from "node:crypto";
+import { artifactFile, VisionArtifactStatus, type SavedVisionArtifact, type VisionArtifact } from "../../../../contracts/src/vision-artifact.js";
+import { verifyCandidateFile, type CandidateReadPort, type FileReference } from "../persistence/file-verification.js";
 import { INITIAL_RUNTIME_PATHS } from "../../../../contracts/src/service-config.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { FileOpenMode, FileStatus, type FileHandle } from "../../ports/platform.js";
@@ -30,6 +31,43 @@ export function verifyArtifactFile(files: CandidateReadPort, path: string, artif
 export async function verifyVisionArtifact(files: RuntimeWritableFileSession, binding: VisionBinding, artifact: VisionArtifact, current: () => boolean) {
   if (artifact.status !== VisionArtifactStatus.Complete) return true;
   return (await verifyArtifactFile(files, artifactPath(binding, artifact), artifact, current)).ok;
+}
+
+async function partialArtifactFile(files: CandidateReadPort, path: string): Promise<FileReference | null> {
+  const opened = await files.openExisting(path, FileOpenMode.ReadArtifact);
+  if (opened.status === FileStatus.Fault) {
+    if (opened.error.platform_code === "ENOENT") return null;
+    throw new Error("无法打开待清理的视觉产物。");
+  }
+  const hash = createHash("sha256");
+  let offset = 0;
+  try {
+    for (;;) {
+      const result = await files.read(opened.value, { offset, max_bytes: 1_048_576 });
+      if (result.status === FileStatus.Fault) throw new Error("视觉产物读取失败。");
+      const { bytes, eof } = result.value;
+      hash.update(bytes);
+      offset += bytes.length;
+      if (eof) return { path, byte_length: offset, sha256: hash.digest("hex") };
+      if (!bytes.length) throw new Error("视觉产物读取未取得进展。");
+    }
+  } finally {
+    const closed = await files.close(opened.value);
+    if (closed.status === FileStatus.Fault) throw new Error("视觉产物文件关闭失败。");
+  }
+}
+
+export async function captureArtifactCleanup(files: CandidateReadPort, rows: readonly SavedVisionArtifact[]): Promise<FileReference[]> {
+  const references: FileReference[] = [];
+  for (const { binding, artifact } of rows) {
+    if (artifact.status === VisionArtifactStatus.Missing) continue;
+    const path = artifactPath(binding, artifact);
+    const file = artifact.status === VisionArtifactStatus.Complete
+      ? { path, byte_length: artifact.size_bytes, sha256: artifact.hash }
+      : await partialArtifactFile(files, path);
+    if (file) references.push(file);
+  }
+  return references;
 }
 
 export async function prepareVisionArtifactDirectory(files: Pick<RuntimeWritableFileSession, "ensureDirectory">, binding: VisionBinding): Promise<string> {

@@ -21,6 +21,7 @@ import { publishedLabCatalog } from "./runtime-lab-catalog.js";
 import { loadRuntimeConfiguration } from "./runtime-configuration.js";
 import type { RuntimeConfiguration } from "./runtime-configuration.js";
 import { prepareRuntimeRecoverySource } from "./runtime-recovery-source.js";
+import { captureArtifactCleanup } from "./runtime-vision-artifacts.js";
 import { RuntimeJournalRetention } from "./runtime-journal-retention.js";
 import { RetainedJournalHistory } from "../persistence/retention-archive.js";
 import { RuntimeRecoveryCode, RuntimeRecoveryFailure, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
@@ -100,7 +101,8 @@ class RuntimeJournalRecovery {
       initial_offset: 0, last_durable_boundary: reader.status().last_verified_boundary, enable_simulation_commits: true,
       recovery_source: reader.recoverySource(), generation: publication.generation, rollover: retention.rollover.bind(retention),
       ...(this.archives && { closedSegmentsPublished: this.archives.schedule.bind(this.archives) }),
-      retention: { get days() { return config.persistence.detail_retention_days; }, withLogRead: retention.withLogRead.bind(retention), compact: retention.compact.bind(retention), archived: retention.archived.bind(retention), retryCleanup: retention.retryCleanup.bind(retention) },
+      retention: { get days() { return config.persistence.detail_retention_days; }, captureArtifacts: rows => captureArtifactCleanup(this.files, rows),
+        withLogRead: retention.withLogRead.bind(retention), compact: retention.compact.bind(retention), archived: retention.archived.bind(retention), retryCleanup: retention.retryCleanup.bind(retention) },
       ...(this.input.recorded_at ? { recorded_at: this.input.recorded_at } : {}) });
   }
   private async commit(writer: AuthoritativeJournalStore, publication: PublicationView): Promise<DurableReceipt> {

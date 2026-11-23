@@ -69,8 +69,7 @@ function inspectDirectory(path: string, volume?: bigint): Directory {
   return { path, stats };
 }
 
-function openRoot(expected: RuntimeDirectoryIdentity): Directory {
-  const runtime = createRuntimeWin32Api();
+function openRoot(expected: RuntimeDirectoryIdentity, runtime: ReturnType<typeof createRuntimeWin32Api>): Directory {
   const handle = runtime.openDirectoryNoFollow(expected.canonical_path);
   try {
     const actual = runtime.inspectDirectory(handle);
@@ -162,6 +161,7 @@ function requireSameFile(path: string, stats: BigIntStats): void {
 }
 
 export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, writable = false) {
+  let native: ReturnType<typeof createRuntimeWin32Api>;
   const files = new Map<number, FileEntry>();
   let phase = FileBackendPhase.New, root: Directory, nextId = 1;
   let failure: PlatformFault | undefined;
@@ -275,7 +275,7 @@ export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, wri
       if (phase !== FileBackendPhase.New) {
         return fault(fileSessionFault(FileSessionTechnicalOperation.Startup, FileSessionErrorCode.SessionNotReady, "文件会话已经启动或已关闭。"));
       }
-      const started = result(FileSessionTechnicalOperation.Startup, () => { root = openRoot(identity); });
+      const started = result(FileSessionTechnicalOperation.Startup, () => { native = createRuntimeWin32Api(); root = openRoot(identity, native); });
       phase = started.status === FileStatus.Ok ? FileBackendPhase.Ready : FileBackendPhase.Closed;
       return started;
     },
@@ -343,6 +343,15 @@ export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, wri
     removeVerified(path: FileSessionPath, expected: PublicationSourceExpectation): FileResult<void> {
       return operate(FileSessionOp.RemoveVerified, () => {
         requireWrite();
+        if (path.parent[0] === "artifacts") {
+          try {
+            const directory = parent(path);
+            native.removeArtifact(win32.join(directory.path, path.name), expected, () => requireSameFile(parent(path).path, directory.stats));
+          } catch (cause) {
+            if (!["ENOENT", 2, 3].includes(fsCode(cause) ?? "")) throw cause;
+          }
+          return;
+        }
         const directory = parent(path), name = win32.join(directory.path, path.name);
         let entry: FileEntry;
         try { entry = openFile(name, directory.stats.dev, FileOpenMode.Read); }

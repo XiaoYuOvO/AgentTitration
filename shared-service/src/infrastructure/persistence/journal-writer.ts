@@ -17,7 +17,8 @@ import type { PrunedTaskView } from "../../../../contracts/src/service-requests.
 import type { TaskLogEntry } from "../../../../contracts/src/task-log.js";
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
-import type { VisionArtifactReport } from "../../../../contracts/src/vision-artifact.js";
+import type { FileReference } from "./file-verification.js";
+import type { SavedVisionArtifact, VisionArtifactReport } from "../../../../contracts/src/vision-artifact.js";
 import { matchesResultScope, type VisionResultReport } from "../../../../contracts/src/vision-result.js";
 import { VisionProjectCommitDraftSchema } from "../../../../contracts/src/vision-project-create.js";
 import { LabExportDraftSchema, type LabExportDraft } from "../../../../contracts/src/lab-data-export.js";
@@ -107,7 +108,8 @@ export type JournalWriterOptions = Readonly<{
   recorded_at?: () => string;
   generation?: PublicationGeneration;
   retention?: Readonly<{ days: number; withLogRead<T>(operation: () => Promise<T>): Promise<T>; archived(id: string): readonly TaskLogEntry[]; retryCleanup(): Promise<void>;
-    compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: ReturnType<BusinessCommitState["checkpoint"]>): Promise<JournalTarget & {
+    captureArtifacts(rows: readonly SavedVisionArtifact[]): Promise<readonly FileReference[]>;
+    compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: ReturnType<BusinessCommitState["checkpoint"]>, artifacts: readonly FileReference[]): Promise<JournalTarget & {
       generation: PublicationGeneration; state: ReturnType<BusinessCommitState["checkpoint"]> }> }>;
   rollover?: JournalRollover;
   closedSegmentsPublished?: (segments: PublicationGeneration["closed_segments"]) => void;
@@ -203,13 +205,19 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   async maintainRetention(now = Date.now()): Promise<void> {
     const retention = this.options.retention;
     if (!retention || this.fault) return;
+    const prepared = new Map<string, readonly FileReference[]>();
+    for (const { task_id } of this.business.expiredTasks(now - retention.days * 86400000)) {
+      try { prepared.set(task_id, await retention.captureArtifacts(this.peekVisionArtifacts(task_id))); }
+      catch { process.emitWarning("到期任务的产物清单将在下次维护时重试 " + task_id); }
+    }
     await this.enqueue(async () => {
       if (!this.boundary || this.recoveryPending || this.fault) return;
       try {
-        const expired = this.business.expiredTasks(now - retention.days * 86400000);
+        const expired = this.business.expiredTasks(now - retention.days * 86400000).filter(task => prepared.has(task.task_id));
         if (expired.length) {
           const previous_segment_id = this.target.segment_id;
-          const next = await retention.compact({ ...this.target, boundary: this.boundary, offset: this.offset }, expired, this.business.checkpoint(expired));
+          const next = await retention.compact({ ...this.target, boundary: this.boundary, offset: this.offset }, expired, this.business.checkpoint(expired),
+            expired.flatMap(task => prepared.get(task.task_id)!));
           const business = new BusinessCommitState(); business.restore(next.state);
           this.business = business; this.target = { handle: next.handle, segment_id: next.segment_id, generation: next.generation }; this.offset = 0;
           const result = await this.appendAt({ event_type: JournalEventType.SegmentPublished, correlation: {},
