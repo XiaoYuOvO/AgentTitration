@@ -107,7 +107,7 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 
 设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理传输协议编号与串口。原语集合及允许状态由 AT1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
 
-令牌轮换结果只返回用途、凭据版本及更新状态。新令牌保存到专用凭据存储，不放入可查询请求结果。凭据的初始化与保存见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
+管理用途调用 `POST /credentials/{purpose}/rotate` 或 `revoke`，提交公共写字段和正整数 `expected_credential_version`。服务串行核对目标用途的当前版本，版本冲突在登记前返回 409 和当前版本。同一请求标识及相同操作、用途、预期版本复用原回执。轮换生成新令牌并启用该用途，撤销清空令牌并将该用途标为 revoked；每次成功更新递增一个版本。请求结果仅含 `purpose`、`credential_version` 和 `status`。管理 CLI 使用 `credentials rotate` 或 `credentials revoke`，指定 `--purpose`、`--expected-credential-version` 与 `--service-instance-id`，可传 `--request-id`。轮换管理用途自身时，后续请求使用新凭据。凭据的初始化与保存见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
 
 POST /service/shutdown 只允许 management 用途，输入包含公共业务写字段与退出原因 reason。受理要求以下对象均不存在：
 
