@@ -25,6 +25,7 @@ import { fileReceiptHandlers } from "./file-session-receipts.js";
 import type { OwnedFileOperation, OwnedFileRequest, FileReceiptByOp, FileReceiptHandler, FileReceiptRequest } from "./file-session-receipts.js";
 
 export interface RuntimeFileSession {
+  openJournalSegment?(path: string): Promise<FileResult<FileHandle>>;
   open(path: string): Promise<FileResult<FileHandle>>;
   read(handle: FileHandle, input: Readonly<{ offset: number; max_bytes: number }>): Promise<FileResult<Readonly<{ bytes: Uint8Array; eof: boolean }>>>;
   close(handle: FileHandle): Promise<FileResult<void>>;
@@ -52,8 +53,8 @@ const failed = (error: PlatformFault): FileResult<never> => ({ status: FileStatu
 export async function startRuntimeFileSession(input: SessionInput): Promise<FileResult<RuntimeFileSession>> {
   const started = await startSession(input, false);
   if (started.status === FileStatus.Fault) return started;
-  const { open, read, close, shutdown } = started.value;
-  return { status: FileStatus.Ok, value: { open, read, close, shutdown } };
+  const { open, read, close, shutdown, openJournalSegment } = started.value;
+  return { status: FileStatus.Ok, value: { open, read, close, shutdown, ...(openJournalSegment && { openJournalSegment }) } };
 }
 export function startRuntimeWritableFileSession(input: SessionInput): Promise<FileResult<RuntimeWritableFileSession>> {
   return startSession(input, true);
@@ -185,11 +186,12 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
     if (reply.status === FileStatus.Fault) return reply;
     const id = reply.value.file_id;
     const handle = Object.freeze({ id: Symbol("runtime-file") });
-    files.set(handle, { file_id: id, path, writable: mode !== FileOpenMode.Read });
+    files.set(handle, { file_id: id, path, writable: mode === FileOpenMode.Append });
     return { status: FileStatus.Ok, value: handle };
   }
   const api: RuntimeWritableFileSession = {
     open: (path) => openFile(path, FileOpenMode.Read),
+    openJournalSegment: path => openFile(path, FileOpenMode.ReadSegment),
     createExclusive: (path) => openFile(path, FileOpenMode.Append, true),
     async ensureDirectory(path) {
       const reply = await call({ op: FileSessionOp.EnsureDirectory, path }, path);

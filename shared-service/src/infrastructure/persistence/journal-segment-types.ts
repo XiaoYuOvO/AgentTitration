@@ -23,6 +23,10 @@ export const JournalSegmentReferenceSchema = Type.Union([
 export type JournalSegmentReference = Static<typeof JournalSegmentReferenceSchema>;
 export interface JournalReadPort extends Pick<AtomicFilePort, "read" | "close"> {
   open(path: RuntimePath): Promise<FileResult<FileHandle>>;
+  openJournalSegment?(path: RuntimePath): Promise<FileResult<FileHandle>>;
+}
+export function openJournalRange(files: JournalReadPort, path: string, closed: boolean) {
+  return closed && files.openJournalSegment ? files.openJournalSegment(path) : files.open(path);
 }
 export type JournalReadError = Readonly<{
   phase: JournalReadPhase; code: JournalReadCode; message: string; replay_code: JournalReplayErrorCode | null;

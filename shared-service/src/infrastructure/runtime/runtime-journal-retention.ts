@@ -17,6 +17,8 @@ import { archiveIndex } from "../persistence/retention-archive.js";
 import type { RetainedJournalHistory } from "../persistence/retention-archive.js";
 import { BusinessCommitState } from "../persistence/business-commit-state.js";
 
+import type { RuntimeJournalArchives } from "./runtime-journal-archives.js";
+
 async function fileLength(files: RuntimeRecoveryFiles, path: string) {
   return withPublicationFile(files, path, async handle => {
     let offset = 0;
@@ -34,14 +36,15 @@ export class RuntimeJournalRetention {
   private archive;
   private readers = 0;
   private evidence: RetentionBaseline["evidence"];
-  constructor(private readonly files: RuntimeRecoveryFiles, private readonly reader: PublishedJournalReader, private readonly history: RetainedJournalHistory) {
+  constructor(private readonly files: RuntimeRecoveryFiles, private readonly reader: PublishedJournalReader, private readonly history: RetainedJournalHistory,
+    private readonly archives?: RuntimeJournalArchives) {
     this.cleanup = [...(reader.retainedBaseline?.cleanup ?? [])];
     this.archive = archiveIndex(reader.retainedBaseline?.state.archive ?? []);
     this.evidence = reader.retainedBaseline?.evidence ?? [];
   }
   async withLogRead<T>(operation: () => Promise<T>): Promise<T> {
     this.readers++;
-    try { return await operation(); } finally { this.readers--; }
+    try { return await (this.archives?.withRead(operation) ?? operation()); } finally { this.readers--; }
   }
   archived(id: string) { return this.archive.get(id) ?? []; }
   rollover(source: JournalRolloverSource) { return runtimeJournalRollover(this.files, this.reader, this.history)(source); }
@@ -51,6 +54,10 @@ export class RuntimeJournalRetention {
     if (!this.files.removeVerified) throw new Error("Verified file removal is unavailable.");
     const pending: FileReference[] = [];
     for (const file of this.cleanup) {
+      if (this.archives && /^journal\/[a-z0-9-]+\.jsonl$/iu.test(file.path)) {
+        if (!this.archives.retire(file)) pending.push(file);
+        continue;
+      }
       const result = await this.files.removeVerified(file);
       if (result.status === FileStatus.Fault) pending.push(file);
     }

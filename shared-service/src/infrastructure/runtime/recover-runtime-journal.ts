@@ -25,6 +25,8 @@ import { RetainedJournalHistory } from "../persistence/retention-archive.js";
 import { RuntimeRecoveryCode, RuntimeRecoveryFailure, RuntimeRecoveryPhase, RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
 import type { RuntimeRecoveryFiles, RuntimeRecoveryInput, RuntimeRecoveryResult } from "./runtime-recovery-types.js";
 
+import type { RuntimeJournalArchives } from "./runtime-journal-archives.js";
+
 const validateUuid = createValidator(Uuid);
 function validateRecoveryInput(input: RuntimeRecoveryInput): void {
   const { service_instance_id, storage_epoch } = input;
@@ -37,7 +39,7 @@ class RuntimeJournalRecovery {
   private handle: FileHandle | null = null;
   private readonly history = new RetainedJournalHistory();
   private readonly input: RuntimeRecoveryInput;
-  constructor(private readonly files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput) { this.input = { ...input }; }
+  constructor(private readonly files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput, private readonly archives?: RuntimeJournalArchives) { this.input = { ...input }; }
   async run(): Promise<RuntimeRecoveryResult> {
     try {
       validateRecoveryInput(this.input);
@@ -50,7 +52,7 @@ class RuntimeJournalRecovery {
       this.phase = RuntimeRecoveryPhase.Publish;
       const published = await publishRecoveryPublication(prepared, this.files, storage_epoch);
       if (published.status !== PublicationStatus.Published) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.PublicationFailed, { publication: published });
-      const retention = new RuntimeJournalRetention(this.files, published.reader, this.history);
+      const retention = new RuntimeJournalRetention(this.files, published.reader, this.history, this.archives);
       const writer = await this.openWriter(prepared.publication, published.reader, configuration.config.persistence.detail_retention_days, retention);
       const projectIds = new Set(writer.readVisionProjects().map(project => project.vision_project_id.toLowerCase()));
       if (configuration.resources.projects.some(project => projectIds.has(project.vision_project_id.toLowerCase()))) {
@@ -95,6 +97,7 @@ class RuntimeJournalRecovery {
       service_instance_id: this.input.service_instance_id, segment_id: segment.segment_id, storage_epoch: this.input.storage_epoch,
       initial_offset: 0, last_durable_boundary: reader.status().last_verified_boundary, enable_simulation_commits: true,
       recovery_source: reader.recoverySource(), generation: publication.generation, rollover: retention.rollover.bind(retention),
+      ...(this.archives && { closedSegmentsPublished: this.archives.schedule.bind(this.archives) }),
       retention: { days, withLogRead: retention.withLogRead.bind(retention), compact: retention.compact.bind(retention), archived: retention.archived.bind(retention), retryCleanup: retention.retryCleanup.bind(retention) },
       ...(this.input.recorded_at ? { recorded_at: this.input.recorded_at } : {}) });
   }
@@ -128,6 +131,6 @@ class RuntimeJournalRecovery {
       detail: cause instanceof RuntimeRecoveryFailure ? cause.detail : cause instanceof JournalReadFailure ? { read_fault: cause.detail } : {}, close_fault };
   }
 }
-export function recoverRuntimeJournal(files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput): Promise<RuntimeRecoveryResult> {
-  return new RuntimeJournalRecovery(files, input).run();
+export function recoverRuntimeJournal(files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput, archives?: RuntimeJournalArchives): Promise<RuntimeRecoveryResult> {
+  return new RuntimeJournalRecovery(files, input, archives).run();
 }

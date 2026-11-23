@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { watch } from "node:fs";
+import { logicalFileBytes } from "../../../shared-service/tests/fixtures/journal-records.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -101,7 +102,7 @@ export async function createMcpRuntime() {
       })]);
       expect(initialized.code).toBe(0); expect(initialized.errors).toBe("");
     } finally { clearTimeout(timer); }
-    original = await Promise.all(data_paths.map(path => readFile(join(runtime, path))));
+    original = await Promise.all(data_paths.map(path => logicalFileBytes(runtime, path)));
   } catch (error) { await close(); throw error; }
   return { runtime,
     runCli: (args: string[]) => run([...args, "--runtime", runtime]).result,
@@ -125,7 +126,7 @@ export async function createMcpRuntime() {
       return client;
     },
     disconnect,
-    async unchanged() { expect(await Promise.all(data_paths.map(path => readFile(join(runtime, path))))).toEqual(original); },
+    async unchanged() { expect(await Promise.all(data_paths.map(path => logicalFileBytes(runtime, path)))).toEqual(original); },
     close,
   };
 }

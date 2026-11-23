@@ -86,7 +86,7 @@ const BootSchema = Type.Object({ generation: Uuid, identity: RuntimeIdentitySche
 const header = { version: Type.Literal(1), generation: Uuid, request_id: NonNegativeInteger };
 const RequestSchema = Type.Union([
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Open), path: Type.String(),
-    mode: Type.Optional(Type.Union([Type.Literal(FileOpenMode.Read), Type.Literal(FileOpenMode.Append)])) }, { additionalProperties: false }),
+    mode: Type.Optional(Type.Enum(FileOpenMode)) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Create), path: Type.String() }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.EnsureDirectory), path: Type.String() }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Append), file_id: PositiveInteger, expected_offset: Type.Number(),

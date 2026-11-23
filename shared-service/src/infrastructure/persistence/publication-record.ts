@@ -28,7 +28,8 @@ export function publicationRecordPath(sequence: number): string {
 }
 export function verifyPublicationDataPath(input: string): string {
   const path = publicationPath(input).toLowerCase();
-  if (path === PUBLICATION_MANIFEST_PATH || path === PUBLICATION_RECORD_DIRECTORY || path.startsWith(`${PUBLICATION_RECORD_DIRECTORY}/`)) {
+  if (path === PUBLICATION_MANIFEST_PATH || path === PUBLICATION_RECORD_DIRECTORY || path.startsWith(`${PUBLICATION_RECORD_DIRECTORY}/`)
+    || /^journal\/[a-z0-9-]+\.jsonl\.zstd(?:\.tmp)?$/u.test(path)) {
     throw new PublicationReadFailure(PublicationReadCode.InvalidReferences, "Data path occupies the publication namespace.");
   }
   return path;

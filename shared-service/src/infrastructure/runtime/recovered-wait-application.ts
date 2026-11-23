@@ -28,6 +28,7 @@ import { ReadOnlyApplicationHost, RuntimeApplicationHost, RuntimeApplicationStar
 import type { FailedRuntimeRecovery, RuntimeApplicationContext } from "./runtime-service-application.js";
 import { RuntimeClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
+import { RuntimeJournalArchives } from "./runtime-journal-archives.js";
 import { RuntimeLayoutCursorCodec } from "./runtime-layout-cursor.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
@@ -72,12 +73,13 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const delay = Math.min(remaining, 2147483647);
     this.maintenance = setTimeout(() => {
       if (delay < remaining) { this.scheduleMaintenance(interval, remaining - delay); return; }
-      this.maintaining = this.recovery.writer.maintainRetention().finally(() => this.scheduleMaintenance(interval));
+      this.maintaining = this.recovery.writer.maintainRetention().then(() => this.scheduleArchives()).finally(() => this.scheduleMaintenance(interval));
     }, delay);
     this.maintenance.unref();
   }
   private readonly vision: VisionSocket | undefined;
-  constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null) {
+  constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null,
+    private readonly archives: RuntimeJournalArchives) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
@@ -169,11 +171,20 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     return this.journalWritable() && (this.device?.healthy() ?? true);
   }
   override visionSocket(): VisionSocket | undefined { return this.vision; }
-  override activate(): void { this.enabled = true; if (!this.maintenance) this.scheduleMaintenance(this.recovery.configuration.config.persistence.maintenance_interval_ms); }
-  override stop(): void { this.enabled = false; this.shutdown.abort(); clearTimeout(this.maintenance); this.clock.stop(); }
+  private scheduleArchives() {
+    const generation = this.recovery.writer.activeGeneration();
+    if (generation) this.archives.schedule(generation.closed_segments);
+  }
+  override activate(): void {
+    this.enabled = true;
+    this.scheduleArchives();
+    this.archives.start();
+    if (!this.maintenance) this.scheduleMaintenance(this.recovery.configuration.config.persistence.maintenance_interval_ms);
+  }
+  override stop(): void { this.enabled = false; this.archives.stop(); this.shutdown.abort(); clearTimeout(this.maintenance); this.clock.stop(); }
   override async drain(): Promise<void> {
     try { await this.application.drain(); await this.maintaining; }
-    finally { await this.device?.close(); }
+    finally { await this.archives.drain(); await this.device?.close(); }
   }
   override diagnostics(view: DiagnosticView): StorageDiagnostic {
     return storageDiagnostics(view, this.recovery.writer, this.device?.policy);
@@ -187,15 +198,17 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   }
 }
 export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartup {
+  constructor(private readonly archiveWorkerEntry?: URL) { super(); }
   override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
-    const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority });
+    const archives = new RuntimeJournalArchives(context.runtime_identity, this.archiveWorkerEntry);
+    const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority }, archives);
     if (recovered.status === RuntimeRecoveryStatus.Ready) {
       const { writer, configuration } = recovered, device_id = configuration.config.data.simulation_device_id;
       const blocked = writer.unfinishedTaskIds().length > 0 || writer.peekDevice(device_id)!.value.unresolved_effects.length > 0
         || configuration.snapshot.sources.some(source => { const inventory = writer.peekInventory(source.source_id)!;
           return inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0; });
       const device = blocked ? null : await RuntimeSimulatedDevice.start({ writer, device_id, service_instance_id: context.service_instance_id, snapshot: configuration.snapshot });
-      try { return new RecoveredServiceApplicationHost(context, recovered, device); }
+      try { return new RecoveredServiceApplicationHost(context, recovered, device, archives); }
       catch (cause) { await device?.close(); throw cause; }
     }
     if (!diagnosticOnly(recovered)) throw new RuntimeApplicationStartupError(recovered);

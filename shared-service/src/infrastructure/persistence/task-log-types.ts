@@ -3,7 +3,7 @@ import type { JournalBoundary } from "./journal-codec.js";
 import { GENESIS_HASH, validateBoundary } from "./journal-codec.js";
 import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
 
-export type TaskLogRange = Readonly<{ path: string; segment_id: string; byte_length: number; first_record_seq: number;
+export type TaskLogRange = Readonly<{ path: string; segment_id: string; byte_length: number; sha256?: string; first_record_seq: number;
   prev_record_hash: string; last_record_seq: number; last_record_hash: string }>;
 export type TaskLogSnapshot = Readonly<{ ranges: readonly TaskLogRange[]; baseline?: JournalBoundary; through: JournalBoundary }>;
 export type TaskLogPosition = Readonly<{ range_index: number; byte_offset: number; archive_index?: number; previous: JournalBoundary }>;

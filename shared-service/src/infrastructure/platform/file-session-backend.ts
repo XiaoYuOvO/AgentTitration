@@ -13,6 +13,8 @@ import type { FileSessionFaultOperation } from "./file-session-protocol.js";
 import type { FilePublicationPaths, FileSessionPath } from "./file-session-paths.js";
 import { createRuntimeWin32Api, Win32CallError } from "./win32-runtime.js";
 
+import { ZstdJournalFile } from "./zstd-journal-file.js";
+
 export enum FileBackendPhase {
   New = "new",
   Ready = "ready",
@@ -22,7 +24,7 @@ export enum FileBackendPhase {
 
 type ReadRange = Readonly<{ offset: number; max_bytes: number }>;
 type AppendInput = Readonly<{ expected_offset: number; bytes: Uint8Array }>;
-type FileEntry = Readonly<{ fd: number; stats: BigIntStats; writable: boolean }>;
+type FileEntry = Readonly<{ fd: number; stats: BigIntStats; writable: boolean; compressed?: ZstdJournalFile }>;
 type Directory = Readonly<{ path: string; stats: BigIntStats }>;
 class FileBackendError extends Error {
   constructor(readonly reason: FileSessionErrorCode, message: string) { super(message); }
@@ -85,13 +87,15 @@ function openRoot(expected: RuntimeDirectoryIdentity): Directory {
 
 const existingOpenFlags = {
   [FileOpenMode.Read]: "r",
+  [FileOpenMode.ReadSegment]: "r",
   [FileOpenMode.Append]: "r+",
 } satisfies Record<FileOpenMode, string>;
 
 function openFile(path: string, volume: bigint, mode: FileOpenMode | undefined, opened?: () => void): FileEntry {
   const existing = mode === undefined ? undefined : inspect(path, volume);
   if (existing && !existing.isFile()) throw new FileBackendError(FileSessionErrorCode.UnsafePath, "运行路径需要普通文件。");
-  const fd = openSync(path, mode === undefined ? "wx+" : existingOpenFlags[mode]);
+  const flags = mode === undefined ? "wx+" : existingOpenFlags[mode];
+  const fd = openSync(path, flags);
   opened?.();
   try {
     const stats = fstatSync(fd, { bigint: true });
@@ -99,7 +103,7 @@ function openFile(path: string, volume: bigint, mode: FileOpenMode | undefined, 
     if (!stats.isFile() || !sameFile(stats, named)) {
       throw new FileBackendError(FileSessionErrorCode.UnsafePath, "打开的文件对象与运行路径不匹配。");
     }
-    return { fd, stats, writable: mode !== FileOpenMode.Read };
+    return { fd, stats, writable: flags !== "r" };
   } catch (cause) {
     closeSync(fd);
     throw cause;
@@ -199,14 +203,30 @@ export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, wri
     }
   }
 
-  function open(path: FileSessionPath, mode?: FileOpenMode): FileResult<number> {
+  function compressedEntry(name: string, volume: bigint): FileEntry {
+    const entry = openFile(name, volume, FileOpenMode.Read);
+    try { return { ...entry, compressed: new ZstdJournalFile(entry.fd, Number(entry.stats.size)) }; }
+    catch (error) { closeSync(entry.fd); throw error; }
+  }
+
+  function segmentEntry(name: string, volume: bigint): FileEntry {
+    try { return compressedEntry(name + ".zstd", volume); }
+    catch (error) {
+      try { return openFile(name, volume, FileOpenMode.Read); }
+      catch (rawError) { throw fsCode(error) === "ENOENT" ? rawError : error; }
+    }
+  }
+
+  function open(path: FileSessionPath, mode?: FileOpenMode, compressed = false): FileResult<number> {
     const operation = mode === undefined ? FileSessionOp.Create : FileSessionOp.Open;
     let created = false;
     return operate(operation, () => {
-      if (mode !== FileOpenMode.Read) requireWrite();
+      if (mode === undefined || mode === FileOpenMode.Append) requireWrite();
       requireFileCapacity();
       const directory = parent(path);
-      const entry = openFile(win32.join(directory.path, path.name), directory.stats.dev, mode, () => { created = mode === undefined; });
+      const name = win32.join(directory.path, path.name), volume = directory.stats.dev;
+      const entry = compressed ? compressedEntry(name, volume) : mode === FileOpenMode.ReadSegment
+        ? segmentEntry(name, volume) : openFile(name, volume, mode, () => { created = mode === undefined; });
       const id = nextId++;
       files.set(id, entry);
       return id;
@@ -251,6 +271,7 @@ export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, wri
       return started;
     },
     openExisting(path: FileSessionPath, mode: FileOpenMode): FileResult<number> { return open(path, mode); },
+    openCompressed(path: FileSessionPath): FileResult<number> { return open(path, FileOpenMode.Read, true); },
     createExclusive(path: FileSessionPath): FileResult<number> { return open(path); },
     ensureDirectory(path: FileSessionPath): FileResult<void> {
       let created = false;
@@ -286,7 +307,10 @@ export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, wri
       }, () => syncing);
     },
     read(id: number, input: ReadRange): FileResult<{ bytes: Uint8Array; eof: boolean }> {
-      return operate(FileSessionOp.Read, () => readFileRange(fileForId(id).fd, input));
+      return operate(FileSessionOp.Read, () => {
+        const file = fileForId(id);
+        return file.compressed?.read(input.offset, input.max_bytes) ?? readFileRange(file.fd, input);
+      });
     },
     close(id: number): FileResult<void> {
       let closing = false;

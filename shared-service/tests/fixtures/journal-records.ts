@@ -1,11 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { zstdDecompressSync } from "node:zlib";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { expandCompact, isCompact } from "../../src/infrastructure/persistence/journal-entity-delta.js";
 import type { PublicationGeneration } from "../../src/infrastructure/persistence/publication-types.js";
 
 import type { JournalReadPort } from "../../src/infrastructure/persistence/journal-segment-types.js";
 import { readRetentionBaseline } from "../../src/infrastructure/persistence/retention-baseline.js";
+
+export async function logicalFileBytes(runtime: string, path: string) {
+  const target = join(runtime, path);
+  try { return await readFile(target); }
+  catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT" && /^journal\/[a-z0-9-]+\.jsonl$/iu.test(path))) throw error;
+    return zstdDecompressSync(await readFile(target + ".zstd"));
+  }
+}
 
 type Entity = { entity_kind: EntityKind; entity_id: string; version: number; value: object };
 
@@ -36,7 +46,7 @@ export async function activeJournalRecords(runtime: string, generation: Publicat
     for (const entity of baseline.state.business.entities) projection.remember(entity);
   }
   for (const segment of generation.closed_segments) {
-    const bytes = await readFile(join(runtime, segment.path));
+    const bytes = await logicalFileBytes(runtime, segment.path);
     for (const line of bytes.subarray(0, segment.byte_length).toString("utf8").trimEnd().split("\n").filter(Boolean)) projection.read(line);
   }
   const bytes = await readFile(join(runtime, generation.active_segment.path));

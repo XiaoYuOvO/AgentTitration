@@ -1,4 +1,4 @@
-import { activeJournalRecords } from "../fixtures/journal-records.js";
+import { activeJournalRecords, logicalFileBytes } from "../fixtures/journal-records.js";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { on, once } from "node:events";
@@ -340,6 +340,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     };
     running.child.send(86_400_000);
     await waitForPublication(2);
+    await expect.poll(async () => (await readdir(join(runtime, "journal"))).some(name => /^recovered-.*\.jsonl\.zstd$/u.test(name)), { timeout: 8000 }).toBe(true);
     const resumedPage = await taskLogs(runtime, task_id, 1, originalPage.next_cursor!);
     expect(resumedPage.through_record_seq).toBe(originalPage.through_record_seq);
     expect(resumedPage.items[0]?.record_seq).toBeGreaterThan(originalPage.items[0]!.record_seq);
@@ -359,7 +360,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
   }, 90_000);
   it("恢复启动后真实CLI完成等待与UV，重启保留库存扣减且原数据不变", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8")));
     if (!credentials.valid) throw new Error("Invalid credentials fixture.");
     const token = credentials.value.entries.management.token!;
@@ -430,12 +431,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       WATER: { stopped: { knowledge: "known", value: true, basis: "board_reported" } },
     });
     expect(second.device.value.resources.SYRINGE.stopped.evidence_ids).not.toEqual(first.device.value.resources.SYRINGE.stopped.evidence_ids);
-    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
     for (const entry of Object.values(credentials.value.entries)) expect(reported.text).not.toContain(entry.token!);
   }, 180000);
   it("真实CLI单Start固定受理并去重，重启保留单次Inspect日志且库存液路保持", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
     if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized Start fixture.");
@@ -496,7 +497,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     }
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
-    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 180000);
   it("真实 CLI 暂停、恢复或取消等待与加水混合计划", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
@@ -541,7 +542,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
   }, 90000);
   it("真实CLI单加水完成并去重，重启在新代次声明空针筒且累计扣库存", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
     if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized fixture.");
@@ -576,11 +577,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     }
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
-    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 180000);
   it("真实CLI振荡完成两次往返，重启更新准备依据且液路库存保持", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
     if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized shake fixture.");
@@ -608,7 +609,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.payload.changes[0].replacement.value.resources.RACK.stopped.evidence_ids)
       .not.toEqual(first.reset_records[0]!.payload.changes[0].replacement.value.resources.RACK.stopped.evidence_ids);
-    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 180000);
   it.each(["pause-resume", "cancel"] as const)("真实 CLI 控制振荡半程（%s）", async mode => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
@@ -688,7 +689,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
   }, 90_000);
   it("真实CLI独立清洗完成两次循环，重启保留完成事件与累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
     if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized clean fixture.");
@@ -723,7 +724,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       expect(saved.inventory.value.reserved).toEqual({ numerator: "0", denominator: "1" });
     }
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
-    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 180000);
   it.each(["pause-resume", "cancel"] as const)("真实 CLI 控制独立清洗双泵组（%s）", async mode => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
@@ -1083,7 +1084,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
 
   it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
     if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized add fixture.");
@@ -1119,7 +1120,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" }); expect(saved.task?.value.status).toBe(TaskStatus.Succeeded);
     }
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
-    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 180000);
   it.each([SimulatedVisionScenario.Complete, SimulatedVisionScenario.BrakeAndContinue, SimulatedVisionScenario.BrakeBeforeDispatch, SimulatedVisionScenario.StopAndContinue,
     SimulatedVisionScenario.ReviseBudgetAndResume])("独立视觉进程完成单滴定并重放库存和液路（%s）", async scenario => {
@@ -1626,7 +1627,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
   }, 90000);
   it("真实CLI滴加23步分10份并后洗两次，重启保留日志且累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
     if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized dropwise fixture.");
@@ -1711,7 +1712,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     }
     expect(second.device.value.communication_generation).not.toBe(first.device.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id);
-    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 240000);
   it.each(["pause", "cancel"] as const)("真实 CLI 控制在途 UV 单元（%s）", async operation => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
@@ -2080,7 +2081,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
   }, 120000);
   it("真实服务被终止后，新持有者退役旧发现并启动新实例，旧运行文件保持原值", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8")));
     if (!credentials.valid) throw new Error("Invalid credentials fixture.");
     const running = cli(["service", "run", "--runtime", runtime], true), original = await discovery(runtime, running);
@@ -2098,7 +2099,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(retired).toHaveLength(1);
     expect(await readFile(join(runtime, "discovery", retired[0]!))).toEqual(old);
     await stopped(restarted);
-    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 90000);
   it("文件会话排空失败时，真实入口输出原失败并退出，目录由进程退出释放", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
@@ -2133,7 +2134,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
   }, 90_000);
   it("配置和日志损坏仅开放诊断，无效凭据拒绝启动，原文件与旧发现入口保留", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
-    const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
+    const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8")));
     if (!credentials.valid) throw new Error("Invalid credentials fixture.");
     for (const index of [0, 7]) {
@@ -2158,6 +2159,6 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await available(runtime);
     const unsupported = await cli(["service", "run", "--runtime", runtime, "--mock=false"]).result;
     expect(unsupported.code).toBe(1); expect(unsupported.value).toMatchObject({ code: "UNSUPPORTED_MODE" });
-    expect(await Promise.all(dataPaths.map(path => readFile(join(runtime, path))))).toEqual(before);
+    expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
   }, 150000);
 });

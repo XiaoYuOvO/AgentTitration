@@ -8,7 +8,7 @@ import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import { GENESIS_HASH } from "./journal-codec.js";
 import { JournalLineScanner } from "./journal-line-scanner.js";
 import { DEFAULT_JOURNAL_READ_LIMITS, JournalReadCode, JournalReadFailure, JournalReadPhase,
-  JournalSegmentKind, JournalSegmentReferenceSchema, JournalSegmentStatus, journalReadError } from "./journal-segment-types.js";
+  JournalSegmentKind, JournalSegmentReferenceSchema, JournalSegmentStatus, journalReadError, openJournalRange } from "./journal-segment-types.js";
 import type { JournalReadError, JournalReadLimits, JournalReadPort, JournalSegmentReference, JournalSegmentResult, JournalSegmentSummary } from "./journal-segment-types.js";
 import { JournalReplayError, SimulationJournalReplay } from "./simulation-journal-replay.js";
 
@@ -88,7 +88,7 @@ export class SimulationJournalReader {
     }
   }
   private async readReference(reference: JournalSegmentReference): Promise<JournalSegmentResult> {
-    const handle = await this.open(reference.path);
+    const handle = await this.open(reference.path, reference.kind === JournalSegmentKind.Closed);
     let scanner: JournalLineScanner | undefined, result: JournalSegmentResult;
     try {
       scanner = new JournalLineScanner(this.replay, reference, this.limits.max_line_bytes);
@@ -138,9 +138,9 @@ export class SimulationJournalReader {
     }
     return null;
   }
-  private async open(path: string): Promise<FileHandle> {
+  private async open(path: string, closed: boolean): Promise<FileHandle> {
     try {
-      const opened = await this.files.open(path);
+      const opened = await openJournalRange(this.files, path, closed);
       if (opened.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Open, JournalReadCode.OpenFailed, "Journal file open failed.", opened.error));
       return opened.value;
     } catch (cause) {

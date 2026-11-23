@@ -7,7 +7,7 @@ import { FileStatus } from "../../ports/platform.js";
 import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import { GENESIS_HASH, validateBoundary } from "./journal-codec.js";
 import type { JournalBoundary, JournalCodec, RecordData } from "./journal-codec.js";
-import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
+import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError, openJournalRange } from "./journal-segment-types.js";
 import type { JournalReadError, JournalReadPort } from "./journal-segment-types.js";
 import { createSimulationJournalCodec } from "./simulation-journal-codec.js";
 import { TaskLogLineReader } from "./task-log-lines.js";
@@ -74,7 +74,7 @@ export class TaskLogReader {
     page.position.range_index++; page.position.byte_offset = 0;
   }
   private async readRange(page: Page, range: TaskLogRange, task_id: string, limit: number): Promise<void> {
-    const opened = await this.files.open(range.path);
+    const opened = await openJournalRange(this.files, range.path, range.sha256 !== undefined);
     if (opened.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Open, JournalReadCode.OpenFailed, "Task log open failed.", opened.error));
     let failure: JournalReadError | null = null;
     try {

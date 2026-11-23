@@ -8,7 +8,9 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { RecoveredServiceApplicationStartup } from "../../src/infrastructure/runtime/recovered-wait-application.js";
 import { INITIAL_RUNTIME_PATHS } from "../../../contracts/src/service-config.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { zstdDecompressSync } from "node:zlib";
+import { RuntimeJournalArchives } from "../../src/infrastructure/runtime/runtime-journal-archives.js";
 import { appendFile, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -76,6 +78,60 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     return { task_id, draft };
   }
 
+  it("闭段校验失败仍可读写，重试发布后等待旧查询并回收两种表示", async () => {
+    const archives = new RuntimeJournalArchives(lease.identity, new URL("./journal-archive-worker.js", worker_entry));
+    const first = ready(await recoverRuntimeJournal(session, input(), archives));
+    const path = "journal/archive-test.jsonl", target = join(runtime, path);
+    const bytes = Buffer.from("跨帧日志0123456789\n".repeat(40000));
+    const file = { path, byte_length: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+    await writeFile(target, bytes);
+    let finish!: () => void;
+    const release = new Promise<void>(resolve => { finish = resolve; });
+    try {
+      archives.schedule([{ ...file, sha256: "0".repeat(64) }]);
+      archives.start();
+      await archives.drain();
+      await expect(readFile(target + ".zstd")).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await readFile(target)).equals(bytes)).toBe(true);
+      await seed(first, Date.now());
+      const old = value(await session.openJournalSegment!(path));
+      const reading = first.writer.withLogRead(async () => {
+        try { await release; return value(await session.read(old, { offset: 262143, max_bytes: 4 })).bytes; }
+        finally { value(await session.close(old)); }
+      });
+      archives.schedule([file]);
+      try {
+        await expect.poll(async () => (await readdir(join(runtime, "journal"))).includes("archive-test.jsonl.zstd")).toBe(true);
+        expect((await readFile(target)).length).toBe(bytes.length);
+        expect(zstdDecompressSync(await readFile(target + ".zstd")).equals(bytes)).toBe(true);
+        const next = value(await session.openJournalSegment!(path));
+        try {
+          const offset = 524291;
+          expect(Buffer.from(value(await session.read(next, { offset, max_bytes: 17 })).bytes)).toEqual(bytes.subarray(offset, offset + 17));
+        } finally { value(await session.close(next)); }
+      } finally { finish(); }
+      expect(Buffer.from(await reading)).toEqual(bytes.subarray(262143, 262147));
+      await archives.drain();
+      await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+      const restarted = new RuntimeJournalArchives(lease.identity, new URL("./journal-archive-worker.js", worker_entry));
+      await writeFile(target, bytes);
+      await writeFile(target + ".zstd.tmp", "partial");
+      restarted.schedule([file]);
+      restarted.start();
+      await restarted.drain();
+      await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(readFile(target + ".zstd.tmp")).rejects.toMatchObject({ code: "ENOENT" });
+      expect(restarted.retire(file)).toBe(false);
+      await restarted.drain();
+      expect(restarted.retire(file)).toBe(true);
+      restarted.stop();
+      await expect(readFile(target + ".zstd")).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      finish(); archives.stop(); await archives.drain();
+      value(await session.close(first.writer.activeHandle()));
+    }
+  }, 30000);
+
   it("交错到期任务按结束时间清理，非零基线恢复后可写且保护未结任务", async () => {
     const now = Date.now(), day = 86400000;
     const first = ready(await recoverRuntimeJournal(session, input()));
@@ -132,6 +188,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const observed = files({ open: async path => {
       opened.push(path);
       return session.open(path);
+    }, openJournalSegment: async path => {
+      opened.push(path);
+      return session.openJournalSegment!(path);
     } });
     const next = ready(await recoverRuntimeJournal(observed, input()));
     expect(opened.filter(path => path === "journal/manifest.json")).toHaveLength(1);
@@ -170,7 +229,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const creds = JSON.parse(await readFile(join(runtime, INITIAL_RUNTIME_PATHS.credentials), "utf8"));
     const auth = first.authority.authenticate("Bearer " + creds.entries.mcp.token);
     if (!("principal" in auth)) throw new Error("Missing test principal.");
-    const host = await new RecoveredServiceApplicationStartup().start({ files: session, authority: first.authority,
+    const host = await new RecoveredServiceApplicationStartup(new URL("./journal-archive-worker.js", worker_entry)).start({ files: session, authority: first.authority,
       service_instance_id: randomUUID(), runtime_identity: lease.identity });
     host.activate();
     const query = (id: string) => host.application.query(ServiceOperation.TaskGet, auth.principal, { task_id: id });

@@ -102,6 +102,7 @@ export type JournalWriterOptions = Readonly<{
     compact(source: JournalRolloverSource, expired: readonly PrunedTaskView[], business: ReturnType<BusinessCommitState["checkpoint"]>): Promise<JournalTarget & {
       generation: PublicationGeneration; state: ReturnType<BusinessCommitState["checkpoint"]> }> }>;
   rollover?: JournalRollover;
+  closedSegmentsPublished?: (segments: PublicationGeneration["closed_segments"]) => void;
 }>;
 
 export type JournalWriterFault = StorageFault & Readonly<{ phase: JournalWriterPhase }>;
@@ -830,6 +831,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     this.offset = 0;
     const result = await this.appendAt({ event_type: JournalEventType.SegmentPublished, correlation: {},
       payload: { previous_segment_id, generation_id: next.generation.generation_id } }, null, recorded_at);
+    if (result.status === WriteStatus.Durable) this.options.closedSegmentsPublished?.(next.generation.closed_segments.slice(-1));
     return result.status === WriteStatus.Rejected
       ? this.fail(JournalWriterPhase.Publication, JournalWriterErrorCode.SegmentPublicationFailed, WriteOutcome.NotStarted, null) : result;
   }
