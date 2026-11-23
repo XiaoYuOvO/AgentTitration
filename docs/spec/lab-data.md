@@ -99,7 +99,7 @@ capacity_ml 可为 null；非 null 值以 ml 表达，必须大于 0 且能精�
 
 浓度为 {value,unit} 或 null。value 为非负有限 JSON 数字。首版单位为 mol/L、mmol/L、mol/mL、g/L、mg/mL、percent_mass、percent_volume、percent_mass_volume。百分比值范围为 0 至 100。日期 prepared_on 使用 YYYY-MM-DD 或 null，CAS、日期和说明可省略为 null。
 
-inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/docs/spec/persistence-and-recovery.md>)中的精确比例。查询另提供名义 ml 展示值。人工量输入仍使用 1 nl 步长，不把显示近似值写回精确余额。
+inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/docs/spec/persistence-and-recovery.md>)中的精确比例。库存查询额外返回只读的 remaining_ml 与 reserved_ml，以十进制字符串显示名义毫升数。服务按最近的整数 nl 舍入，恰好半个 nl 时向上取整，再转换为最多六位小数的 ml 并去掉末尾零。未知余额的 remaining_ml 为 null，零显示为 `"0"`。计算与提交仍使用原始精确比例，人工量输入使用 1 nl 步长。
 
 coordinate_unit 为 legacy_logic。source_grid 保存 origin、x_vector、y_vector。每项都是包含 x、y 数字的严格对象，分别表达原点和两个格位方向向量。
 
