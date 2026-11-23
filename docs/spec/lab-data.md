@@ -172,19 +172,21 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 管理 CLI 使用 `data get --section layout`，MCP 使用 `query_lab_data` 的 layout 分区。实验执行布局由 `GET /v1/layout` 提供，模拟模式下读取模拟配置或任务固定快照。两类查询的游标各自在原入口续读。
 
-## 药品与批次编辑预览
+## 现场数据编辑预览
 
-`POST /v1/lab-data/changes/preview` 接收 changes、reason 和 authorization_source。changes 至少一项，条数上限使用运行配置的 import_records。每项由 section（drugs 或 batches）、id、expected_version 和 value 组成。value 包含该分区全部业务字段，身份和版本由服务填写。创建使用客户端选定的 UUID 和 expected_version=0，更新使用查询所得版本。UUID 大小写等价。
+`POST /v1/lab-data/changes/preview` 接收 changes、reason 和 authorization_source。changes 至少一项，条数上限使用运行配置的 import_records。药品与批次项由 section（drugs 或 batches）、id、expected_version 和 value 组成。value 包含该分区全部业务字段，身份和版本由服务填写。创建使用客户端选定的 UUID 和 expected_version=0，更新使用查询所得版本。UUID 大小写等价。
+
+机械布局使用 section=layout、id、expected_layout_version 和 value。id 指向当前现场布局，预期版本为正整数，value 包含布局全部业务字段。服务保留布局身份和 schema_version。目标管、相机和废液位的身份在各自集合内唯一；目标引用有效相机，清洗策略引用有效废液位，固定液源绑定引用活跃来源。UUID 按大小写等价匹配。相同业务内容保留原版本，成功候选与其他分区一样以 expected_version 返回原版本。
 
 服务按同一份现场目录计算整组结果。每个身份在所属分区内只能出现一次。先确定整组修改后的药品身份，再校验批次引用；同组新建药品与批次的输入顺序可以互换。成功响应按输入顺序返回 changes，每项给出 section、id、expected_version 与候选 record。新记录版本为 1，实际更改的记录版本加 1，业务字段相同的记录保留当前版本。预览只计算候选记录。版本不符返回 409 及冲突位置，无效引用或重复目标返回 422 及出错位置，整组均不生效。
 
 管理 CLI 使用 `data preview --changes <JSON文件>`，文件包含完整预览请求。MCP 的 `edit_lab_data` 默认使用 preview 模式，也可显式传入 mode=preview。两种入口与 HTTP 服务共用同一校验。模拟任务使用独立数据快照，现场药品与批次预览不改动任务固定版本。
 
-## 药品与批次编辑提交
+## 现场数据编辑提交
 
 `POST /v1/lab-data/changes` 使用与预览相同的 changes、reason 和 authorization_source，另带 service_instance_id 与 request_id。MCP 的 `edit_lab_data` 使用 mode=commit 并核对调用方提供的实例；管理 CLI 使用 `data commit --changes <JSON文件> --service-instance-id <UUID>`，可带 --request-id。两种用途分别按实例内请求去重规则处理重试。版本冲突返回 409，引用错误返回 422。
 
-服务在串行提交期间重新计算整组候选记录，核对凭据、存储状态及当前版本。全部通过后，一条权威记录保存本组实际变化，刷盘成功后一起发布并返回各项最终版本。全部字段相同的请求返回已有版本。查询与后续预览读取最新发布的目录；既有模拟任务继续使用受理时的快照。重启和历史清理后的恢复须保留已提交药品和批次的内容、版本及顺序。
+服务在串行提交期间重新计算整组候选记录，核对凭据、存储状态及当前版本。全部通过后，一条权威记录保存本组实际变化，刷盘成功后一起发布并返回各项最终版本。全部字段相同的请求返回已有版本。查询与后续预览读取最新发布的目录；既有模拟任务继续使用受理时的快照。重启和历史清理后的恢复须保留已提交药品、批次与现场布局的内容、版本及顺序。现场布局可以与目录行在一次请求中提交，任一项冲突整组拒绝。现场布局内容变化后，先前的现场布局游标失效。模拟执行布局继续使用独立快照。
 
 ## 数据查询与写入接口
 
