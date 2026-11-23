@@ -33,6 +33,7 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     }
   }
   const queries = [];
+  const edits = [];
   let response;
   const base = ctx.plugin(owner => {
     new Slots(owner);
@@ -41,9 +42,11 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
       registerGenerationSource: () => () => {}, start: () => ({ stop() {} }),
       rpc: { open: () => assert.fail("药品查询只需一元调用"), async call(channel, endpoint, payload) {
         assert.equal(channel, "/api");
-        assert.equal(endpoint, "labData/query");
-        queries.push(payload.args.input);
-        response = invoke("query", payload.args.input);
+        const method = endpoint.split("/")[1];
+        assert.ok(["labData/query", "labData/previewChanges", "labData/commitChanges"].includes(endpoint));
+        if (method === "query") queries.push(payload.args.input);
+        else edits.push({ method, input: payload.args.input });
+        response = invoke(method, payload.args.input);
         return { ok: true, value: await response };
       } },
     });
@@ -69,7 +72,7 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
       await renderer.act(async () => { action(); await new Promise(setImmediate); await response; });
     }
     await act(() => { view = renderer.create(React.createElement(main.component, { ...main.options.inject(), t: key => key })); });
-    assert.ok(view.root.findAllByType("td").some(node => node.children.includes("XLSX 字节导入")));
+    assert.ok(button("XLSX 字节导入"));
     assert.equal(button("next").props.disabled, false);
     await act(() => button("next").props.onClick());
     assert.equal(typeof queries.at(-1).cursor, "string");
@@ -80,11 +83,45 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     assert.equal(button("previous").props.disabled, true);
     await act(() => view.root.findByType("input").props.onChange({ target: { value: "XLSX 字节导入" } }));
     assert.equal(view.root.findAllByType("tbody")[0].findAllByType("tr").length, 1);
+    const field = key => view.root.findAllByType("label").find(node => node.children.includes(key)).findByType("input");
+    const changeField = (key, value) => act(() => field(key).props.onChange({ target: { value } }));
+    const submit = () => act(() => view.root.findByType("form").props.onSubmit({ preventDefault() {} }));
+    await act(() => button("XLSX 字节导入").props.onClick());
+    await changeField("name", "保留的草稿");
+    await changeField("reason", "并发修改验收");
+    await submit();
+    assert.ok(button("confirm"));
+    const proposal = edits.at(-1).input;
+    const concurrent = { ...proposal, changes: proposal.changes.map(item => ({ ...item, value: { ...item.value, name: "另一客户端的新名称" } })),
+      service_instance_id: (await invoke("query", { section: "drugs", id: proposal.changes[0].id })).value.value.service_instance_id };
+    assert.equal((await invoke("commitChanges", concurrent)).ok, true);
+    await submit();
+    assert.equal(field("name").props.value, "保留的草稿");
+    assert.match(view.root.findByProps({ role: "alert" }).children.join(""), /409|PRECONDITION_FAILED/);
+    const rejectedId = edits.at(-1).input.request_id;
+    await submit();
+    assert.equal(edits.at(-1).input.request_id, rejectedId);
+    await act(() => button("discard").props.onClick());
+    await act(() => button("add").props.onClick());
+    await changeField("name", "面板登记的药品");
+    await changeField("reason", "新增验收");
+    await submit();
+    assert.ok(button("confirm"));
+    await changeField("name", "面板登记的新药品");
+    assert.ok(button("preview"));
+    await submit();
+    await submit();
+    await act(() => {});
+    assert.equal(view.root.findAllByType("form").length, 0);
+    const created = edits.at(-1).input.changes[0];
+    assert.equal(created.expected_version, 0);
+    const saved = await invoke("query", { section: "drugs", id: created.id });
+    assert.equal(saved.value.value.data.items[0].name, "面板登记的新药品");
   } finally {
     if (view) await renderer.act(() => view.unmount());
     for (const fiber of fibers.reverse()) await fiber.dispose();
   }
   assert.equal(slots.size, 0);
   assert.equal(ctx.get("remote.labData"), undefined);
-  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新和卸载。");
+  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留及卸载。");
 }
