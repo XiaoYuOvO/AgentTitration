@@ -51,6 +51,7 @@ export enum FileSessionOp {
   Append = "append",
   Sync = "sync",
   PublishCreateOnly = "publish_create_only",
+  ReplaceCredentials = "replace_credentials",
   RemoveVerified = "remove_verified",
   Read = "read",
   Close = "close",
@@ -84,7 +85,10 @@ export const FILE_SESSION_LIMITS = {
 
 const BootSchema = Type.Object({ generation: Uuid, identity: RuntimeIdentitySchema, writable: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
 const header = { version: Type.Literal(1), generation: Uuid, request_id: NonNegativeInteger };
+const credentialFileEvidence = Type.Object({ byte_length: Type.Integer({ minimum: 1, maximum: FILE_SESSION_LIMITS.read_bytes }), sha256: Sha256 }, { additionalProperties: false });
 const RequestSchema = Type.Union([
+  Type.Object({ ...header, op: Type.Literal(FileSessionOp.ReplaceCredentials), candidate_id: Uuid,
+    expected_current: credentialFileEvidence, expected_source: credentialFileEvidence }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Open), path: Type.String(),
     mode: Type.Optional(Type.Enum(FileOpenMode)) }, { additionalProperties: false }),
   Type.Object({ ...header, op: Type.Literal(FileSessionOp.Create), path: Type.String() }, { additionalProperties: false }),
@@ -124,7 +128,7 @@ export const validateFileSessionReply = createValidator(ReplySchema);
 
 export function isMutatingFileOperation(op: FileSessionRequest["op"]): boolean {
   return op === FileSessionOp.Create || op === FileSessionOp.EnsureDirectory || op === FileSessionOp.Append
-    || op === FileSessionOp.Sync || op === FileSessionOp.PublishCreateOnly || op === FileSessionOp.RemoveVerified;
+    || op === FileSessionOp.Sync || op === FileSessionOp.PublishCreateOnly || op === FileSessionOp.ReplaceCredentials || op === FileSessionOp.RemoveVerified;
 }
 
 export function fileSessionFault<O extends FileSessionFaultOperation>(

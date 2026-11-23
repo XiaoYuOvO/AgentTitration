@@ -16,6 +16,7 @@ export type FileReceiptByOp = {
   [FileSessionOp.Read]: FileReceipt;
   [FileSessionOp.Append]: AppendedReceipt;
   [FileSessionOp.Sync]: Readonly<{ kind: FileSessionReplyKind.Synced }>;
+  [FileSessionOp.ReplaceCredentials]: Readonly<{ kind: FileSessionReplyKind.Published }>;
   [FileSessionOp.PublishCreateOnly]: Readonly<{ kind: FileSessionReplyKind.Published }>;
   [FileSessionOp.RemoveVerified]: Readonly<{ kind: FileSessionReplyKind.Removed }>;
   [FileSessionOp.Close]: Readonly<{ kind: FileSessionReplyKind.Closed }>;
@@ -85,6 +86,7 @@ export const fileReceiptHandlers: { readonly [O in FileSessionOp]: FileReceiptHa
   [FileSessionOp.Append]: new AppendReceiptHandler(),
   [FileSessionOp.Sync]: new SyncReceiptHandler(),
   [FileSessionOp.PublishCreateOnly]: new PublicationReceiptHandler(),
+  [FileSessionOp.ReplaceCredentials]: new PublicationReceiptHandler(),
   [FileSessionOp.RemoveVerified]: new RemoveReceiptHandler(),
   [FileSessionOp.Close]: new CloseReceiptHandler(),
   [FileSessionOp.Shutdown]: new DrainReceiptHandler(),

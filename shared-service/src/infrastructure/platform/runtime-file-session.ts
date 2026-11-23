@@ -1,4 +1,5 @@
 import { FileSessionErrorCode, FileSessionTechnicalOperation } from "./file-session-protocol.js";
+import { INITIAL_RUNTIME_PATHS } from "../../../../contracts/src/service-config.js";
 import { FileOpenMode } from "../../ports/platform.js";
 import { WriteOutcome } from "../../../../contracts/src/journal.js";
 import { FileStatus, PublicationStatus } from "../../ports/platform.js";
@@ -32,6 +33,7 @@ export interface RuntimeFileSession {
   shutdown(): Promise<FileResult<void>>;
 }
 export interface RuntimeWritableFileSession extends RuntimeFileSession, CreateOnlyPublicationPort, Pick<AtomicFilePort, "createExclusive" | "openExisting" | "appendFull" | "sync"> {
+  replaceCredentials(input: Omit<FileReceiptRequest<FileSessionOp.ReplaceCredentials>, "op">): Promise<FileResult<void>>;
   removeVerified(input: Readonly<{ path: string; byte_length: number; sha256: string }>): Promise<FileResult<void>>;
   ensureDirectory(path: string): Promise<FileResult<void>>;
 }
@@ -219,6 +221,11 @@ async function startSession(input: SessionInput, writable: boolean): Promise<Fil
       if (!file?.writable) return failed(fileSessionFault(FileSessionOp.Sync, FileSessionErrorCode.InvalidWriteHandle, "文件凭据没有写权限。"));
       const reply = await call({ op: FileSessionOp.Sync, file_id: file.file_id }, file.path);
       return reply.status === FileStatus.Fault ? reply : { status: FileStatus.Ok, value: undefined };
+    },
+    async replaceCredentials({ candidate_id, expected_current, expected_source }) {
+      const result = await call({ op: FileSessionOp.ReplaceCredentials, candidate_id,
+        expected_current: { ...expected_current }, expected_source: { ...expected_source } }, INITIAL_RUNTIME_PATHS.credentials);
+      return result.status === FileStatus.Fault ? result : { status: FileStatus.Ok, value: undefined };
     },
     async removeVerified(input) {
       const result = await call({ op: FileSessionOp.RemoveVerified, ...input }, input.path);

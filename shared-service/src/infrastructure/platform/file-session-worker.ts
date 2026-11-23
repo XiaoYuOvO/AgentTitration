@@ -75,6 +75,13 @@ class RemoveHandler extends FileSessionHandler<FileSessionOp.RemoveVerified> {
     else context.reply(request.request_id, { kind: FileSessionReplyKind.Removed });
   }
 }
+class ReplaceCredentialsHandler extends FileSessionHandler<FileSessionOp.ReplaceCredentials> {
+  override handle(request: WorkerRequest<FileSessionOp.ReplaceCredentials>, context: WorkerContext): void {
+    const result = context.api.replaceCredentials(request.candidate_id, request.expected_current, request.expected_source);
+    if (result.status === FileStatus.Fault) context.fail(request.request_id, result.error);
+    else context.reply(request.request_id, { kind: FileSessionReplyKind.Published });
+  }
+}
 class PublicationHandler extends FileSessionHandler<FileSessionOp.PublishCreateOnly> {
   override handle(request: WorkerRequest<FileSessionOp.PublishCreateOnly>, context: WorkerContext): void {
     const result = context.api.publishCreateOnly(parsePublicationPaths(request.source_path, request.target_path, request.expected_source));
@@ -112,6 +119,7 @@ const handlers: { readonly [O in FileSessionOp]: FileSessionHandler<O> } = Objec
   [FileSessionOp.Append]: new AppendHandler(),
   [FileSessionOp.Sync]: new SyncHandler(),
   [FileSessionOp.PublishCreateOnly]: new PublicationHandler(),
+  [FileSessionOp.ReplaceCredentials]: new ReplaceCredentialsHandler(),
   [FileSessionOp.RemoveVerified]: new RemoveHandler(),
   [FileSessionOp.Read]: new ReadHandler(),
   [FileSessionOp.Close]: new CloseHandler(),

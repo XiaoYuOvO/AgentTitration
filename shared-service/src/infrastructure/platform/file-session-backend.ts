@@ -10,8 +10,9 @@ import { FileStatus, FileOpenMode } from "../../ports/platform.js";
 import type { FileResult, PlatformFault, PublicationSourceExpectation } from "../../ports/platform.js";
 import { FILE_SESSION_LIMITS, FileSessionErrorCode, FileSessionOp, FileSessionTechnicalOperation, fileSessionFault } from "./file-session-protocol.js";
 import type { FileSessionFaultOperation } from "./file-session-protocol.js";
-import type { FilePublicationPaths, FileSessionPath } from "./file-session-paths.js";
-import { createRuntimeWin32Api, Win32CallError } from "./win32-runtime.js";
+import { INITIAL_RUNTIME_PATHS } from "../../../../contracts/src/service-config.js";
+import { FileSessionPath, type FilePublicationPaths } from "./file-session-paths.js";
+import { createRuntimeWin32Api, replaceWindowsFile, Win32CallError } from "./win32-runtime.js";
 
 import { ZstdJournalFile } from "./zstd-journal-file.js";
 
@@ -148,6 +149,12 @@ function verifySource(file: FileEntry, expected: PublicationSourceExpectation): 
     throw new FileBackendError(FileSessionErrorCode.SourceContentMismatch, "源文件内容与发布依据不符。");
   }
 }
+function verifiedFileStats(path: string, volume: bigint, expected: PublicationSourceExpectation): BigIntStats {
+  const entry = openFile(path, volume, FileOpenMode.Read);
+  try { verifySource(entry, expected); return entry.stats; }
+  finally { closeSync(entry.fd); }
+}
+
 function requireSameFile(path: string, stats: BigIntStats): void {
   if (!sameFile(inspect(path, stats.dev), stats)) throw new FileBackendError(FileSessionErrorCode.UnsafePath, "目录项的文件对象发生变化。");
 }
@@ -345,6 +352,23 @@ export function createFileSessionBackend(identity: RuntimeDirectoryIdentity, wri
           unlinkSync(name);
         } finally { closeSync(entry.fd); }
       });
+    },
+    replaceCredentials(candidateId: string, current: PublicationSourceExpectation, candidate: PublicationSourceExpectation): FileResult<void> {
+      let replacing = false;
+      return operate(FileSessionOp.ReplaceCredentials, () => {
+        requireWrite();
+        const path = FileSessionPath.parse(INITIAL_RUNTIME_PATHS.credentials), directory = parent(path);
+        const target = win32.join(directory.path, path.name), source = win32.join(directory.path, `.access-${candidateId}.json`);
+        const previous = verifiedFileStats(target, directory.stats.dev, current);
+        const next = verifiedFileStats(source, directory.stats.dev, candidate);
+        requireSameFile(parent(path).path, directory.stats);
+        requireSameFile(target, previous);
+        requireSameFile(source, next);
+        replacing = true;
+        replaceWindowsFile(target, source);
+        requireSameFile(target, next);
+        verifiedFileStats(target, directory.stats.dev, candidate);
+      }, () => replacing);
     },
     publishCreateOnly,
     status: () => ({ invalidated: phase === FileBackendPhase.Invalidated, held_handles: files.size }),

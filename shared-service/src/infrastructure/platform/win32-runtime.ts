@@ -23,6 +23,15 @@ export class Win32CallError extends Error {
   }
 }
 
+export function replaceWindowsFile(target: string, source: string): void {
+  const library = koffi.load("kernel32.dll");
+  const replace = library.func("int __stdcall ReplaceFileW(str16 target, str16 source, void *backup, uint32_t flags, void *exclude, void *reserved)");
+  const lastError = library.func("uint32_t __stdcall GetLastError()");
+  try {
+    if (!replace(target, source, null, 0, null, null)) throw new Win32CallError(Win32ApiCall.ReplaceFileW, Number(lastError()));
+  } finally { library.unload(); }
+}
+
 export function createRuntimeWin32Api(): RuntimeWin32Api {
   if (process.platform !== "win32" || process.arch !== "x64") throw new Error("运行目录后端只支持 Windows x64。");
   const library = koffi.load("kernel32.dll");

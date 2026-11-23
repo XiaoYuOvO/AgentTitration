@@ -52,6 +52,23 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实W
     try { return Buffer.from(value(await session.read(opened, { offset: 0, max_bytes: 1048576 })).bytes); }
     finally { value(await session.close(opened)); }
   }
+  it("凭据替换复核双方摘要，固定入口回读新内容", async () => {
+    value(await session.ensureDirectory("credentials"));
+    const candidate_id = randomUUID(), path = "credentials/access.json", source = `credentials/.access-${candidate_id}.json`;
+    const oldBytes = Buffer.from("old"), nextBytes = Buffer.from("new");
+    const evidence = (bytes: Buffer) => ({ byte_length: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
+    const expected_current = evidence(oldBytes), expected_source = evidence(nextBytes);
+    await prepare(path, oldBytes);
+    await prepare(source, nextBytes);
+    for (const wrong of [{ expected_current: expected_source, expected_source }, { expected_current, expected_source: expected_current }]) {
+      expect(await session.replaceCredentials({ candidate_id, ...wrong })).toMatchObject({ status: FileStatus.Fault, error: { write_outcome: "not_started" } });
+      expect(await read(path)).toEqual(oldBytes);
+      expect(await read(source)).toEqual(nextBytes);
+    }
+    value(await session.replaceCredentials({ candidate_id, expected_current, expected_source }));
+    expect(await read(path)).toEqual(nextBytes);
+    expect((await session.open(source)).status).toBe(FileStatus.Fault);
+  });
   it("首次发布Unicode候选，冲突和异父目录保持原文件", async () => {
     const source_path = "实验/.候选😀.bin", target_path = "实验/已发布.bin", bytes = new Uint8Array([0, 128, 255, 10]);
     await prepare(source_path, bytes);

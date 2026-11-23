@@ -1,5 +1,6 @@
 export enum Win32ApiCall {
   CreateFileW = "CreateFileW",
+  ReplaceFileW = "ReplaceFileW",
   CloseHandle = "CloseHandle",
   CreateDirectoryW = "CreateDirectoryW",
   GetFileInformationByHandleEx = "GetFileInformationByHandleEx",
