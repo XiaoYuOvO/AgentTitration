@@ -37,6 +37,8 @@ Client 构建产物执行时只注册懒加载工厂。组件、样式和订阅�
 
 构建使用与 DSH 0.2.0-rc.2 配套的官方 Typert 生成器，从带 `Remote` 标记的 Host 方法与已公开的参数、结果类型生成 `./typert` 和 `./remote`。前者供 Host 注册反射与校验器，后者供 Client 注册方法及使用类型声明。公开参数与结果类型由 `./panel-types` 导出。生成器要求按 `packages` 和 Host 工程引用分析源码，构建在临时工作区装配当前项目和 SDK 的声明，产物位于包内 `lib`，随本地 tgz 安装。
 
+面板公开类型按传输边界定义。输入沿用各操作的业务 Schema。结果保留 HTTP 状态、关联信息、请求标识、业务数据、错误和字段路径。业务数据和错误详情使用 contracts 的 JSON 值类型，界面按对应操作的响应 Schema 读取数据。导出成功时另有原生字节字段。Host 实现必须能直接赋值给这些公开类型，构建与安装验收分别检查类型和往返内容。
+
 业务传输类型引用 contracts。已有及后续新增的 DSH TypeScript 代码遵守[枚举与静态分派规格](<../../../docs/spec/typescript-domain-model.md>)。Remote 编码和宿主注册遵守目标 SDK，不能仅凭 TypeScript 类型断言替代协议校验。构建检查生成结果与公开方法一致；安装验收实际调用 query、previewChanges、commitChanges、previewImport、commitImport 与 exportData。
 
 无会话面板直接访问本插件的应用服务。Agent 工具与面板调用相同业务操作，授权来源和服务版本检查遵守[编辑面板规格](<lab-data-panel.md>)。
