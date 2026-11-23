@@ -1,3 +1,4 @@
+import { sourceReferenceIssue } from "./lab-source-validation.js";
 import type { Layout } from "../../../contracts/src/layout.js";
 import type { InitialInventoryView, SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import type { ServiceConfig } from "../../../contracts/src/service-config.js";
@@ -13,18 +14,13 @@ export function validLayoutPositions(layout: Layout, requiredWasteIds: readonly 
   if (layout.targets.some(target => !cameras.has(target.camera_position_id.toLowerCase()))) return false;
   return requiredWasteIds.every(id => wastes.has(id.toLowerCase()));
 }
-export function validLayoutBindings(layout: Layout, sources: SourceCatalog["sources"]): boolean {
-  const active = new Set(sources.filter(row => row.active).map(row => row.source_id.toLowerCase()));
-  return Object.values(layout.fixed_source_bindings).every(id => active.has(id.toLowerCase()));
-}
 export function validRuntimeCatalogReferences(catalog: SourceCatalog, inventory: InitialInventoryView, layout: Layout): boolean {
-  const sources = new Map(catalog.sources.map(source => [source.source_id, source]));
-  const inventories = new Set(inventory.inventories.map(entry => entry.source_id));
-  const drugs = new Set(catalog.drugs.map(drug => drug.drug_id)), batches = new Set(catalog.batches.map(batch => batch.batch_id));
+  const sources = new Map(catalog.sources.map(source => [source.source_id.toLowerCase(), source]));
+  const inventories = new Map(inventory.inventories.map(entry => [entry.source_id.toLowerCase(), entry]));
+  const drugs = new Set(catalog.drugs.map(drug => drug.drug_id.toLowerCase())), batches = new Set(catalog.batches.map(batch => batch.batch_id.toLowerCase()));
   if (sources.size !== catalog.sources.length || inventories.size !== inventory.inventories.length || sources.size !== inventories.size) return false;
   if ([...sources.keys()].some(id => !inventories.has(id))) return false;
   if (drugs.size !== catalog.drugs.length || batches.size !== catalog.batches.length) return false;
-  if (catalog.batches.some(batch => !drugs.has(batch.drug_id))) return false;
-  if (catalog.sources.some(source => source.batch_id !== null && !batches.has(source.batch_id))) return false;
-  return validLayoutBindings(layout, catalog.sources);
+  if (catalog.batches.some(batch => !drugs.has(batch.drug_id.toLowerCase()))) return false;
+  return sourceReferenceIssue(catalog.sources, batches, inventories, layout) === null;
 }

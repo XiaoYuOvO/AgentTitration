@@ -27,6 +27,7 @@ export class ServiceLabChanges {
     const input = checked.value;
     for (const change of input.changes) {
       change.id = change.id.toLowerCase();
+      if (change.section === LabDataSchemaName.Sources && change.value.batch_id !== null) change.value.batch_id = change.value.batch_id.toLowerCase();
       if (change.section === LabDataSchemaName.Layout) change.value = normalizeLayoutValue(change.value);
       if (change.section === LabDataSchemaName.Batches) change.value.drug_id = change.value.drug_id.toLowerCase();
     }

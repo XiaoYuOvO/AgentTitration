@@ -129,6 +129,47 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("来源创建、交换格位和入口改绑按整组提交，未知库存经重启仍可查询", async () => {
+    const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const query = (connection: Client, section: McpLabDataSection, args: Record<string, unknown> = {}) =>
+      callMcp(connection, McpToolName.QueryLabData, { section, ...args });
+    const layout = envelope((await query(client, McpLabDataSection.Layout)).body, LayoutResponseSchema).data!.layout;
+    const { layout_id, version, schema_version: _schema, ...geometry } = layout;
+    const drug = { section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value: { name: "试剂", cas_number: null, description: null } };
+    const batch = { section: LabDataSchemaName.Batches, id: randomUUID(), expected_version: 0, value: { drug_id: drug.id, prepared_on: null, notes: null, concentration: null } };
+    const grid = (x: number) => ({ section: LabDataSchemaName.Sources, id: randomUUID(), expected_version: 0,
+      value: { kind: SourceContainerKind.Grid, grid: { x, y: 0 }, batch_id: batch.id, capacity_ml: 1.5, active: true } });
+    const a = grid(0), b = grid(1);
+    const edit = (changes: unknown[], commit = false) => callMcp(client, McpToolName.EditLabData, { changes, reason: "核对来源", authorization_source: "测试",
+      ...(commit && { mode: "commit", service_instance_id: first.found.service_instance_id }) });
+    expect((await edit([a])).body).toMatchObject({ status: 422 });
+    expect((await edit([{ ...a, value: { ...a.value, capacity_ml: 0.0000001 } }, batch, drug])).body).toMatchObject({ status: 422 });
+    expect((await edit([a, grid(0), batch, drug], true)).body).toMatchObject({ status: 422, value: { request_registered: false } });
+    expect(envelope((await edit([a, b, batch, drug], true)).body, ApiWriteResponseSchema).data?.status).toBe("succeeded");
+    const swap = [{ ...a, expected_version: 1, value: { ...a.value, grid: b.value.grid } },
+      { ...b, expected_version: 1, value: { ...b.value, grid: a.value.grid } }];
+    expect((await edit(swap.slice(0, 1))).body).toMatchObject({ status: 422 });
+    expect(envelope((await edit(swap, true)).body, ApiWriteResponseSchema).data?.status).toBe("succeeded");
+    const old = layout.fixed_source_bindings.uv_pump;
+    const fixed = { section: LabDataSchemaName.Sources, id: randomUUID(), expected_version: 0,
+      value: { kind: SourceContainerKind.Fixed, grid: null, batch_id: null, capacity_ml: null, active: true } };
+    const disable = { ...fixed, id: old, expected_version: 1, value: { ...fixed.value, active: false } };
+    expect((await edit([disable])).body).toMatchObject({ status: 422 });
+    const rebind = { section: LabDataSchemaName.Layout, id: layout_id, expected_layout_version: version,
+      value: { ...geometry, fixed_source_bindings: { ...geometry.fixed_source_bindings, uv_pump: fixed.id } } };
+    expect(envelope((await edit([rebind, disable, fixed], true)).body, ApiWriteResponseSchema).data?.status).toBe("succeeded");
+    const inventory = envelope((await query(client, McpLabDataSection.Inventory, { id: a.id })).body, CatalogResponseSchema);
+    expect(inventory.data?.items).toMatchObject([{ source_id: a.id, version: 1, knowledge: "unknown", remaining: null, reserved_ml: "0" }]);
+    await env.stop(first);
+    const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), fresh = await env.connect();
+    expect(envelope((await query(fresh, McpLabDataSection.Inventory, { id: a.id })).body, CatalogResponseSchema).data).toEqual(inventory.data);
+    const actual = envelope((await query(fresh, McpLabDataSection.Layout)).body, LayoutResponseSchema).data!;
+    expect(actual.layout.fixed_source_bindings.uv_pump).toBe(fixed.id);
+    expect(actual.sources.find(source => source.source_id === a.id)).toMatchObject({ version: 2, grid: b.value.grid });
+    expect(actual.sources.find(source => source.source_id === old)?.active).toBe(false);
+    await env.stop(second);
+  }, 60000);
   it("现场布局与药品整组编辑，校验位置和液源引用，重启保留布局及模拟隔离", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

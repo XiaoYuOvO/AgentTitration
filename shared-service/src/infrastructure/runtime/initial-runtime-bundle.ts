@@ -4,7 +4,6 @@ import { DeviceResource } from "../../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../../contracts/src/device.js";
 import { LayoutSchema } from "../../../../contracts/src/layout.js";
 import type { Layout } from "../../../../contracts/src/layout.js";
-import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../contracts/src/runtime-initialization.js";
 import type { InitialInventoryView, SourceCatalog } from "../../../../contracts/src/runtime-initialization.js";
 import { ConfigurationBasis, INITIAL_RUNTIME_PATHS, ServiceConfigSchema } from "../../../../contracts/src/service-config.js";
@@ -14,6 +13,7 @@ import { SimulationOperation } from "../../../../contracts/src/simulation-commit
 import type { SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
+import { initialSourceInventory } from "../../domain/lab-source-validation.js";
 import { cleaningWasteIds, validRuntimeCatalogReferences, validLayoutPositions } from "../../domain/runtime-data-references.js";
 import { createInitialSimulationDevice } from "../simulation/initial-device.js";
 import { createSimulationInventories } from "../simulation/inventory-fixture.js";
@@ -34,8 +34,7 @@ export function createInitialRuntimeBundle() {
     fixed_source_bindings: { valve_water: water, syringe_clean: water, water_pump: water, uv_pump: uv } };
   const catalog: SourceCatalog = { schema_version: 1, drugs: [], batches: [], sources: [water, uv].map(source_id => ({
     schema_version: 1, source_id, version: 1, kind: SourceContainerKind.Fixed, batch_id: null, grid: null, capacity_ml: null, active: true })) };
-  const inventory: InitialInventoryView = { schema_version: 1, inventories: [water, uv].map(source_id => ({
-    source_id, version: 1, knowledge: StateCertainty.Unknown, remaining: null, reserved: { numerator: "0", denominator: "1" }, basis: null, evidence_ids: [] })) };
+  const inventory: InitialInventoryView = { schema_version: 1, inventories: [water, uv].map(initialSourceInventory) };
   function resource(name: ReferenceResource): UnverifiedResourceConfiguration {
     const profile = snapshot.resource_profiles[name];
     return { board: profile.board, channels: [...profile.channels], direction: profile.direction, logic_to_steps: { ...profile.logic_to_steps },

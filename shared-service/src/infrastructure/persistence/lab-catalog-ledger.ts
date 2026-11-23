@@ -6,7 +6,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 type Change = LabChangesPreview["changes"][number];
 const validateRow = createValidator(LabCheckpointRowSchema);
 function key(change: Change): string {
-  const id = "layout_id" in change.record ? change.record.layout_id : "batch_id" in change.record ? change.record.batch_id : change.record.drug_id;
+  const id = "source_id" in change.record ? change.record.source_id : "layout_id" in change.record ? change.record.layout_id : "batch_id" in change.record ? change.record.batch_id : change.record.drug_id;
   if (id.toLowerCase() !== change.id.toLowerCase() || change.record.version !== change.expected_version + 1) {
     throw new Error("Invalid catalog change identity or version.");
   }

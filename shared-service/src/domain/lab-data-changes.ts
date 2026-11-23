@@ -2,7 +2,8 @@ import type { LabChange, LabChangesPreview } from "../../../contracts/src/lab-da
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import type { Layout } from "../../../contracts/src/layout.js";
-import { validLayoutPositions, validLayoutBindings } from "./runtime-data-references.js";
+import { hasInventoryReservation, sourceReferenceIssue, type LabInventory } from "./lab-source-validation.js";
+import { validLayoutPositions } from "./runtime-data-references.js";
 import type { SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import { QueryStatus, type QueryResult } from "../../../contracts/src/service-requests.js";
 import { sameValue } from "./collections.js";
@@ -10,7 +11,7 @@ import { sameValue } from "./collections.js";
 type Section = LabChange["section"];
 type Inputs = { [S in Section]: Extract<LabChange, { section: S }> };
 type Candidate = LabChangesPreview["changes"][number];
-type Catalog = Pick<SourceCatalog, "drugs" | "batches" | "sources"> & { layout: Layout; required_waste_ids: readonly string[] };
+type Catalog = Pick<SourceCatalog, "drugs" | "batches" | "sources"> & { inventory: LabInventory[]; layout: Layout; required_waste_ids: readonly string[] };
 function reject(code: ApiErrorCode, message: string, index: number | null, current_version: number | null = null): QueryResult<never> {
   return { status: QueryStatus.Rejected, error: { code, message, details: { index, current_version } } };
 }
@@ -28,15 +29,27 @@ export function normalizeLayoutValue(layout: Inputs[LabDataSchemaName.Layout]["v
       water_pump: bindings.water_pump.toLowerCase(), uv_pump: bindings.uv_pump.toLowerCase() } };
 }
 
+function proposedSource(change: Inputs[LabDataSchemaName.Sources], current: SourceCatalog["sources"][number] | undefined) {
+  const proposed = { ...change.value, source_id: current?.source_id ?? change.id.toLowerCase(), version: current?.version ?? 0, schema_version: 1 as const };
+  if (proposed.batch_id !== null) proposed.batch_id = current?.batch_id ?? proposed.batch_id.toLowerCase();
+  return candidate(current, proposed);
+}
+
 class CatalogChanges {
   private readonly drugs;
   private readonly batches;
   private readonly drugIds;
+  private readonly sources;
+  private readonly inventories;
+  private proposedLayout;
   readonly unique: boolean;
   constructor(private readonly catalog: Catalog, changes: readonly LabChange[]) {
     this.drugs = new Map(catalog.drugs.map(row => [row.drug_id.toLowerCase(), row]));
     this.batches = new Map(catalog.batches.map(row => [row.batch_id.toLowerCase(), row]));
     this.unique = this.drugs.size === catalog.drugs.length && this.batches.size === catalog.batches.length;
+    this.sources = new Map(catalog.sources.map(row => [row.source_id.toLowerCase(), row]));
+    this.inventories = new Map(catalog.inventory.map(row => [row.source_id.toLowerCase(), row]));
+    this.proposedLayout = catalog.layout;
     this.drugIds = new Set(this.drugs.keys());
     for (const change of changes) if (change.section === LabDataSchemaName.Drugs) this.drugIds.add(change.id.toLowerCase());
   }
@@ -61,6 +74,7 @@ class CatalogChanges {
     if (!this.drugIds.has(drugId)) return reject(ApiErrorCode.ValidationFailed, "批次引用的药品不存在。", index);
     const drug_id = this.drugReference(drugId, current?.drug_id);
     const record = candidate(current, { ...value, drug_id, batch_id: current?.batch_id ?? id, version });
+    this.batches.set(id, record);
     return { status: QueryStatus.Ok, data: { section, id, expected_version, record } };
   }
 
@@ -70,16 +84,41 @@ class CatalogChanges {
       return reject(ApiErrorCode.PreconditionFailed, "现场布局身份或版本已变化。", index, current.version);
     }
     const proposed = { ...normalizeLayoutValue(change.value), schema_version: current.schema_version, layout_id: current.layout_id, version: current.version };
-    if (!validLayoutPositions(proposed, this.catalog.required_waste_ids) || !validLayoutBindings(proposed, this.catalog.sources)) {
+    if (!validLayoutPositions(proposed, this.catalog.required_waste_ids)) {
       return reject(ApiErrorCode.ValidationFailed, "布局位置重复，或布局引用的相机、废液位及来源无效。", index);
     }
     const record = sameValue(proposed, normalizeLayoutValue(current)) ? current : { ...proposed, version: expected_version + 1 };
+    this.proposedLayout = record;
     return { status: QueryStatus.Ok, data: { section, id: current.layout_id.toLowerCase(), expected_version, record: structuredClone(record) } };
+  }
+
+  private source(change: Inputs[LabDataSchemaName.Sources], index: number): QueryResult<Candidate> {
+    const { section, expected_version, value } = change, id = change.id.toLowerCase();
+    const current = this.sources.get(id), version = current?.version ?? 0;
+    if (version !== expected_version) return reject(ApiErrorCode.PreconditionFailed, "来源版本已变化。", index, version);
+    if (current && value.batch_id?.toLowerCase() !== current.batch_id?.toLowerCase()) {
+      return reject(ApiErrorCode.ValidationFailed, "已有来源换批需提交换批库存操作。", index);
+    }
+    const record = proposedSource(change, current);
+    if (record.version !== version && hasInventoryReservation(this.inventories.get(id))) {
+      return reject(ApiErrorCode.PreconditionFailed, "来源仍有库存预留。", index, version);
+    }
+    this.sources.set(id, record);
+    return { status: QueryStatus.Ok, data: { section, id, expected_version, record } };
+  }
+
+  finish(changes: readonly LabChange[], prepared: Candidate[]): QueryResult<LabChangesPreview> {
+    const issue = sourceReferenceIssue([...this.sources.values()], new Set(this.batches.keys()), this.inventories, this.proposedLayout);
+    if (!issue) return { status: QueryStatus.Ok, data: { changes: prepared } };
+    const source = changes.findIndex(change => change.section === LabDataSchemaName.Sources && issue.ids.includes(change.id.toLowerCase()));
+    const index = source >= 0 ? source : changes.findIndex(change => change.section === LabDataSchemaName.Layout);
+    return reject(ApiErrorCode.ValidationFailed, issue.message, index >= 0 ? index : null);
   }
 
   private readonly handlers: { [S in Section]: (change: Inputs[S], index: number) => QueryResult<Candidate> } = {
     [LabDataSchemaName.Drugs]: (change, index) => this.drug(change, index),
     [LabDataSchemaName.Batches]: (change, index) => this.batch(change, index),
+    [LabDataSchemaName.Sources]: (change, index) => this.source(change, index),
     [LabDataSchemaName.Layout]: (change, index) => this.layout(change, index),
   };
   evaluate<S extends Section>(change: { [K in S]: Inputs[K] & { section: K } }[S], index: number): QueryResult<Candidate> {
@@ -102,5 +141,5 @@ export function previewLabChanges(catalog: Catalog, changes: readonly LabChange[
     if (!Number.isSafeInteger(result.data.record.version)) return reject(ApiErrorCode.PreconditionFailed, "实体版本达到上限。", index);
     prepared.push(result.data);
   }
-  return { status: QueryStatus.Ok, data: { changes: prepared } };
+  return state.finish(changes, prepared);
 }

@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import type { LabCheckpointRow } from "../../../../contracts/src/lab-data-commit.js";
 import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
 import type { PublishedLabRecords } from "../../application/service-catalog-query.js";
-import { validLayoutBindings, validLayoutPositions } from "../../domain/runtime-data-references.js";
+import { initialSourceInventory, sourceReferenceIssue } from "../../domain/lab-source-validation.js";
+import { validLayoutPositions } from "../../domain/runtime-data-references.js";
 import type { LabCatalogLedger } from "../persistence/lab-catalog-ledger.js";
 
 function projectRows<T extends { version: number }>(base: T[], idOf: (row: T) => string, edits: LabCheckpointRow[],
@@ -27,9 +28,20 @@ function projectLayout(base: PublishedLabRecords, edits: LabCheckpointRow[], cat
       || entry.change.id.toLowerCase() !== record.layout_id.toLowerCase()) throw new Error("Layout baseline differs.");
     record = entry.change.record;
   }
-  if (!validLayoutPositions(record, original.required_waste_ids) || !validLayoutBindings(record, base.sources.rows)) throw new Error("Invalid published layout references.");
+  if (!validLayoutPositions(record, original.required_waste_ids)) throw new Error("Invalid published layout references.");
   const hash = createHash("sha256").update(catalogHash).update(JSON.stringify(record)).digest("hex");
   return { ...original, record, hash };
+}
+
+function projectInventory(base: PublishedLabRecords["inventory"], sources: PublishedLabRecords["sources"]["rows"]) {
+  const byId = new Map(base.rows.map(row => [row.source_id.toLowerCase(), row]));
+  for (const source of sources) {
+    const id = source.source_id.toLowerCase();
+    if (!byId.has(id)) byId.set(id, initialSourceInventory(source.source_id));
+  }
+  const rows = [...byId.values()];
+  const view = rows.length === base.rows.length ? base : { rows, hash: createHash("sha256").update(JSON.stringify(rows)).digest("hex") };
+  return { byId, view };
 }
 
 export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalogLedger): PublishedLabRecords {
@@ -38,12 +50,15 @@ export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalo
   const edits = ledger.checkpoint();
   const drugs = projectRows(base.drugs.rows, row => row.drug_id, edits, change => change.section === LabDataSchemaName.Drugs ? change.record : undefined);
   const batches = projectRows(base.batches.rows, row => row.batch_id, edits, change => change.section === LabDataSchemaName.Batches ? change.record : undefined);
-  const drugRows = [...drugs.values()], batchRows = [...batches.values()];
+  const sources = projectRows(base.sources.rows, row => row.source_id, edits, change => change.section === LabDataSchemaName.Sources ? change.record : undefined);
+  const drugRows = [...drugs.values()], batchRows = [...batches.values()], sourceRows = [...sources.values()];
   if (batchRows.some(row => !drugs.has(row.drug_id.toLowerCase()))) throw new Error("Unknown drug in published batch.");
   const hash = edits.some(row => row.change.section !== LabDataSchemaName.Layout)
-    ? createHash("sha256").update(base.drugs.hash).update(JSON.stringify([drugRows, batchRows])).digest("hex") : base.drugs.hash;
-  return { drugs: { rows: drugRows, hash }, batches: { rows: batchRows, hash }, sources: { ...base.sources, hash }, inventory: base.inventory,
-    layout: projectLayout(base, edits, hash) };
+    ? createHash("sha256").update(base.drugs.hash).update(JSON.stringify([drugRows, batchRows, sourceRows])).digest("hex") : base.drugs.hash;
+  const layout = projectLayout(base, edits, hash), inventory = projectInventory(base.inventory, sourceRows);
+  const issue = sourceReferenceIssue(sourceRows, new Set(batches.keys()), inventory.byId, layout.record);
+  if (issue) throw new Error(issue.message);
+  return { drugs: { rows: drugRows, hash }, batches: { rows: batchRows, hash }, sources: { rows: sourceRows, hash }, inventory: inventory.view, layout };
 }
 
 export class RuntimeLabCatalog {
