@@ -1,4 +1,5 @@
 import { VisionResultsResponseSchema } from "../../../contracts/src/service-http.js";
+import { VisionArtifactRecordSchema, VisionArtifactStatus } from "../../../contracts/src/vision-artifact.js";
 import { VisionResultRecordSchema } from "../../../contracts/src/vision-result.js";
 import { activeJournalRecords, logicalFileBytes } from "../fixtures/journal-records.js";
 import { spawn } from "node:child_process";
@@ -174,6 +175,8 @@ async function state(runtime: string, device_id: string, source_id: string, task
     const clean_records = records.flatMap(record => { const checked = createValidator(SimulationCleanCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const dropwise_records = records.flatMap(record => { const checked = createValidator(DropwiseCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    const validateArtifact = createValidator(VisionArtifactRecordSchema);
+    const artifacts = records.flatMap(record => { const checked = validateArtifact(record); return checked.valid ? [checked.value.payload.artifact] : []; });
     const validateResult = createValidator(VisionResultRecordSchema);
     const vision_results = records.flatMap(record => { const checked = validateResult(record); return checked.valid ? [checked.value.payload] : []; });
     const vision_controls = records.flatMap(record => { const checked = createValidator(TitrationVisionControlRecordSchema)(record); return checked.valid ? [checked.value] : []; });
@@ -183,7 +186,7 @@ async function state(runtime: string, device_id: string, source_id: string, task
       return result && result.progress.action === ActionType.Wait && result.progress.completed ? [{ action_id: result.progress.action_id, record_seq: checked.value.record_seq }] : [];
     });
     return { waits, device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, inventories: source_ids.map(id => reader.readInventory(id)),
-      task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records, startup_records, vision_controls, vision_results };
+      task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records, startup_records, vision_controls, vision_results, artifacts };
   } finally {
     expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
     expect((await ownership.release(acquired.lease)).status).toBe(RuntimeReleaseStatus.Released);
@@ -1249,6 +1252,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect((await vision.exited)[0]).toBe(0);
     await expect(readFile(marker)).rejects.toMatchObject({ code: "ENOENT" });
     const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
+    if (multiple) {
+      const [first, last] = saved.artifacts;
+      expect(saved.artifacts.map(row => row.status)).toEqual([VisionArtifactStatus.Writing, VisionArtifactStatus.Complete]);
+      expect(last?.artifact_id).toBe(first?.artifact_id);
+    }
     if (multiple) expect(saved.vision_results).toMatchObject([
       { result: { endpoint_index: 0 }, metering: { cumulative_steps: "40000", endpoint_steps: "40000" } },
       { result: { endpoint_index: 1 }, metering: { cumulative_steps: "80000", endpoint_steps: "40000" } },

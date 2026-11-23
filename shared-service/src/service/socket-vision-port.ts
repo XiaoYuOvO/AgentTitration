@@ -1,8 +1,9 @@
 import { Type } from "@sinclair/typebox";
+import { VisionArtifactReportSchema, type VisionArtifactReport } from "../../../contracts/src/vision-artifact.js";
 import { VisionResultReportSchema, type VisionResultReport } from "../../../contracts/src/vision-result.js";
 import { VisionBindingSchema } from "../../../contracts/src/vision-session.js";
 import type { VisionBinding, VisionReady } from "../../../contracts/src/vision-session.js";
-import { createValidator } from "../../../contracts/src/validation.js";
+import { createValidator, type ValidationResult } from "../../../contracts/src/validation.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { TitrationSegmentRequestSchema } from "../../../contracts/src/titration-segment.js";
 import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../contracts/src/titration-segment.js";
@@ -18,10 +19,13 @@ import { VisionSocketEvent } from "./vision-socket.js";
 import type { VisionSocket, VisionSocketPeer, VisionSocketRequest } from "./vision-socket.js";
 import type { ExternalVisionProcess } from "./external-vision-process.js";
 
-export enum VisionSocketOperation { Result = "vision_result", Ready = "vision_ready", Segment = "titration_segment", Brake = "brake_segment", Stop = "stop_titration_run", NeedsMore = "vision_needs_more" }
+export enum VisionSocketOperation { Artifact = "vision_artifact", Result = "vision_result", Ready = "vision_ready", Segment = "titration_segment", Brake = "brake_segment", Stop = "stop_titration_run", NeedsMore = "vision_needs_more" }
 const { vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash } = VisionBindingSchema.properties;
 const resultPayload = createValidator(VisionResultReportSchema);
-type RecordResult = (binding: VisionBinding, request_id: string, report: VisionResultReport, current: () => boolean) => Promise<{ event_id: string; progress_seq: number } | undefined>;
+const artifactPayload = createValidator(VisionArtifactReportSchema);
+type RecordReport<T, R> = (binding: VisionBinding, request_id: string, report: T, current: () => boolean) => Promise<R | undefined>;
+type ReportWriters = Readonly<{ result: RecordReport<VisionResultReport, { event_id: string; progress_seq: number }>;
+  artifact: RecordReport<VisionArtifactReport, { event_id: string; artifact_id: string }> }>;
 const readyPayload = createValidator(Type.Object({ vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash,
   camera_ready: Type.Boolean(), model_ready: Type.Boolean() }, { additionalProperties: false }));
 const { dose_epoch, logical_operation_id, volume_ml } = TitrationSegmentRequestSchema.properties;
@@ -159,7 +163,7 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
   private occupant: Occupant | null = null;
 
   constructor(private readonly socket: VisionSocket, private readonly prepareDirectory: (binding: VisionBinding) => Promise<string>,
-    private readonly process?: ExternalVisionProcess, private readonly recordResult?: RecordResult) {}
+    private readonly process?: ExternalVisionProcess, private readonly reports?: ReportWriters) {}
 
   connections(): readonly VisionConnection[] {
     const connection_id = this.socket.peer()?.stream_id;
@@ -197,7 +201,10 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
       const artifact_directory = await this.prepareDirectory(binding);
       active.throwIfAborted();
       const ready = await peer.exchange(VisionSocketEvent.Context, { ...delivery, artifact_directory }, request => matchReady(binding, request), active);
-      if (this.recordResult) this.watchResults(peer, binding, control.signal, this.recordResult);
+      if (this.reports) {
+        this.watchReport(peer, binding, control.signal, VisionSocketOperation.Result, VisionSocketEvent.ResultRecorded, resultPayload, this.reports.result);
+        this.watchReport(peer, binding, control.signal, VisionSocketOperation.Artifact, VisionSocketEvent.ArtifactRecorded, artifactPayload, this.reports.artifact);
+      }
       return ready;
     } catch (cause) {
       this.release(binding);
@@ -205,16 +212,17 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
     }
   }
 
-  private watchResults(peer: VisionSocketPeer, binding: VisionBinding, release: AbortSignal, record: RecordResult) {
+  private watchReport<T, R extends object>(peer: VisionSocketPeer, binding: VisionBinding, release: AbortSignal,
+    operation: VisionSocketOperation, event: VisionSocketEvent, validate: (input: unknown) => ValidationResult<T>, record: RecordReport<T, R>) {
     const current = () => !release.aborted && this.socket.peer() === peer;
     let busy = false;
     const stop = peer.watch(request => {
-      if (request.operation !== VisionSocketOperation.Result || busy) return false;
-      const report = resultPayload(request.payload);
+      if (request.operation !== operation || busy) return false;
+      const report = validate(request.payload);
       if (!report.valid) return false;
       busy = true;
       void record(binding, request.request_id, report.value, current).then(receipt => {
-        if (receipt) peer.publish(VisionSocketEvent.ResultRecorded, { request_id: request.request_id, ...receipt });
+        if (receipt) peer.publish(event, { request_id: request.request_id, ...receipt });
         else peer.fail(request.request_id, false);
       }, () => peer.fail(request.request_id, false)).finally(() => { busy = false; });
       return true;

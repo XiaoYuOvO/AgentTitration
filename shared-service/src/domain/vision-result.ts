@@ -20,10 +20,9 @@ function validTimeline(result: Result, model: VisionModelSnapshot) {
   return start <= end;
 }
 
-function currentAction(task: SimulationTask, binding: VisionBinding, progressSeq: number) {
+export function currentVisionAction(task: SimulationTask, binding: VisionBinding) {
   const progress = task.progress;
-  return (task.status === TaskStatus.Running || task.status === TaskStatus.Paused) && !task.inflight_unit &&
-    task.progress_seq === progressSeq && task.plan_revision === binding.plan_revision && task.action_index === binding.action_index &&
+  return (task.status === TaskStatus.Running || task.status === TaskStatus.Paused) && task.plan_revision === binding.plan_revision && task.action_index === binding.action_index &&
     progress?.action === ActionType.Titrate && progress.action_id === binding.action_id && progress.vision_session_id === binding.vision_session_id;
 }
 
@@ -53,7 +52,7 @@ function meteringFor(task: SimulationTask, actionId: string, previous: SavedVisi
 export function prepareVisionResult(task: SimulationTask, binding: VisionBinding, progress_seq: number, result: Result,
   previous: SavedVisionResult | undefined): VisionResultPayload | undefined {
   const index = previous ? previous.result.endpoint_index + 1 : 0;
-  if (result.endpoint_index !== index || !currentAction(task, binding, progress_seq) || !validEndpoint(task, binding, result)) return;
+  if (result.endpoint_index !== index || task.inflight_unit || task.progress_seq !== progress_seq || !currentVisionAction(task, binding) || !validEndpoint(task, binding, result)) return;
   const metering = meteringFor(task, binding.action_id, previous);
   return metering && { binding, progress_seq, result, metering };
 }

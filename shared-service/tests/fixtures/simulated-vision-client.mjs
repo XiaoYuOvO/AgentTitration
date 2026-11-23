@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
+import { randomUUID, createHash } from "node:crypto";
+import { statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -33,6 +33,7 @@ function request(operation, binding, fields) {
   return request_id;
 }
 let reported = 0, resultFrame, resultWindow, firstReceipt;
+let artifactDirectory, artifactFrame, artifactReceipt, invalidArtifactId;
 const events = Object.freeze({
   context({ binding, project, artifact_directory }) {
     const expected = `artifacts/tasks/${binding.task_id.toLowerCase()}/${binding.action_id.toLowerCase()}`;
@@ -40,6 +41,7 @@ const events = Object.freeze({
     const { vision_project_id, vision_project_version, project_hash } = binding;
     if (project.content_hash !== project_hash) throw new Error("Fixed project hash mismatch.");
     if (scenario === "multiple-endpoints") {
+      artifactDirectory = join(runtime, expected);
       endpointStrategies = project.content.end_points;
       if (endpointStrategies.length !== 2 || endpointStrategies[0].name === endpointStrategies[1].name) throw new Error("Two distinct strategies required.");
     }
@@ -132,6 +134,29 @@ const events = Object.freeze({
     if (firstReceipt !== event_id) throw new Error("Result retry created a second event.");
     firstReceipt = undefined;
     reported++;
+    if (reported === endpointStrategies.length) {
+      const { result, progress_seq, ...scope } = resultFrame.payload;
+      artifactFrame = { type: "request", operation: "vision_artifact", request_id: randomUUID(), payload: {
+        ...scope, artifact: { artifact_id: randomUUID(), kind: "json", status: "writing", size_bytes: null, hash: null } } };
+      send(artifactFrame);
+      return;
+    }
+    events.mechanical_ready(resultWindow);
+  },
+  vision_artifact_recorded({ request_id, artifact_id, event_id }) {
+    const artifact = artifactFrame.payload.artifact;
+    if (!event_id || artifact_id !== artifact.artifact_id || request_id !== artifactFrame.request_id) throw new Error("Invalid artifact receipt.");
+    if (artifact.status === "writing") {
+      const bytes = Buffer.from(JSON.stringify(resultFrame.payload.result.samples));
+      writeFileSync(join(artifactDirectory, artifact_id + ".json"), bytes, { flag: "wx" });
+      Object.assign(artifact, { status: "complete", size_bytes: bytes.length, hash: createHash("sha256").update(bytes).digest("hex") });
+      artifactFrame.request_id = randomUUID();
+      invalidArtifactId = randomUUID();
+      send({ ...artifactFrame, request_id: invalidArtifactId, payload: { ...artifactFrame.payload, artifact: { ...artifact, hash: "0".repeat(64) } } });
+      return;
+    }
+    if (!artifactReceipt) { artifactReceipt = event_id; send(artifactFrame); return; }
+    if (event_id !== artifactReceipt) throw new Error("Duplicate artifact receipt.");
     events.mechanical_ready(resultWindow);
   },
   vision_control_recorded({ request_id, progress_seq, event_id }) {
@@ -168,6 +193,11 @@ socket.addEventListener("message", ({ data }) => {
   } else if (frame.type === "event" && Object.hasOwn(events, frame.data.event)) {
     events[frame.data.event](frame.data.payload);
   } else if (frame.type === "error") {
+    if (invalidArtifactId && frame.data.request_id === invalidArtifactId && frame.data.error.code === "PRECONDITION_FAILED") {
+      invalidArtifactId = undefined;
+      send(artifactFrame);
+      return;
+    }
     if (staleRequest && frame.data.request_id === staleRequest && !frame.data.request_registered && frame.data.error.code === "PRECONDITION_FAILED") {
       staleRejected = true;
       process.send?.("stale_dose_rejected");

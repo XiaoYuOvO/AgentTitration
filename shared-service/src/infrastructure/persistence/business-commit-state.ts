@@ -55,7 +55,9 @@ import { LabExportReceiptSchema, type LabExportReceipt } from "../../../../contr
 import { LabCatalogLedger } from "./lab-catalog-ledger.js";
 import { VisionResultLedger } from "./vision-result-ledger.js";
 import type { VisionResultPayload } from "../../../../contracts/src/vision-result.js";
-import { prepareVisionResult } from "../../domain/vision-result.js";
+import { VisionArtifactLedger } from "./vision-artifact-ledger.js";
+import type { VisionArtifact } from "../../../../contracts/src/vision-artifact.js";
+import { currentVisionAction, prepareVisionResult } from "../../domain/vision-result.js";
 import { sameVisionScope } from "../../domain/vision-binding.js";
 import { VisionProjectLedger } from "./vision-project-ledger.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
@@ -164,6 +166,12 @@ function isDeviceEffect(draft: SimulationBusinessDraft): draft is SimulationEffe
 const validStoredEntity = createValidator(SimulationBusinessEntitySchema), validPrunedTask = createValidator(PrunedTaskViewSchema);
 
 export class BusinessCommitState {
+  visionArtifacts = new VisionArtifactLedger();
+  acceptsVisionArtifact(binding: VisionBinding, artifact: VisionArtifact) {
+    const task = this.peekTask(binding.task_id);
+    return task !== null && currentVisionAction(task.value, binding) &&
+      sameVisionScope(this.readLatestVisionReady(binding.task_id)?.ready.binding ?? null, binding) && this.visionArtifacts.accepts(binding, artifact);
+  }
   visionResults = new VisionResultLedger();
   prepareVisionResult(binding: VisionBinding, progress_seq: number, result: VisionResultPayload["result"]) {
     const task = this.peekTask(binding.task_id), ready = this.readLatestVisionReady(binding.task_id);
@@ -226,7 +234,7 @@ export class BusinessCommitState {
     const facts = [...this.facts.values()].filter(f => !ids.has(f.draft.correlation.task_id ?? "") || requiredOperations.has(f.draft.payload.operation_id));
     return { entities, facts, settlements, commits: [...this.commits], retiredSettlements: [...retired],
       prunedTasks: [...this.prunedTasks.values(), ...expired], positionAnchors: [...this.positionAnchors].filter(([id]) => !ids.has(id)),
-      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), visionResults: this.visionResults.checkpoint(ids), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
+      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), visionResults: this.visionResults.checkpoint(ids), visionArtifacts: this.visionArtifacts.checkpoint(ids), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
       startup: this.startupLedger.checkpoint(ids), vision: this.visionLedger.checkpoint(ids),
       segments: this.segmentLedger.checkpoint(ids), refills: this.refillLedger.checkpoint(ids), reconciliation: this.reconciliation.checkpoint(ids) };
   }
@@ -248,6 +256,7 @@ export class BusinessCommitState {
     this.retiredSettlements = new Set(saved.retiredSettlements); this.positionAnchors = new Map(saved.positionAnchors);
     this.simulationLiquidGenerations = new Set(saved.simulationLiquidGenerations); this.visionProjects = VisionProjectLedger.restore(saved.visionProjects);
     this.visionResults.restore(saved.visionResults);
+    if (saved.visionArtifacts !== undefined) this.visionArtifacts.restore(saved.visionArtifacts);
     this.labCatalog = LabCatalogLedger.restore(saved.labCatalog);
     const validateExport = createValidator(LabExportReceiptSchema);
     for (const receipt of saved.labExports) {
@@ -368,6 +377,7 @@ export class BusinessCommitState {
     copy.labExports = new Map(this.labExports);
     copy.visionProjects = this.visionProjects.copy();
     copy.visionResults = this.visionResults.copy();
+    copy.visionArtifacts = this.visionArtifacts.copy();
     copy.segmentLedger = this.segmentLedger.fork();
     copy.refillLedger = this.refillLedger.fork();
     return copy;

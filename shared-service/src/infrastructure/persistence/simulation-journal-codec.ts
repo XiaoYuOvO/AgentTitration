@@ -3,6 +3,7 @@ import type { Static } from "@sinclair/typebox";
 import type { SimulationBusinessRecordSchema } from "../../../../contracts/src/simulation-commit.js";
 import { TitrationInspectionRecordSchema, TitrationIntakeRecordSchema, TitrationTargetRecordSchema, TitrationRefillRecordSchema, TitrationFinalReviewStartRecordSchema, TitrationFinalReviewResolutionRecordSchema, TitrationResidueRecordSchema, TitrationCompletionRecordSchema, TitrationUnknownDoseRecordSchema, TitrationVisionWindowPauseRecordSchema, TitrationDispositionRecordSchema, TitrationCleanCycleRecordSchema, TitrationVisionControlRecordSchema, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
 import { createTitrationLifecycleValidator } from "./titration-lifecycle-validation.js";
+import { VisionArtifactRecordSchema } from "../../../../contracts/src/vision-artifact.js";
 import { VisionResultRecordSchema } from "../../../../contracts/src/vision-result.js";
 import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
 import { VisionProjectEventValidator } from "./vision-project-journal.js";
@@ -254,6 +255,10 @@ class LabExportValidator extends JournalEventValidator<JournalEventType.LabDataE
   private readonly validator = createValidator(LabExportRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class VisionArtifactValidator extends JournalEventValidator<JournalEventType.VisionArtifactCommitted> {
+  override readonly event_type = JournalEventType.VisionArtifactCommitted;
+  override readonly validate = createValidator(VisionArtifactRecordSchema);
+}
 class VisionResultValidator extends JournalEventValidator<JournalEventType.VisionResultCommitted> {
   override readonly event_type = JournalEventType.VisionResultCommitted;
   override readonly validate = createValidator(VisionResultRecordSchema);
@@ -281,11 +286,12 @@ class SegmentPublishedEventValidator extends JournalEventValidator<JournalEventT
   private readonly validator = createValidator(SegmentPublishedRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
-type SimulationJournalEvent = JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
+type SimulationJournalEvent = JournalEventType.VisionArtifactCommitted | JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
+    [JournalEventType.VisionArtifactCommitted]: new VisionArtifactValidator(),
     [JournalEventType.VisionResultCommitted]: new VisionResultValidator(),
     [JournalEventType.VisionReadyObserved]: new VisionReadyEventValidator(),
     [JournalEventType.LabDataExported]: new LabExportValidator(),
