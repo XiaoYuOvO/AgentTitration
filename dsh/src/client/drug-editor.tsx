@@ -2,16 +2,15 @@ import { useRef, useState } from "react";
 import { Value } from "@sinclair/typebox/value";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { LabChangesPreviewSchema } from "../../../contracts/src/lab-data-changes.js";
-import { JsonValueSchema, RequestStatus } from "../../../contracts/src/runtime.js";
-import { RequestRecordSchema } from "../../../contracts/src/service-requests.js";
+import { confirmedRecord, responseBody, type LabRemote } from "./response.js";
 import type { PanelChanges, PanelCommit } from "agent-titration/panel-types";
-import { responseBody, type DrugPage, type LabRemote } from "./drugs.js";
+import type { DrugPage } from "./drugs.js";
 import type { Translate } from "./locale.js";
 
 type Drug = DrugPage["items"][number];
 export type DrugBaseline = { record: Drug; instance: string };
 type Draft = { name: string; cas_number: string; description: string; reason: string };
-type Review = { record: Drug; commit: PanelCommit };
+type Review = { record: Drug; commit: PanelCommit & { request_id: string } };
 type EditorProps = { baseline: DrugBaseline; lab: LabRemote; t: Translate; close(): void; saved(): void };
 
 function initialDraft(record: Drug): Draft {
@@ -32,12 +31,7 @@ async function previewDrug(lab: LabRemote, { instance, record }: DrugBaseline, d
 
 async function commitDrug(lab: LabRemote, review: Review, t: Translate) {
   const body = responseBody(await lab.commitChanges(review.commit), t);
-  if (body.service_instance_id !== review.commit.service_instance_id) throw new Error(t("instanceChanged"));
-  const record = body.data;
-  if (!Value.Check(RequestRecordSchema, [JsonValueSchema], record) || record.request_id !== review.commit.request_id) throw new Error(t("invalid"));
-  if (record.status !== RequestStatus.Succeeded) {
-    throw new Error([record.status, record.error?.code, record.error?.message, record.request_id].filter(Boolean).join(" · "));
-  }
+  confirmedRecord(body, review.commit.service_instance_id, review.commit.request_id, t);
 }
 
 function Preview({ baseline, record, t }: { baseline: Drug; record: Drug; t: Translate }) {

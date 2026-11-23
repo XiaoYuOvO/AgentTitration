@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import type { DrugPage, LabRemote } from "./drugs.js";
+import type { PanelProps } from "./response.js";
+import type { DrugPage } from "./drugs.js";
 import { readDrugs } from "./drugs.js";
+import { FilesPanel } from "./files-panel.js";
 import { DrugEditor, type DrugBaseline } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
 
 enum LoadState { Loading = "loading", Ready = "ready", Error = "error" }
 type Result = { state: LoadState.Loading } | { state: LoadState.Ready; page: DrugPage; instance: string } | { state: LoadState.Error; message: string };
-export type PanelProps = { lab: LabRemote; t: Translate };
 
 const styles = `
 .at-lab-panel{color:var(--dsw-alias-label-primary,inherit);font:inherit;overflow:auto;height:100%;box-sizing:border-box;padding:clamp(1rem,4vw,3rem)}
@@ -33,6 +34,7 @@ export function DrugPanel({ lab, t }: PanelProps) {
   const [reload, setReload] = useState(0);
   const [filter, setFilter] = useState("");
   const [result, setResult] = useState<Result>({ state: LoadState.Loading });
+  const [files, setFiles] = useState(false);
   const [editor, setEditor] = useState<DrugBaseline>();
   const cursor = cursors.at(-1);
   useEffect(() => {
@@ -47,11 +49,12 @@ export function DrugPanel({ lab, t }: PanelProps) {
     setFilter("");
     setReload(n => n + 1);
   }
+  if (files) return <section className="at-lab-panel"><style>{styles}</style><FilesPanel lab={lab} t={t} back={() => { setFiles(false); refresh(); }}/></section>;
   if (editor) return <section className="at-lab-panel"><style>{styles}</style><DrugEditor baseline={editor} lab={lab} t={t}
     close={() => setEditor(undefined)} saved={() => { setEditor(undefined); refresh(); }}/></section>;
   const next = result.state === LoadState.Ready && result.page.next_cursor;
   return <section className="at-lab-panel"><style>{styles}</style>
-    <header><h1>{t("drugs")}</h1>{result.state === LoadState.Ready &&
+    <header><h1>{t("drugs")}</h1><button type="button" onClick={() => setFiles(true)}>{t("files")}</button>{result.state === LoadState.Ready &&
       <button type="button" onClick={() => setEditor({ instance: result.instance, record: { drug_id: crypto.randomUUID(),
         version: 0, name: "", cas_number: null, description: null } })}>{t("add")}</button>}<button type="button" onClick={refresh}>{t("refresh")}</button></header>
     <label>{t("filter")}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>

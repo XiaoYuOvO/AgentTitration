@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import ExcelJS from "exceljs";
 import { readFile } from "node:fs/promises";
 import { compileFunction } from "node:vm";
 import { pathToFileURL } from "node:url";
@@ -43,7 +45,7 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
       rpc: { open: () => assert.fail("药品查询只需一元调用"), async call(channel, endpoint, payload) {
         assert.equal(channel, "/api");
         const method = endpoint.split("/")[1];
-        assert.ok(["labData/query", "labData/previewChanges", "labData/commitChanges"].includes(endpoint));
+        assert.ok(["labData/query", "labData/previewChanges", "labData/commitChanges", "labData/exportData", "labData/previewImport", "labData/commitImport"].includes(endpoint));
         if (method === "query") queries.push(payload.args.input);
         else edits.push({ method, input: payload.args.input });
         response = invoke(method, payload.args.input);
@@ -69,7 +71,11 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     assert.equal(slots.get("sidebar.panellist").options.id, main.options.key);
     const button = label => view.root.findAllByType("button").find(node => node.children.includes(label));
     async function act(action) {
-      await renderer.act(async () => { action(); await new Promise(setImmediate); await response; });
+      await renderer.act(async () => {
+        action();
+        let previous;
+        do { await new Promise(setImmediate); previous = response; await previous; await new Promise(setImmediate); } while (response !== previous);
+      });
     }
     await act(() => { view = renderer.create(React.createElement(main.component, { ...main.options.inject(), t: key => key })); });
     assert.ok(button("XLSX 字节导入"));
@@ -117,11 +123,51 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     assert.equal(created.expected_version, 0);
     const saved = await invoke("query", { section: "drugs", id: created.id });
     assert.equal(saved.value.value.data.items[0].name, "面板登记的新药品");
+    await act(() => button("files").props.onClick());
+    const [importForm, exportForm] = view.root.findAllByType("form");
+    for (const checkbox of exportForm.findAllByProps({ type: "checkbox" }).slice(1)) {
+      await act(() => checkbox.props.onChange({ target: { checked: false } }));
+    }
+    let previousUrl;
+    for (const format of ["json", "xlsx"]) {
+      await act(() => exportForm.findByType("select").props.onChange({ target: { value: format } }));
+      if (previousUrl) await assert.rejects(fetch(previousUrl));
+      await act(() => exportForm.props.onSubmit({ preventDefault() {} }));
+      const link = exportForm.findByType("a");
+      assert.ok(link.props.download.endsWith("." + format));
+      previousUrl = link.props.href;
+      const bytes = Buffer.from(await (await fetch(previousUrl)).arrayBuffer());
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      assert.equal(exportForm.findByType("code").children.join(""), hash);
+      const name = "面板 " + format;
+      let updated;
+      if (format === "json") {
+        const document = JSON.parse(bytes.toString("utf8"));
+        document.data.drugs.find(row => row.drug_id === created.id).name = name;
+        updated = Buffer.from(JSON.stringify(document));
+      } else {
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(bytes);
+        workbook.getWorksheet("drugs").eachRow(row => { if (row.getCell(1).value === created.id) row.getCell(3).value = name; });
+        updated = await workbook.xlsx.writeBuffer();
+      }
+      const file = new File([updated], "现场数据." + format);
+      await act(() => importForm.findByProps({ type: "file" }).props.onChange({ target: { files: [file] } }));
+      await changeField("reason", "面板文件验收");
+      await act(() => importForm.props.onSubmit({ preventDefault() {} }));
+      assert.ok(importForm.findAllByType("li").length);
+      await act(() => importForm.props.onSubmit({ preventDefault() {} }));
+      assert.match(importForm.findByProps({ role: "status" }).children.join(""), /imported 1/);
+      const current = await invoke("query", { section: "drugs", id: created.id });
+      assert.equal(current.value.value.data.items[0].name, name);
+    }
+    await act(() => button("drugs").props.onClick());
+    await assert.rejects(fetch(previousUrl));
   } finally {
     if (view) await renderer.act(() => view.unmount());
     for (const fiber of fibers.reverse()) await fiber.dispose();
   }
   assert.equal(slots.size, 0);
   assert.equal(ctx.get("remote.labData"), undefined);
-  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留及卸载。");
+  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留、JSON/XLSX 文件往返和卸载。");
 }
