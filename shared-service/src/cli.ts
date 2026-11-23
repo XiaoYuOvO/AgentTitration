@@ -22,7 +22,7 @@ import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
@@ -35,10 +35,10 @@ import { LabChangesInputSchema } from "../../contracts/src/lab-data-changes.js";
 import { LabChangesPreviewResponseSchema } from "../../contracts/src/service-http.js";
 import { LabDataReadSchema, catalogQueryPath, type LabDataRead } from "../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../contracts/src/service-http.js";
-import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
+import { LayoutGetInputSchema, PageInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../contracts/src/vision-project-create.js";
-import { VisionModelListInputSchema } from "../../contracts/src/vision-model-query.js";
+import { visionListPath } from "../../contracts/src/vision-project-query.js";
 import { ReconciliationListInputSchema } from "../../contracts/src/reconciliation-query.js";
 import { ReconciliationSubmitInputSchema } from "../../contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
@@ -86,6 +86,7 @@ export enum CliCommandKind {
   ReconciliationSubmit = "reconciliation submit",
   VisionModelList = "vision model list",
   VisionModelGet = "vision model get",
+  VisionProjectList = "vision project list",
   VisionProjectGet = "vision project get",
   VisionProjectPreview = "vision project preview",
   VisionProjectCreate = "vision project create",
@@ -116,6 +117,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ReconciliationSubmit]: ["reconciliation-id", "observations", "service-instance-id", "request-id"],
   [CliCommandKind.VisionModelList]: ["limit", "cursor"],
   [CliCommandKind.VisionModelGet]: ["model-id"],
+  [CliCommandKind.VisionProjectList]: ["limit", "cursor"],
   [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
   [CliCommandKind.VisionProjectPreview]: ["project"],
   [CliCommandKind.VisionProjectCreate]: ["project", "reason", "authorization-source", "service-instance-id", "request-id"],
@@ -399,20 +401,23 @@ class LayoutGetCommand extends ConnectedCliCommand<LayoutGetInput> {
     return client.request({ method: HttpMethod.Get, path: `/layout${query.size ? `?${query}` : ""}`, response_schema: LayoutResponseSchema, timeout_ms });
   }
 }
-const validateVisionModelList = createValidator(VisionModelListInputSchema);
-type VisionModelListInput = Static<typeof VisionModelListInputSchema>;
-class VisionModelListCommand extends ConnectedCliCommand<VisionModelListInput> {
-  protected override parseInput(options: ReadonlyMap<string, string>): VisionModelListInput {
+const validateVisionList = createValidator(PageInputSchema);
+type VisionListInput = Static<typeof PageInputSchema>;
+abstract class VisionListCommand extends ConnectedCliCommand<VisionListInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): VisionListInput {
     const limit = options.get("limit"), cursor = options.get("cursor");
     if (limit !== undefined && !/^[1-9][0-9]{0,15}$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
-    return validInput(validateVisionModelList({ ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) }));
+    return validInput(validateVisionList({ ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) }));
   }
-  override request({ client }: CliContext, { limit, cursor }: VisionModelListInput): Promise<ClientResult<unknown>> {
-    const params = new URLSearchParams();
-    if (limit !== undefined) params.set("limit", String(limit));
-    if (cursor !== undefined) params.set("cursor", cursor);
-    return client.request({ method: HttpMethod.Get, path: `/vision/models${params.size ? `?${params}` : ""}`,
-      response_schema: VisionModelListResponseSchema, timeout_ms });
+}
+class VisionModelListCommand extends VisionListCommand {
+  override request({ client }: CliContext, input: VisionListInput) {
+    return client.request({ method: HttpMethod.Get, path: visionListPath("/vision/models", input), response_schema: VisionModelListResponseSchema, timeout_ms });
+  }
+}
+class VisionProjectListCommand extends VisionListCommand {
+  override request({ client }: CliContext, input: VisionListInput) {
+    return client.request({ method: HttpMethod.Get, path: visionListPath("/vision/projects", input), response_schema: VisionProjectListResponseSchema, timeout_ms });
   }
 }
 const validateReconciliationList = createValidator(ReconciliationListInputSchema);
@@ -647,6 +652,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ReconciliationSubmit]: new ReconciliationSubmitCommand(),
   [CliCommandKind.VisionModelList]: new VisionModelListCommand(),
   [CliCommandKind.VisionModelGet]: new VisionModelGetCommand(),
+  [CliCommandKind.VisionProjectList]: new VisionProjectListCommand(),
   [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),
   [CliCommandKind.VisionProjectPreview]: new VisionProjectPreviewCommand(),
   [CliCommandKind.VisionProjectCreate]: new VisionProjectCreateCommand(),

@@ -18,7 +18,7 @@ import { LabDataSchemaResponseSchema } from "../dist/contracts/src/service-http.
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskQueryViewSchema, PrunedTaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LabImportFileSchema, LabImportLimitsSchema, LabImportHttpSchema, LabImportReceiptSchema, LabImportInputSchema, LabImportPreviewSchema } from "../dist/contracts/src/lab-data-import.js";
 import { LabExportDocumentSchema, LabExportHttpSchema, LabExportRecordSchema, LabExportReceiptSchema } from "../dist/contracts/src/lab-data-export.js";
 import { LabChangesHttpSchema, LabPartRecordSchema, LabSealRecordSchema, LabCommitRecordSchema } from "../dist/contracts/src/lab-data-commit.js";
@@ -31,6 +31,7 @@ import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../
 import { ReconciliationSubmitHttpSchema, ReconciliationSubmittedSchema, ReconciliationSubmitRecordSchema } from "../dist/contracts/src/reconciliation-submit.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../dist/contracts/src/service-http.js";
 import { SegmentPublishedRecordSchema } from "../dist/contracts/src/segment-publication.js";
+import { VisionProjectListInputSchema } from "../dist/contracts/src/vision-project-query.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../dist/contracts/src/vision-model-query.js";
 import { VisionProjectCreateHttpSchema, VisionProjectCreateRecordSchema } from "../dist/contracts/src/vision-project-create.js";
 import { TaskControlHttpSchema, TaskControlViewSchema } from "../dist/contracts/src/task-control.js";
@@ -325,6 +326,8 @@ const schemas = {
   VisionRecorder: VisionRecorderSchema,
   VisionRecording: VisionRecordingSchema,
   VisionProjectInput: VisionProjectInputSchema,
+  VisionProjectListInput: VisionProjectListInputSchema,
+  VisionProjectListResponse: VisionProjectListResponseSchema,
   VisionProjectGetInput: VisionProjectGetInputSchema,
   VisionProjectResponse: VisionProjectResponseSchema,
   VisionModelGetInput: VisionModelGetInputSchema,

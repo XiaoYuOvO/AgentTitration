@@ -5,12 +5,45 @@ import type { QueryResult } from "../../../contracts/src/service-requests.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../../../contracts/src/vision-model-query.js";
 import type { VisionModelGetInput, VisionModelListInput, VisionModelPage } from "../../../contracts/src/vision-model-query.js";
-import type { VisionModelSnapshot } from "../../../contracts/src/vision-project.js";
+import type { VisionProjectListInput, VisionProjectPage } from "../../../contracts/src/vision-project-query.js";
+import type { LayoutQueryOptions } from "./service-layout-query.js";
+import type { VisionProjectSnapshot, VisionModelSnapshot } from "../../../contracts/src/vision-project.js";
 import { ServiceQuery } from "./service-query.js";
 
 const validateList = createValidator(VisionModelListInputSchema);
 const validateGet = createValidator(VisionModelGetInputSchema);
 const rejected = (code: ApiErrorCode, message: string): QueryResult<never> => ({ status: QueryStatus.Rejected, error: { code, message, details: null } });
+
+function pageBounds(pagination: LayoutQueryOptions | undefined, scope: string, input: VisionModelListInput) {
+  if (!pagination) return rejected(ApiErrorCode.InvalidConfiguration, "视觉目录分页不可用。");
+  const { limit = pagination.page_default, cursor } = input;
+  if (limit > pagination.page_max) return rejected(ApiErrorCode.InvalidRequest, "视觉目录页条数超出允许范围。");
+  const offset = cursor === undefined ? 0 : pagination.cursor.decode(scope, cursor);
+  if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "视觉目录游标无效或已失效。");
+  const end = offset + limit;
+  return { status: QueryStatus.Ok, data: { offset, end, next: (length: number) => end < length ? pagination.cursor.encode(scope, end) : null } } as const;
+}
+
+export class VisionProjectsListQuery extends ServiceQuery<ServiceOperation.VisionProjectsList> {
+  override execute(principal: Principal, input: VisionProjectListInput): QueryResult<VisionProjectPage> {
+    const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
+    if (denied) return { status: QueryStatus.Rejected, error: denied };
+    const checked = validateList(input);
+    if (!checked.valid) return rejected(ApiErrorCode.InvalidRequest, "项目目录参数无效。");
+    const latest = new Map<string, VisionProjectSnapshot>();
+    for (const project of this.options.resources().resources.projects) {
+      const id = project.vision_project_id.toLowerCase(), previous = latest.get(id);
+      if (!previous || previous.vision_project_version < project.vision_project_version) latest.set(id, project);
+    }
+    const rows = [...latest.values()], scope = JSON.stringify([ServiceOperation.VisionProjectsList, this.options.service_instance_id,
+      principal.purpose, principal.credential_version, rows.map(row => [row.vision_project_id, row.vision_project_version, row.content_hash])]);
+    const page = pageBounds(this.options.pagination, scope, checked.value);
+    if (page.status === QueryStatus.Rejected) return page;
+    const { offset, end, next } = page.data;
+    const items = rows.slice(offset, end).map(({ content, ...identity }) => ({ ...identity, name: content.name, end_point_count: content.end_points.length }));
+    return { status: QueryStatus.Ok, data: { items, next_cursor: next(rows.length) } };
+  }
+}
 
 export class VisionModelsListQuery extends ServiceQuery<ServiceOperation.VisionModelsList> {
   override execute(principal: Principal, input: VisionModelListInput): QueryResult<VisionModelPage> {
@@ -18,17 +51,12 @@ export class VisionModelsListQuery extends ServiceQuery<ServiceOperation.VisionM
     if (denied) return { status: QueryStatus.Rejected, error: denied };
     const checked = validateList(input);
     if (!checked.valid) return rejected(ApiErrorCode.InvalidRequest, "模型目录参数无效。");
-    const pagination = this.options.pagination;
-    if (!pagination) return rejected(ApiErrorCode.InvalidConfiguration, "模型目录分页不可用。");
-    const { limit = pagination.page_default, cursor } = checked.value;
-    if (limit > pagination.page_max) return rejected(ApiErrorCode.InvalidRequest, "模型目录页条数超出允许范围。");
     const scope = JSON.stringify([ServiceOperation.VisionModelsList, this.options.service_instance_id, principal.purpose, principal.credential_version]);
-    const offset = cursor === undefined ? 0 : pagination.cursor.decode(scope, cursor);
-    if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "模型目录游标无效或已失效。");
-    const { models } = this.options.resources().resources;
-    const end = offset + limit;
+    const page = pageBounds(this.options.pagination, scope, checked.value);
+    if (page.status === QueryStatus.Rejected) return page;
+    const { offset, end, next } = page.data, { models } = this.options.resources().resources;
     const items = models.slice(offset, end).map(({ labels, ...model }) => ({ ...model, label_count: labels.length }));
-    return { status: QueryStatus.Ok, data: { items, next_cursor: end < models.length ? pagination.cursor.encode(scope, end) : null } };
+    return { status: QueryStatus.Ok, data: { items, next_cursor: next(models.length) } };
   }
 }
 

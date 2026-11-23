@@ -18,7 +18,7 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { VisionProjectListResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { LabFileFormat, LabExportDocumentSchema, LabExportReceiptSchema, LabExportRecordSchema } from "../../contracts/src/lab-data-export.js";
 import { LabCommitRecordSchema } from "../../contracts/src/lab-data-commit.js";
@@ -1126,14 +1126,26 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     } });
     expect(await save()).toEqual(created);
     const version = created?.result as { vision_project_id: string; vision_project_version: number; content_hash: string; path: string };
+    const list = (cursor?: string) => callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.VisionProjects,
+      limit: resources.projects.length, ...(cursor && { cursor }) });
+    const page = envelope((await list()).body, VisionProjectListResponseSchema).data!;
+    expect(page.items[0]).toMatchObject({ vision_project_id: resources.projects[0]!.vision_project_id, name: resources.projects[0]!.content.name });
+    expect(page.next_cursor).toBeTypeOf("string");
+    const tail = envelope((await list(page.next_cursor!)).body, VisionProjectListResponseSchema).data!;
+    expect(tail).toEqual({ next_cursor: null, items: [{ vision_project_id: version.vision_project_id, vision_project_version: 1, content_hash: version.content_hash,
+      end_point_count: project.end_points.length, name: project.name }] });
     const file = join(env.runtime, "project-create.json");
     await writeFile(file, JSON.stringify({ ...project, name: "CLI 创建的项目" }));
     const cli = await env.runCli(["vision", "project", "create", "--project", file, "--service-instance-id", first.found.service_instance_id,
       "--request-id", randomUUID(), "--reason", "登记项目", "--authorization-source", "测试授权"]);
     expect(envelope(JSON.parse(cli.text), ApiWriteResponseSchema).data).toMatchObject({ status: "succeeded" });
+    expect(envelope((await list(page.next_cursor!)).body, VisionProjectListResponseSchema).error?.code).toBe(ApiErrorCode.InvalidRequest);
     await env.stop(first);
     const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), reconnected = await env.connect();
     await ready(reconnected);
+    const directory = await env.runCli(["vision", "project", "list"]);
+    expect(directory.code).toBe(0);
+    expect(envelope(JSON.parse(directory.text), VisionProjectListResponseSchema).data?.items.map(row => row.name)).toContain("CLI 创建的项目");
     const { path, ...fixed } = version;
     expect(path).toBe(`/v1/vision/projects/${fixed.vision_project_id}/versions/1`);
     const { content_hash, ...identity } = fixed;

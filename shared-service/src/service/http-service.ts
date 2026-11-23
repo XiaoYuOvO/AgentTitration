@@ -32,7 +32,7 @@ import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, JsonValue, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DiagnosticView, StorageDiagnosticQuerySchema, type StorageDiagnostic, type StorageDiagnosticQuery } from "../../../contracts/src/storage-fault-diagnostics.js";
@@ -270,6 +270,12 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     onRequest: guard(Capability.TaskRead), schema: { params: VisionModelGetInputSchema },
   }, async (request, reply) => query(request, reply, VisionModelResponseSchema,
     await options.application.query(ServiceOperation.VisionModelGet, principal(request), request.params)));
+  app.get<{ Querystring: { limit?: string; cursor?: string } }>(projectCreatePath, { onRequest: guard(Capability.TaskRead), schema: { querystring: pageQuerySchema } },
+    async (request, reply) => {
+      const { limit, ...rest } = request.query;
+      return query(request, reply, VisionProjectListResponseSchema, await options.application.query(ServiceOperation.VisionProjectsList, principal(request),
+        { ...rest, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+    });
   app.post<{ Body: VisionProjectCreateHttp }>(projectCreatePath, {
     onRequest: guard(Capability.DataEdit), schema: { body: VisionProjectCreateHttpSchema },
   }, async (request, reply) => {

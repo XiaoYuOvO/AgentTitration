@@ -5,7 +5,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { LabDataSchemaResponseSchema } from "../../../contracts/src/service-http.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { visionListPath } from "../../../contracts/src/vision-project-query.js";
+import { VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
@@ -202,6 +203,8 @@ abstract class LabDataQueryHandler<S extends McpLabDataSection> {
 }
 class VisionProjectQueryHandler extends LabDataQueryHandler<McpLabDataSection.VisionProjects> {
   override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionProjects }>): Promise<CallToolResult> {
+    if (!("vision_project_id" in input)) return response(await client.request({ method: HttpMethod.Get, path: visionListPath("/vision/projects", input),
+      response_schema: VisionProjectListResponseSchema, timeout_ms: 10000 }));
     const path = `/vision/projects/${input.vision_project_id.toLowerCase()}/versions/${input.vision_project_version}`;
     return response(await client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms: 10000 }));
   }
@@ -210,10 +213,7 @@ class VisionModelQueryHandler extends LabDataQueryHandler<McpLabDataSection.Visi
   override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionModels }>): Promise<CallToolResult> {
     if ("model_id" in input) return response(await client.request({ method: HttpMethod.Get, path: `/vision/models/${input.model_id.toLowerCase()}`,
       response_schema: VisionModelResponseSchema, timeout_ms: 10000 }));
-    const params = new URLSearchParams();
-    if (input.limit !== undefined) params.set("limit", String(input.limit));
-    if (input.cursor !== undefined) params.set("cursor", input.cursor);
-    return response(await client.request({ method: HttpMethod.Get, path: `/vision/models${params.size ? `?${params}` : ""}`,
+    return response(await client.request({ method: HttpMethod.Get, path: visionListPath("/vision/models", input),
       response_schema: VisionModelListResponseSchema, timeout_ms: 10000 }));
   }
 }

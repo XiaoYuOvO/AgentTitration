@@ -1,3 +1,4 @@
+import { VisionProjectPageSchema } from "./vision-project-query.js";
 import { Type } from "@sinclair/typebox";
 import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, TUnion } from "@sinclair/typebox";
 import { Uuid } from "./common.js";
@@ -44,6 +45,7 @@ export const ReconciliationResponseSchema: ApiResponseSchema<typeof Reconciliati
 export const ReconciliationListResponseSchema: ApiResponseSchema<typeof ReconciliationPageSchema> = response(ReconciliationPageSchema);
 export const VisionModelResponseSchema: ApiResponseSchema<typeof VisionModelSnapshotSchema> = response(VisionModelSnapshotSchema);
 export const VisionModelListResponseSchema: ApiResponseSchema<typeof VisionModelPageSchema> = response(VisionModelPageSchema);
+export const VisionProjectListResponseSchema: ApiResponseSchema<typeof VisionProjectPageSchema> = response(VisionProjectPageSchema);
 export const VisionProjectResponseSchema: ApiResponseSchema<typeof VisionProjectSnapshotSchema> = response(VisionProjectSnapshotSchema);
 export const VisionProjectPreviewResponseSchema: ApiResponseSchema<typeof VisionProjectPreviewSchema> = response(VisionProjectPreviewSchema);
 export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);

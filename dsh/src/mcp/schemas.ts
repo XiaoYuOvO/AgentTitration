@@ -73,6 +73,7 @@ export const SaveVisionProjectSchema = Object.assign(Type.Union([PreviewVisionPr
 const fieldQuery = Type.Object({ section: Type.Literal(McpLabDataSection.Schemas), ...LabDataSchemaQuerySchema.properties }, { additionalProperties: false });
 const projectQuery = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
   ...VisionProjectGetInputSchema.properties }, { additionalProperties: false });
+const projectList = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects), ...PageInputSchema.properties }, { additionalProperties: false });
 const modelGet = Type.Object({ section: Type.Literal(McpLabDataSection.VisionModels),
   ...VisionModelGetInputSchema.properties }, { additionalProperties: false });
 const modelList = Type.Object({ section: Type.Literal(McpLabDataSection.VisionModels),
@@ -81,7 +82,7 @@ function catalogQueries<S extends McpLabDataSection>(section: S) {
   return [Type.Object({ section: Type.Literal(section), id: Uuid }, { additionalProperties: false }),
     Type.Object({ section: Type.Literal(section), ...PageInputSchema.properties }, { additionalProperties: false })] as const;
 }
-export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, modelGet, modelList, fieldQuery,
+export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, projectList, modelGet, modelList, fieldQuery,
   ...catalogQueries(McpLabDataSection.Drugs), ...catalogQueries(McpLabDataSection.Batches), ...catalogQueries(McpLabDataSection.Sources),
   ...catalogQueries(McpLabDataSection.Inventory), Type.Object({ section: Type.Literal(McpLabDataSection.Layout),
     ...PageInputSchema.properties }, { additionalProperties: false })], {

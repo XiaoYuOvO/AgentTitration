@@ -64,7 +64,7 @@ import { ServiceLabChanges } from "./service-lab-changes.js";
 import { LabImportPreviewQuery } from "./service-lab-import.js";
 import { LabChangesPreviewQuery } from "./service-lab-changes-preview.js";
 import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
-import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
+import { VisionProjectsListQuery, VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
 import { ServiceReconciliationSubmission } from "./service-reconciliation-submit.js";
 import type { RecordReconciliation } from "./service-reconciliation-submit.js";
@@ -359,6 +359,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.LabChangesPreview]: new LabChangesPreviewQuery(this.options),
       [ServiceOperation.LabLayoutGet]: new LabLayoutQuery(this.options),
       [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),
+      [ServiceOperation.VisionProjectsList]: new VisionProjectsListQuery(this.options),
       [ServiceOperation.VisionProjectGet]: new VisionProjectQuery(this.options),
       [ServiceOperation.VisionProjectPreview]: new VisionProjectPreviewQuery(this.options),
       [ServiceOperation.VisionModelsList]: new VisionModelsListQuery(this.options),

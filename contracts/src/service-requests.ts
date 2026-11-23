@@ -11,6 +11,7 @@ export enum ServiceOperation {
   LabChangesPreview = "lab_data.changes.preview",
   LabLayoutGet = "lab_layout.get",
   LayoutGet = "layout.get",
+  VisionProjectsList = "vision_projects.list",
   VisionProjectGet = "vision_project.get",
   VisionProjectPreview = "vision_project.preview",
   VisionModelsList = "vision_models.list",
@@ -50,6 +51,7 @@ import type { LabImportInput, LabImportPreview } from "./lab-data-import.js";
 import type { LabChangesInput, LabChangesPreview } from "./lab-data-changes.js";
 import type { CatalogPage, CatalogQuery } from "./lab-catalog-query.js";
 import type { LayoutGetInput, LayoutPage, PageInputSchema } from "./layout-query.js";
+import type { VisionProjectListInput, VisionProjectPage } from "./vision-project-query.js";
 import type { VisionModelSnapshot, VisionProjectGetInput, VisionProjectInput, VisionProjectPreview, VisionProjectSnapshot } from "./vision-project.js";
 import type { VisionModelGetInput, VisionModelListInput, VisionModelPage } from "./vision-model-query.js";
 import type { ReconciliationCase, ReconciliationGetInput, ReconciliationListInput, ReconciliationPage } from "./reconciliation-query.js";
@@ -110,6 +112,7 @@ export type OperationMap = {
   [ServiceOperation.LabChangesPreview]: { input: LabChangesInput; output: LabChangesPreview };
   [ServiceOperation.LabLayoutGet]: { input: Static<typeof PageInputSchema>; output: LayoutPage };
   [ServiceOperation.LayoutGet]: { input: LayoutGetInput; output: LayoutPage };
+  [ServiceOperation.VisionProjectsList]: { input: VisionProjectListInput; output: VisionProjectPage };
   [ServiceOperation.VisionProjectGet]: { input: VisionProjectGetInput; output: VisionProjectSnapshot };
   [ServiceOperation.VisionProjectPreview]: { input: VisionProjectInput; output: VisionProjectPreview };
   [ServiceOperation.VisionModelsList]: { input: VisionModelListInput; output: VisionModelPage };
