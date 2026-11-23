@@ -50,12 +50,12 @@ describe("MCP 工具发现与输入边界", () => {
     const connected = await vi.mocked(createLocalServiceClient).mock.results.at(-1)?.value;
     expect(connected?.client.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "POST", path: `/tasks/${task_id}/resume`, body }));
   });
-  it("按任务读取视觉结果并转交分页参数", async () => {
+  it.each([[McpDetail.VisionResults, "vision-results"], [McpDetail.Artifacts, "artifacts"]] as const)("按任务读取 %s 并转交分页参数", async (detail, path) => {
     const client = await connect(), task_id = "22222222-2222-4222-8222-222222222222";
-    const result = await client.callTool({ name: McpToolName.GetExecutionStatus, arguments: { task_id, detail: McpDetail.VisionResults, limit: 1, cursor: "opaque" } });
+    const result = await client.callTool({ name: McpToolName.GetExecutionStatus, arguments: { task_id, detail, limit: 1, cursor: "opaque" } });
     expect(result.isError).toBeFalsy();
     const connected = await vi.mocked(createLocalServiceClient).mock.results.at(-1)?.value;
-    expect(connected?.client.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "GET", path: `/tasks/${task_id}/vision-results?limit=1&cursor=opaque` }));
+    expect(connected?.client.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "GET", path: `/tasks/${task_id}/${path}?limit=1&cursor=opaque` }));
   });
   it.each([
     { detail: McpDetail.VisionResults, wait_timeout_ms: 0 },

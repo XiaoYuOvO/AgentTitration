@@ -603,6 +603,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
+  peekVisionArtifacts(task: string) { return this.business.visionArtifacts.read(task); }
   peekVisionArtifact(id: string) { return this.business.visionArtifacts.get(id); }
   async recordVisionArtifact(binding: VisionBinding, request_id: string, report: VisionArtifactReport, current: () => boolean, verify: () => Promise<boolean>) {
     if (this.admissionError() || !current() || binding.service_instance_id !== this.options.service_instance_id || !matchesResultScope(binding, report)) return;

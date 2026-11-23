@@ -32,3 +32,10 @@ export const VisionArtifactRecordSchema = Type.Object({ ...envelope.properties, 
 export type VisionArtifactPayload = DeepReadonly<Static<typeof payload>>;
 export const SavedVisionArtifactSchema = Type.Object({ ...payload.properties, request_id: Uuid, event_id: Uuid, recorded_at: Timestamp }, strict);
 export type SavedVisionArtifact = DeepReadonly<Static<typeof SavedVisionArtifactSchema>>;
+const publicFields = { ...Type.Pick(VisionBindingSchema, ["task_id", "action_id", "vision_project_id", "vision_project_version", "project_hash", "plan_revision"]).properties,
+  event_id: Uuid, recorded_at: Timestamp, relative_path: Type.String({ minLength: 1 }), content_type: Type.String({ minLength: 1 }) };
+const artifactItem = Type.Union([Type.Object({ ...publicFields, ...VisionArtifactSchema.anyOf[0].properties }, strict),
+  Type.Object({ ...publicFields, ...VisionArtifactSchema.anyOf[1].properties }, strict)]);
+export const VisionArtifactPageSchema = Type.Object({ items: Type.Array(artifactItem), pruned: Type.Optional(Type.Literal(true)),
+  next_cursor: Type.Union([Type.String({ minLength: 1, maxLength: 4096 }), Type.Null()]) }, strict);
+export type VisionArtifactPage = DeepReadonly<Static<typeof VisionArtifactPageSchema>>;

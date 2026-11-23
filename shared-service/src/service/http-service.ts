@@ -35,7 +35,7 @@ import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, T
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
 import { visionCapabilities } from "../../../contracts/src/vision-project.js";
 import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
-  VisionResultsResponseSchema, TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
+  VisionArtifactListResponseSchema, VisionResultsResponseSchema, TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ConfigReloadHttpSchema, type PublicServiceConfig } from "../../../contracts/src/service-config.js";
 import { ConfigResponseSchema } from "../../../contracts/src/service-http.js";
@@ -385,18 +385,18 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   app.get<{ Params: TaskGetInput }>("/v1/tasks/:task_id", { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema } },
     async (request, reply) => query(request, reply, TaskResponseSchema,
       await options.application.query(ServiceOperation.TaskGet, principal(request), request.params)));
-  app.get<{ Params: TaskGetInput; Querystring: { limit?: string; cursor?: string } }>("/v1/tasks/:task_id/logs",
-    { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema, querystring: logQuerySchema } }, async (request, reply) => {
-      const { limit, cursor } = request.query;
-      return query(request, reply, TaskLogsResponseSchema, await options.application.query(ServiceOperation.TaskLogsGet, principal(request), {
-        task_id: request.params.task_id, ...(limit === undefined ? {} : { limit: Number(limit) }), ...(cursor === undefined ? {} : { cursor }) }));
-    });
-  app.get<{ Params: TaskGetInput; Querystring: { limit?: string; cursor?: string } }>("/v1/tasks/:task_id/vision-results",
-    { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema, querystring: logQuerySchema } }, async (request, reply) => {
-      const { limit, ...rest } = request.query;
-      return query(request, reply, VisionResultsResponseSchema, await options.application.query(ServiceOperation.VisionResultsGet, principal(request),
-        { ...request.params, ...rest, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
-    });
+  type TaskPageRequest = { Params: TaskGetInput; Querystring: { limit?: string; cursor?: string } };
+  const taskPageOptions = { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema, querystring: logQuerySchema } };
+  const taskPageInput = (request: FastifyRequest<TaskPageRequest>) => {
+    const { limit, ...rest } = request.query;
+    return { ...request.params, ...rest, ...(limit === undefined ? {} : { limit: Number(limit) }) };
+  };
+  app.get<TaskPageRequest>("/v1/tasks/:task_id/logs", taskPageOptions, async (request, reply) =>
+    query(request, reply, TaskLogsResponseSchema, await options.application.query(ServiceOperation.TaskLogsGet, principal(request), taskPageInput(request))));
+  app.get<TaskPageRequest>("/v1/tasks/:task_id/vision-results", taskPageOptions, async (request, reply) =>
+    query(request, reply, VisionResultsResponseSchema, await options.application.query(ServiceOperation.VisionResultsGet, principal(request), taskPageInput(request))));
+  app.get<TaskPageRequest>("/v1/tasks/:task_id/artifacts", taskPageOptions, async (request, reply) =>
+    query(request, reply, VisionArtifactListResponseSchema, await options.application.query(ServiceOperation.VisionArtifactsGet, principal(request), taskPageInput(request))));
   app.get<{ Params: RequestGetInput }>("/v1/requests/:purpose/:request_id", { schema: { params: RequestGetInputSchema } },
     async (request, reply) => query(request, reply, RequestResponseSchema,
       await options.application.query(ServiceOperation.RequestGet, principal(request), request.params)));

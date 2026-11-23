@@ -7,6 +7,8 @@ const key = (instance: string, request: string) => instance + "/" + request.toLo
 
 export class VisionArtifactLedger {
   private readonly requests = new Map<string, SavedVisionArtifact>();
+  private readonly tasks = new Map<string, Map<string, SavedVisionArtifact>>();
+  read(task: string) { return Array.from(this.tasks.get(task)?.values() ?? []); }
   private readonly latest = new Map<string, SavedVisionArtifact>();
 
   find(instance: string, request: string) { return this.requests.get(key(instance, request)); }
@@ -22,7 +24,12 @@ export class VisionArtifactLedger {
   publish(row: SavedVisionArtifact) {
     if (this.find(row.binding.service_instance_id, row.request_id) || !this.accepts(row.binding, row.artifact)) throw new Error("视觉产物登记身份或状态转换无效。");
     this.requests.set(key(row.binding.service_instance_id, row.request_id), row);
-    this.latest.set(row.artifact.artifact_id.toLowerCase(), row);
+    const id = row.artifact.artifact_id.toLowerCase(), task = row.binding.task_id;
+    this.latest.set(id, row);
+    const rows = this.tasks.get(task) ?? new Map<string, SavedVisionArtifact>();
+    rows.delete(id);
+    rows.set(id, row);
+    this.tasks.set(task, rows);
   }
   checkpoint(expired: ReadonlySet<string>) { return [...this.requests.values()].filter(row => !expired.has(row.binding.task_id)); }
   copy() {

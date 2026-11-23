@@ -146,6 +146,7 @@ const events = Object.freeze({
   vision_artifact_recorded({ request_id, artifact_id, event_id }) {
     const artifact = artifactFrame.payload.artifact;
     if (!event_id || artifact_id !== artifact.artifact_id || request_id !== artifactFrame.request_id) throw new Error("Invalid artifact receipt.");
+    if (artifact.status === "missing") { events.mechanical_ready(resultWindow); return; }
     if (artifact.status === "writing") {
       const bytes = Buffer.from(JSON.stringify(resultFrame.payload.result.samples));
       writeFileSync(join(artifactDirectory, artifact_id + ".json"), bytes, { flag: "wx" });
@@ -157,7 +158,9 @@ const events = Object.freeze({
     }
     if (!artifactReceipt) { artifactReceipt = event_id; send(artifactFrame); return; }
     if (event_id !== artifactReceipt) throw new Error("Duplicate artifact receipt.");
-    events.mechanical_ready(resultWindow);
+    artifactFrame.request_id = randomUUID();
+    artifactFrame.payload.artifact = { artifact_id: randomUUID(), kind: "video", status: "missing", size_bytes: null, hash: null };
+    send(artifactFrame);
   },
   vision_control_recorded({ request_id, progress_seq, event_id }) {
     if (request_id !== controlRequest || !event_id || !Number.isInteger(progress_seq)) throw new Error("Invalid vision control acknowledgment.");

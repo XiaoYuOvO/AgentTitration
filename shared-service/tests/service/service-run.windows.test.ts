@@ -1,4 +1,4 @@
-import { VisionResultsResponseSchema } from "../../../contracts/src/service-http.js";
+import { VisionArtifactListResponseSchema, VisionResultsResponseSchema } from "../../../contracts/src/service-http.js";
 import { VisionArtifactRecordSchema, VisionArtifactStatus } from "../../../contracts/src/vision-artifact.js";
 import { VisionResultRecordSchema } from "../../../contracts/src/vision-result.js";
 import { activeJournalRecords, logicalFileBytes } from "../fixtures/journal-records.js";
@@ -1236,6 +1236,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       expect(second.value).toMatchObject({ value: { data: { next_cursor: null, items: [{ result: { endpoint_index: 1 }, metering: { cumulative_steps: "80000" } }] } } });
       expect((await read(credentials.value.entries.mcp.token!, "?cursor=" + encodeURIComponent(cursor))).status).toBe(400);
       expect((await read(credentials.value.entries.vision.token!)).status).toBe(403);
+      const artifactUrl = `http://127.0.0.1:${found.port}/v1/tasks/${task_id}/artifacts`;
+      const firstArtifacts = createValidator(VisionArtifactListResponseSchema)(await (await fetch(artifactUrl + "?limit=1", { headers: { Authorization: `Bearer ${token}` } })).json());
+      if (!firstArtifacts.valid || !firstArtifacts.value.data?.next_cursor) throw new Error("缺少产物续页。");
+      expect(firstArtifacts.value.data.items).toMatchObject([{ task_id, status: VisionArtifactStatus.Complete, content_type: "application/json" }]);
+      const next = await cli(["task", "artifacts", "--runtime", runtime, "--task-id", task_id, "--cursor", firstArtifacts.value.data.next_cursor]).result;
+      expect(next.value).toMatchObject({ value: { data: { next_cursor: null, items: [{ status: VisionArtifactStatus.Missing, content_type: "video/x-matroska" }] } } });
+      expect((await read(token, "?cursor=" + encodeURIComponent(firstArtifacts.value.data.next_cursor))).status).toBe(400);
     }
     if (unavailable || multiple) expect(used).toBe(multiple ? 80000 : 40000);
     else expect(used).toBeLessThan(200000);
@@ -1254,8 +1261,15 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const saved = await state(runtime, config.value.data.simulation_device_id, source.source_id, task_id);
     if (multiple) {
       const [first, last] = saved.artifacts;
-      expect(saved.artifacts.map(row => row.status)).toEqual([VisionArtifactStatus.Writing, VisionArtifactStatus.Complete]);
+      expect(saved.artifacts.map(row => row.status)).toEqual([VisionArtifactStatus.Writing, VisionArtifactStatus.Complete, VisionArtifactStatus.Missing]);
       expect(last?.artifact_id).toBe(first?.artifact_id);
+      const restarted = cli(["service", "run", "--runtime", runtime], true);
+      await discovery(runtime, restarted, found.service_instance_id);
+      const recovered = await cli(["task", "artifacts", "--runtime", runtime, "--task-id", task_id]).result;
+      expect(recovered.value).toMatchObject({ value: { data: { next_cursor: null, items: [
+        { artifact_id: last!.artifact_id, relative_path: last!.artifact_id + ".json", hash: last!.hash }, { status: VisionArtifactStatus.Missing },
+      ] } } });
+      await stopped(restarted);
     }
     if (multiple) expect(saved.vision_results).toMatchObject([
       { result: { endpoint_index: 0 }, metering: { cumulative_steps: "40000", endpoint_steps: "40000" } },
