@@ -1,6 +1,12 @@
 # PicoPython 固件实现状态
 
-当前仓库提供固件规格和依据导出源码确认的外围硬件信息。重写后的 MicroPython 固件、注射泵标定脚本及其主机测试尚待实现。现有服务通过模拟 AT1 验证设备协作。
+板端[增量解码器](../../protocol/framing.py)和[通信会话](../../app/session.py)已在 RP2040 Pico、MicroPython 1.24.1 上从 RAM 运行。会话实现 SYNC 和 PING，保持 UNARMED。控制板应答、停止、执行量、固件部署与回退仍待实测。
+
+## 裸板维护
+
+Windows 维护工具使用 Python 3.10 及以上版本。安装[固定版本依赖](../../tools/requirements.txt)后，在仓库根目录运行 `python firmware/tools/pico.py list`。对所选板执行 `inspect --port COM9 --instance-id '<枚举所得实例 ID>'` 或 `ram-test`，两者均使用同一[工具入口](../../tools/pico.py)和设备参数。进入 raw REPL 会中断当前程序，检查结束后返回交互提示符。主机回归命令为 `python -B -m unittest discover -s firmware/tests -v`。
+
+目标裸板通过 USB CDC 接收 10 帧，发出 13 帧，包括三次带独立校验值的 SYNC 回复、重复 PING 的登记确认和结果、CRC 错误及跳号后的恢复。共享服务的帧解码器读取了全部回复，SYNC 解码器接受三次握手。发送端使用二进制标准输出保留 LF。测试前后板上 8 个文件的 SHA-256 一致。此项验证使用维护模式的 RAM 入口；上电启动、拔线重连与复位隔离另行验收。
 
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
