@@ -1,9 +1,10 @@
 import binascii
 import hashlib
-import json
 from pathlib import Path
 import secrets
 import time
+
+from device_files import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("protocol/framing.py", "app/session.py")
@@ -29,38 +30,6 @@ while count < 10 and time.ticks_diff(time.ticks_ms(), start) < 15000:
                 send(session.handle(frame, time.ticks_ms()))
             count += 1
 """
-FINGERPRINT = """
-import os, hashlib, binascii, json
-def fingerprint(path, rows):
-    for name, kind, *rest in os.ilistdir(path):
-        full = path.rstrip('/') + '/' + name
-        if kind == 0x4000:
-            rows[full] = None
-            fingerprint(full, rows)
-        elif kind == 0x8000:
-            h = hashlib.sha256()
-            with open(full, 'rb') as f:
-                while True:
-                    chunk = f.read(512)
-                    if not chunk:
-                        break
-                    h.update(chunk)
-            rows[full] = binascii.hexlify(h.digest()).decode()
-        else:
-            raise ValueError(full)
-rows = {}
-fingerprint('/', rows)
-print(json.dumps(rows))
-"""
-
-
-def fingerprint(board):
-    output, errors = board.exec_raw("exec(%r, {})" % FINGERPRINT, timeout=5)
-    if errors:
-        raise RuntimeError(errors.decode())
-    return json.loads(output)
-
-
 def wire(body):
     value = body.encode("ascii")
     return value + ("*%04X\n" % binascii.crc_hqx(value, 0xffff)).encode()

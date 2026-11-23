@@ -8,6 +8,10 @@ Windows 维护工具使用 Python 3.10 及以上版本。安装[固定版本依�
 
 目标裸板通过 USB CDC 接收 10 帧，发出 13 帧，包括三次带独立校验值的 SYNC 回复、重复 PING 的登记确认和结果、CRC 错误及跳号后的恢复。共享服务的帧解码器读取了全部回复，SYNC 解码器接受三次握手。发送端使用二进制标准输出保留 LF。测试前后板上 8 个文件的 SHA-256 一致。此项验证使用维护模式的 RAM 入口；上电启动、拔线重连与复位隔离另行验收。
 
+## 板端文件备份
+
+维护工具的 `backup --port COM9 --instance-id '<枚举所得实例 ID>' --destination <维护目录>` 在主机原子发布 ZIP。`verify-backup <ZIP>` 可在断开 Pico 后复核文件树、长度与 SHA-256。实测的 RP2040 裸板共备份 8 个文件，其中 main.py 的 SHA-256 为 `fa32bee8236a5f9630c04267eb7e726817aca5ef83db777f995f9718637bb701`，与研究样本不同。维护时使用对应实板的备份。板端回写与复位启动需要单独验收。
+
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
 - [注射泵速度参数标定方案](../spec/pump-speed-calibration.md)

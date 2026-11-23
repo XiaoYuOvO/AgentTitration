@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import json
 
 from mpremote.transport_serial import SerialTransport
+from backup import backup_board, verify_backup
 from ram_probe import run_probe
 from windows_device import connected_ports, device_lock, verify_binding
 
@@ -62,19 +63,27 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list")
-    for name in ("inspect", "ram-test"):
+    verify = commands.add_parser("verify-backup")
+    verify.add_argument("path")
+    for name in ("inspect", "ram-test", "backup"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)
+        if name == "backup":
+            operation.add_argument("--destination", required=True)
     args = parser.parse_args()
     if args.action == "list":
         result = connected_ports()
+    elif args.action == "verify-backup":
+        result = verify_backup(args.path)
     else:
         with maintenance(args.port, args.instance_id) as board:
             result = inspect_board(board)
+            result.update(port=args.port.upper(), instance_id=args.instance_id)
             if args.action == "ram-test":
                 if not result["target_runtime"]:
                     raise ValueError("裸板验收需要 RP2040 Pico 和 MicroPython 1.24.1。")
                 result.update(run_probe(board))
-            result.update(port=args.port.upper(), instance_id=args.instance_id)
+            elif args.action == "backup":
+                result = backup_board(board, result, args.destination)
     print(json.dumps(result, indent=2, ensure_ascii=False))
