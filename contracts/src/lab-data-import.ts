@@ -11,7 +11,7 @@ export const LabImportInputSchema = Type.Union([
 ]);
 const request = { service_instance_id: Uuid, request_id: Uuid };
 export const LabWorkbookAuditSchema = Type.Object(Type.Pick(LabChangesInputSchema, ["reason", "authorization_source"]).properties, strict);
-export const LabWorkbookRequestSchema = Type.Object({ ...LabWorkbookAuditSchema.properties, ...request }, strict);
+export const LabWorkbookRequestSchema = Type.Object({ ...LabWorkbookAuditSchema.properties, ...request, expected_export_id: Type.Optional(Uuid) }, strict);
 export type LabWorkbookAudit = Static<typeof LabWorkbookAuditSchema>;
 export const LabImportHttpSchema = Type.Union([
   Type.Object({ ...LabImportInputSchema.anyOf[0].properties, ...request }, strict),

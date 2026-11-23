@@ -42,16 +42,17 @@ function fileInput(raw: unknown, args: LabImportFile) {
   return input.value;
 }
 
-type Prepared = { body: LabImportInput | LabWorkbookAudit; workbook?: Buffer; export_id?: string | null };
-const prepare = {
+type Prepared = { body: LabImportInput | (LabWorkbookAudit & { expected_export_id?: string }); workbook?: Buffer; export_id?: string | null | undefined };
+const prepare: Record<LabFileFormat, (bytes: Buffer, args: LabImportFile, expectedExport?: string) => Prepared> = {
   [LabFileFormat.Json]: (bytes, args) => {
     let raw: unknown;
     try { raw = decodeUtf8Json(bytes); } catch { throw new FileIssue(ImportFileError.Invalid); }
     const body = fileInput(raw, args);
     return { body, export_id: "document" in body ? body.document.export_id.toLowerCase() : null };
   },
-  [LabFileFormat.Xlsx]: (workbook, args) => ({ body: { reason: args.reason, authorization_source: args.authorization_source }, workbook }),
-} satisfies Record<LabFileFormat, (bytes: Buffer, args: LabImportFile) => Prepared>;
+  [LabFileFormat.Xlsx]: (workbook, args, expectedExport) => ({ workbook, export_id: expectedExport, body: {
+    reason: args.reason, authorization_source: args.authorization_source, ...(expectedExport && { expected_export_id: expectedExport }) } }),
+};
 
 async function postImport(client: Connection["client"], file: Prepared, import_bytes: number, request_id: string | null) {
   const post = { method: HttpMethod.Post, body: file.body, workbook: file.workbook, import_bytes, timeout_ms: 30000 } as const;
@@ -68,9 +69,9 @@ async function postImport(client: Connection["client"], file: Prepared, import_b
   return { ok: true, value: { ...value, request_id } };
 }
 
-async function prepareFile(args: LabImportFile, limit: number, signal?: AbortSignal) {
+async function prepareFile(args: LabImportFile, limit: number, signal?: AbortSignal, expectedExport?: string) {
   try {
-    const body = prepare[args.format](await readInput(args.input_path, limit, signal), args);
+    const body = prepare[args.format](await readInput(args.input_path, limit, signal), args, expectedExport);
     signal?.throwIfAborted();
     return { body } as const;
   } catch (error) {
@@ -79,14 +80,14 @@ async function prepareFile(args: LabImportFile, limit: number, signal?: AbortSig
   }
 }
 
-export async function importLabFile({ client, service_instance_id }: Connection, args: LabImportFile, signal?: AbortSignal) {
+export async function importLabFile({ client, service_instance_id }: Connection, args: LabImportFile, signal?: AbortSignal, expectedExport?: string) {
   const request_id = args.mode === LabEditMode.Commit ? (args.request_id ?? randomUUID()).toLowerCase() : null;
   const fail = (code: LocalImportFailure["code"]) => ({ ok: false, value: { kind: ClientResultKind.Failure, code, request_id } satisfies LocalImportFailure });
   if (args.mode === LabEditMode.Commit && service_instance_id.toLowerCase() !== args.service_instance_id.toLowerCase()) return fail(ClientFailureCode.InstanceMismatch);
   const limits = await client.request({ method: HttpMethod.Get, path: "/lab-data/imports/limits", response_schema: LabImportLimitsResponseSchema, timeout_ms: 10000 });
   if (limits.kind === ClientResultKind.Failure || limits.status !== 200 || !limits.value.data) return { ok: false, value: { ...limits, request_id } };
   const { import_bytes } = limits.value.data;
-  const file = await prepareFile(args, import_bytes, signal);
+  const file = await prepareFile(args, import_bytes, signal, expectedExport);
   if (file.error) return fail(file.error);
   return postImport(client, file.body, import_bytes, request_id);
 }

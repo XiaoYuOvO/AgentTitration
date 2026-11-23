@@ -285,6 +285,42 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.data?.items).toMatchObject([{ name: "批量更新", version: 2 }]);
     await env.stop(restart);
   }, 60000);
+  it("管理 CLI 打开配置的编辑器，回车后导入；取消或替换基线时保留文件", async () => {
+    const env = current(), configPath = join(env.runtime, "config/service.json");
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    config.editors = { xlsx_executable: process.execPath, xlsx_args: ["-e", "require('node:fs').writeFileSync(process.argv[1]+'.opened',process.argv[1])", "--"] };
+    await writeFile(configPath, JSON.stringify(config));
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    async function open(name: string) {
+      const output = join(env.runtime, name + ".xlsx"), request_id = randomUUID();
+      const editor = env.interactiveCli(["data", "edit", "--scope", "drugs", "--output", output, "--service-instance-id", run.found.service_instance_id,
+        "--reason", "修改目录", "--authorization-source", "测试", "--request-id", request_id]);
+      await expect.poll(() => readFile(output + ".opened", "utf8").catch(() => ""), { interval: 10 }).toBe(output);
+      return { editor, output, request_id };
+    }
+    const first = await open("第一次 编辑"), book = new ExcelJS.Workbook();
+    await book.xlsx.readFile(first.output);
+    const drug = randomUUID(); book.getWorksheet("drugs")!.addRow([drug, 0, "编辑器新药品"]);
+    await book.xlsx.writeFile(first.output);
+    first.editor.child.stdin!.end("\n");
+    const saved = await first.editor.result;
+    expect(saved.code).toBe(0);
+    expect(saved.errors).toContain(first.output);
+    expect(JSON.parse(saved.text)).toMatchObject({ request_id: first.request_id, input_path: first.output, value: { data: { result: { changed_count: 1 } } } });
+    const read = await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: drug });
+    expect(envelope(read.body, CatalogResponseSchema).data?.items).toMatchObject([{ name: "编辑器新药品", version: 1 }]);
+    const swapped = await open("替换");
+    await writeFile(swapped.output, await readFile(first.output));
+    swapped.editor.child.stdin!.end("\n");
+    const refused = await swapped.editor.result;
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.text)).toMatchObject({ input_path: swapped.output, value: { request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } } });
+    const cancelled = await open("取消"); cancelled.editor.child.stdin!.end();
+    expect(JSON.parse((await cancelled.editor.result).text)).toMatchObject({ code: "CANCELLED", input_path: cancelled.output });
+    expect((await readFile(cancelled.output)).length).toBeGreaterThan(0);
+    await env.stop(run);
+  }, 60000);
   it("XLSX 导入复核真实工作簿、定位冲突并原子提交，另存后按业务内容重试", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

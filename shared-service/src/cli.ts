@@ -18,7 +18,7 @@ export enum CliErrorCode {
 }
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
@@ -26,9 +26,10 @@ import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSche
   ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
-import { LabExportInputSchema, type LabExportInput } from "../../contracts/src/lab-data-export.js";
-import { LabImportFileSchema, type LabImportFile } from "../../contracts/src/lab-data-import.js";
+import { LabFileFormat, LabExportInputSchema, type LabExportInput } from "../../contracts/src/lab-data-export.js";
+import { LabWorkbookAuditSchema, type LabWorkbookAudit, LabImportFileSchema, type LabImportFile } from "../../contracts/src/lab-data-import.js";
 import { importLabFile, type LocalImportFailure } from "./infrastructure/client/lab-import.js";
+import { editLabWorkbook, type WorkbookEditFailure } from "./infrastructure/client/lab-editor.js";
 import { exportLabData } from "./infrastructure/client/lab-export.js";
 import { LabChangesInputSchema } from "../../contracts/src/lab-data-changes.js";
 import { LabChangesPreviewResponseSchema } from "../../contracts/src/service-http.js";
@@ -74,6 +75,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   ServiceStop = "service stop",
   DeviceStatus = "device status",
+  DataEdit = "data edit",
   DataImport = "data import",
   DataExport = "data export",
   DataCommit = "data commit",
@@ -103,6 +105,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
+  [CliCommandKind.DataEdit]: ["scope", "output", "service-instance-id", "request-id", "reason", "authorization-source"],
   [CliCommandKind.DataImport]: ["format", "input", "mode", "reason", "authorization-source", "request-id", "service-instance-id"],
   [CliCommandKind.DataExport]: ["format", "scope", "output", "service-instance-id", "request-id"],
   [CliCommandKind.DataCommit]: ["changes", "service-instance-id", "request-id"],
@@ -211,7 +214,7 @@ enum ShutdownReleaseStatus {
   TimedOut = "timed_out",
   Unavailable = "unavailable",
 }
-type CliCommandResult = Readonly<{ value: LocalImportFailure | ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
+type CliCommandResult = Readonly<{ value: WorkbookEditFailure | LocalImportFailure | ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
   | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1 }>;
 abstract class CliCommand<TInput> {
   async run(runtime: string, options: ReadonlyMap<string, string>): Promise<CliCommandResult> {
@@ -315,6 +318,21 @@ class LabDataImportCommand extends CliCommand<LabImportFile> {
 }
 type ExportInput = { input: LabExportInput; output: string; instance: string; request_id: string };
 const validateExport = createValidator(LabExportInputSchema);
+const validateWorkbookAudit = createValidator(LabWorkbookAuditSchema);
+class LabDataEditCommand extends CliCommand<ExportInput & LabWorkbookAudit> {
+  protected override parseInput(options: ReadonlyMap<string, string>) {
+    const output = resolve(required(options, "output"));
+    if (extname(output).toLowerCase() !== ".xlsx") return fail(CliErrorCode.InvalidArguments);
+    const audit = validInput(validateWorkbookAudit({ reason: required(options, "reason"), authorization_source: required(options, "authorization-source") }));
+    const input = validInput(validateExport({ format: LabFileFormat.Xlsx, scope: required(options, "scope").split(",") }));
+    return { ...audit, input, output, instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
+  }
+  override async execute(runtime: string, args: ExportInput & LabWorkbookAudit): Promise<CliCommandResult> {
+    const connection = await createLocalServiceClient(runtime);
+    requireInstance(args.instance, connection.service_instance_id);
+    return editLabWorkbook(connection, runtime, args);
+  }
+}
 class LabDataExportCommand extends CliCommand<ExportInput> {
   protected override parseInput(options: ReadonlyMap<string, string>): ExportInput {
     const input = validInput(validateExport({ format: required(options, "format"), scope: required(options, "scope").split(",") }));
@@ -618,6 +636,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
+  [CliCommandKind.DataEdit]: new LabDataEditCommand(),
   [CliCommandKind.DataImport]: new LabDataImportCommand(),
   [CliCommandKind.DataExport]: new LabDataExportCommand(),
   [CliCommandKind.DataCommit]: new LabDataCommitCommand(),

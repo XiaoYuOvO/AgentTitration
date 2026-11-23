@@ -21,9 +21,9 @@ const mcp_entry = fileURLToPath(new URL("../../../dist/dsh/src/mcp/stdio.js", im
 const delay_preload = new URL("./mcp-runtime-delay.mjs", import.meta.url).href;
 const data_paths = ["config/service.json", "config/layout.json", "data/catalog.json", "data/inventory.json", "config/simulation.json",
   "credentials/access.json", "journal/manifest.json", "journal/initial.jsonl", "journal/baselines/initial.jsonl", "journal/generations/initial.json"];
-function launch(args: string[], controlled: boolean, delayed_motion: boolean) {
+function launch(args: string[], controlled: boolean, delayed_motion: boolean, interactive: boolean) {
   const child = spawn(process.execPath, controlled ? [...(delayed_motion ? ["--import", delay_preload] : []), controlled_entry, cli_entry, ...args] : [cli_entry, ...args],
-    { stdio: controlled ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"], windowsHide: true });
+    { stdio: controlled ? ["ignore", "pipe", "pipe", "ipc"] : [interactive ? "pipe" : "ignore", "pipe", "pipe"], windowsHide: true });
   const result = new Promise<{ code: number | null; text: string; errors: string }>((done, reject) => {
     const output: Buffer[] = [], errors: Buffer[] = [];
     child.stdout!.on("data", (bytes: Buffer) => output.push(bytes)); child.stderr!.on("data", (bytes: Buffer) => errors.push(bytes));
@@ -87,8 +87,8 @@ export async function createMcpRuntime() {
       await rm(target, { recursive: true, force: true });
     }
   }
-  function run(args: string[], controlled = false, delayed_motion = true) {
-    const running = launch(args, controlled, delayed_motion); children.add(running.child);
+  function run(args: string[], controlled = false, delayed_motion = true, interactive = false) {
+    const running = launch(args, controlled, delayed_motion, interactive); children.add(running.child);
     void running.result.then(() => children.delete(running.child), () => children.delete(running.child));
     return running;
   }
@@ -105,6 +105,7 @@ export async function createMcpRuntime() {
     original = await Promise.all(data_paths.map(path => logicalFileBytes(runtime, path)));
   } catch (error) { await close(); throw error; }
   return { runtime,
+    interactiveCli: (args: string[]) => run([...args, "--runtime", runtime], false, false, true),
     runCli: (args: string[]) => run([...args, "--runtime", runtime]).result,
     async start(previous?: string, options: Readonly<{ delayed_motion?: boolean }> = {}) {
       const running = run(["service", "run", "--runtime", runtime], true, options.delayed_motion ?? true);

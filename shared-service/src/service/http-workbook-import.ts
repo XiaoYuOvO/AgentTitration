@@ -7,7 +7,7 @@ import type { NormalizedWorkbook, ServiceApplicationPort } from "../ports/reques
 
 
 const validatePreview = createValidator(LabWorkbookAuditSchema), validateCommit = createValidator(LabWorkbookRequestSchema);
-type Context = { audit: LabWorkbookAudit; request?: { service_instance_id: string; request_id: string }; locate?: NormalizedWorkbook["locate"] };
+type Context = { audit: LabWorkbookAudit; expectedExport?: string | undefined; request?: { service_instance_id: string; request_id: string }; locate?: NormalizedWorkbook["locate"] };
 type Respond = (request: FastifyRequest, reply: FastifyReply, error: ApiError) => FastifyReply;
 
 function decodeHeader(value: string | string[] | undefined): unknown {
@@ -21,8 +21,8 @@ function importContext(header: unknown, commit: boolean): Context | undefined {
   if (commit) {
     const checked = validateCommit(header);
     if (!checked.valid) return;
-    const { service_instance_id, request_id, ...audit } = checked.value;
-    return { audit, request: { service_instance_id, request_id } };
+    const { service_instance_id, request_id, expected_export_id, ...audit } = checked.value;
+    return { audit, expectedExport: expected_export_id?.toLowerCase(), request: { service_instance_id, request_id } };
   }
   const checked = validatePreview(header);
   return checked.valid ? { audit: checked.value } : undefined;
@@ -51,6 +51,10 @@ export class HttpWorkbookImport {
     const decoded = await this.application.decodeLabWorkbook?.(this.principal(request), request.body as Buffer, context.audit);
     if (!decoded) return this.error(request, reply, { code: ApiErrorCode.StorageUnavailable, message: "工作簿导入不可用。", details: null });
     if (decoded.status === QueryStatus.Rejected) return this.error(request, reply, decoded.error);
+    const input = decoded.data.input;
+    if (context.expectedExport && (!("document" in input) || input.document.export_id.toLowerCase() !== context.expectedExport)) {
+      return this.error(request, reply, decoded.data.locate({ code: ApiErrorCode.PreconditionFailed, message: "工作簿与本次编辑的导出基线不符。", details: { path: "/document/export_id" } }));
+    }
     context.locate = decoded.data.locate;
     request.body = { ...decoded.data.input, ...context.request };
   }
