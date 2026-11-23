@@ -1,5 +1,5 @@
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
-import { NativeOperation } from "../../../../../contracts/src/device.js";
+import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import { StartupStage } from "../../../../../contracts/src/action-progress.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
@@ -56,8 +56,14 @@ export class StartupDriver {
     const gate = this.options.authorization(); check(gate.mode === SendAuthorizationMode.Normal, Code.StorageUnavailable);
     const session: Session = { request, definition: context.definition, epoch: gate.storage_epoch, generation: context.device.value.communication_generation };
     this.ready(session); this.stage = StartupStage.Inspect;
-    while (context.command) {
-      this.stage = context.command.operation === NativeOperation.Enable ? StartupStage.Enable : context.command.operation === NativeOperation.Home || context.command.operation === NativeOperation.State ? StartupStage.Reference : StartupStage.Arm;
+    const queried = new Set<DeviceResource>();
+    for (let command = context.command; command; command = context.command) {
+      if (command.operation === NativeOperation.State) {
+        if (queried.has(command.params.resource)) break;
+        queried.add(command.params.resource);
+      }
+      if (command.operation === NativeOperation.Home) queried.delete(DeviceResource.Z);
+      this.stage = command.operation === NativeOperation.Enable ? StartupStage.Enable : command.operation === NativeOperation.Home || command.operation === NativeOperation.State ? StartupStage.Reference : StartupStage.Arm;
       const result = await this.executeArm(context, session, waitForControl);
       if (!(result instanceof StartupDriverContext)) return result;
       context = result;

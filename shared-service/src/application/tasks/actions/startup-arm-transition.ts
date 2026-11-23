@@ -96,17 +96,25 @@ export function startupArmIntent(input: StartupArmInput, fixed?: ValidatedTaskDe
   return { context, device, execution, pending };
 }
 export function startupArmResources(command: StartupPreparationCommand) {
-  return command.operation === NativeOperation.Home || command.operation === NativeOperation.State ? zResources : systemResources;
+  if (command.operation === NativeOperation.State) return [command.params.resource] as const;
+  return command.operation === NativeOperation.Home ? zResources : systemResources;
 }
-function startupObservation(command: StartupPreparationCommand, saved: SavedStartupArmObservation) {
+function startupObservation(command: StartupPreparationCommand, saved: SavedStartupArmObservation, before: SimulationDevice) {
   const { event_id, ...fact } = saved.fact, { observation } = fact;
   let evidence = fact;
   if (command.operation === NativeOperation.State) {
     check(observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.State
-      && observation.result.result_code === TerminalCode.Ok && "resource_version" in observation.result.payload
-      && !observation.result.payload.busy && observation.result.payload.ref_kind === ReferenceKind.Home
-      && observation.result.payload.estimated_steps === 0 && observation.result.payload.board_steps !== null, StartupArmErrorCode.InvalidFact);
-    evidence = { ...fact, observation: { kind: ObservationKind.ResourceState, resource: DeviceResource.Z, state: observation.result.payload } };
+      && observation.result.result_code === TerminalCode.Ok, StartupArmErrorCode.InvalidFact);
+    const resource = command.params.resource, payload = observation.result.payload;
+    if (resource === DeviceResource.Platform) {
+      check("platform_version" in payload, StartupArmErrorCode.InvalidFact);
+    } else {
+      check("resource_version" in payload && !payload.busy, StartupArmErrorCode.InvalidFact);
+      const previous = before.resources[resource];
+      if (resource === DeviceResource.Z && previous.reference.value === ReferenceKind.Home && previous.position.value === 0 && previous.resource_version === null)
+        check(payload.ref_kind === ReferenceKind.Home && payload.estimated_steps === 0, StartupArmErrorCode.InvalidFact);
+      evidence = { ...fact, observation: { kind: ObservationKind.ResourceState, resource, state: payload } };
+    }
   }
   const checked = validEvidence({ event_id, fact: evidence });
   check(checked.valid && saved.receipt.event_id === event_id, StartupArmErrorCode.InvalidFact);
@@ -114,7 +122,7 @@ function startupObservation(command: StartupPreparationCommand, saved: SavedStar
 }
 export function settledStartupDeviceChanges(before: SimulationDeviceEntity, current: SimulationDeviceEntity, unit: ArmUnit,
   binding: StartupArmDispatchBinding, saved: SavedStartupArmObservation, commit_id: string) {
-  const { evidence, fact } = startupObservation(unit.command, saved);
+  const { evidence, fact } = startupObservation(unit.command, saved, before.value);
   check(binding.unit_id === unit.unit_id && binding.operation_id === unit.operation_id
     && binding.communication_generation === before.value.communication_generation, StartupArmErrorCode.InvalidIdentity);
   check(fact.operation_id === binding.operation_id && fact.originating_service_instance_id === binding.service_instance_id

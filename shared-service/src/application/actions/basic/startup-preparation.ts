@@ -1,5 +1,5 @@
-import { Board, DeviceResource, NativeOperation, type NativeCommandOf } from "../../../../../contracts/src/device.js";
-import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
+import { Board, DeviceResource, NativeOperation, type ReferenceResource, type NativeCommandOf } from "../../../../../contracts/src/device.js";
+import { CommunicationState, CounterSource, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import type { SimulationDevice } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
@@ -10,20 +10,37 @@ export function startupMayResume(task: SimulationTaskEntity, device: SimulationD
   const fixed = ValidatedTaskDefinition.capture(task)?.definition;
   return fixed !== undefined && supportedResources(fixed, device) !== null;
 }
-export type StartupPreparationCommand = NativeCommandOf<NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.Home | NativeOperation.State>;
+export type StartupPreparationCommand = NativeCommandOf<NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.Home>
+  | Readonly<{ operation: NativeOperation.State; params: { readonly resource: DeviceResource.Platform | DeviceResource.X | DeviceResource.Y | DeviceResource.Z } }>;
+function startupRefresh(definition: ValidatedTaskDefinition, device: SimulationDevice, required: readonly ReferenceResource[]) {
+  const axes = ([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const).filter(axis => required.includes(axis));
+  if (!axes.length || device.capabilities.PLATFORM.value !== true) return null;
+  if (device.platform_version === null) return { operation: NativeOperation.State, params: { resource: DeviceResource.Platform } } as const;
+  const resource = axes.find(axis => {
+    const state = device.resources[axis], profile = definition.snapshot.resource_profiles[axis];
+    return profile.capabilities.motion && profile.capabilities.counter && device.capabilities[axis].value === true
+      && (state.reference.value === ReferenceKind.Manual || state.reference.value === ReferenceKind.Home)
+      && (state.resource_version === null || state.board_position.value === null || state.counter_source === CounterSource.Unknown);
+  });
+  return resource ? { operation: NativeOperation.State, params: { resource } } as const : null;
+}
 function supportedResources(definition: ValidatedTaskDefinition, device: SimulationDevice) {
   if (device.unresolved_effects.length || device.comm_state !== CommunicationState.Synced || !device.communication_generation || device.protocol_state_version === null) return null;
   const idle = device.mode === MotionMode.Idle && device.armed.value === true;
   const unarmed = device.mode === MotionMode.Unarmed && device.armed.value === false;
   const resources = startupRequiredResources(definition.plan);
-  if ((!idle && !unarmed) || !startupDependenciesReady(device, resources)) return null;
+  if (!idle && !unarmed) return null;
   const missing = resources.filter(resource => !startupResourceReady(device, definition.snapshot, resource));
-  if (missing.some(resource => resource !== DeviceResource.Z) || (missing.length && !canPrepareZ(definition, device))) return null;
-  return { resources, prepareZ: missing.length > 0, idle, generation: device.communication_generation, version: device.protocol_state_version };
+  const ready = startupDependenciesReady(device, resources) && missing.every(resource => resource === DeviceResource.Z)
+    && (!missing.length || canPrepareZ(definition, device));
+  const refresh = ready ? null : startupRefresh(definition, device, resources);
+  if (!ready && !refresh) return null;
+  return { resources, refresh, prepareZ: missing.length > 0, idle, generation: device.communication_generation, version: device.protocol_state_version };
 }
 export function startupNextCommand(definition: ValidatedTaskDefinition, device: SimulationDevice): StartupPreparationCommand | null {
   const supported = supportedResources(definition, device);
   if (!supported || !supported.resources.length) return null;
+  if (supported.refresh) return supported.refresh;
   const { resources, prepareZ, idle, generation, version } = supported, { snapshot } = definition;
   const boards = new Set(resources.map(resource => snapshot.resource_profiles[resource].board));
   const board = [Board.B1, Board.B2].find(item => boards.has(item) && device.board_enables?.[item]?.generation !== generation);

@@ -283,6 +283,22 @@ describe("启动ARM与Inspect父驱动", () => {
     } finally { await env.port.close(); await env.dispose(); }
   });
 
+  it("平台版本缺失时按平台、X、Y、Z 刷新并交接，查询保持液路和库存", async () => {
+    const base = createWaterPositionContext(), startup = createStartupInspectionCommitInput([{ action: ActionType.Water, target_tube: 0, volume_ml: 0.0025 }]);
+    const env = await waterPositionRuntime(true, { accepted_only: true, missing_versions: true, syringe_position: 0, prepare_valve: true }, { ...base, task: startup.task });
+    try {
+      const before = env.current(), offset = records(env).length, request = startupDriverRequest(before.task);
+      expect(before.device.value.platform_version).toBeNull();
+      const result = await new StartupDriver({ ...env.options, next_id: randomUUID }).execute(request);
+      expect(result).toMatchObject({ status: Status.Succeeded, task: { value: { action_index: 1, pause: null } } });
+      const queries = records(env).slice(offset).filter(row => row.event_type === JournalEventType.SendIntent && row.payload.command.operation === NativeOperation.State);
+      expect(queries.map(row => row.payload.command.params.resource)).toEqual([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z]);
+      expect(env.current().device.value.liquid_path).toEqual(before.device.value.liquid_path);
+      for (const inventory of env.input.inventories) expect(env.writer.readInventory(inventory.entity_id)).toEqual(inventory);
+      replay(env, request.task_id, before.device.entity_id, env.input.inventories.map(item => item.entity_id));
+    } finally { await env.port.close(); await env.files.close(); }
+  }, 30000);
+
   it("真实 Worker 对无参考 Z 按两板 ENABLE、ARM、HOME、STATE 次序恢复资源版本并交接", async () => {
     const base = createWaterPositionContext(), startup = createStartupInspectionCommitInput([{ action: ActionType.Water, target_tube: 0, volume_ml: 0.0025 }]);
     const env = await waterPositionRuntime(true, { accepted_only: true, unreferenced_z: true, missing_versions: true, syringe_position: 0, prepare_valve: true }, { ...base, task: startup.task });
