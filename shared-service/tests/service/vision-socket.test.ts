@@ -91,7 +91,7 @@ async function exerciseDoseAndReview(port: SocketVisionPort, socket: WebSocket, 
 }
 
 describe("模拟视觉 WebSocket", () => {
-  it("限制连接用途和名额，每条消息重新验证凭据", async () => {
+  it("凭据轮换时立即关闭失效视觉连接，保留其他用途轮换时的连接", async () => {
     const env = await serverFor(5000);
     try {
       await expect(env.server.injectWS(path)).rejects.toThrow("401");
@@ -104,9 +104,14 @@ describe("模拟视觉 WebSocket", () => {
       const reply = message(socket);
       socket.send(pulse);
       expect(await reply).toEqual({ ...snapshot, type: "heartbeat", event_seq: 1, data: null });
-      env.authority.replace({ ...env.credentials, entries: { ...env.credentials.entries, vision: { ...entry("w"), credential_version: 2 } } });
+      const peer = env.vision.peer()!;
+      const entries = { ...env.credentials.entries, mcp: { ...entry("n"), credential_version: 2 } };
+      env.authority.replace({ ...env.credentials, entries });
+      expect(env.vision.peer()).toBe(peer);
       const closed = once(socket, "close");
-      socket.send(pulse);
+      env.authority.replace({ ...env.credentials, entries: { ...entries, vision: { ...entry("w"), credential_version: 2 } } });
+      expect(peer.connection_loss.aborted).toBe(true);
+      expect(env.vision.available()).toBe(true);
       expect((await closed)[0]).toBe(1008);
       await expect(env.server.injectWS(path, headers("v"))).rejects.toThrow("401");
       const next = await env.connect("w");

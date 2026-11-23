@@ -94,6 +94,7 @@ export class CredentialLoadError extends Error {
 
 export class CredentialAuthority {
   #credentials!: Credentials;
+  readonly #listeners = new Set<() => void>();
 
   constructor(credentials: unknown) {
     this.replace(credentials);
@@ -131,6 +132,12 @@ export class CredentialAuthority {
       }
     }
     this.#credentials = structuredClone(validated.value);
+    for (const notify of this.#listeners) notify();
+  }
+
+  onCredentialsChanged(notify: () => void): () => void {
+    this.#listeners.add(notify);
+    return () => { this.#listeners.delete(notify); };
   }
 
   authenticate(authorization: string | undefined, sessionId?: string): AuthenticationResult {

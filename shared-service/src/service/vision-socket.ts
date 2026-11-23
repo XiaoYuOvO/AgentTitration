@@ -67,6 +67,8 @@ export class VisionSocket {
       () => authority.validateCurrentIdentity(principal) === null,
       () => { if (this.connection === connection) this.connection = null; });
     this.connection = connection;
+    const unsubscribe = authority.onCredentialsChanged(() => { connection.ensureActive(); });
+    connection.connection_loss.addEventListener("abort", unsubscribe, { once: true });
     connection.start();
     this.events.emit("connected");
   }
