@@ -59,6 +59,7 @@ export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
+const pageQuerySchema = Type.Object({ limit: logQuerySchema.properties.limit, cursor: Type.Optional(PageCursorSchema) }, { additionalProperties: false });
 const layoutQuerySchema = Type.Object({ ...logQuerySchema.properties, task_id: LayoutGetInputSchema.properties.task_id }, { additionalProperties: false });
 const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 const statuses: Readonly<Record<string, number>> = {
@@ -172,11 +173,17 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       return send(LabDataSchemaResponseSchema, reply, 200, { service_instance_id: options.service_instance_id,
         data: { name, schema: labDataSchemas[name] } });
     });
+  app.get<{ Querystring: { limit?: string; cursor?: string } }>("/v1/lab-data/layout",
+    { onRequest: guard(Capability.TaskRead), schema: { querystring: pageQuerySchema } }, async (request, reply) => {
+      const { limit, ...input } = request.query;
+      return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LabLayoutGet, principal(request),
+        { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+    });
   for (const section of catalogSections) {
     app.get<{ Querystring: { id?: string; limit?: string; cursor?: string } }>(`/v1/lab-data/${section}`, {
       onRequest: guard(Capability.TaskRead),
       schema: { querystring: Type.Union([Type.Object({ id: Uuid }, { additionalProperties: false }),
-        Type.Object({ limit: logQuerySchema.properties.limit, cursor: Type.Optional(PageCursorSchema) }, { additionalProperties: false })]) },
+        pageQuerySchema]) },
     }, async (request, reply) => {
       const { limit, ...filters } = request.query;
       return query(request, reply, CatalogResponseSchema, await options.application.query(ServiceOperation.CatalogGet, principal(request),

@@ -1,18 +1,18 @@
-import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
+import { LayoutGetInputSchema, PageInputSchema } from "../../../contracts/src/layout-query.js";
 import type { LayoutGetInput, LayoutPage } from "../../../contracts/src/layout-query.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import type { Principal } from "../../../contracts/src/runtime.js";
 import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import type { QueryResult } from "../../../contracts/src/service-requests.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
-import { createValidator } from "../../../contracts/src/validation.js";
+import { createValidator, type ValidationResult } from "../../../contracts/src/validation.js";
 import { ServiceQuery } from "./service-query.js";
 
-const validate = createValidator(LayoutGetInputSchema);
+export type LayoutReadSnapshot = Pick<SimulationSnapshot, "layout" | "bindings" | "sources" | "content_hash">;
 function rejected(code: ApiErrorCode, message: string): QueryResult<never> {
   return { status: QueryStatus.Rejected, error: { code, message, details: null } };
 }
-function page(snapshot: SimulationSnapshot, offset: number, limit: number) {
+function page(snapshot: LayoutReadSnapshot, offset: number, limit: number) {
   const { sources, bindings, layout } = snapshot;
   const { targets, camera_positions, waste_positions, ...geometry } = layout;
   let start = 0;
@@ -33,12 +33,15 @@ export interface LayoutCursorCodec {
 }
 export type LayoutQueryOptions = Readonly<{ page_default: number; page_max: number; cursor: LayoutCursorCodec }>;
 
-export class ServiceLayoutQuery extends ServiceQuery<ServiceOperation.LayoutGet> {
+abstract class LayoutQuery<K extends ServiceOperation.LayoutGet | ServiceOperation.LabLayoutGet> extends ServiceQuery<K> {
+  protected abstract readonly operation: K;
+  protected abstract readonly validate: (input: unknown) => ValidationResult<LayoutGetInput>;
+  protected abstract snapshot(task_id: string | null): LayoutReadSnapshot | null | undefined;
 
   override execute(principal: Principal, input: LayoutGetInput): QueryResult<LayoutPage> {
     const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
     if (denied) return { status: QueryStatus.Rejected, error: denied };
-    const checked = validate(input);
+    const checked = this.validate(input);
     if (!checked.valid) return rejected(ApiErrorCode.InvalidRequest, "布局查询参数无效。");
     const config = this.options.pagination;
     if (!config) return rejected(ApiErrorCode.InvalidConfiguration, "当前布局查询不可用。");
@@ -52,18 +55,28 @@ export class ServiceLayoutQuery extends ServiceQuery<ServiceOperation.LayoutGet>
     return this.readPage(config.cursor, principal, task_id, snapshot, limit, cursor);
   }
 
-  private snapshot(task_id: string | null): SimulationSnapshot | null | undefined {
+  private readPage(codec: LayoutCursorCodec, principal: Principal, task_id: string | null, snapshot: LayoutReadSnapshot, limit: number,
+    cursor?: string): QueryResult<LayoutPage> {
+    const scope = JSON.stringify([this.operation, this.options.service_instance_id, principal.purpose, principal.credential_version, task_id, snapshot.content_hash]);
+    const offset = cursor === undefined ? 0 : codec.decode(scope, cursor);
+    if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "布局游标无效或已失效。");
+    const { total, ...data } = page(snapshot, offset, limit), next = offset + limit;
+    return { status: QueryStatus.Ok, data: { task_id, ...structuredClone(data), next_cursor: next < total ? codec.encode(scope, next) : null } };
+  }
+}
+
+export class ServiceLayoutQuery extends LayoutQuery<ServiceOperation.LayoutGet> {
+  protected override readonly operation = ServiceOperation.LayoutGet;
+  protected override readonly validate = createValidator(LayoutGetInputSchema);
+  protected override snapshot(task_id: string | null): SimulationSnapshot | null | undefined {
     if (task_id !== null) return this.options.store.readTask(task_id)?.value.snapshot ?? null;
     try { return this.options.resources().snapshot; }
     catch { return undefined; }
   }
+}
 
-  private readPage(codec: LayoutCursorCodec, principal: Principal, task_id: string | null, snapshot: SimulationSnapshot, limit: number,
-    cursor?: string): QueryResult<LayoutPage> {
-    const scope = JSON.stringify([this.options.service_instance_id, principal.purpose, principal.credential_version, task_id, snapshot.content_hash]);
-    const offset = cursor === undefined ? 0 : codec.decode(scope, cursor);
-    if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "布局游标无效或已失效。");
-    const { total, ...data } = page(snapshot, offset, limit), next = offset + limit;
-    return { status: QueryStatus.Ok, data: { task_id, ...data, next_cursor: next < total ? codec.encode(scope, next) : null } };
-  }
+export class LabLayoutQuery extends LayoutQuery<ServiceOperation.LabLayoutGet> {
+  protected override readonly operation = ServiceOperation.LabLayoutGet;
+  protected override readonly validate = createValidator(PageInputSchema);
+  protected override snapshot(): LayoutReadSnapshot | undefined { return this.options.lab_layout?.(); }
 }

@@ -23,7 +23,11 @@ export const CatalogPageSchema = Type.Union([page(LabDataSchemaName.Drugs, DrugS
 export type CatalogQuery = Static<typeof CatalogQuerySchema>;
 export type CatalogPage = Static<typeof CatalogPageSchema>;
 
-export function catalogQueryPath(section: `${CatalogSection}`, input: { id?: string; limit?: number; cursor?: string }): string {
+export const LabDataReadSchema = Type.Union([...CatalogQuerySchema.anyOf,
+  Type.Object({ section: Type.Literal(LabDataSchemaName.Layout), ...PageInputSchema.properties }, strict)]);
+export type LabDataRead = Static<typeof LabDataReadSchema>;
+
+export function catalogQueryPath(section: `${LabDataRead["section"]}`, input: { id?: string; limit?: number; cursor?: string }): string {
   const params = new URLSearchParams();
   if (input.id !== undefined) params.set("id", input.id);
   if (input.limit !== undefined) params.set("limit", String(input.limit));

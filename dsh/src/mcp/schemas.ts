@@ -36,7 +36,7 @@ export const GetDeviceReconciliationSchema = Object.assign(Type.Union([Reconcili
     ...ReconciliationListInputSchema.properties },
 }), { type: ReconciliationGetInputSchema.type });
 export enum McpLabDataSection {
-  VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory",
+  VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory", Layout = "layout",
 }
 export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
 export const PreviewVisionProjectSchema = Type.Object({
@@ -66,7 +66,8 @@ function catalogQueries<S extends McpLabDataSection>(section: S) {
 }
 export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, modelGet, modelList, fieldQuery,
   ...catalogQueries(McpLabDataSection.Drugs), ...catalogQueries(McpLabDataSection.Batches), ...catalogQueries(McpLabDataSection.Sources),
-  ...catalogQueries(McpLabDataSection.Inventory)], {
+  ...catalogQueries(McpLabDataSection.Inventory), Type.Object({ section: Type.Literal(McpLabDataSection.Layout),
+    ...PageInputSchema.properties }, { additionalProperties: false })], {
   additionalProperties: false, properties: { section: Type.Enum(McpLabDataSection), name: Type.Optional(fieldQuery.properties.name),
     id: Type.Optional(Uuid),
     vision_project_id: Type.Optional(VisionProjectGetInputSchema.properties.vision_project_id),

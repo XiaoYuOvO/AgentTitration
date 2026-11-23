@@ -25,7 +25,8 @@ import { PlanSchema } from "../../contracts/src/plan.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
-import { CatalogQuerySchema, catalogQueryPath, type CatalogQuery } from "../../contracts/src/lab-catalog-query.js";
+import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
+import { LabDataReadSchema, catalogQueryPath, type LabDataRead } from "../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
@@ -281,16 +282,21 @@ class DeviceStatusCommand extends UnparameterizedCommand {
     return client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms });
   }
 }
-const validateCatalogQuery = createValidator(CatalogQuerySchema);
-class CatalogGetCommand extends ConnectedCliCommand<CatalogQuery> {
-  protected override parseInput(options: ReadonlyMap<string, string>): CatalogQuery {
+const validateLabDataRead = createValidator(LabDataReadSchema);
+const labDataResponses = {
+  [LabDataSchemaName.Drugs]: CatalogResponseSchema, [LabDataSchemaName.Batches]: CatalogResponseSchema,
+  [LabDataSchemaName.Sources]: CatalogResponseSchema, [LabDataSchemaName.Inventory]: CatalogResponseSchema,
+  [LabDataSchemaName.Layout]: LayoutResponseSchema,
+} satisfies Record<LabDataRead["section"], typeof CatalogResponseSchema | typeof LayoutResponseSchema>;
+class LabDataGetCommand extends ConnectedCliCommand<LabDataRead> {
+  protected override parseInput(options: ReadonlyMap<string, string>): LabDataRead {
     const section = options.get("section"), id = options.get("id"), cursor = options.get("cursor"), limit = options.get("limit");
     if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
-    return validInput(validateCatalogQuery({ section, ...(id === undefined ? {} : { id }),
+    return validInput(validateLabDataRead({ section, ...(id === undefined ? {} : { id }),
       ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit: Number(limit) }) }));
   }
-  override request({ client }: CliContext, input: CatalogQuery): Promise<ClientResult<unknown>> {
-    return client.request({ method: HttpMethod.Get, path: catalogQueryPath(input.section, input), response_schema: CatalogResponseSchema, timeout_ms });
+  override request({ client }: CliContext, input: LabDataRead): Promise<ClientResult<unknown>> {
+    return client.request({ method: HttpMethod.Get, path: catalogQueryPath(input.section, input), response_schema: labDataResponses[input.section], timeout_ms });
   }
 }
 type LayoutGetInput = Static<typeof LayoutGetInputSchema>;
@@ -549,7 +555,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
-  [CliCommandKind.DataGet]: new CatalogGetCommand(),
+  [CliCommandKind.DataGet]: new LabDataGetCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.ReconciliationGet]: new ReconciliationGetCommand(),
   [CliCommandKind.ReconciliationSubmit]: new ReconciliationSubmitCommand(),

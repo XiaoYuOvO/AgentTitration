@@ -19,7 +19,7 @@ import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/de
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskQueryViewSchema, PrunedTaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
-import { CatalogQuerySchema, CatalogPageSchema } from "../dist/contracts/src/lab-catalog-query.js";
+import { CatalogQuerySchema, CatalogPageSchema, LabDataReadSchema } from "../dist/contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../dist/contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../dist/contracts/src/reconciliation-query.js";
@@ -252,6 +252,7 @@ const schemas = {
   ServiceResponse: ServiceResponseSchema,
   SegmentPublishedRecord: SegmentPublishedRecordSchema,
   DeviceListResponse: DeviceListResponseSchema,
+  LabDataRead: LabDataReadSchema,
   CatalogQuery: CatalogQuerySchema,
   CatalogPage: CatalogPageSchema,
   CatalogResponse: CatalogResponseSchema,

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { LayoutReadSnapshot } from "../../application/service-layout-query.js";
 import type { PublishedLabRecords } from "../../application/service-catalog-query.js";
 import { LayoutSchema } from "../../../../contracts/src/layout.js";
 import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../contracts/src/runtime-initialization.js";
@@ -16,7 +17,7 @@ import { validateTaskAcceptanceResourcesInput } from "../simulation/task-resourc
 
 export const RUNTIME_VISION_RESOURCES_PATH = "data/vision-resources.json";
 export type RuntimeConfiguration = Readonly<{ config: ServiceConfig; snapshot: SimulationSnapshot; resources: TaskAcceptanceResources;
-  catalog: PublishedLabRecords }>;
+  lab_layout: LayoutReadSnapshot; catalog: PublishedLabRecords }>;
 const configValidator = createValidator(ServiceConfigSchema), layoutValidator = createValidator(LayoutSchema);
 const catalogValidator = createValidator(SourceCatalogSchema), inventoryValidator = createValidator(InitialInventoryViewSchema);
 async function json(files: JournalReadPort, path: string): Promise<unknown> {
@@ -52,8 +53,11 @@ export async function loadRuntimeConfiguration(files: JournalReadPort): Promise<
   const resources = await loadVisionResources(files);
   const hash = createHash("sha256").update(JSON.stringify(catalog.value)).digest("hex");
   const inventoryHash = createHash("sha256").update(JSON.stringify(inventory.value)).digest("hex");
-  return { config: settings, snapshot: simulation.value, resources, catalog: {
-    drugs: { rows: catalog.value.drugs, hash }, batches: { rows: catalog.value.batches, hash },
-    sources: { rows: catalog.value.sources, hash }, inventory: { rows: inventory.value.inventories, hash: inventoryHash },
-  } };
+  const layoutHash = createHash("sha256").update(hash).update(JSON.stringify(layout.value)).digest("hex");
+  return { config: settings, snapshot: simulation.value, resources,
+    lab_layout: { layout: layout.value, bindings: layout.value.fixed_source_bindings, sources: catalog.value.sources, content_hash: layoutHash },
+    catalog: {
+      drugs: { rows: catalog.value.drugs, hash }, batches: { rows: catalog.value.batches, hash },
+      sources: { rows: catalog.value.sources, hash }, inventory: { rows: inventory.value.inventories, hash: inventoryHash },
+    } };
 }
