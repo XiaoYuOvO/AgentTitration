@@ -12,6 +12,8 @@
 
 [RuntimeService](<../../src/infrastructure/runtime/run-read-only-service.ts>)取得目录独占权，启动可写文件会话，读取并校验凭据，再将 `CredentialAuthority` 与文件会话交给应用启动器。显式只读入口装配 [ReadOnlyApplicationHost](<../../src/infrastructure/runtime/runtime-service-application.ts>)，提供诊断和既有状态查询。正常入口由 [RecoveredServiceApplicationStartup](<../../src/infrastructure/runtime/recovered-wait-application.ts>)持锁恢复权威日志。
 
+[视觉连接](<../../src/service/vision-socket.ts>)在握手通过后订阅同一凭据实例的发布通知。凭据实例完成全部校验并替换当前版本后通知订阅者。视觉连接用握手时的用途和版本复核身份，失效时沿用既有连接关闭与失联流程，连接释放时移除订阅。关闭边界见[撤销与轮换](<../../../docs/spec/client-access.md#撤销与轮换>)。
+
 恢复完成后，宿主按任务占用、库存占用和设备未决影响决定是否启动模拟设备。保留占用的任务进入人工核对流程。特定配置或日志校验故障可构造只读宿主，文件读写或关闭出现无法确认的故障时，启动返回失败及原始诊断。恢复细节见[持久化与恢复规格](<../spec/persistence-and-recovery.md>)。
 
 [服务宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)装配共享写入器、保活与等待时钟、请求登记和各动作驱动。等待使用运行时钟。启动、UV、加水、添加、滴加、清洗和振荡使用模拟设备端口，滴定另需视觉端口。宿主根据装配和当前写入条件公开可用动作，[ActionRegistry](<../../src/application/actions/index.ts>)负责按任务当前动作选择驱动。任务日志查询读取权威段及已刷盘边界。
