@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -64,9 +64,36 @@ async function verifyDshHost(client) {
     const file = { ...audit, input_path: output, format: "json" };
     assert.equal((await lab.previewImport(file)).ok, true);
     assert.equal((await lab.commitImport({ ...file, service_instance_id })).ok, true);
+    for (const format of ["json", "xlsx"]) {
+      const exported = await lab.exportData({ service_instance_id, format, scope: ["drugs"] });
+      assert.equal(exported.ok, true);
+      assert.ok(exported.value.bytes instanceof Uint8Array);
+      const bytes = Buffer.from(exported.value.bytes);
+      assert.equal(bytes.byteLength, exported.value.value.data.result.byte_length);
+      assert.equal(createHash("sha256").update(bytes).digest("hex"), exported.value.value.data.result.sha256);
+      let edited;
+      if (format === "json") {
+        const document = JSON.parse(bytes.toString("utf8"));
+        document.data.drugs.find(drug => drug.drug_id === id).name = "JSON 字节导入";
+        edited = Buffer.from(JSON.stringify(document));
+      } else {
+        const book = new (createRequire(manifestPath)("exceljs").Workbook)();
+        await book.xlsx.load(bytes);
+        const sheet = book.getWorksheet("drugs");
+        sheet.eachRow(row => { if (row.getCell(1).value === id) row.getCell(3).value = "XLSX 字节导入"; });
+        edited = Buffer.from(await book.xlsx.writeBuffer());
+      }
+      const input = { ...audit, content_base64: edited.toString("base64"), format };
+      assert.equal((await lab.previewImport(input)).ok, true);
+      assert.equal((await lab.commitImport({ ...input, service_instance_id })).ok, true);
+      const after = await lab.query({ section: "drugs", id });
+      assert.equal(after.value.value.data.items[0].name, format === "json" ? "JSON 字节导入" : "XLSX 字节导入");
+    }
+    const malformed = await lab.previewImport({ ...audit, content_base64: "eA=!", format: "json" });
+    assert.equal(malformed.value.code, "INVALID_IMPORT_FILE");
     const query = { section: "drugs", id };
     const current = await lab.query(query);
-    assert.equal(current.value.value.data.items[0].name, "导入后");
+    assert.equal(current.value.value.data.items[0].name, "XLSX 字节导入");
     assert.deepEqual((await tool("query_lab_data", query)).value.value.data, current.value.value.data);
   } finally {
     await fiber.dispose();

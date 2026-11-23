@@ -4,14 +4,17 @@ import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js
 import { LabEditMode, type LabImportFile } from "../../../contracts/src/lab-data-import.js";
 import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
-import { exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
-import { importLabFile } from "../../../shared-service/src/infrastructure/client/lab-import.js";
+import { exportLabBytes, exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
+import { importLabFile, type LabImportContent } from "../../../shared-service/src/infrastructure/client/lab-import.js";
 import { confirmedPost, httpResult, withService, type Connect, type WriteIdentity } from "../service-client.js";
 import type { ExportLabDataSchema, LabQuerySection } from "./inputs.js";
 import { LabDataQuery, type SectionInput } from "./query.js";
 
-type ImportCommit = Extract<LabImportFile, { mode: LabEditMode.Commit }>;
-type ImportPreview = Exclude<LabImportFile, ImportCommit>;
+type ImportSource = LabImportFile | LabImportContent;
+type WithoutMode<T> = T extends unknown ? Omit<T, "mode"> : never;
+type ImportCommit = Extract<ImportSource, { mode: LabEditMode.Commit }>;
+type ImportPreview = Exclude<ImportSource, ImportCommit>;
+type ExportFile = Static<typeof ExportLabDataSchema>;
 
 export class LabDataApplication {
   private readonly queries = new LabDataQuery();
@@ -33,20 +36,26 @@ export class LabDataApplication {
     return confirmedPost(this.connect, "/lab-data/changes", { changes, reason, authorization_source }, identity, signal);
   }
 
-  previewImport(input: Omit<ImportPreview, "mode">, signal?: AbortSignal) {
+  previewImport(input: WithoutMode<ImportPreview>, signal?: AbortSignal) {
     return withService(this.connect, null, connection => importLabFile(connection, { ...input, mode: LabEditMode.Preview }, signal));
   }
 
-  commitImport(input: Omit<ImportCommit, "mode">, signal?: AbortSignal) {
+  commitImport(input: WithoutMode<ImportCommit>, signal?: AbortSignal) {
     const request_id = (input.request_id ?? randomUUID()).toLowerCase();
     return withService(this.connect, request_id, connection =>
       importLabFile(connection, { ...input, mode: LabEditMode.Commit, request_id }, signal));
   }
 
-  exportData({ format, scope, service_instance_id, output_path, request_id = randomUUID() }: Static<typeof ExportLabDataSchema>, signal?: AbortSignal) {
+  exportData(input: ExportFile | Omit<ExportFile, "output_path">, signal?: AbortSignal) {
+    const { service_instance_id, request_id = randomUUID(), format, scope } = input;
     return withService(this.connect, request_id, async ({ client }) => {
-      const result = await exportLabData(client, { format, scope }, output_path, request_id.toLowerCase(), signal);
-      return { ok: "output_path" in result && typeof result.output_path === "string", value: { ...result, request_id } };
+      const params = { format, scope }, id = request_id.toLowerCase();
+      if ("output_path" in input) {
+        const result = await exportLabData(client, params, input.output_path, id, signal);
+        return { ok: "output_path" in result && typeof result.output_path === "string", value: { ...result, request_id } };
+      }
+      const result = await exportLabBytes(client, params, id, signal);
+      return { ok: "bytes" in result, value: { ...result, request_id } };
     }, service_instance_id, signal);
   }
 }

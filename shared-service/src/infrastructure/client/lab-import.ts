@@ -13,6 +13,10 @@ export enum ImportFileError { Unavailable = "INPUT_UNAVAILABLE", Invalid = "INVA
 export type LocalImportFailure = { kind: ClientResultKind.Failure; code: ImportFileError | ClientFailureCode; request_id: string | null };
 const validate = createValidator(LabImportInputSchema), receipt = createValidator(LabImportReceiptSchema);
 type Connection = { client: AuthenticatedHttpClient<typeof ServiceResponseSchema>; service_instance_id: string };
+type ImportFromContent<T> = T extends LabImportFile ? Omit<T, "input_path"> & { content_base64: string } : never;
+export type LabImportContent = ImportFromContent<LabImportFile>;
+type ImportSource = LabImportFile | LabImportContent;
+
 class FileIssue extends Error {
   constructor(readonly code: LocalImportFailure["code"]) { super(code); }
 }
@@ -35,7 +39,17 @@ async function readInput(path: string, limit: number, signal?: AbortSignal): Pro
   } finally { await file.close(); }
 }
 
-function fileInput(raw: unknown, args: LabImportFile) {
+function decodeContent(encoded: string, limit: number): Buffer {
+  if (encoded.length > 4 * Math.ceil(limit / 3)) throw new FileIssue(ClientFailureCode.RequestTooLarge);
+  if (encoded.length % 4 !== 0) throw new FileIssue(ImportFileError.Invalid);
+  const padding = encoded.endsWith("==") ? 2 : Number(encoded.endsWith("="));
+  if (encoded.length / 4 * 3 - padding > limit) throw new FileIssue(ClientFailureCode.RequestTooLarge);
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.toString("base64") !== encoded) throw new FileIssue(ImportFileError.Invalid);
+  return bytes;
+}
+
+function fileInput(raw: unknown, args: ImportSource) {
   const wrapped = raw !== null && typeof raw === "object" && Object.keys(raw).every(key => key === "document" || key === "changes");
   const input = validate({ ...(wrapped ? raw : { document: raw }), reason: args.reason, authorization_source: args.authorization_source, format: args.format });
   if (!input.valid) throw new FileIssue(ImportFileError.Invalid);
@@ -43,7 +57,7 @@ function fileInput(raw: unknown, args: LabImportFile) {
 }
 
 type Prepared = { body: LabImportInput | (LabWorkbookAudit & { expected_export_id?: string }); workbook?: Buffer; export_id?: string | null | undefined };
-const prepare: Record<LabFileFormat, (bytes: Buffer, args: LabImportFile, expectedExport?: string) => Prepared> = {
+const prepare: Record<LabFileFormat, (bytes: Buffer, args: ImportSource, expectedExport?: string) => Prepared> = {
   [LabFileFormat.Json]: (bytes, args) => {
     let raw: unknown;
     try { raw = decodeUtf8Json(bytes); } catch { throw new FileIssue(ImportFileError.Invalid); }
@@ -69,9 +83,11 @@ async function postImport(client: Connection["client"], file: Prepared, import_b
   return { ok: true, value: { ...value, request_id } };
 }
 
-async function prepareFile(args: LabImportFile, limit: number, signal?: AbortSignal, expectedExport?: string) {
+async function prepareFile(args: ImportSource, limit: number, signal?: AbortSignal, expectedExport?: string) {
   try {
-    const body = prepare[args.format](await readInput(args.input_path, limit, signal), args, expectedExport);
+    signal?.throwIfAborted();
+    const bytes = "content_base64" in args ? decodeContent(args.content_base64, limit) : await readInput(args.input_path, limit, signal);
+    const body = prepare[args.format](bytes, args, expectedExport);
     signal?.throwIfAborted();
     return { body } as const;
   } catch (error) {
@@ -80,7 +96,7 @@ async function prepareFile(args: LabImportFile, limit: number, signal?: AbortSig
   }
 }
 
-export async function importLabFile({ client, service_instance_id }: Connection, args: LabImportFile, signal?: AbortSignal, expectedExport?: string) {
+export async function importLabFile({ client, service_instance_id }: Connection, args: ImportSource, signal?: AbortSignal, expectedExport?: string) {
   const request_id = args.mode === LabEditMode.Commit ? (args.request_id ?? randomUUID()).toLowerCase() : null;
   const fail = (code: LocalImportFailure["code"]) => ({ ok: false, value: { kind: ClientResultKind.Failure, code, request_id } satisfies LocalImportFailure });
   if (args.mode === LabEditMode.Commit && service_instance_id.toLowerCase() !== args.service_instance_id.toLowerCase()) return fail(ClientFailureCode.InstanceMismatch);

@@ -48,19 +48,20 @@ function matchingReceipt(raw: unknown, input: LabExportInput) {
   return receipt.format === input.format && receipt.scope.length === input.scope.length && input.scope.every(section => receipt.scope.includes(section)) ? receipt : null;
 }
 
-async function saveResult(client: Client, receipt: LabExportReceipt, output: string, signal?: AbortSignal) {
-  const output_path = resolve(output), deadline = AbortSignal.timeout(30000);
+type Receive<T> = (receipt: LabExportReceipt, signal: AbortSignal) => Promise<T>;
+
+async function receiveResult<T>(receive: Receive<T>, receipt: LabExportReceipt, signal?: AbortSignal) {
+  const deadline = AbortSignal.timeout(30000);
   const bounded = signal ? AbortSignal.any([deadline, signal]) : deadline;
   try {
-    const file_error = await save(client, receipt, output_path, bounded);
-    return file_error ? { file_error } : { output_path };
+    return await receive(receipt, bounded);
   } catch (error) {
     if (bounded.aborted) return { file_error: deadline.aborted ? ClientFailureCode.Timeout : ExportFileError.Cancelled };
     return { file_error: error instanceof TransportFailure ? error.code : ExportFileError.Unavailable };
   }
 }
 
-export async function exportLabData(client: Client, input: LabExportInput, output: string, request_id: string, signal?: AbortSignal) {
+async function createExport<T>(client: Client, input: LabExportInput, request_id: string, receive: Receive<T>, signal?: AbortSignal) {
   signal?.throwIfAborted();
   const result = await client.request({ method: HttpMethod.Post, path: "/lab-data/exports", body: input, request_id,
     response_schema: ApiWriteResponseSchema, timeout_ms: 30000 });
@@ -68,5 +69,22 @@ export async function exportLabData(client: Client, input: LabExportInput, outpu
   if (result.value.data?.status !== RequestStatus.Succeeded) return { ...result, file_error: ClientFailureCode.ServiceRejected };
   const receipt = matchingReceipt(result.value.data.result, input);
   if (!receipt) return { ...result, file_error: ClientFailureCode.InvalidResponse };
-  return { ...result, ...await saveResult(client, receipt, output, signal) };
+  return { ...result, ...await receiveResult(receive, receipt, signal) };
+}
+
+export function exportLabData(client: Client, input: LabExportInput, output: string, request_id: string, signal?: AbortSignal) {
+  return createExport(client, input, request_id, async (receipt, bounded) => {
+    const output_path = resolve(output);
+    const file_error = await save(client, receipt, output_path, bounded);
+    return file_error ? { file_error } : { output_path };
+  }, signal);
+}
+
+export function exportLabBytes(client: Client, input: LabExportInput, request_id: string, signal?: AbortSignal) {
+  return createExport(client, input, request_id, async (receipt, bounded) => {
+    const chunks: Uint8Array[] = [];
+    await client.downloadExport(receipt, async chunk => { chunks.push(chunk); }, bounded);
+    const bytes = Buffer.concat(chunks, receipt.byte_length);
+    return { bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
+  }, signal);
 }
