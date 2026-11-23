@@ -418,6 +418,9 @@ export class ServiceApplication implements ServiceApplicationPort {
 
   createLabExport(context: RequestContext, input: LabExportInput) { return this.labExport.create(context, input); }
   readLabExport(principal: Principal, id: string) { return this.labExport.read(principal, id); }
+  decodeLabWorkbook(principal: Principal, bytes: Uint8Array, audit: Pick<LabImportInput, "reason" | "authorization_source">) {
+    return this.labExport.decodeWorkbook(principal, bytes, audit);
+  }
   commitLabImport(context: RequestContext, input: LabImportInput) { return this.labChanges.import(context, input); }
   commitLabChanges(context: RequestContext, input: LabChangesInput) { return this.labChanges.commit(context, input); }
   createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {

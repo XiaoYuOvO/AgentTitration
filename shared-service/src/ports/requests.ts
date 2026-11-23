@@ -1,9 +1,9 @@
-import type { Principal, RequestContext } from "../../../contracts/src/runtime.js";
+import type { ApiError, Principal, RequestContext } from "../../../contracts/src/runtime.js";
 import type { OperationInput, OperationOutput, QueryOperation, QueryResult, SubmitOperation } from "../../../contracts/src/service-requests.js";
 import type { AdmissionResult } from "./admission.js";
 import type { ReconciliationSubmitted, ReconciliationSubmitInput } from "../../../contracts/src/reconciliation-submit.js";
 import type { LabExportInput, LabExportReceipt } from "../../../contracts/src/lab-data-export.js";
-import type { LabImportInput, LabImportReceipt } from "../../../contracts/src/lab-data-import.js";
+import type { LabWorkbookAudit, LabImportInput, LabImportReceipt } from "../../../contracts/src/lab-data-import.js";
 import type { LabChangesInput, LabChangesPreview } from "../../../contracts/src/lab-data-changes.js";
 import type { VisionProjectCreateInput, VisionProjectCreated } from "../../../contracts/src/vision-project-create.js";
 import type { DropwiseResumeInput, TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
@@ -12,11 +12,13 @@ import type { TaskControlInput, TaskControlOperation, TaskControlView } from "..
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 
 export type LabExportFile = { receipt: LabExportReceipt; bytes: Uint8Array };
+export type NormalizedWorkbook = { input: LabImportInput; locate(error: ApiError): ApiError };
 export interface ServiceApplicationPort {
   shutdownService?(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>>;
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;
   createLabExport?(context: RequestContext, input: LabExportInput): Promise<AdmissionResult<LabExportReceipt>>;
   readLabExport?(principal: Principal, id: string): Promise<QueryResult<LabExportFile>>;
+  decodeLabWorkbook?(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>>;
   commitLabImport?(context: RequestContext, input: LabImportInput): Promise<AdmissionResult<LabImportReceipt>>;
   commitLabChanges?(context: RequestContext, input: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>>;
   createVisionProject?(context: RequestContext, input: VisionProjectCreateInput): Promise<AdmissionResult<VisionProjectCreated>>;

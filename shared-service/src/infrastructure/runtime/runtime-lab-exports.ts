@@ -17,6 +17,8 @@ import type { RuntimeWritableFileSession } from "../platform/runtime-file-sessio
 
 import type { FileReference } from "../persistence/file-verification.js";
 import type { LabExportFile } from "../../ports/requests.js";
+import type { LabWorkbookAudit } from "../../../../contracts/src/lab-data-import.js";
+import { decodeLabWorkbook } from "../lab-workbook/import-workbook.js";
 import { encodeLabWorkbook } from "../lab-workbook/export-workbook.js";
 
 const pathOf = (id: string, format: LabFileFormat) => "artifacts/exports/" + id.toLowerCase() + "." + format;
@@ -109,10 +111,14 @@ export class RuntimeLabExports implements LabExportStore {
     const receipt = entry.data, result = await this.verified(pathOf(id, receipt.format), receipt);
     return result.status === QueryStatus.Rejected ? result : { status: QueryStatus.Ok, data: { bytes: result.data, receipt } };
   }
-  async readBaseline(id: string): Promise<QueryResult<Uint8Array>> {
+  decodeWorkbook(bytes: Uint8Array, audit: LabWorkbookAudit) {
+    return decodeLabWorkbook(bytes, audit, this.limits.import_records, id => this.readBaseline(id, LabFileFormat.Xlsx));
+  }
+  async readBaseline(id: string, format?: LabFileFormat): Promise<QueryResult<Uint8Array>> {
     const entry = this.registered(id);
     if (entry.status === QueryStatus.Rejected) return entry;
     const receipt = entry.data;
+    if (format && format !== receipt.format) return rejected(ApiErrorCode.ValidationFailed, "文件格式与导出登记不符。");
     return this.verified(pathOf(id, LabFileFormat.Json), receipt.format === LabFileFormat.Xlsx ? receipt.baseline : receipt);
   }
   private async verified(path: string, ref: Pick<FileReference, "byte_length" | "sha256">): Promise<QueryResult<Uint8Array>> {

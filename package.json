@@ -29,7 +29,9 @@
     "ajv-formats": "^3.0.1",
     "exceljs": "4.4.0",
     "fastify": "5.12.7",
+    "jszip": "3.10.2",
     "koffi": "^2.14.1",
+    "saxes": "5.0.1",
     "serialport": "13.0.0"
   },
   "devDependencies": {

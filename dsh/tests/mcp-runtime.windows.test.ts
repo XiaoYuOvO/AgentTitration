@@ -285,6 +285,59 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.data?.items).toMatchObject([{ name: "批量更新", version: 2 }]);
     await env.stop(restart);
   }, 60000);
+  it("XLSX 导入复核真实工作簿、定位冲突并原子提交，另存后按业务内容重试", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const service_instance_id = run.found.service_instance_id, audit = { reason: "核对工作簿", authorization_source: "集成测试" };
+    const drug = { section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value: { name: "导出药品", cas_number: null, description: null } };
+    const edit = async (change: typeof drug) => envelope((await callMcp(client, McpToolName.EditLabData,
+      { ...audit, changes: [change], mode: "commit", service_instance_id })).body, ApiWriteResponseSchema).data?.status;
+    expect(await edit(drug)).toBe("succeeded");
+    const output_path = join(env.runtime, "编辑.xlsx");
+    const exported = await callMcp(client, McpToolName.ExportLabData, { format: "xlsx", scope: ["drugs", "batches", "sources", "inventory", "layout"],
+      service_instance_id, output_path });
+    expect(exported.result.isError).toBe(false);
+    const tokens = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const book = new ExcelJS.Workbook(); await book.xlsx.readFile(output_path);
+    const post = async (request_id?: string) => {
+      const metadata = { ...audit, ...(request_id ? { service_instance_id, request_id } : {}) };
+      const response = await fetch("http://127.0.0.1:" + run.found.port + "/v1/lab-data/imports" + (request_id ? "" : "/preview"), {
+        method: "POST", headers: { authorization: "Bearer " + tokens.entries.management.token,
+          "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "x-at-import": Buffer.from(JSON.stringify(metadata)).toString("base64url") }, body: await book.xlsx.writeBuffer() });
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await post()).toMatchObject({ status: 200, body: { data: { paths: [], changes: [] } } });
+    const drugs = book.getWorksheet("drugs")!, inventory = book.getWorksheet("inventory")!;
+    drugs.getCell("C1").value = "description"; drugs.getCell("E1").value = "name";
+    drugs.getCell("C2").value = { formula: "1+1" };
+    expect(await post()).toMatchObject({ status: 422, body: { error: { details: { sheet: "drugs", row: 2, column: "C", path: "/document/data/drugs/0/description" } } } });
+    drugs.getCell("C2").value = null;
+    drugs.getCell("E2").value = "文件药品"; drugs.addRow([null, null, null, "0001", "新增药品"]);
+    expect(await edit({ ...drug, expected_version: 1, value: { ...drug.value, name: "现场更新" } })).toBe("succeeded");
+    expect(await post(randomUUID())).toMatchObject({ status: 409, body: { request_registered: false,
+      error: { details: { sheet: "drugs", row: 2, column: "E", path: "/document/data/drugs/0/name" } } } });
+    drugs.getCell("E2").value = drug.value.name;
+    book.getWorksheet("targets")!.getCell("B2").value = 12;
+    const original = inventory.getCell("E2").value;
+    inventory.getCell("E2").value = 55;
+    expect(await post()).toMatchObject({ status: 422, body: { error: { details: { sheet: "inventory", row: 2, column: "E" } } } });
+    inventory.getCell("E2").value = original;
+    inventory.getCell("F2").value = "count"; inventory.getCell("G2").value = 1; inventory.getCell("H2").value = "盘点读数";
+    const preview = await post();
+    expect(preview.status).toBe(200);
+    const changes = envelope({ value: preview.body }, LabImportPreviewResponseSchema).data!.changes;
+    expect(changes).toHaveLength(3);
+    const added = changes.find(c => c.section === LabDataSchemaName.Drugs)!;
+    expect(added).toMatchObject({ expected_version: 0, record: { name: "新增药品", cas_number: "0001" } });
+    const key = randomUUID(), saved = await post(key);
+    expect(saved).toMatchObject({ status: 202, body: { data: { status: "succeeded", result: { changed_count: 3 } } } });
+    book.creator = "另存工作簿";
+    expect(await post(key)).toEqual(saved);
+    const found = envelope((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: added.id })).body, CatalogResponseSchema);
+    expect(found.data?.items).toMatchObject([{ version: 1, name: "新增药品" }]);
+    await env.stop(run);
+  }, 60000);
   it("管理端与 MCP 导出 XLSX 并绑定独立 JSON 基线，重启后按登记校验下载", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

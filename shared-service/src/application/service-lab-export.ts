@@ -9,12 +9,14 @@ import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from ".
 import type { ServiceApplicationOptions } from "./service-application.js";
 import type { PublishedLabRecords } from "./service-catalog-query.js";
 
-import type { LabExportFile } from "../ports/requests.js";
+import type { LabWorkbookAudit } from "../../../contracts/src/lab-data-import.js";
+import type { LabExportFile, NormalizedWorkbook } from "../ports/requests.js";
 export type PreparedLabExport = LabExportFile & { baseline: Uint8Array };
 export interface LabExportStore {
   prepare(id: string, input: LabExportInput, catalog: PublishedLabRecords): Promise<QueryResult<PreparedLabExport>>;
   save(file: PreparedLabExport, correlation: LabExportDraft["correlation"], authorized: () => boolean): Promise<WriteResult | null>;
   read(id: string): Promise<QueryResult<LabExportFile>>;
+  decodeWorkbook(bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>>;
   readBaseline(id: string): Promise<QueryResult<Uint8Array>>;
 }
 const validate = createValidator(LabExportInputSchema);
@@ -55,6 +57,13 @@ export class ServiceLabExport {
         },
       });
     });
+  }
+  async decodeWorkbook(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>> {
+    const denied = this.authorize(principal);
+    if (denied || !this.options.lab_exports) return { status: QueryStatus.Rejected, error: denied ?? unavailable() };
+    const result = await this.options.lab_exports.decodeWorkbook(bytes, audit);
+    const changed = this.authorize(principal);
+    return changed ? { status: QueryStatus.Rejected, error: changed } : result;
   }
   async read(principal: Principal, id: string): Promise<QueryResult<LabExportFile>> {
     const denied = this.authorize(principal);

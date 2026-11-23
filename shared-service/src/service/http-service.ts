@@ -3,6 +3,7 @@ import { AuthenticationStatus } from "./credentials.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { AdmissionStatus } from "../ports/admission.js";
 import Fastify from "fastify";
+import { HttpWorkbookImport, workbookMedia } from "./http-workbook-import.js";
 import websocket from "@fastify/websocket";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
@@ -52,7 +53,7 @@ const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as 
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
 const exportMedia = { [LabFileFormat.Json]: "application/json",
-  [LabFileFormat.Xlsx]: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } satisfies Record<LabFileFormat, string>;
+  [LabFileFormat.Xlsx]: workbookMedia } satisfies Record<LabFileFormat, string>;
 const labExportsPath = "/v1/lab-data/exports";
 const labImportsPath = "/v1/lab-data/imports";
 const labChangesPath = "/v1/lab-data/changes";
@@ -92,9 +93,10 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   if (vision) await app.register(websocket, { options: { maxPayload: vision.limits.message_bytes, perMessageDeflate: false } });
   app.addSchema(JsonValueSchema);
   const principals = new WeakMap<FastifyRequest, Principal>();
+  const workbooks = new HttpWorkbookImport(options.service_instance_id, options.application, principal, sendError);
   const writeRequest = (request: FastifyRequest) => request.method === "POST" && writePaths.has(request.routeOptions.url ?? "");
   function requestId(request: FastifyRequest): string | null {
-    const checked = validateUuid(object(request.body) ? request.body["request_id"] : null);
+    const checked = validateUuid(workbooks.requestId(request) ?? (object(request.body) ? request.body["request_id"] : null));
     return checked.valid ? checked.value.toLowerCase() : null;
   }
   function send<S extends TObject>(_schema: S, reply: FastifyReply, status: number, body: ResponseValue<Static<NoInfer<S>>>): FastifyReply {
@@ -102,7 +104,7 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   }
   function sendError(request: FastifyRequest, reply: FastifyReply, error: ApiError): FastifyReply {
     const write = writeRequest(request);
-    const body = { service_instance_id: options.service_instance_id, error };
+    const body = { service_instance_id: options.service_instance_id, error: workbooks.locate(request, error) };
     return write ? send(ApiWriteResponseSchema, reply, statusFor(error), { ...body, request_id: requestId(request), request_registered: false })
       : send(ServiceResponseSchema, reply, statusFor(error), body);
   }
@@ -210,18 +212,22 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   const import_bytes = options.import_bytes ?? 1024 * 1024;
   app.get(labImportsPath + "/limits", { onRequest: guard(Capability.DataEdit) }, (_request, reply) =>
     send(LabImportLimitsResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: { import_bytes } }));
-  app.post<{ Body: LabImportHttp }>(labImportsPath, { onRequest: guard(Capability.DataEdit), bodyLimit: import_bytes,
-    schema: { body: LabImportHttpSchema } }, async (request, reply) => {
-    const { service_instance_id, request_id, ...input } = request.body;
-    const result = await options.application.commitLabImport?.({ service_instance_id, request_id, principal: principal(request) }, input);
-    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "现场数据导入不可用。"));
-    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
-    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
-      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+  app.register(async imports => {
+    imports.addContentTypeParser(workbookMedia, { parseAs: "buffer" }, (_request, body, done) => done(null, body));
+    const onImport = (commit: boolean) => ({ onRequest: [guard(Capability.DataEdit), workbooks.header(commit)],
+      bodyLimit: import_bytes, preValidation: workbooks.normalize.bind(workbooks) });
+    imports.post<{ Body: LabImportHttp }>(labImportsPath, { ...onImport(true), schema: { body: LabImportHttpSchema } }, async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const result = await options.application.commitLabImport?.({ service_instance_id, request_id, principal: principal(request) }, input);
+      if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "现场数据导入不可用。"));
+      if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+      return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+        request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+    });
+    imports.post<{ Body: LabImportInput }>(labImportsPath + "/preview", onImport(false),
+      async (request, reply) => query(request, reply, LabImportPreviewResponseSchema,
+        await options.application.query(ServiceOperation.LabImportPreview, principal(request), request.body)));
   });
-  app.post<{ Body: LabImportInput }>(labImportsPath + "/preview", { onRequest: guard(Capability.DataEdit), bodyLimit: import_bytes },
-    async (request, reply) => query(request, reply, LabImportPreviewResponseSchema,
-      await options.application.query(ServiceOperation.LabImportPreview, principal(request), request.body)));
   app.post<{ Body: LabChangesHttp }>(labChangesPath, { onRequest: guard(Capability.DataEdit), schema: { body: LabChangesHttpSchema } },
     async (request, reply) => {
       const { service_instance_id, request_id, ...input } = request.body;
