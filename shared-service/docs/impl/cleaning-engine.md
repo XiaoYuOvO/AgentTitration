@@ -6,6 +6,8 @@
 
 添加后置清洗的取液阀、取液泵、排液阀和双泵执行器共用任务版本、动作身份与清洗节点的匹配，每个执行器指定本阶段。前置清洗与独立清洗在后续轮次的取液阀或取液阶段共用已捕获来源和当前配置的复核，各自核对循环数、策略及废液位。
 
+清洗阶段使用各策略的暂停边界与完成读取。父动作保留清洗完成后的交接。清洗和移液驱动通过各包入口装配执行器，共用设备事务按原顺序核对任务、设备及库存。
+
 ## 废液位定位
 
 检查后先抬针、平移到策略废液位、再按布局深度下针。各策略完成本阶段的前置检查后，调用 `decideCleanMotion` 取得运动、直接推进或暂停的决策。阶段处理器保留暂停原因，或按本策略更新下一阶段及依赖版本。滴加和滴定后置清洗在末次抬针时传入 X、Y 到位检查，在解析废液位后、决定 Z 轴运动前执行。[清洗定位决策](../../src/application/actions/cleaning/clean-position-motion.ts) · [阶段表](../../src/application/tasks/cleaning/clean-driver-stages.ts)
@@ -26,4 +28,4 @@
 
 双泵结算成功后处于本循环的后抬针阶段。仍有循环时，循环提交检查废液位、已清空的针筒及最新来源库存，然后递增循环序号并准备下一轮。末轮执行安全抬针，将清洗子进度置为完成阶段。驱动保留末次定位的依据。只有清洗子阶段结束，所属动作才能另行交接或完成。[循环上下文](../../src/application/tasks/cleaning/clean-cycle-context.ts) · [独立清洗完成](../../src/application/tasks/cleaning/standalone-clean-completion.ts)
 
-三类策略完整收尾确认空针筒，清除可复用药品来源 `last_source` 和失效原因 `invalidated_by`，保存清洗证据。独立清洗区分末次抬针后的 `done` 与动作的 `completed=true`。添加和滴加的结果保留各自的来源、交付量与清洗进度。滴定在[动作收尾](titration-execution.md#后置清洗与动作交接)保存原终点和已用脉冲。[添加完成](../../src/application/tasks/transfer/add-completion.ts) · [滴加完成](../../src/application/tasks/transfer/dropwise-completion.ts)
+三类策略完整收尾确认空针筒，清除可复用药品来源 `last_source` 和失效原因 `invalidated_by`，保存清洗证据。独立清洗区分末次抬针后的 `done` 与动作的 `completed=true`。添加和滴加的结果保留各自的来源、交付量与清洗进度。滴定在[动作收尾](titration-execution.md#后置清洗与动作交接)保存原终点和已用脉冲。[添加完成](../../src/application/tasks/transfer/add/add-completion.ts) · [滴加完成](../../src/application/tasks/transfer/dropwise/dropwise-completion.ts)
