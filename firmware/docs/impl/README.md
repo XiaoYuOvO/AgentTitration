@@ -26,6 +26,12 @@ COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1
 
 实板以当前状态版本和配置版本请求 ARM，返回登记确认及 `REJECTED / UNSUPPORTED`。随后 STATE SYSTEM 报告 UNARMED、运动许可关闭、活动槽为空。停止保活后，固件报告 HEARTBEAT_TIMEOUT，后续查询收到 NEED_SYNC。重新同步后，原编号的重复 PING 返回原结果，下一编号的 STATE 成功。原始报文保存于本机 `artifacts/m3-pico-arming-and-timeout.json`。
 
+## 控制板 UART 采样
+
+在停机维护中运行 `pico.py board-query --port COM9 --instance-id '<枚举所得实例 ID>' --controller B1 --query status`。控制板可选 B1 或 B2，查询可选 status 或 counter。[采样模块](../../tools/board_query.py)在 RAM 中记录一次发送和两秒内各批接收的原始字节。主机保存 JSON 输出。采样结束后，`verify-device --package <ZIP> --reset` 可校验文件并重新启动诊断固件。
+
+裸板实测覆盖两路 UART 的两种查询。每路状态查询写入 20 字节，计数查询写入 16 字节，四次均完整写入。接收窗口为 2,000,386 至 2,000,403 µs，均收到 0 字节。无应答记录的 received_bytes 为 0、rx_silent 为 true，没有停止结论或计数值。维护后已复核诊断包成员并复位，首次 SYNC 确认 UNARMED、上一请求编号 0。原始记录保存在本机 `artifacts/m3-uart-B1-status.json`、`artifacts/m3-uart-B1-counter.json`、`artifacts/m3-uart-B2-status.json` 和 `artifacts/m3-uart-B2-counter.json`。
+
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
 - [注射泵速度参数标定方案](../spec/pump-speed-calibration.md)

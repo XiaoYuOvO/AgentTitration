@@ -1,10 +1,12 @@
 import argparse
 from contextlib import contextmanager
 import json
+from pathlib import Path
 
 from mpremote.transport_serial import SerialTransport
 import time
 
+from board_query import PINS, QUERIES
 from boot_check import verify_running
 from install_image import BoardFiles, Images, InstallTransaction, package_files, verify_files
 from backup import backup_board, verify_backup
@@ -77,6 +79,14 @@ def operate(args):
                 return backup_board(board, result, args.destination)
             if not result["target_runtime"]:
                 raise ValueError("需要 RP2040 Pico 和 MicroPython 1.24.1。")
+            if args.action == "board-query":
+                source = Path(__file__).with_name("board_query.py").read_text(encoding="utf8")
+                source += "\nimport json\nprint(json.dumps(sample(%r, %r)))" % (args.controller, args.query)
+                output, errors = board.exec_raw("exec(%r, {})" % source, timeout=6)
+                if errors:
+                    raise RuntimeError(errors.decode())
+                result["uart_observation"] = json.loads(output)
+                return result
             if args.action == "ram-test":
                 result.update(run_probe(board))
                 return result
@@ -106,7 +116,7 @@ if __name__ == "__main__":
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "backup", "deploy", "rollback", "status", "verify-device"):
+    for name in ("inspect", "ram-test", "board-query", "backup", "deploy", "rollback", "status", "verify-device"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)
@@ -116,6 +126,9 @@ if __name__ == "__main__":
             operation.add_argument("--backup", required=True)
         if name in ("deploy", "verify-device"):
             operation.add_argument("--reset", action="store_true", required=name == "verify-device")
+        if name == "board-query":
+            operation.add_argument("--controller", required=True, choices=PINS)
+            operation.add_argument("--query", required=True, choices=QUERIES)
         if name == "backup":
             operation.add_argument("--destination", required=True)
     args = parser.parse_args()
