@@ -180,6 +180,12 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 管理 CLI 使用 `data preview --changes <JSON文件>`，文件包含完整预览请求。MCP 的 `edit_lab_data` 默认使用 preview 模式，也可显式传入 mode=preview。两种入口与 HTTP 服务共用同一校验。模拟任务使用独立数据快照，现场药品与批次预览不改动任务固定版本。
 
+## 药品与批次编辑提交
+
+`POST /v1/lab-data/changes` 使用与预览相同的 changes、reason 和 authorization_source，另带 service_instance_id 与 request_id。MCP 的 `edit_lab_data` 使用 mode=commit 并核对调用方提供的实例；管理 CLI 使用 `data commit --changes <JSON文件> --service-instance-id <UUID>`，可带 --request-id。两种用途分别按实例内请求去重规则处理重试。版本冲突返回 409，引用错误返回 422。
+
+服务在串行提交期间重新计算整组候选记录，核对凭据、存储状态及当前版本。全部通过后，一条权威记录保存本组实际变化，刷盘成功后一起发布并返回各项最终版本。全部字段相同的请求返回已有版本。查询与后续预览读取最新发布的目录；既有模拟任务继续使用受理时的快照。重启和历史清理后的恢复须保留已提交药品和批次的内容、版本及顺序。
+
 ## 数据查询与写入接口
 
 | 路由 | 行为 |
