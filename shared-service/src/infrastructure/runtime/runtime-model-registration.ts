@@ -43,7 +43,7 @@ async function registered(files: RuntimeRecoveryFiles, name: string, expected?: 
   const checked = validateBinding(raw);
   if (!checked.valid || checked.value.file !== name) throw new Error("视觉模型登记与文件名不符。");
   if (expected && checked.value.model_id.toLowerCase() !== expected.toLowerCase()) throw new Error("显式映射与视觉模型登记冲突。");
-  return checked.value.model_id;
+  return checked.value.model_id.toLowerCase();
 }
 
 async function register(files: RuntimeRecoveryFiles, pending: readonly Binding[]) {
@@ -66,9 +66,9 @@ export async function loadRegisteredVisionModels(files: RuntimeRecoveryFiles, pa
   const models: VisionModelSnapshot[] = [], pending: Binding[] = [], ids = new Set<string>();
   for (const [name, fields] of discovered) {
     const specified = mapping.get(name), saved = await registered(files, name, specified);
-    const model_id = saved ?? specified ?? randomUUID(), id = model_id.toLowerCase();
-    if (ids.has(id)) throw new Error("多个视觉模型使用了同一 UUID。");
-    ids.add(id);
+    const model_id = (saved ?? specified ?? randomUUID()).toLowerCase();
+    if (ids.has(model_id)) throw new Error("多个视觉模型使用了同一 UUID。");
+    ids.add(model_id);
     const model = validateModel({ ...fields, model_id });
     if (!model.valid) throw new Error("视觉模型快照无效。");
     models.push(model.value);

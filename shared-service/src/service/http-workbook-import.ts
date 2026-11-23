@@ -48,7 +48,7 @@ export class HttpWorkbookImport {
   async normalize(request: FastifyRequest, reply: FastifyReply) {
     const context = this.contexts.get(request);
     if (!context) return;
-    const decoded = await this.application.decodeLabWorkbook?.(this.principal(request), request.body as Buffer, context.audit);
+    const decoded = await this.application.decodeLabWorkbook?.(this.principal(request), request.body as Buffer, context.audit, context.request?.request_id);
     if (!decoded) return this.error(request, reply, { code: ApiErrorCode.StorageUnavailable, message: "工作簿导入不可用。", details: null });
     if (decoded.status === QueryStatus.Rejected) return this.error(request, reply, decoded.error);
     const input = decoded.data.input;

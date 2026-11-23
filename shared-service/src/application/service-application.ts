@@ -442,8 +442,8 @@ export class ServiceApplication implements ServiceApplicationPort {
     return changed ? { status: QueryStatus.Rejected, error: changed } : result;
   }
   readLabExport(principal: Principal, id: string) { return this.labExport.read(principal, id); }
-  decodeLabWorkbook(principal: Principal, bytes: Uint8Array, audit: Pick<LabImportInput, "reason" | "authorization_source">) {
-    return this.labExport.decodeWorkbook(principal, bytes, audit);
+  decodeLabWorkbook(principal: Principal, bytes: Uint8Array, audit: Pick<LabImportInput, "reason" | "authorization_source">, requestId?: string) {
+    return this.labExport.decodeWorkbook(principal, bytes, audit, requestId);
   }
   commitLabImport(context: RequestContext, input: LabImportInput) { return this.labChanges.import(context, input); }
   commitLabChanges(context: RequestContext, input: LabChangesInput) { return this.labChanges.commit(context, input); }

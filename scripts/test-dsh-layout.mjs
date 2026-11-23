@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 export async function verifyLayout({ view, invoke, button, act, queries, source }) {
-  const expected = (await invoke("query", { section: "layout", limit: 200 })).value.value.data;
+  const expected = (await invoke("query", { section: "layout", limit: 45 })).value.value.data;
   assert.equal(expected.next_cursor, null);
   await act(() => button("layout").props.onClick());
   const reads = queries.filter(query => query.section === "layout");
@@ -37,7 +37,7 @@ export async function verifyLayout({ view, invoke, button, act, queries, source 
 }
 
 export async function verifyLayoutEdits({ view, invoke, button, act, field, changeField, submit, source }) {
-  const load = async () => (await invoke("query", { section: "layout", limit: 200 })).value.value;
+  const load = async () => (await invoke("query", { section: "layout", limit: 45 })).value.value;
   const start = await load(), base = start.data.layout;
   const click = key => act(() => button(key).props.onClick());
   const selectField = (label, value) => act(() => view.root.findAllByType("label").find(node => node.children.includes(label))

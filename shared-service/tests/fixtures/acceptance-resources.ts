@@ -8,7 +8,7 @@ import { canonicalJson } from "../../src/infrastructure/persistence/canonical-js
 
 export const resourceIds = {
   project: "50000000-0000-0000-0000-000000000001",
-  model: "50000000-0000-0000-0000-000000000002",
+  model: "5abcdef0-0000-0000-0000-000000000002",
   batch: "50000000-0000-0000-0000-000000000003",
   drug: "50000000-0000-0000-0000-000000000004",
 };

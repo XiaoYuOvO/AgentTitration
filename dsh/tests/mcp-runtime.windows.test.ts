@@ -48,6 +48,12 @@ async function ready(client: Client) {
   await expect.poll(async () => envelope((await callMcp(client, McpToolName.GetLabDiagnostics)).body, ServiceResponseSchema).data,
     { timeout: 15000, interval: 100 }).toMatchObject({ capabilities: { task_submit: true } });
 }
+async function lowerImportLimit(env: McpRuntime, instance: string) {
+  const path = join(env.runtime, "config/service.json"), config = JSON.parse(await readFile(path, "utf8"));
+  config.limits.import_records = 1;
+  await writeFile(path, JSON.stringify(config));
+  expect((await env.runCli(["config", "reload", "--expected-config-revision", "1", "--service-instance-id", instance])).code).toBe(0);
+}
 async function persisted(runtime: string, task_id?: string) {
   const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
   const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
@@ -191,6 +197,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const request_id = randomUUID(), submitted = await commit(request_id, { document });
     expect(submitted).toMatchObject({ status: 202, body: { data: { status: "succeeded", result: { export_id: original.export_id, changed_count: 2 } } } });
     document.data.inventory = [];
+    await lowerImportLimit(env, first.found.service_instance_id);
+    expect(await commit(randomUUID(), { document })).toMatchObject({ status: 422, body: { request_registered: false } });
     expect(await commit(request_id, { document })).toEqual(submitted);
     expect(await commit(request_id, { document, reason: "不同授权事项" })).toMatchObject({ status: 409, body: { error: { code: ApiErrorCode.RequestConflict } } });
     expect(await commit(randomUUID(), { changes: [{ ...drug, id: randomUUID() }] })).toMatchObject({ status: 202, body: { data: { result: { export_id: null, changed_count: 1 } } } });
@@ -390,6 +398,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const rejected = await callMcp(client, McpToolName.ImportLabData, { ...importFile, service_instance_id, mode: "commit" });
     expect(rejected.result.isError).toBe(true);
     expect(rejected.body).toMatchObject({ value: { request_registered: false, error: { details: { sheet: "drugs", row: 2, column: "E" } } } });
+    drugs.getCell("E2").value = drug.value.name;
+    await lowerImportLimit(env, service_instance_id);
+    expect(await post(randomUUID())).toMatchObject({ status: 422, body: { request_registered: false } });
+    expect(await post(key)).toEqual(saved);
+    drugs.getCell("E2").value = "另一次修改";
+    expect(await post(key)).toMatchObject({ status: 409, body: { error: { code: ApiErrorCode.RequestConflict } } });
     await env.stop(run);
   }, 60000);
   it("管理端与 MCP 导出 XLSX 并绑定独立 JSON 基线，重启后按登记校验下载", async () => {

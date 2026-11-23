@@ -142,7 +142,7 @@ async function verifyDshHost(client) {
     assert.equal((await panel.invoke("query", { section: "drugs", id: 12 })).ok, false);
     assert.equal(current.value.value.data.items[0].name, "XLSX 字节导入");
     assert.deepEqual((await tool("query_lab_data", query)).value.value.data, current.value.value.data);
-    const more = Array.from({ length: 51 }, (_, n) => ({ ...change, id: randomUUID(), value: { ...change.value, name: "分页 " + n } }));
+    const more = Array.from({ length: 10 }, (_, n) => ({ ...change, id: randomUUID(), value: { ...change.value, name: "分页 " + n } }));
     assert.equal((await lab.commitChanges({ ...audit, changes: more, service_instance_id })).ok, true);
     await verifyPanel({ sdk, clientEntry: installedRequire.resolve("agent-titration/client"), invoke: panel.invoke });
   } finally {

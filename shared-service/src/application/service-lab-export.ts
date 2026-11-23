@@ -14,9 +14,9 @@ import type { LabExportFile, NormalizedWorkbook } from "../ports/requests.js";
 export type PreparedLabExport = LabExportFile & { baseline: Uint8Array };
 export interface LabExportStore {
   prepare(id: string, input: LabExportInput, catalog: PublishedLabRecords): Promise<QueryResult<PreparedLabExport>>;
-  save(file: PreparedLabExport, correlation: LabExportDraft["correlation"], authorized: () => boolean): Promise<WriteResult | null>;
+  save(file: PreparedLabExport, correlation: LabExportDraft["correlation"], authorized: () => boolean): Promise<WriteResult | ApiError | null>;
   read(id: string): Promise<QueryResult<LabExportFile>>;
-  decodeWorkbook(bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>>;
+  decodeWorkbook(bytes: Uint8Array, audit: LabWorkbookAudit, recordLimit: number): Promise<QueryResult<NormalizedWorkbook>>;
   readBaseline(id: string): Promise<QueryResult<Uint8Array>>;
 }
 const validate = createValidator(LabExportInputSchema);
@@ -52,16 +52,19 @@ export class ServiceLabExport {
         execute: async () => {
           const authorized = () => !ready() && this.options.catalog?.() === view;
           const result = await store.save(candidate, { purpose, request_id: context.request_id.toLowerCase() }, authorized);
+          if (result && !("status" in result)) return { status: RequestStatus.Failed, task_id: null, result: null, error: result };
           if (result?.status === WriteStatus.Durable) return { status: RequestStatus.Succeeded, task_id: null, result: candidate.receipt, error: null };
           return { status: result?.status === WriteStatus.StorageFault ? RequestStatus.Unknown : RequestStatus.Failed, task_id: null, result: null, error: unavailable() };
         },
       });
     });
   }
-  async decodeWorkbook(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>> {
+  async decodeWorkbook(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit, requestId?: string): Promise<QueryResult<NormalizedWorkbook>> {
     const denied = this.authorize(principal);
     if (denied || !this.options.lab_exports) return { status: QueryStatus.Rejected, error: denied ?? unavailable() };
-    const result = await this.options.lab_exports.decodeWorkbook(bytes, audit);
+    const registered = requestId && this.options.admission.get(principal.purpose, requestId);
+    const recordLimit = registered ? Number.MAX_SAFE_INTEGER : this.options.lab_change_limit?.() ?? 0;
+    const result = await this.options.lab_exports.decodeWorkbook(bytes, audit, recordLimit);
     const changed = this.authorize(principal);
     return changed ? { status: QueryStatus.Rejected, error: changed } : result;
   }

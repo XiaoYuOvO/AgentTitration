@@ -86,12 +86,14 @@ async function verifyNative() {
   }
 }
 
+const cmd = join(process.env.SystemRoot, "System32", "cmd.exe");
+const shimArgs = (name, ...args) => ["/d", "/c", `.\\node_modules\\.bin\\${name}.cmd`, ...args, "--runtime", "runtime"];
 const callCli = async (...args) => JSON.parse((await run(process.execPath, [entry("cli"), ...args, "--runtime", runtime], options)).stdout);
 async function serviceReady(service) {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline && service.exitCode === null) {
     let status;
-    try { status = await callCli("service", "status"); } catch {}
+    try { status = JSON.parse((await run(cmd, shimArgs("agent-titration", "service", "status"), options)).stdout); } catch {}
     if (status?.value?.data?.capabilities?.task_submit) return status.value.service_instance_id;
     await delay(150);
   }
@@ -118,6 +120,7 @@ async function verifyEntrypoints() {
     const configPath = join(runtime, "config/service.json");
     const config = JSON.parse(await readFile(configPath, "utf8"));
     config.limits.page_default = 9;
+    config.limits.page_max = 45;
     await writeFile(configPath, JSON.stringify(config));
   }
   const control = join(temp, "service-control.mjs");
@@ -136,7 +139,7 @@ async function verifyEntrypoints() {
     const service_instance_id = await serviceReady(service);
     await assert.rejects(run(process.execPath, [entry("service"), "--runtime", runtime], options), error =>
       error.code === 1 && JSON.parse(error.stdout).code === "occupied");
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry("mcp"), "--runtime", runtime], cwd: temp, stderr: "inherit" }));
+    await client.connect(new StdioClientTransport({ command: cmd, args: shimArgs("agent-titration-mcp"), cwd: temp, stderr: "inherit" }));
     if (sdkManifest) {
       const test = join(source, "scripts/test-dsh-host.mjs");
       const host = await run(process.execPath, [test, sdkManifest, temp, runtime, service_instance_id], options);

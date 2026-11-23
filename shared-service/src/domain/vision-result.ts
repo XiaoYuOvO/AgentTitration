@@ -35,8 +35,9 @@ function fixedProject(task: SimulationTask, binding: VisionBinding) {
 
 function validEndpoint(task: SimulationTask, binding: VisionBinding, result: Result) {
   const endpoint = fixedProject(task, binding)?.content.end_points[result.endpoint_index];
-  const model = task.acceptance_resources?.models.find(m => m.model_id === result.model_id);
-  return endpoint?.model_id === result.model_id && endpoint.end_point_label_id === result.label_id &&
+  const id = result.model_id.toLowerCase();
+  const model = task.acceptance_resources?.models.find(m => m.model_id.toLowerCase() === id);
+  return endpoint?.model_id.toLowerCase() === id && endpoint.end_point_label_id === result.label_id &&
     (endpoint.sample_volume_ml !== null || result.concentration_mol_l === null) && model !== undefined && validTimeline(result, model);
 }
 

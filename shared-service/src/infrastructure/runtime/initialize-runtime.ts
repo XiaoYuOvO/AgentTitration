@@ -1,5 +1,6 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { LAB_EXPORT_DIRECTORY } from "../artifact-cleanup-path.js";
 import { randomUUID } from "node:crypto";
 import { RuntimeInitializationCode, RuntimeInitializationStatus } from "../../../../contracts/src/runtime-initialization.js";
 import type { RuntimeInitializationResult } from "../../../../contracts/src/runtime-initialization.js";
@@ -22,7 +23,7 @@ export type RuntimeInitializationDiagnostic = Readonly<{ candidate_error?: Candi
   platform_fault?: PlatformFault; shutdown_fault?: PlatformFault; release_status?: RuntimeReleaseStatus }>;
 export type RuntimeInitializationAttempt = Readonly<{ result: RuntimeInitializationResult; diagnostic: RuntimeInitializationDiagnostic }>;
 const directories = ["config", "data", "data/vision-projects", "credentials", "discovery", "journal", "journal/baselines", "journal/generations", "journal/publications",
-  "artifacts", "artifacts/tasks", "artifacts/exports", "snapshots", "recovery", "recovery/tails", "recovery/migrations", "diagnostics"];
+  "artifacts", "artifacts/tasks", LAB_EXPORT_DIRECTORY, "snapshots", "recovery", "recovery/tails", "recovery/migrations", "diagnostics"];
 class RuntimeInitializationFailure extends Error {
   constructor(readonly code: RuntimeInitializationCode, readonly diagnostic: RuntimeInitializationDiagnostic = {}) { super(code); this.name = "RuntimeInitializationFailure"; }
 }

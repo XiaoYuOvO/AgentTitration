@@ -65,15 +65,18 @@ export function previewVisionProject(input: VisionProjectInput, models: readonly
     recording: { ...createDefaultVisionRecording(), ...input.recording } };
   const issues = validateProjectContent(content, "");
   const indexed = new Map<string, VisionModelSnapshot | null>();
-  for (const model of models) indexed.set(model.model_id, indexed.has(model.model_id) ? null : model);
+  for (const model of models) {
+    const id = model.model_id.toLowerCase();
+    indexed.set(id, indexed.has(id) ? null : model);
+  }
   const model_ids = new Set<string>();
   content.end_points.forEach((endpoint, index) => {
-    const model = indexed.get(endpoint.model_id), path = `/end_points/${index}`;
+    const model = indexed.get(endpoint.model_id.toLowerCase()), path = `/end_points/${index}`;
     if (!model) {
       issues.push({ path: `${path}/model_id`, code: VisionResourceCode.InvalidReference, message: "终点模型不存在或不唯一。" });
       return;
     }
-    model_ids.add(model.model_id);
+    model_ids.add(model.model_id.toLowerCase());
     const labels = new Set(model.labels.map(label => label.label_id));
     if (!labels.has(endpoint.end_point_label_id)) issues.push({ path: `${path}/end_point_label_id`,
       code: VisionResourceCode.InvalidReference, message: "终点标签不属于指定模型。" });

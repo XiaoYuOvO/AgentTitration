@@ -5,6 +5,7 @@ import type { Plan } from "../../../contracts/src/plan.js";
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { TaskAcceptanceResourcesSchema, createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { createValidator } from "../../../contracts/src/validation.js";
+import { previewVisionProject } from "../../src/domain/vision-project-validation.js";
 import { analyzeSimulationPlan } from "../../src/domain/plan-analysis.js";
 import { analyzeTaskAcceptanceResources } from "../../src/domain/task-acceptance-resources.js";
 import { createSimulationSnapshot } from "../../src/infrastructure/simulation/snapshot-fixture.js";
@@ -56,6 +57,17 @@ describe("完整项目受理资源纯前置检查", () => {
     expect(result.value.analysis.liquid_actions).toHaveLength(1);
     expect(result.value.resources.projects[0]?.content.end_points).toHaveLength(2);
     expect(result.value.resources.batches[0]?.batch_id).toBe(snapshot.sources[0]?.batch_id);
+  });
+
+  it("模型 UUID 按大小写等价匹配，固定项目保留原文并拒绝重复模型", () => {
+    const value = fixture();
+    value.endpoint.model_id = value.model.model_id.toUpperCase();
+    const preview = () => previewVisionProject(value.project.content, value.resources.models);
+    expect(preview()).toMatchObject({ valid: true, value: { content: value.project.content, model_ids: [value.model.model_id] } });
+    expect(run(value)).toMatchObject({ valid: true, value: { resources: { projects: [value.project], models: [value.model] } } });
+    value.resources.models.push({ ...value.model, model_id: value.endpoint.model_id });
+    expect(preview().valid).toBe(false);
+    expect(issues(value)).toEqual(expect.arrayContaining([expect.objectContaining({ path: "/resources/models/1/model_id" })]));
   });
 
   it("无滴定时不要求添加来源和历史来源批次，并返回独立空包", () => {

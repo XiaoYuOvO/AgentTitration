@@ -26,7 +26,7 @@ export interface ServiceApplicationPort {
   createLabExport?(context: RequestContext, input: LabExportInput): Promise<AdmissionResult<LabExportReceipt>>;
   readArtifactContent?(principal: Principal, id: string, range: string | undefined, signal: AbortSignal): Promise<QueryResult<ArtifactContent>>;
   readLabExport?(principal: Principal, id: string): Promise<QueryResult<LabExportFile>>;
-  decodeLabWorkbook?(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>>;
+  decodeLabWorkbook?(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit, requestId?: string): Promise<QueryResult<NormalizedWorkbook>>;
   commitLabImport?(context: RequestContext, input: LabImportInput): Promise<AdmissionResult<LabImportReceipt>>;
   commitLabChanges?(context: RequestContext, input: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>>;
   newVisionProjectVersion?(context: RequestContext, input: VisionProjectVersionInput): Promise<AdmissionResult<VisionProjectSaved>>;

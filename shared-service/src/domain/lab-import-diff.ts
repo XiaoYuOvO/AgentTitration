@@ -44,9 +44,9 @@ export class LabImportDiff {
       this.fields.paths.push(path);
     }
   }
-  document(base: LabExportDocument, edited: LabExportDocument, live: Data, limit: number): void {
+  document(base: LabExportDocument, edited: LabExportDocument, live: Data, limit?: number): void {
     checkMeta(base, edited);
-    if (fileCount(edited.data) > limit) invalidField("/document/data", "导入记录数超过配置上限。");
+    if (limit !== undefined && fileCount(edited.data) > limit) invalidField("/document/data", "导入记录数超过配置上限。");
     for (const section of catalogSections) {
       const rows = edited.data[section];
       if (rows) this.rows(section, base.data[section]!, rows, live[section]!);

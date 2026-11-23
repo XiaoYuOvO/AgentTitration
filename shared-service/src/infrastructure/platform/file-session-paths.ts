@@ -9,13 +9,17 @@ const validateSource = createValidator(Type.Object({
   byte_length: Type.Integer({ minimum: 0, maximum: FILE_SESSION_LIMITS.read_bytes }), sha256: Sha256,
 }, { additionalProperties: false }));
 
-import { artifactCleanupTask } from "../artifact-cleanup-path.js";
+import { artifactCleanupTask, isLabExportPath } from "../artifact-cleanup-path.js";
 
 export class FileSessionPath {
   private constructor(readonly parent: readonly string[], readonly name: string) {}
 
   static cleanup(raw: string): FileSessionPath {
     return artifactCleanupTask(raw) ? this.parse(raw) : this.retiredJournal(raw);
+  }
+
+  static removable(raw: string): FileSessionPath {
+    return isLabExportPath(raw) ? this.parse(raw) : this.cleanup(raw);
   }
 
   static retiredJournal(raw: string): FileSessionPath {

@@ -297,6 +297,8 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     const refreshed = view.root.findAllByType("dd").map(node => node.children.join(""));
     for (const value of [newBatch.batch_id, swapped.evidence_ids[0]]) assert.ok(refreshed.includes(value));
     await act(() => button("sources").props.onClick());
+    for (const section of ["drugs", "batches", "sources"]) assert.ok(queries.some(query =>
+      query.section === section && query.limit === undefined && query.id === undefined));
     await verifyLayout({ view, invoke, button, act, queries, source: rebound });
     await verifyLayoutEdits({ view, invoke, button, act, field, changeField, submit, source: rebound });
   } finally {

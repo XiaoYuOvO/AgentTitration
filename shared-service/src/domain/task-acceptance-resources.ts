@@ -40,7 +40,7 @@ export function analyzeTaskAcceptanceResources(
   if (!analyzed.valid) issues.unshift(...analyzed.issues);
   const projects = uniqueIndex(resources.projects, (item) => projectKey(item.vision_project_id, item.vision_project_version),
     "/resources/projects", "vision_project_id", issues);
-  const models = uniqueIndex(resources.models, (item) => item.model_id, "/resources/models", "model_id", issues);
+  const models = uniqueIndex(resources.models, (item) => item.model_id.toLowerCase(), "/resources/models", "model_id", issues);
   const batches = uniqueIndex(resources.batches, (item) => item.batch_id, "/resources/batches", "batch_id", issues);
   const knownProjectIds = new Set(resources.projects.map((project) => project.vision_project_id));
   const selectedProjects = new Map<string, VisionProjectSnapshot>();
@@ -62,7 +62,7 @@ export function analyzeTaskAcceptanceResources(
       selectedProjects.set(key, project.value);
       project.value.content.end_points.forEach((endpoint, endpointIndex) => {
         const path = `/resources/projects/${project.index}/content/end_points/${endpointIndex}`;
-        const model = models.get(endpoint.model_id);
+        const model = models.get(endpoint.model_id.toLowerCase());
         if (!model) {
           issues.push({ path: `${path}/model_id`, code: AcceptanceResourceCode.InvalidReference, message: "终点模型不存在或不唯一。" });
           return;

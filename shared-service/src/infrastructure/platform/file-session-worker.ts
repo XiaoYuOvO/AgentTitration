@@ -70,7 +70,7 @@ class SyncHandler extends FileSessionHandler<FileSessionOp.Sync> {
 }
 class RemoveHandler extends FileSessionHandler<FileSessionOp.RemoveVerified> {
   override handle(request: WorkerRequest<FileSessionOp.RemoveVerified>, context: WorkerContext): void {
-    const result = context.api.removeVerified(FileSessionPath.cleanup(request.path), request);
+    const result = context.api.removeVerified(FileSessionPath.removable(request.path), request);
     if (result.status === FileStatus.Fault) context.fail(request.request_id, result.error);
     else context.reply(request.request_id, { kind: FileSessionReplyKind.Removed });
   }

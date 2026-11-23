@@ -55,7 +55,7 @@ export class VisionModelsListQuery extends ServiceQuery<ServiceOperation.VisionM
     const page = pageBounds(this.options.pagination, scope, checked.value);
     if (page.status === QueryStatus.Rejected) return page;
     const { offset, end, next } = page.data, { models } = this.options.resources().resources;
-    const items = models.slice(offset, end).map(({ labels, ...model }) => ({ ...model, label_count: labels.length }));
+    const items = models.slice(offset, end).map(({ labels, ...model }) => ({ ...model, model_id: model.model_id.toLowerCase(), label_count: labels.length }));
     return { status: QueryStatus.Ok, data: { items, next_cursor: next(models.length) } };
   }
 }
@@ -70,6 +70,6 @@ export class VisionModelGetQuery extends ServiceQuery<ServiceOperation.VisionMod
     const models = this.options.resources().resources.models.filter(item => item.model_id.toLowerCase() === modelId);
     if (models.length > 1) return rejected(ApiErrorCode.InvalidConfiguration, "模型标识存在重复记录。");
     const model = models[0];
-    return model ? { status: QueryStatus.Ok, data: model } : rejected(ApiErrorCode.NotFound, "模型不存在。");
+    return model ? { status: QueryStatus.Ok, data: { ...model, model_id: modelId } } : rejected(ApiErrorCode.NotFound, "模型不存在。");
   }
 }

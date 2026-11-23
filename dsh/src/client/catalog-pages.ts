@@ -15,7 +15,7 @@ export type InventoryRow = Static<typeof inventoryPage>["items"][number];
 export type DrugPage = Static<typeof drugPage>;
 export type BatchPage = Static<typeof batchPage>;
 
-function paging(cursor: string | undefined) { return { limit: 50, ...(cursor !== undefined && { cursor }) }; }
+function paging(cursor: string | undefined) { return cursor === undefined ? {} : { cursor }; }
 
 async function readPage<S extends TSchema>(schema: S, query: PanelQuery, lab: LabRemote, t: Translate) {
   const body = responseBody(await lab.query(query), t);

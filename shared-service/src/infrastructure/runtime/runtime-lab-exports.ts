@@ -9,7 +9,7 @@ import { layoutRecordCount } from "../../domain/runtime-data-references.js";
 import type { PublishedLabRecords } from "../../application/service-catalog-query.js";
 import type { LabExportStore, PreparedLabExport } from "../../application/service-lab-export.js";
 import { FileStatus } from "../../ports/platform.js";
-import { AtomicFilePublisher, CandidatePreparationStatus, type CandidatePreparationFiles } from "../persistence/candidate-file.js";
+import { AtomicFilePublisher, CandidateCreationState, CandidatePreparationStatus, type CandidatePreparationFiles } from "../persistence/candidate-file.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { readBoundedFile } from "../persistence/read-publication-file.js";
@@ -19,9 +19,10 @@ import type { FileReference } from "../persistence/file-verification.js";
 import type { LabExportFile } from "../../ports/requests.js";
 import type { LabWorkbookAudit } from "../../../../contracts/src/lab-data-import.js";
 import { decodeLabWorkbook } from "../lab-workbook/import-workbook.js";
+import { LAB_EXPORT_DIRECTORY } from "../artifact-cleanup-path.js";
 import { encodeLabWorkbook } from "../lab-workbook/export-workbook.js";
 
-const pathOf = (id: string, format: LabFileFormat) => "artifacts/exports/" + id.toLowerCase() + "." + format;
+const pathOf = (id: string, format: LabFileFormat) => LAB_EXPORT_DIRECTORY + "/" + id.toLowerCase() + "." + format;
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const rejected = (code: ApiErrorCode, message: string): QueryResult<never> => ({ status: QueryStatus.Rejected, error: { code, message, details: null } });
 
@@ -80,6 +81,14 @@ export class RuntimeLabExports implements LabExportStore {
       return { status: QueryStatus.Ok, data: file };
     } catch { return rejected(ApiErrorCode.ValidationFailed, "现场数据无法在配置的字节上限内导出。"); }
   }
+  private async rollback(files: readonly FileReference[]) {
+    const failed: string[] = [];
+    for (const file of files) {
+      const result = await this.files.removeVerified(file);
+      if (result.status === FileStatus.Fault) failed.push(file.path);
+    }
+    return failed.length ? { code: ApiErrorCode.StorageUnavailable, message: "导出未登记，部分文件未能回收。", details: { paths: failed } } : null;
+  }
   async save({ receipt, bytes, baseline }: PreparedLabExport, correlation: LabExportDraft["correlation"], authorized: () => boolean) {
     if (!authorized()) return null;
     const publisher = new AtomicFilePublisher(chunkedFiles(this.files), { read_chunk_bytes: 65_536, max_file_bytes: this.limits().import_bytes });
@@ -89,13 +98,13 @@ export class RuntimeLabExports implements LabExportStore {
     for (const part of parts) {
       const result = await publisher.prepare(part.path, part.bytes);
       if (result.status !== CandidatePreparationStatus.Prepared) {
-        for (const file of saved) await this.files.removeVerified(file);
-        return null;
+        if (result.candidate_state === CandidateCreationState.Created) saved.push({ path: part.path, ...reference(part.bytes) });
+        return this.rollback(saved);
       }
       saved.push(result.reference);
     }
     const outcome = await this.writer.recordLabExport({ event_type: JournalEventType.LabDataExported, correlation, payload: receipt }, authorized);
-    if (outcome.status === WriteStatus.Rejected) for (const file of saved) await this.files.removeVerified(file);
+    if (outcome.status === WriteStatus.Rejected) return await this.rollback(saved) ?? outcome;
     return outcome;
   }
   private registered(id: string): QueryResult<LabExportReceipt> {
@@ -112,8 +121,8 @@ export class RuntimeLabExports implements LabExportStore {
     const receipt = entry.data, result = await this.verified(pathOf(id, receipt.format), receipt);
     return result.status === QueryStatus.Rejected ? result : { status: QueryStatus.Ok, data: { bytes: result.data, receipt } };
   }
-  decodeWorkbook(bytes: Uint8Array, audit: LabWorkbookAudit) {
-    return decodeLabWorkbook(bytes, audit, this.limits().import_records, id => this.readBaseline(id, LabFileFormat.Xlsx));
+  decodeWorkbook(bytes: Uint8Array, audit: LabWorkbookAudit, recordLimit: number) {
+    return decodeLabWorkbook(bytes, audit, recordLimit, id => this.readBaseline(id, LabFileFormat.Xlsx));
   }
   async readBaseline(id: string, format?: LabFileFormat): Promise<QueryResult<Uint8Array>> {
     const entry = this.registered(id);

@@ -14,6 +14,9 @@ import { INITIAL_RUNTIME_PATHS } from "../../../contracts/src/service-config.js"
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { createHash, randomUUID } from "node:crypto";
 import { zstdDecompressSync } from "node:zlib";
+import { RuntimeLabExports } from "../../src/infrastructure/runtime/runtime-lab-exports.js";
+import { ApiErrorCode } from "../../../contracts/src/runtime.js";
+import { QueryStatus } from "../../../contracts/src/service-requests.js";
 import { RuntimeJournalArchives } from "../../src/infrastructure/runtime/runtime-journal-archives.js";
 import { appendFile, link, mkdir, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -217,6 +220,42 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     value(await session.close(recovered.writer.activeHandle()));
   }, 60000);
 
+  it("导出基线创建失败和登记拒绝均回收本次文件，并保留冲突原件", async () => {
+    const recovery = ready(await recoverRuntimeJournal(session, input()));
+    const store = new RuntimeLabExports(session, recovery.writer, lease.identity, () => recovery.configuration.config.limits);
+    const id = randomUUID(), path = join(runtime, "artifacts/exports", id);
+    const candidate = await store.prepare(id, { scope: [LabDataSchemaName.Inventory], format: LabFileFormat.Xlsx }, recovery.configuration.catalog);
+    if (candidate.status !== QueryStatus.Ok) throw new Error(candidate.error.message);
+    const correlation = { purpose: ClientPurpose.Management, request_id: randomUUID() } as const;
+    await writeFile(path + ".json", "已有文件");
+    expect(await store.save(candidate.data, correlation, () => true)).toBeNull();
+    await expect(readFile(path + ".xlsx")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(path + ".json", "utf8")).toBe("已有文件");
+    await rm(path + ".json");
+    let checks = 0;
+    expect(await store.save(candidate.data, correlation, () => ++checks === 1)).toMatchObject({ status: WriteStatus.Rejected });
+    for (const ext of [".json", ".xlsx"]) await expect(readFile(path + ext)).rejects.toMatchObject({ code: "ENOENT" });
+    const recordExport = recovery.writer.recordLabExport.bind(recovery.writer);
+    const record = vi.spyOn(recovery.writer, "recordLabExport");
+    record.mockImplementationOnce(async (...args) => {
+      await writeFile(path + ".json", Buffer.alloc(candidate.data.baseline.length));
+      return recordExport(...args);
+    });
+    checks = 0;
+    expect(await store.save(candidate.data, correlation, () => ++checks === 1)).toMatchObject({ code: ApiErrorCode.StorageUnavailable,
+      details: { paths: ["artifacts/exports/" + id + ".json"] } });
+    await expect(readFile(path + ".xlsx")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(path + ".json")).toEqual(Buffer.alloc(candidate.data.baseline.length));
+    expect(recovery.writer.readLabExport(id)).toBeFalsy();
+    await rm(path + ".json");
+    record.mockResolvedValueOnce({ status: WriteStatus.StorageFault, phase: "sync", code: "INJECTED_FAILURE",
+      write_outcome: WriteOutcome.Uncertain, attempted_event_id: null, last_durable_boundary: recovery.receipt, storage_epoch: 2 });
+    expect(await store.save(candidate.data, correlation, () => true)).toMatchObject({ status: WriteStatus.StorageFault });
+    expect(await readFile(path + ".xlsx")).toEqual(candidate.data.bytes);
+    expect(await readFile(path + ".json")).toEqual(candidate.data.baseline);
+    value(await session.close(recovery.handle));
+  }, 60000);
+
   it("交错到期任务按结束时间清理，非零基线恢复后可写且保护未结任务", async () => {
     const now = Date.now(), day = 86400000;
     const first = ready(await recoverRuntimeJournal(session, input()));
@@ -409,7 +448,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     await writeFile(configPath, JSON.stringify(config));
     const baseline = createAcceptanceResourcesFixture(), old = baseline.models[0]!;
     await writeFile(join(runtime, RUNTIME_VISION_RESOURCES_PATH), JSON.stringify(baseline));
-    const mapping = { schema_version: 1, bindings: [{ file: "ENDPOINT.onnx", model_id: old.model_id }] };
+    const mapping = { schema_version: 1, bindings: [{ file: "ENDPOINT.onnx", model_id: old.model_id.toUpperCase() }] };
     await writeFile(mapPath, JSON.stringify(mapping));
     expect(await recoverRuntimeJournal(session, input())).toMatchObject({ phase: RuntimeRecoveryPhase.Configuration });
     await expect(readdir(catalog)).rejects.toMatchObject({ code: "ENOENT" });

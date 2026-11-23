@@ -30,12 +30,12 @@ function locate(error: ApiError, origins: string[]): ApiError {
   }
   return error;
 }
-function mergeInput(input: LabImportInput, base: LabExportDocument | undefined, live: LabExportDocument["data"] | undefined, limit: number): QueryResult<LabImportDiff> {
+function mergeInput(input: LabImportInput, base: LabExportDocument | undefined, live: LabExportDocument["data"] | undefined, limit?: number): QueryResult<LabImportDiff> {
   const diff = new LabImportDiff(), explicit = input.changes ?? [];
   try {
     if ("document" in input) {
       if (!base) return unavailable();
-      diff.document(base, input.document, live ?? base.data, limit - explicit.length);
+      diff.document(base, input.document, live ?? base.data, limit === undefined ? undefined : limit - explicit.length);
     }
     diff.explicit(explicit, base?.scope);
     return { status: QueryStatus.Ok, data: diff };
@@ -68,7 +68,7 @@ export async function prepareLabImport(options: ServiceApplicationOptions, princ
   return { status: QueryStatus.Ok, data: {
     export_id: base.data?.export_id.toLowerCase() ?? null,
     preview: () => evaluate(options, input, base.data),
-    original: () => mergeInput(input, base.data, undefined, options.lab_change_limit?.() ?? 0),
+    original: () => mergeInput(input, base.data, undefined),
   } } as const;
 }
 

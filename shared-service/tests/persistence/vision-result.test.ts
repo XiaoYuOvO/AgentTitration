@@ -11,7 +11,7 @@ it("拒绝过期进度和无效模型标签，保留错误观察并按同一请�
   const observed = new Date().toISOString();
   const { binding_id, vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash } = binding;
   const report: VisionResultReport = { binding_id, vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash, progress_seq: task.value.progress_seq, result: {
-    endpoint_index: 0, model_id: endpoint.model_id, label_id: endpoint.end_point_label_id, started_at: observed, ended_at: observed,
+    endpoint_index: 0, model_id: endpoint.model_id.toUpperCase(), label_id: endpoint.end_point_label_id, started_at: observed, ended_at: observed,
     target_flow_ml_min: 0, concentration_mol_l: null, samples: [], outcome: VisionResultOutcome.Error, error_message: "推理中断",
   } };
   expect((await env.writer.recordVisionReady(env.session, binding.binding_id)).status).toBe(WriteStatus.Durable);
