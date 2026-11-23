@@ -41,4 +41,4 @@
 
 双泵结算成功后处于本循环的后抬针阶段。仍有循环时，共用处理器重读注射泵清洗来源库存，由当前策略构造循环草稿，核对提交回执、重复提交编号与存储世代后报告任务版本增量。循环草稿检查废液位、已清空的针筒及最新来源库存，然后递增循环序号并准备下一轮。末轮执行安全抬针，将清洗子进度置为完成阶段。驱动保留末次定位的依据。只有清洗子阶段结束，所属动作才能另行交接或完成。[循环上下文](../../src/application/tasks/cleaning/shared/clean-cycle-context.ts) · [独立清洗完成](../../src/application/tasks/cleaning/standalone/standalone-clean-completion.ts)
 
-三类策略完整收尾确认空针筒，清除可复用药品来源 `last_source` 和失效原因 `invalidated_by`，保存清洗证据。独立清洗区分末次抬针后的 `done` 与动作的 `completed=true`。添加和滴加的结果保留各自的来源、交付量与清洗进度。滴定在[动作收尾](titration-execution.md#后置清洗与动作交接)保存原终点和已用脉冲。[添加完成](../../src/application/tasks/transfer/add/add-completion.ts) · [滴加完成](../../src/application/tasks/transfer/dropwise/dropwise-completion.ts)
+三类策略完整收尾确认空针筒，清除可复用药品来源 `last_source` 和失效原因 `invalidated_by`，保存清洗证据。末次抬针后的 `done` 等待独立清洗完成提交。该提交在同一条记录中置 `completed=true`、更新液路版本，并按[清洗规格](../spec/liquid-path-and-cleaning.md)生成跳过依据。添加检查从设备读取依据，校验完成事件、快照和循环数，再决定进入来源准备或前置清洗。添加和滴加的结果保留各自的来源、交付量与清洗进度。滴定在[动作收尾](titration-execution.md#后置清洗与动作交接)保存原终点和已用脉冲。[添加完成](../../src/application/tasks/transfer/add/add-completion.ts) · [滴加完成](../../src/application/tasks/transfer/dropwise/dropwise-completion.ts)
