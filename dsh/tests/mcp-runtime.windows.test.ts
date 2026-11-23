@@ -16,7 +16,8 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
@@ -118,6 +119,27 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("MCP 和管理端读取同一实验数据字段契约，校验查询范围与用途", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const endpoint = "http://127.0.0.1:" + run.found.port + "/v1/lab-data/schema";
+    const management = { Authorization: "Bearer " + credentials.entries.management.token };
+    for (const name of Object.values(LabDataSchemaName)) {
+      const result = await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Schemas, name });
+      expect(result.result.isError).toBe(false);
+      const view = envelope(result.body, LabDataSchemaResponseSchema);
+      expect(view.data).toEqual({ name, schema: JSON.parse(JSON.stringify(labDataSchemas[name])) });
+      const raw = await fetch(endpoint + "?name=" + name, { headers: management });
+      expect(raw.status).toBe(200);
+      expect(await raw.json()).toEqual(view);
+    }
+    for (const query of ["", "?name=other", "?name=count&limit=1"]) {
+      expect((await fetch(endpoint + query, { headers: management })).status).toBe(400);
+    }
+    expect((await fetch(endpoint + "?name=count")).status).toBe(401);
+    expect((await fetch(endpoint + "?name=count", { headers: { Authorization: "Bearer " + credentials.entries.vision.token } })).status).toBe(403);
+    await env.stop(run);
+  }, 60000);
   it("CLI 和 MCP 读取同一已发布设备状态，视觉用途不能读取完整状态", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false });
     const client = await env.connect();

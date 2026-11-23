@@ -4,6 +4,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
+import { LabDataSchemaResponseSchema } from "../../../contracts/src/service-http.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
@@ -184,9 +185,12 @@ class SubmitReconciliationTool extends ToolHandler<typeof SubmitDeviceReconcilia
     } catch (error) { return failure(error, request_id); }
   }
 }
+
 type LabDataInput = Static<typeof QueryLabDataSchema>;
+type SectionInputs = { [S in McpLabDataSection]: Extract<LabDataInput, { section: S }> };
+type SectionInput<S extends McpLabDataSection> = { [K in S]: SectionInputs[K] & { section: K } }[S];
 abstract class LabDataQueryHandler<S extends McpLabDataSection> {
-  abstract execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: S }>): Promise<CallToolResult>;
+  abstract execute(client: McpConnection["client"], input: SectionInputs[S]): Promise<CallToolResult>;
 }
 class VisionProjectQueryHandler extends LabDataQueryHandler<McpLabDataSection.VisionProjects> {
   override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionProjects }>): Promise<CallToolResult> {
@@ -205,16 +209,24 @@ class VisionModelQueryHandler extends LabDataQueryHandler<McpLabDataSection.Visi
       response_schema: VisionModelListResponseSchema, timeout_ms: 10000 }));
   }
 }
+class FieldSchemaQueryHandler extends LabDataQueryHandler<McpLabDataSection.Schemas> {
+  override async execute(client: McpConnection["client"], input: SectionInputs[McpLabDataSection.Schemas]): Promise<CallToolResult> {
+    return response(await client.request({ method: HttpMethod.Get, path: "/lab-data/schema?" + new URLSearchParams({ name: input.name }),
+      response_schema: LabDataSchemaResponseSchema, timeout_ms: 10000 }));
+  }
+}
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
-  readonly description = "读取视觉项目固定版本或模型目录与标签。";
-  private readonly sections = Object.freeze({ [McpLabDataSection.VisionProjects]: new VisionProjectQueryHandler(),
-    [McpLabDataSection.VisionModels]: new VisionModelQueryHandler() });
+  readonly description = "读取实验数据字段契约、视觉项目固定版本或模型目录与标签。";
+  private readonly sections: { readonly [S in McpLabDataSection]: LabDataQueryHandler<S> } = {
+    [McpLabDataSection.VisionProjects]: new VisionProjectQueryHandler(), [McpLabDataSection.VisionModels]: new VisionModelQueryHandler(),
+    [McpLabDataSection.Schemas]: new FieldSchemaQueryHandler(),
+  };
   constructor(connect: Connect) { super(QueryLabDataSchema, connect); }
-  override async execute(input: LabDataInput): Promise<CallToolResult> {
+  override async execute<S extends McpLabDataSection>(input: SectionInput<S>): Promise<CallToolResult> {
     const { client } = await this.connect();
-    return input.section === McpLabDataSection.VisionProjects ? this.sections[input.section].execute(client, input)
-      : this.sections[input.section].execute(client, input);
+    const section: S = input.section;
+    return this.sections[section].execute(client, input);
   }
 }
 abstract class VisionProjectModeHandler<T> {

@@ -28,7 +28,8 @@ import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponse
   TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DiagnosticView, StorageDiagnosticQuerySchema, type StorageDiagnostic, type StorageDiagnosticQuery } from "../../../contracts/src/storage-fault-diagnostics.js";
-import { StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
+import { LabDataSchemaResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
+import { labDataSchemas, LabDataSchemaQuerySchema } from "../../../contracts/src/lab-data.js";
 import type { ServiceApplicationPort } from "../ports/requests.js";
 import { Capability, type CredentialAuthority } from "./credentials.js";
 import type { VisionSocket } from "./vision-socket.js";
@@ -163,6 +164,12 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   app.post<{ Body: PlanPreviewInput }>("/v1/plans/preview", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreviewInputSchema } },
     async (request, reply) => query(request, reply, PlanPreviewResponseSchema,
       await options.application.query(ServiceOperation.PlanPreview, principal(request), request.body)));
+  app.get<{ Querystring: Static<typeof LabDataSchemaQuerySchema> }>("/v1/lab-data/schema",
+    { onRequest: guard(Capability.TaskRead), schema: { querystring: LabDataSchemaQuerySchema } }, async (request, reply) => {
+      const { name } = request.query;
+      return send(LabDataSchemaResponseSchema, reply, 200, { service_instance_id: options.service_instance_id,
+        data: { name, schema: labDataSchemas[name] } });
+    });
   app.get<{ Querystring: { task_id?: string; limit?: string; cursor?: string } }>("/v1/layout",
     { onRequest: guard(Capability.TaskRead), schema: { querystring: layoutQuerySchema } }, async (request, reply) => {
       const { limit, ...input } = request.query;

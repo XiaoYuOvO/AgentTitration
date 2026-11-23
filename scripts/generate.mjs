@@ -13,6 +13,8 @@ import { LiquidPathSchema } from "../dist/contracts/src/liquid-path.js";
 import { SimulationDeviceSchema, SimulationDeviceEntitySchema } from "../dist/contracts/src/simulation-device.js";
 import { LayoutGeometrySchema, LayoutSchema } from "../dist/contracts/src/layout.js";
 import { SourceContainerSchema } from "../dist/contracts/src/sources.js";
+import { labDataSchemas, LabDataSchemaQuerySchema } from "../dist/contracts/src/lab-data.js";
+import { LabDataSchemaResponseSchema } from "../dist/contracts/src/service-http.js";
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskQueryViewSchema, PrunedTaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
@@ -224,6 +226,9 @@ const schemas = {
   LayoutGeometry: LayoutGeometrySchema,
   Layout: LayoutSchema,
   SourceContainer: SourceContainerSchema,
+  LabDataSchemaQuery: LabDataSchemaQuerySchema,
+  LabDataSchemaResponse: LabDataSchemaResponseSchema,
+  ...Object.fromEntries(Object.entries(labDataSchemas).map(([name, schema]) => [`LabData.${name}`, schema])),
   NativeCommand: NativeCommandSchema,
   SyncCommand: SyncCommandSchema,
   Credentials: CredentialsSchema,
