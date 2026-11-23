@@ -115,7 +115,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ConfigReload]: ["service-instance-id", "expected-config-revision", "request-id"],
   [CliCommandKind.ConfigGet]: [],
   [CliCommandKind.ServiceStatus]: [],
-  [CliCommandKind.ServiceRun]: ["mock"],
+  [CliCommandKind.ServiceRun]: ["mock", "pico-diagnostics"],
   [CliCommandKind.CredentialRotate]: credentialOptions,
   [CliCommandKind.CredentialRevoke]: credentialOptions,
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
@@ -155,7 +155,7 @@ function parseCommand(input: string): CliCommandKind {
 }
 const knownOptions = new Set(["runtime", ...Object.values(commandOptions).flat()]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
-const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
+const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "resume-after-revision"]);
 class CliError extends Error {
   constructor(readonly code: CliErrorCode) { super(code); this.name = "CliError"; }
 }
@@ -253,13 +253,21 @@ class InitCommand extends MockRuntimeCommand {
     return { value: attempt.result, exit_code: attempt.result.code === RuntimeInitializationCode.Ok ? 0 : 1 };
   }
 }
-class ServiceRunCommand extends MockRuntimeCommand {
-  override async execute(runtime: string): Promise<CliCommandResult> {
+class ServiceRunCommand extends CliCommand<boolean> {
+  protected override parseInput(options: ReadonlyMap<string, string>): boolean {
+    if (options.get("pico-diagnostics") === "true") {
+      if (options.has("mock")) fail(CliErrorCode.InvalidArguments);
+      return true;
+    }
+    requireMockMode(options);
+    return false;
+  }
+  override async execute(runtime: string, diagnostic: boolean): Promise<CliCommandResult> {
     const control = new AbortController(), stop = () => control.abort();
     process.on("SIGINT", stop); process.on("SIGTERM", stop);
     try {
-      const { runService } = await import("./infrastructure/runtime/run-read-only-service.js");
-      const attempt = await runService(runtime, control.signal);
+      const { runService, runPicoDiagnosticService } = await import("./infrastructure/runtime/run-read-only-service.js");
+      const attempt = await (diagnostic ? runPicoDiagnosticService : runService)(runtime, control.signal);
       return { value: attempt.result, exit_code: attempt.result.code === RuntimeServiceCode.Ok ? 0 : 1 };
     } finally { process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); }
   }

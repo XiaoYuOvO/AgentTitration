@@ -17,6 +17,8 @@ import type { DiscoveryPublicationResult } from "./discovery-publication.js";
 import { verifyRuntimeCredentials } from "./initial-credentials.js";
 import { ReadOnlyApplicationStartup, RuntimeApplicationStartupError } from "./runtime-service-application.js";
 import type { FailedRuntimeRecovery, RuntimeApplicationHost, RuntimeApplicationStartup } from "./runtime-service-application.js";
+import { PicoDiagnosticStartup } from "./pico-diagnostic-host.js";
+import { PicoOwnershipCode, PicoOwnershipError } from "../platform/pico-ownership.js";
 import { RecoveredServiceApplicationStartup } from "./recovered-wait-application.js";
 import { retireStaleDiscovery } from "./stale-discovery-retirement.js";
 import type { StaleDiscoveryResult } from "./stale-discovery-retirement.js";
@@ -27,6 +29,8 @@ export type RuntimeServiceDiagnostic = Readonly<{ acquire_error?: Exclude<Acquir
   retirement_error?: DiscoveryPublicationResult; shutdown_fault?: PlatformFault; recovery_error?: FailedRuntimeRecovery;
   release_error?: Awaited<ReturnType<WindowsRuntimeOwnership["release"]>>; cleanup_failed?: true }>;
 export type RuntimeServiceAttempt = Readonly<{ result: RuntimeServiceResult; diagnostic: RuntimeServiceDiagnostic }>;
+const picoErrors = { [PicoOwnershipCode.Occupied]: RuntimeServiceCode.DeviceOccupied,
+  [PicoOwnershipCode.AccessDenied]: RuntimeServiceCode.DeviceAccessDenied, [PicoOwnershipCode.PlatformError]: RuntimeServiceCode.DevicePlatformError };
 class RuntimeServiceFailure extends Error {
   constructor(readonly code: RuntimeServiceCode) { super(code); this.name = "RuntimeServiceFailure"; }
 }
@@ -55,7 +59,8 @@ class RuntimeService {
       await waitForStop(AbortSignal.any([signal, this.managementStop.signal]));
     } catch (cause) {
       if (cause instanceof RuntimeApplicationStartupError) this.diagnostic = { ...this.diagnostic, recovery_error: cause.recovery };
-      this.code = cause instanceof RuntimeServiceFailure ? cause.code : RuntimeServiceCode.StartupFailed;
+      this.code = cause instanceof RuntimeServiceFailure ? cause.code : cause instanceof PicoOwnershipError
+        ? picoErrors[cause.code] : RuntimeServiceCode.StartupFailed;
     }
     finally { await this.cleanup(); }
     return { result: { schema_version: 1, status: this.code === RuntimeServiceCode.Ok ? RuntimeServiceStatus.Stopped : RuntimeServiceStatus.Failed,
@@ -145,6 +150,9 @@ class RuntimeService {
       }
     }
   }
+}
+export function runPicoDiagnosticService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
+  return new RuntimeService(resolve(runtime), new PicoDiagnosticStartup()).run(signal);
 }
 export function runReadOnlyService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
   return new RuntimeService(resolve(runtime), new ReadOnlyApplicationStartup()).run(signal);

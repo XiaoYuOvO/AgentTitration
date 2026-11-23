@@ -22,6 +22,7 @@ describe("CLI 参数消费与拒绝顺序", () => {
   it.each([
     ["service", "status", "--runtime", ".", "--runtime=other"],
     ["service", "status", "--unknown=x"],
+    ["service", "run", "--runtime=.", "--mock", "--pico-diagnostics"],
     ["service", "status", "--runtime"],
     ["service", "status", "--runtime", "--mock"],
     ["task", "submit", "--runtime=.", "--confirm="],

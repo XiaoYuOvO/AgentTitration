@@ -20,6 +20,12 @@
 
 [服务宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)装配共享写入器、保活与等待时钟、请求登记和各动作驱动。等待使用运行时钟。启动、UV、加水、添加、滴加、清洗和振荡使用模拟设备端口，滴定另需视觉端口。宿主根据装配和当前写入条件公开可用动作，[ActionRegistry](<../../src/application/actions/index.ts>)负责按任务当前动作选择驱动。任务日志查询从已刷盘边界读取权威段，每次开始读页时取当前分页默认值和上限。续页仍按游标中的边界和位置读取。
 
+## 裸板诊断服务
+
+以 `agent-titration service run --pico-diagnostics --runtime <目录>` 启动专用诊断宿主，以 `agent-titration service status --runtime <目录>` 查询。前台按 Ctrl+C 退出。[设备独占](../../src/infrastructure/platform/pico-ownership.ts)与固件维护工具使用同一 Win32 全局互斥对象。[诊断宿主](../../src/infrastructure/runtime/pico-diagnostic-host.ts)按配置的设备实例 ID 打开串口，通过共享 AT1 发送器握手并每隔 500 ms 查询保活。诊断服务的任务提交能力关闭。
+
+Windows 实测在 COM9 拔下并重新插入同一 RP2040 Pico。服务实例保持一致。拔出后 Windows 枚举与通信证据均为空。插回时先观察到端口，随后新通信代次确认编号 1 的 PING，后续查询继续递增。服务与维护工具分别持锁时，另一方均报告占用；Windows 拒绝第二个串口句柄。服务正常退出后，维护工具重新取得设备独占。在线快照、USB 变化和双向互斥证据分别存于本机 `artifacts/m3-service-online.json`、`artifacts/m3-service-usb.jsonl` 和 `artifacts/m3-service-lock.json`。部署和回退验收见[固件实现状态](../../../firmware/docs/impl/README.md#部署与正常启动)。
+
 ## 模拟设备准备
 
 [RuntimeSimulatedDevice](<../../src/infrastructure/runtime/runtime-simulated-device.ts>)建立独立模拟传输和 AT1 通信，按 500 ms 维持 PING，并通过设备命令登记事实与更新投影。启动检查 UV、平台、泵和 RACK 能力与参考。[双板准备](<../../src/infrastructure/runtime/runtime-board-preparation.ts>)确认两板已停，经 RECOVER 返回 UNARMED，依次确认 B1、B2 的 ENABLE，再由设备会话建立运动许可。模拟准备随后确认 RACK 停止和液路初始状态。[参考与液路准备](<../../src/infrastructure/runtime/runtime-liquid-preparation.ts>)负责参考声明、阀状态核对和模拟液路重置。

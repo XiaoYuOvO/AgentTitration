@@ -87,13 +87,22 @@ export const RequestRecordSchema = Type.Object({ purpose: Purpose, request_id: U
   status: Type.Union(([RequestStatus.Accepted, RequestStatus.Running, RequestStatus.Succeeded, RequestStatus.Failed, RequestStatus.Unknown] as const).map((value) => Type.Literal(value))),
   task_id: Type.Union([Uuid, Type.Null()]), result: Type.Ref(JsonValueSchema), error: Type.Union([ApiErrorSchema, Type.Null()]),
 }, { additionalProperties: false });
-export const ServiceSnapshotSchema = Type.Object({ schema_version: SchemaVersion, runtime_identity: RuntimeIdentitySchema,
+const serviceFields = { schema_version: SchemaVersion, runtime_identity: RuntimeIdentitySchema,
   startup_status: Type.Enum(StartupStatus), startup_blocked: Type.Optional(Type.Enum(RuntimeStartupBlockReason)),
   storage_status: Type.Union([Type.Literal(StorageStatus.Verified), Type.Literal(StorageStatus.ReadOnly)]), storage_epoch: PositiveInteger,
-  device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
+  hardware_verified: Type.Literal(false),
   capabilities: Type.Object({ plan_preview: Type.Boolean(), task_submit: Type.Boolean(), task_read: Type.Boolean(), request_read: Type.Boolean(),
     supported_actions: Type.Array(Type.Enum(ActionType), { uniqueItems: true }) }, { additionalProperties: false }),
-}, { additionalProperties: false });
+};
+export enum PicoDiagnosticVersion { AtDiag1 = "at-diag.1" }
+export const PicoDiagnosticEvidenceSchema = Type.Object({ communication_generation: Uuid, firmware_version: Type.Literal(PicoDiagnosticVersion.AtDiag1),
+  last_request_id: PositiveInteger, observed_at: Timestamp }, { additionalProperties: false });
+export type PicoDiagnosticEvidence = Static<typeof PicoDiagnosticEvidenceSchema>;
+export const ServiceSnapshotSchema = Type.Union([
+  Type.Object({ ...serviceFields, device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.Simulated) }, { additionalProperties: false }),
+  Type.Object({ ...serviceFields, device_ready: Type.Literal(false), device_mode: Type.Literal(DeviceMode.PicoDiagnostic),
+    pico_diagnostic: Type.Union([PicoDiagnosticEvidenceSchema, Type.Null()]) }, { additionalProperties: false }),
+]);
 export const PlanPreviewViewSchema = PlanAnalysisSchema;
 export type TaskSubmitInput = DeepReadonly<Static<typeof TaskSubmitInputSchema>>;
 export type PlanPreviewInput = DeepReadonly<Static<typeof PlanPreviewInputSchema>>;

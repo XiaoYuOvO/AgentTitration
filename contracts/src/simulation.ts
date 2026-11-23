@@ -1,6 +1,7 @@
 import { ReferenceKind } from "./device-results.js";
 export enum DeviceMode {
   Simulated = "simulated",
+  PicoDiagnostic = "pico_diagnostic",
 }
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";

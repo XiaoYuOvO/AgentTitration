@@ -1,6 +1,6 @@
 # PicoPython 固件实现状态
 
-板端[增量解码器](../../protocol/framing.py)和[通信会话](../../app/session.py)已在 RP2040 Pico、MicroPython 1.24.1 上从 RAM 运行。会话实现 SYNC、PING、CAPS 和 STATE，保持 UNARMED。诊断包已在同一裸板部署并通过复位启动验证。控制板应答、停止反馈、执行量和实板回退仍待验收。
+板端[增量解码器](../../protocol/framing.py)和[通信会话](../../app/session.py)已在 RP2040 Pico、MicroPython 1.24.1 上从 RAM 运行。会话实现 SYNC、PING、CAPS 和 STATE，保持 UNARMED。诊断包已在同一裸板部署并通过复位启动验证。控制板应答、停止反馈与执行量仍待验收。
 
 ## 裸板维护
 
@@ -22,7 +22,9 @@ Windows 维护工具使用 Python 3.10 及以上版本。安装[固定版本依�
 
 COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1。板端文件树回读一致，复位一次后由 main.py 启动。首次 SYNC 报告上一请求编号 0、模式 UNARMED。12 个能力页全部报告未验证。关闭并重新打开主机串口后，SYNC 报告上一请求编号 14，后续查询编号延续至 28。共享服务的 AT1 解码器离线复核了两次查询中的 58 个回复帧。原始报文保存在本机 `artifacts/m3-pico-startup.json` 和 `artifacts/m3-pico-reconnect.json`。
 
-本次实测在复位启动后保留诊断固件。物理拔插和断电恢复、共享服务直接占用真实串口、实板回退及控制板反馈仍待验收。
+共享服务的[裸板诊断宿主](../../../shared-service/docs/impl/runtime-service.md#裸板诊断服务)已在同一板上通过 USB 拔插验证。实板回退后，主机重新读取原始文件树，将 8 个文件共 41,488 字节逐字节与部署前备份比较，全部一致。随后重新部署相同诊断包，再复位一次。首次 SYNC 返回 at-diag.1、UNARMED、上一请求编号 0，12 个能力页均报告未验证。旧入口仅验证文件恢复，本次启动验收针对诊断固件。回读摘要和重新启动报文分别存于本机 `artifacts/m3-service-rollback-readback.json` 和 `artifacts/m3-service-diag-restored.json`。
+
+实板以当前状态版本和配置版本请求 ARM，返回登记确认及 `REJECTED / UNSUPPORTED`。随后 STATE SYSTEM 报告 UNARMED、运动许可关闭、活动槽为空。停止保活后，固件报告 HEARTBEAT_TIMEOUT，后续查询收到 NEED_SYNC。重新同步后，原编号的重复 PING 返回原结果，下一编号的 STATE 成功。原始报文保存于本机 `artifacts/m3-pico-arming-and-timeout.json`。
 
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
