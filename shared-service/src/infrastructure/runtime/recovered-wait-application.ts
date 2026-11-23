@@ -32,6 +32,7 @@ import { RuntimeClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
 import { RuntimeJournalArchives } from "./runtime-journal-archives.js";
 import { RuntimeLayoutCursorCodec } from "./runtime-layout-cursor.js";
+import { RuntimeLabExports } from "./runtime-lab-exports.js";
 import { RuntimeLabCatalog } from "./runtime-lab-catalog.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
@@ -119,6 +120,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
+      lab_exports: new RuntimeLabExports(context.files, writer, context.runtime_identity, config.limits),
       lab_change_limit: config.limits.import_records,
       catalog: () => labCatalog.read(),
       lab_writer: { writable: () => this.journalWritable(), commit: (payload, correlation, authorized) => {

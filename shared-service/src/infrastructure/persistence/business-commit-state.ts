@@ -51,6 +51,7 @@ import { TitrationVisionState } from "./vision-ready-ledger.js";
 import { ReconciliationCaseLedger } from "./reconciliation-case-ledger.js";
 import type { ReconciliationScope } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
+import { LabExportReceiptSchema, type LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { LabCatalogLedger } from "./lab-catalog-ledger.js";
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
@@ -160,6 +161,13 @@ const validStoredEntity = createValidator(SimulationBusinessEntitySchema), valid
 
 export class BusinessCommitState {
   labCatalog = LabCatalogLedger.empty();
+  private labExports = new Map<string, LabExportReceipt>();
+  readLabExport(id: string): LabExportReceipt | undefined { return structuredClone(this.labExports.get(id.toLowerCase())); }
+  registerLabExport(receipt: LabExportReceipt): void {
+    const key = receipt.export_id.toLowerCase();
+    if (this.labExports.has(key)) throw new Error("Duplicate lab export.");
+    this.labExports.set(key, structuredClone(receipt));
+  }
   private prunedTasks = new Map<string, PrunedTaskView>();
   private retiredSettlements = new Set<string>();
   readPrunedTask(id: string) { return this.prunedTasks.get(id) ?? null; }
@@ -208,7 +216,7 @@ export class BusinessCommitState {
     const facts = [...this.facts.values()].filter(f => !ids.has(f.draft.correlation.task_id ?? "") || requiredOperations.has(f.draft.payload.operation_id));
     return { entities, facts, settlements, commits: [...this.commits], retiredSettlements: [...retired],
       prunedTasks: [...this.prunedTasks.values(), ...expired], positionAnchors: [...this.positionAnchors].filter(([id]) => !ids.has(id)),
-      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: [...this.visionProjects], labCatalog: this.labCatalog.checkpoint(),
+      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: [...this.visionProjects], labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
       startup: this.startupLedger.checkpoint(ids), vision: this.visionLedger.checkpoint(ids),
       segments: this.segmentLedger.checkpoint(ids), refills: this.refillLedger.checkpoint(ids), reconciliation: this.reconciliation.checkpoint(ids) };
   }
@@ -230,6 +238,11 @@ export class BusinessCommitState {
     this.retiredSettlements = new Set(saved.retiredSettlements); this.positionAnchors = new Map(saved.positionAnchors);
     this.simulationLiquidGenerations = new Set(saved.simulationLiquidGenerations); this.visionProjects = new Map(saved.visionProjects);
     this.labCatalog = LabCatalogLedger.restore(saved.labCatalog);
+    const validateExport = createValidator(LabExportReceiptSchema);
+    for (const receipt of saved.labExports) {
+      if (!validateExport(receipt).valid) throw new Error("Invalid lab export checkpoint.");
+      this.registerLabExport(receipt);
+    }
     this.startupLedger.restore(saved.startup); this.visionLedger.restore(saved.vision);
     this.segmentLedger.restore(saved.segments); this.refillLedger.restore(saved.refills); this.reconciliation.restore(saved.reconciliation);
   }
@@ -348,6 +361,7 @@ export class BusinessCommitState {
     copy.reconciliation = this.reconciliation.fork();
     copy.visionLedger = this.visionLedger.fork();
     copy.labCatalog = this.labCatalog;
+    copy.labExports = new Map(this.labExports);
     copy.visionProjects = new Map(this.visionProjects);
     copy.segmentLedger = this.segmentLedger.fork();
     copy.refillLedger = this.refillLedger.fork();

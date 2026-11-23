@@ -1,5 +1,5 @@
 import { activeJournalRecords } from "../../shared-service/tests/fixtures/journal-records.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -18,6 +18,7 @@ import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
+import { LabExportDocumentSchema, LabExportReceiptSchema, LabExportRecordSchema } from "../../contracts/src/lab-data-export.js";
 import { LabCommitRecordSchema } from "../../contracts/src/lab-data-commit.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
@@ -63,7 +64,8 @@ async function persisted(runtime: string, task_id?: string) {
     const intents = records.flatMap(record => { const checked = createValidator(SendIntentRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const lab_records = records.flatMap(record => { const checked = createValidator(LabCommitRecordSchema)(record); return checked.valid ? [checked.value] : []; });
-    return { lab_records, task: task_id ? reader.readTask(task_id) : null, device: reader.readDevice(config.value.data.simulation_device_id), reset_records, intents, startup_records,
+    const exports = records.flatMap(record => { const checked = createValidator(LabExportRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    return { exports, lab_records, task: task_id ? reader.readTask(task_id) : null, device: reader.readDevice(config.value.data.simulation_device_id), reset_records, intents, startup_records,
       inventories: snapshot.value.sources.map(source => reader.readInventory(source.source_id)),
       inventory: reader.readInventory(snapshot.value.bindings.uv_pump), water_inventory: reader.readInventory(snapshot.value.bindings.valve_water),
       clean_inventory: reader.readInventory(snapshot.value.bindings.syringe_clean),
@@ -129,6 +131,76 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("现场数据导出支持超过普通消息上限的文件并执行配置的记录上限", async () => {
+    const env = current(), catalogPath = join(env.runtime, "data/catalog.json"), configPath = join(env.runtime, "config/service.json");
+    const catalog = JSON.parse(await readFile(catalogPath, "utf8")), config = JSON.parse(await readFile(configPath, "utf8"));
+    const value = { name: "试剂", cas_number: null, description: "x".repeat(4000) };
+    catalog.drugs = Array.from({ length: 230 }, () => ({ ...value, drug_id: randomUUID(), version: 1 }));
+    config.limits.import_records = 260;
+    await writeFile(catalogPath, JSON.stringify(catalog));
+    await writeFile(configPath, JSON.stringify(config));
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const added = await callMcp(client, McpToolName.EditLabData, { mode: "commit", service_instance_id: run.found.service_instance_id, reason: "补录药品",
+      authorization_source: "测试", changes: Array.from({ length: 30 }, () => ({ section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value })) });
+    expect(envelope(added.body, ApiWriteResponseSchema).data?.status).toBe("succeeded");
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const headers = { Authorization: "Bearer " + credentials.entries.management.token, "content-type": "application/json" };
+    const url = "http://127.0.0.1:" + run.found.port + "/v1/lab-data/exports";
+    const submit = (scope: LabDataSchemaName[]) => fetch(url, { method: "POST", headers,
+      body: JSON.stringify({ scope, format: "json", request_id: randomUUID(), service_instance_id: run.found.service_instance_id }) });
+    expect((await submit([LabDataSchemaName.Drugs, LabDataSchemaName.Layout])).status).toBe(422);
+    const created = await submit([LabDataSchemaName.Drugs]);
+    const receipt = createValidator(LabExportReceiptSchema)(envelope({ value: await created.json() }, ApiWriteResponseSchema).data?.result);
+    if (!receipt.valid) throw new Error("大文件导出回执无效。");
+    expect(receipt.value.byte_length).toBeGreaterThan(1_048_576);
+    const bytes = Buffer.from(await (await fetch(url + "/" + receipt.value.export_id, { headers })).arrayBuffer());
+    expect(bytes.length).toBe(receipt.value.byte_length);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(receipt.value.sha256);
+    expect(JSON.parse(bytes.toString("utf8")).data.drugs).toHaveLength(260);
+    await env.stop(run);
+  }, 60000);
+  it("按范围导出现场 JSON，核对持久化登记、权限及重启后的原件摘要", async () => {
+    const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const headers = { Authorization: "Bearer " + credentials.entries.management.token, "content-type": "application/json" };
+    const endpoint = (port: number) => "http://127.0.0.1:" + port + "/v1/lab-data/exports";
+    const url = endpoint(first.found.port), request = { service_instance_id: first.found.service_instance_id, request_id: randomUUID(), format: "json",
+      scope: [LabDataSchemaName.Layout, LabDataSchemaName.Inventory, LabDataSchemaName.Drugs] };
+    const post = async (input: typeof request) => fetch(url, { method: "POST", headers, body: JSON.stringify(input) });
+    expect((await post({ ...request, scope: [] })).status).toBe(400);
+    const created = await post(request);
+    expect(created.status).toBe(202);
+    const readResult = async (response: Response) => envelope({ value: await response.json() }, ApiWriteResponseSchema).data?.result;
+    const receipt = createValidator(LabExportReceiptSchema)(await readResult(created));
+    if (!receipt.valid) throw new Error("导出回执无效。");
+    const ref = receipt.value, path = "/" + ref.export_id;
+    expect(await readResult(await post({ ...request, scope: request.scope.toReversed() }))).toEqual(ref);
+    expect((await fetch(url + path, { headers: { Authorization: "Bearer " + credentials.entries.vision.token } })).status).toBe(403);
+    expect((await fetch(url + "/" + randomUUID(), { headers })).status).toBe(404);
+    const response = await fetch(url + path, { headers }), original = Buffer.from(await response.arrayBuffer());
+    expect(response.status).toBe(200);
+    expect([original.length, createHash("sha256").update(original).digest("hex")]).toEqual([ref.byte_length, ref.sha256]);
+    const checked = createValidator(LabExportDocumentSchema)(JSON.parse(original.toString("utf8")));
+    if (!checked.valid) throw new Error("导出文档无效。");
+    expect(Object.keys(checked.value.data).sort()).toEqual(["drugs", "inventory", "layout"]);
+    expect(checked.value.data.drugs).toEqual([]);
+    expect(checked.value.data.layout?.layout_id).toBeTruthy();
+    expect(checked.value.data.inventory?.[0]).toMatchObject({ version: 1, knowledge: "unknown", remaining: null });
+    const edit = await callMcp(client, McpToolName.EditLabData, { mode: "commit", service_instance_id: first.found.service_instance_id,
+      reason: "检查导出基线", authorization_source: "测试", changes: [{ section: LabDataSchemaName.Drugs, id: randomUUID(),
+        expected_version: 0, value: { name: "新药品", cas_number: null, description: null } }] });
+    expect(envelope(edit.body, ApiWriteResponseSchema).data?.status).toBe("succeeded");
+    await env.stop(first);
+    expect((await persisted(env.runtime)).exports.map(event => event.payload)).toEqual([ref]);
+    const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), download = endpoint(second.found.port) + path;
+    expect(Buffer.from(await (await fetch(download, { headers })).arrayBuffer())).toEqual(original);
+    const corrupt = Buffer.from(original); corrupt[0] = 32;
+    await writeFile(join(env.runtime, "artifacts/exports", ref.export_id + ".json"), corrupt);
+    expect((await fetch(download, { headers })).status).toBe(503);
+    await env.stop(second);
+  }, 60000);
   it("现场换批复核来源和库存版本，同组新批次及绝对余额经重启可查", async () => {
     const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

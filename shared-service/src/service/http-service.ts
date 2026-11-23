@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
+import { LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
 import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { LabChangesHttpSchema, type LabChangesHttp } from "../../../contracts/src/lab-data-commit.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
@@ -49,13 +50,14 @@ import type { TaskControlView } from "../../../contracts/src/task-control.js";
 const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as const;
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
+const labExportsPath = "/v1/lab-data/exports";
 const labChangesPath = "/v1/lab-data/changes";
 const projectCreatePath = "/v1/vision/projects";
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
 import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
 
 const shutdownPath = `/v1${ServiceShutdownPath}`;
-const writePaths = new Set([labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const writePaths = new Set([labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
@@ -183,6 +185,23 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LabLayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
     });
+  app.post<{ Body: LabExportHttp }>(labExportsPath, { onRequest: guard(Capability.DataEdit), schema: { body: LabExportHttpSchema } },
+    async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const result = await options.application.createLabExport?.({ service_instance_id, request_id, principal: principal(request) }, input);
+      if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "现场数据导出不可用。"));
+      if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+      return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+        request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+    });
+  app.get<{ Params: { export_id: string } }>(labExportsPath + "/:export_id", { onRequest: guard(Capability.DataEdit),
+    schema: { params: Type.Object({ export_id: Uuid }, { additionalProperties: false }) } }, async (request, reply) => {
+    const result = await options.application.readLabExport?.(principal(request), request.params.export_id);
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "现场数据导出不可用。"));
+    if (result.status === QueryStatus.Rejected) return sendError(request, reply, result.error);
+    return reply.type("application/json").header("content-disposition", `attachment; filename="${request.params.export_id.toLowerCase()}.json"`)
+      .send(Buffer.from(result.data));
+  });
   app.post<{ Body: LabChangesHttp }>(labChangesPath, { onRequest: guard(Capability.DataEdit), schema: { body: LabChangesHttpSchema } },
     async (request, reply) => {
       const { service_instance_id, request_id, ...input } = request.body;

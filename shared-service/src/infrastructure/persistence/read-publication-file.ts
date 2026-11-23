@@ -63,6 +63,10 @@ export async function readPublicationFile(files: JournalReadPort, path: string, 
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > PUBLICATION_FILE_LIMIT) {
     throw new JournalReadFailure(journalReadError(JournalReadPhase.Accept, JournalReadCode.InvalidReference, "Invalid publication file byte limit."));
   }
+  return readBoundedFile(files, path, limit);
+}
+export async function readBoundedFile(files: JournalReadPort, path: string, limit: number): Promise<Buffer> {
+  if (!Number.isSafeInteger(limit) || limit <= 0) throw new RangeError("Invalid file byte limit.");
   return withPublicationFile(files, path, handle => collect(files, handle, limit));
 }
 export function isFileMissingOnOpen(detail: JournalReadError): boolean {

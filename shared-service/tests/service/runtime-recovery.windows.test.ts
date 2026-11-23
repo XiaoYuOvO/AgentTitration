@@ -3,6 +3,7 @@ import { LocalTaskRunner, LocalTaskRunStatus } from "../../src/application/tasks
 import { buildTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { LabFileFormat } from "../../../contracts/src/lab-data-export.js";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -161,6 +162,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const id = randomUUID(), record = { drug_id: id, version: 1, name: "保留药品", cas_number: null, description: null };
     const base = first.configuration.catalog.layout, layout = { ...base.record, version: base.record.version + 1,
       source_grid: { ...base.record.source_grid, origin: { x: 2, y: 3 } } };
+    const exportReceipt = { schema_version: 1 as const, export_id: randomUUID(), data_identity: { directory_file_id: "22", volume_id: "11" },
+      scope: [LabDataSchemaName.Drugs as const], format: LabFileFormat.Json as const, sha256: "c".repeat(64), byte_length: 234 };
+    expect((await first.writer.recordLabExport({ event_type: JournalEventType.LabDataExported,
+      correlation: { purpose: ClientPurpose.Management, request_id: randomUUID() }, payload: exportReceipt }, () => true)).status).toBe(WriteStatus.Durable);
     const inventories = first.configuration.catalog.inventory, initial = inventories.rows[0]!;
     const counted = { ...initial, version: initial.version + 1, remaining: { numerator: "0", denominator: "1" },
       knowledge: StateCertainty.Known as const, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [randomUUID()] };
@@ -188,6 +193,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const added = await seed(first, now);
     value(await session.close(first.writer.activeHandle()));
     const second = ready(await recoverRuntimeJournal(session, { ...input(), storage_epoch: 3 }));
+    expect(second.writer.readLabExport(exportReceipt.export_id)).toEqual(exportReceipt);
     expect(second.writer.readLabCatalog().checkpoint()).toMatchObject([{ initial_version: 0, change: { record } },
       { initial_version: base.record.version, layout_base_hash: base.hash, change: { record: layout } },
       { initial_version: initial.version, inventory_base_hash: inventories.hash, change: stockChange }]);

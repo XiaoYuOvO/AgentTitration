@@ -2,6 +2,7 @@ import type { Principal, RequestContext } from "../../../contracts/src/runtime.j
 import type { OperationInput, OperationOutput, QueryOperation, QueryResult, SubmitOperation } from "../../../contracts/src/service-requests.js";
 import type { AdmissionResult } from "./admission.js";
 import type { ReconciliationSubmitted, ReconciliationSubmitInput } from "../../../contracts/src/reconciliation-submit.js";
+import type { LabExportInput, LabExportReceipt } from "../../../contracts/src/lab-data-export.js";
 import type { LabChangesInput, LabChangesPreview } from "../../../contracts/src/lab-data-changes.js";
 import type { VisionProjectCreateInput, VisionProjectCreated } from "../../../contracts/src/vision-project-create.js";
 import type { DropwiseResumeInput, TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
@@ -12,6 +13,8 @@ import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shu
 export interface ServiceApplicationPort {
   shutdownService?(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>>;
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;
+  createLabExport?(context: RequestContext, input: LabExportInput): Promise<AdmissionResult<LabExportReceipt>>;
+  readLabExport?(principal: Principal, id: string): Promise<QueryResult<Uint8Array>>;
   commitLabChanges?(context: RequestContext, input: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>>;
   createVisionProject?(context: RequestContext, input: VisionProjectCreateInput): Promise<AdmissionResult<VisionProjectCreated>>;
   reviseTitrationBudget?(context: RequestContext, input: TitrationBudgetManagementInput): Promise<AdmissionResult<TaskControlView>>;

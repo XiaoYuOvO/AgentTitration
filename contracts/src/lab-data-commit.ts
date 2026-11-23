@@ -5,7 +5,7 @@ import { createJournalRecordSchema, JournalEventType } from "./journal-schema.js
 import { LabChangeResultSchema, LabChangesInputSchema, LabChangesPreviewSchema } from "./lab-data-changes.js";
 
 const strict = { additionalProperties: false } as const;
-export enum LabDataWriteOperation { Commit = "lab_data.changes.commit" }
+export enum LabDataWriteOperation { Commit = "lab_data.changes.commit", Export = "lab_data.export" }
 export const LabChangesHttpSchema = Type.Object({ ...LabChangesInputSchema.properties, service_instance_id: Uuid, request_id: Uuid }, strict);
 const correlation = Type.Object({ purpose: Type.Union([Type.Literal(ClientPurpose.Mcp), Type.Literal(ClientPurpose.Management)]), request_id: Uuid }, strict);
 const baseline = { base_hash: Sha256, layout_base_hash: Type.Optional(Sha256), inventory_base_hash: Type.Optional(Sha256) };

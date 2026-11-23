@@ -57,6 +57,8 @@ import { ServiceCatalogQuery, type PublishedLabRecords } from "./service-catalog
 import type { WriteResult } from "../../../contracts/src/journal.js";
 import type { LabCommitDraft } from "../../../contracts/src/lab-data-commit.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
+import { ServiceLabExport, type LabExportStore } from "./service-lab-export.js";
+import type { LabExportInput } from "../../../contracts/src/lab-data-export.js";
 import { ServiceLabChanges } from "./service-lab-changes.js";
 import { LabChangesPreviewQuery } from "./service-lab-changes-preview.js";
 import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
@@ -109,6 +111,7 @@ export type ServiceApplicationOptions = Readonly<{
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
   lab_writer?: Readonly<{ writable: () => boolean;
     commit: (payload: Omit<LabCommitDraft["payload"], "base_hash">, correlation: LabCommitDraft["correlation"], authorized: () => boolean) => Promise<WriteResult> }>;
+  lab_exports?: LabExportStore;
   lab_change_limit?: number;
   catalog?: () => PublishedLabRecords;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
@@ -327,6 +330,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly background = new Set<Promise<void>>();
   private readonly queries: Queries;
   private readonly titrationManagement: ServiceTitrationManagement;
+  private readonly labExport: ServiceLabExport;
   private readonly labChanges: ServiceLabChanges;
   private readonly visionProjectCreation: ServiceVisionProjectCreation;
   private readonly reconciliationSubmission: ServiceReconciliationSubmission;
@@ -364,6 +368,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       commitFromCurrent: build => this.serial.run(() => this.options.store.commit(build())),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
+    this.labExport = new ServiceLabExport(this.options, this.serial);
     this.labChanges = new ServiceLabChanges(this.options, this.serial);
     this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
     this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial, resolved => {
@@ -408,6 +413,8 @@ export class ServiceApplication implements ServiceApplicationPort {
     return this.reconciliationSubmission.execute(context, input);
   }
 
+  createLabExport(context: RequestContext, input: LabExportInput) { return this.labExport.create(context, input); }
+  readLabExport(principal: Principal, id: string) { return this.labExport.read(principal, id); }
   commitLabChanges(context: RequestContext, input: LabChangesInput) { return this.labChanges.commit(context, input); }
   createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {
     return this.visionProjectCreation.execute(context, input);
