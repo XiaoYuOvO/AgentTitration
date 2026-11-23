@@ -1,11 +1,11 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { LabWorkbookAuditSchema, LabWorkbookRequestSchema, type LabWorkbookAudit } from "../../../contracts/src/lab-data-import.js";
+import { workbookMedia, LabWorkbookAuditSchema, LabWorkbookRequestSchema, type LabWorkbookAudit } from "../../../contracts/src/lab-data-import.js";
 import { ApiErrorCode, type ApiError, type Principal } from "../../../contracts/src/runtime.js";
 import { QueryStatus } from "../../../contracts/src/service-requests.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { NormalizedWorkbook, ServiceApplicationPort } from "../ports/requests.js";
 
-export const workbookMedia = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 const validatePreview = createValidator(LabWorkbookAuditSchema), validateCommit = createValidator(LabWorkbookRequestSchema);
 type Context = { audit: LabWorkbookAudit; request?: { service_instance_id: string; request_id: string }; locate?: NormalizedWorkbook["locate"] };
 type Respond = (request: FastifyRequest, reply: FastifyReply, error: ApiError) => FastifyReply;

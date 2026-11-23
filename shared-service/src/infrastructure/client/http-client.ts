@@ -10,6 +10,7 @@ export enum ClientResultKind {
   Response = "response",
   Failure = "failure",
 }
+import { workbookMedia } from "../../../../contracts/src/lab-data-import.js";
 import { createHash } from "node:crypto";
 import type { LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { request as httpRequest } from "node:http";
@@ -80,7 +81,7 @@ type RequestOptions<S extends ResponseSchema> = Readonly<{
   timeout_ms: number;
 }> & (
   | { method: HttpMethod.Get; body?: never; request_id?: never }
-  | { method: HttpMethod.Post; body: JsonObject; request_id?: string; import_bytes?: number }
+  | { method: HttpMethod.Post; body: JsonObject; request_id?: string; import_bytes?: number; workbook?: Buffer | undefined }
 );
 
 export class TransportFailure extends Error {
@@ -90,12 +91,26 @@ export class TransportFailure extends Error {
 }
 
 function transferLimits<R extends ResponseSchema>(options: RequestOptions<R>, ordinary: number) {
-  const bytes = options.method === HttpMethod.Post ? options.import_bytes : undefined;
-  if (bytes === undefined) return { input: ordinary, output: ordinary };
+  const defaults = { input: ordinary, output: ordinary };
+  if (options.method === HttpMethod.Get) return defaults;
+  const bytes = options.import_bytes;
+  if (bytes === undefined) {
+    if (options.workbook) throw new RangeError("工作簿请求须指定导入上限。");
+    return defaults;
+  }
   if (!Number.isSafeInteger(bytes) || bytes < 1 || !(options.path === "/lab-data/imports" || options.path === "/lab-data/imports/preview")) {
     throw new RangeError("导入上限或路径无效。");
   }
   return { input: bytes, output: options.path === "/lab-data/imports/preview" ? Math.max(ordinary, bytes) : ordinary };
+}
+
+type Payload = { bytes: string | Buffer; headers: Record<string, string> };
+
+function requestPayload<R extends ResponseSchema>(options: RequestOptions<R>, instance: string): Payload | undefined {
+  if (options.method === HttpMethod.Get) return;
+  const metadata = JSON.stringify(options.request_id === undefined ? options.body : { ...options.body, request_id: options.request_id, service_instance_id: instance });
+  if (options.workbook) return { bytes: options.workbook, headers: { "content-type": workbookMedia, "x-at-import": Buffer.from(metadata).toString("base64url") } };
+  return { bytes: metadata, headers: { "content-type": "application/json" } };
 }
 
 function requireClosed(schema: TObject): void {
@@ -151,9 +166,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     const limits = transferLimits(options, this.maxBytes);
     const url = this.url(options.path);
     const validateResponse = createValidator(options.response_schema);
-    const body = options.method === HttpMethod.Get ? undefined : JSON.stringify(requestId === null ? options.body : {
-      ...options.body, request_id: requestId, service_instance_id: this.options.discovery.service_instance_id,
-    });
+    const body = requestPayload(options, this.options.discovery.service_instance_id);
     const correlation: Correlation = {
       purpose: this.options.credential.purpose,
       session_id: this.options.session_id,
@@ -168,7 +181,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     });
     const execute = async (): Promise<ClientResult<Static<R>>> => {
       try {
-        if (body !== undefined && Buffer.byteLength(body) > limits.input) return failure(ClientFailureCode.RequestTooLarge);
+        if (body !== undefined && Buffer.byteLength(body.bytes) > limits.input) return failure(ClientFailureCode.RequestTooLarge);
         await this.verifyEndpoint(controller.signal);
         const original = this.options.discovery;
         controller.signal.throwIfAborted();
@@ -247,7 +260,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     return url;
   }
 
-  private exchange(url: URL, method: string, body: string | undefined, signal: AbortSignal, onSend?: () => void, maxBytes = this.maxBytes): Promise<{ status: number; value: unknown }> {
+  private exchange(url: URL, method: string, body: Payload | undefined, signal: AbortSignal, onSend?: () => void, maxBytes = this.maxBytes): Promise<{ status: number; value: unknown }> {
     signal.throwIfAborted();
     return new Promise((resolve, reject) => {
       const request = httpRequest(url, {
@@ -256,7 +269,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
           authorization: `Bearer ${this.options.credential.token}`,
           "X-AT-Session-Id": this.options.session_id,
           accept: "application/json",
-          ...(body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(body) }),
+          ...(body === undefined ? {} : { ...body.headers, "content-length": Buffer.byteLength(body.bytes) }),
         },
       }, (response) => {
         const chunks: Buffer[] = [];
@@ -282,7 +295,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
       });
       request.on("error", () => reject(new TransportFailure(ClientFailureCode.TransportError)));
       onSend?.();
-      request.end(body);
+      request.end(body?.bytes);
     });
   }
 }

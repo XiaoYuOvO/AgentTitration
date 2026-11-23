@@ -326,16 +326,34 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     inventory.getCell("F2").value = "count"; inventory.getCell("G2").value = 1; inventory.getCell("H2").value = "盘点读数";
     const preview = await post();
     expect(preview.status).toBe(200);
-    const changes = envelope({ value: preview.body }, LabImportPreviewResponseSchema).data!.changes;
+    const { changes, paths } = envelope({ value: preview.body }, LabImportPreviewResponseSchema).data!;
     expect(changes).toHaveLength(3);
     const added = changes.find(c => c.section === LabDataSchemaName.Drugs)!;
     expect(added).toMatchObject({ expected_version: 0, record: { name: "新增药品", cas_number: "0001" } });
-    const key = randomUUID(), saved = await post(key);
+    await book.xlsx.writeFile(output_path);
+    const importFile = { input_path: output_path, format: "xlsx", ...audit };
+    const mcp = await callMcp(client, McpToolName.ImportLabData, importFile);
+    expect(mcp.result.isError).toBe(false);
+    const mcpPreview = envelope(mcp.body, LabImportPreviewResponseSchema).data!;
+    expect(mcpPreview.paths).toEqual(paths);
+    expect(mcpPreview.changes).toMatchObject(changes.map(change => change.section === LabDataSchemaName.Inventory
+      ? { ...change, record: { ...change.record, evidence_ids: [expect.any(String)] } } : change));
+    const key = randomUUID();
+    const cli = await env.runCli(["data", "import", "--format", "xlsx", "--input", output_path, "--reason", audit.reason,
+      "--authorization-source", audit.authorization_source, "--mode", "commit", "--request-id", key, "--service-instance-id", service_instance_id]);
+    expect(cli.code).toBe(0);
+    const saved = await post(key);
+    expect(JSON.parse(cli.text).value).toEqual(saved.body);
     expect(saved).toMatchObject({ status: 202, body: { data: { status: "succeeded", result: { changed_count: 3 } } } });
     book.creator = "另存工作簿";
     expect(await post(key)).toEqual(saved);
     const found = envelope((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: added.id })).body, CatalogResponseSchema);
     expect(found.data?.items).toMatchObject([{ version: 1, name: "新增药品" }]);
+    drugs.getCell("E2").value = { formula: "1+1" };
+    await book.xlsx.writeFile(output_path);
+    const rejected = await callMcp(client, McpToolName.ImportLabData, { ...importFile, service_instance_id, mode: "commit" });
+    expect(rejected.result.isError).toBe(true);
+    expect(rejected.body).toMatchObject({ value: { request_registered: false, error: { details: { sheet: "drugs", row: 2, column: "E" } } } });
     await env.stop(run);
   }, 60000);
   it("管理端与 MCP 导出 XLSX 并绑定独立 JSON 基线，重启后按登记校验下载", async () => {

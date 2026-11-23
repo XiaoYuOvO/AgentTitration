@@ -19,7 +19,8 @@ export const LabImportHttpSchema = Type.Union([
 ]);
 export enum LabEditMode { Preview = "preview", Commit = "commit" }
 export const LabImportLimitsSchema = Type.Object({ import_bytes: PositiveInteger }, strict);
-const file = { ...common, input_path: Type.String({ minLength: 1 }) };
+export const workbookMedia = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const file = { ...common, format: Type.Enum(LabFileFormat), input_path: Type.String({ minLength: 1 }) };
 const previewFile = Type.Object({ ...file, mode: Type.Optional(Type.Literal(LabEditMode.Preview)) }, strict);
 const commitFile = Type.Object({ ...file, mode: Type.Literal(LabEditMode.Commit), service_instance_id: Uuid, request_id: Type.Optional(Uuid) }, strict);
 export const LabImportFileSchema = Object.assign(Type.Union([previewFile, commitFile], { ...strict, properties: { ...file,

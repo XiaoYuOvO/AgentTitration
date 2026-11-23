@@ -256,7 +256,7 @@ class LabEditCommitHandler extends McpModeHandler<CommitEdit> {
 }
 class ImportLabDataTool extends ToolHandler<typeof LabImportFileSchema> {
   readonly name = McpToolName.ImportLabData;
-  readonly description = "从本地 JSON 文件预览现场数据修改，明确授权后向指定服务实例提交。";
+  readonly description = "从本地 JSON 或 XLSX 文件预览现场数据修改，明确授权后向指定服务实例提交。";
   constructor(connect: Connect) { super(LabImportFileSchema, connect); }
   override async execute(input: Static<typeof LabImportFileSchema>, signal: AbortSignal) {
     const result = await importLabFile(await this.connect(), input, signal);
