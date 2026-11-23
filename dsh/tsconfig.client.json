@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"], "jsx": "react-jsx", "declaration": true,
+    "types": ["react"], "rootDir": "..", "outDir": "../artifacts/client",
+    "paths": { "agent-titration/panel-types": ["../dist/dsh/src/remote/types.d.ts"] }
+  },
+  "include": ["src/client/**/*.ts", "src/client/**/*.tsx"],
+  "exclude": ["../node_modules", "../dist"]
+}

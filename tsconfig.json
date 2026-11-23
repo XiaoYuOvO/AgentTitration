@@ -27,5 +27,5 @@
     "tests/**/*.ts",
     "vitest.config.ts"
   ],
-  "exclude": ["node_modules", "dist", ".agent-worktrees"]
+  "exclude": ["node_modules", "dist", ".agent-worktrees", "dsh/src/client"]
 }

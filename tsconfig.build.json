@@ -11,5 +11,5 @@
     "dsh/src/**/*.ts",
     "dsh/bundle/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist", ".agent-worktrees", "**/*.test.ts"]
+  "exclude": ["node_modules", "dist", ".agent-worktrees", "dsh/src/client", "**/*.test.ts"]
 }

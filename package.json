@@ -24,12 +24,16 @@
     "shared-service/docs/spec/titration-budget-and-resume.md"
   ],
   "icon": "./icon.svg",
-  "dsh": { "bundle": { "patch": ["./dsh/cordis.patch.yml", "./dsh/presets/agent-titration.yml"] } },
+  "dsh": {
+    "bundle": { "patch": ["./dsh/cordis.patch.yml", "./dsh/presets/agent-titration.yml"] },
+    "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-api-gateway", "@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-sidebar"] }
+  },
   "exports": {
     ".": {
       "types": "./dist/dsh/bundle/index.d.ts",
       "default": "./dist/dsh/bundle/index.js"
     },
+    "./client": { "types": "./dist/dsh/src/client/index.d.ts", "default": "./dist/dsh/client.js" },
     "./typert": { "types": "./lib/typert.host.d.ts", "default": "./lib/typert.host.js" },
     "./remote": { "types": "./lib/typert.remote-client.d.ts", "default": "./lib/typert.remote-client.js" },
     "./panel-types": { "types": "./dist/dsh/src/remote/types.d.ts", "default": "./dist/dsh/src/remote/types.js" },
@@ -62,13 +66,14 @@
   },
   "bundleDependencies": true,
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm run build:remote && tsc -p dsh/tsconfig.client.json --noEmit",
     "generate": "npm run build && node scripts/generate.mjs",
     "lint": "node scripts/lint.mjs && node scripts/lint-complexity.mjs",
     "test": "vitest run",
     "test:lint": "node --test tooling/lint/complexity.test.mjs",
     "test:package": "node scripts/test-package.mjs",
-    "build": "tsc -p tsconfig.build.json && node scripts/build-remote.mjs"
+    "build:remote": "tsc -p tsconfig.build.json && node scripts/build-remote.mjs",
+    "build": "npm run build:remote && tsc -p dsh/tsconfig.client.json && node scripts/build-client.mjs"
   },
   "dependencies": {
     "@fastify/websocket": "^11.2.0",
@@ -84,13 +89,17 @@
     "zod": "4.6.7",
     "serialport": "13.0.0"
   },
-  "peerDependencies": { "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2" },
-  "peerDependenciesMeta": { "@deepseek-ai/dsh-typert-protocol": { "optional": true } },
+  "peerDependencies": { "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2", "react": "^18.2.0" },
+  "peerDependenciesMeta": { "@deepseek-ai/dsh-typert-protocol": { "optional": true }, "react": { "optional": true } },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.0.4",
     "@deepseek-ai/dsh-typert-generator": "0.2.0-rc.2",
     "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2",
     "@types/node": "^24.0.0",
+    "@types/react": "~18.3.1",
+    "react": "18.3.1",
+    "react-test-renderer": "18.3.1",
+    "rolldown": "1.2.14",
     "@types/ws": "^8.18.1",
     "typescript": "7.0.2",
     "vitest": "5.0.5"
