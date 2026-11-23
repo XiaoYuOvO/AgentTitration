@@ -1,18 +1,11 @@
 import { Value } from "@sinclair/typebox/value";
-import type { FormatDefinition } from "ajv";
-import { fullFormats } from "ajv-formats/dist/formats.js";
-import { FormatRegistry } from "@sinclair/typebox";
+import { checkCatalog } from "./catalog-validation.js";
 import { LabExportReceiptSchema, LabFileFormat, type LabExportInput, type LabExportReceipt } from "../../../contracts/src/lab-data-export.js";
 import { LabImportPreviewSchema, LabImportReceiptSchema } from "../../../contracts/src/lab-data-import.js";
-import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import { LabQuerySection } from "../lab-data/inputs.js";
 import type { PanelCommitImport } from "agent-titration/panel-types";
 import type { Translate } from "./locale.js";
 import { confirmedRecord, responseBody, type LabRemote } from "./response.js";
-
-const date = fullFormats.date as FormatDefinition<string>;
-if (typeof date.validate !== "function") throw new Error("缺少批次日期格式校验器。");
-FormatRegistry.Set("date", date.validate);
 
 export type FilePreview = { paths: string[]; changes: number; commit: PanelCommitImport & { request_id: string } };
 export type Download = { blob: Blob; filename: string; receipt: LabExportReceipt };
@@ -31,7 +24,7 @@ export async function previewFile(lab: LabRemote, file: File, reason: string, t:
   const input = { format, reason, content_base64: await readBase64(file), authorization_source: "DSH 面板文件导入" };
   signal.throwIfAborted();
   const body = responseBody(await lab.previewImport(input, signal), t);
-  if (!Value.Check(LabImportPreviewSchema, [JsonValueSchema], body.data)) throw new Error(t("invalid"));
+  if (!checkCatalog(LabImportPreviewSchema, body.data)) throw new Error(t("invalid"));
   return { paths: body.data.paths, changes: body.data.changes.length, commit: { ...input, service_instance_id: body.service_instance_id, request_id: crypto.randomUUID() } };
 }
 

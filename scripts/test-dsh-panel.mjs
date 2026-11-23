@@ -163,11 +163,45 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     }
     await act(() => button("drugs").props.onClick());
     await assert.rejects(fetch(previousUrl));
+    const drug = (await invoke("query", { section: "drugs", limit: 1 })).value.value.data.items[0];
+    const row = view.root.findByType("tbody").findAllByType("tr")[0];
+    await act(() => row.findAllByType("button").find(node => node.children.includes("addBatch")).props.onClick());
+    assert.equal(field("drugId").props.value, drug.drug_id);
+    await changeField("concentration", "101");
+    await act(() => view.root.findByType("select").props.onChange({ target: { value: "percent_mass" } }));
+    await changeField("reason", "登记面板验收批次");
+    assert.equal(button("preview").props.disabled, true);
+    await changeField("concentration", "0");
+    await changeField("preparedOn", "2026-11-23");
+    await submit();
+    assert.ok(button("confirm"));
+    await submit();
+    await act(() => {});
+    const batch = edits.at(-1).input.changes[0];
+    assert.equal(batch.section, "batches");
+    const batchQuery = { section: "batches", id: batch.id };
+    const lookup = async () => (await invoke("query", batchQuery)).value.value.data.items[0];
+    const record = await lookup();
+    assert.equal(record.drug_id, drug.drug_id);
+    assert.deepEqual(record.concentration, { value: 0, unit: "percent_mass" });
+    assert.equal(record.prepared_on, "2026-11-23");
+    await act(() => button(batch.id).props.onClick());
+    await changeField("concentration", "");
+    await changeField("drugId", crypto.randomUUID());
+    await changeField("reason", "调整批次验收");
+    await submit();
+    assert.match(view.root.findByProps({ role: "alert" }).children.join(""), /422/);
+    await changeField("drugId", drug.drug_id);
+    await submit();
+    await submit();
+    const updated = await lookup();
+    assert.equal(updated.concentration, null);
+    assert.equal(updated.version, record.version + 1);
   } finally {
     if (view) await renderer.act(() => view.unmount());
     for (const fiber of fibers.reverse()) await fiber.dispose();
   }
   assert.equal(slots.size, 0);
   assert.equal(ctx.get("remote.labData"), undefined);
-  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留、JSON/XLSX 文件往返和卸载。");
+  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留、JSON/XLSX 文件往返、关联批次创建与修改和卸载。");
 }

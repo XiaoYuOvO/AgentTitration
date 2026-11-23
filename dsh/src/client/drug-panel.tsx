@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PanelProps } from "./response.js";
-import type { DrugPage } from "./drugs.js";
-import { readDrugs } from "./drugs.js";
+import { readDrugs, type DrugPage, type BatchPage } from "./catalog-pages.js";
+import { CatalogList, type Baseline } from "./catalog-list.js";
+import { BatchDirectory, blankBatch } from "./batch-directory.js";
 import { FilesPanel } from "./files-panel.js";
-import { DrugEditor, type DrugBaseline } from "./drug-editor.js";
+import { DrugEditor } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
 
-enum LoadState { Loading = "loading", Ready = "ready", Error = "error" }
-type Result = { state: LoadState.Loading } | { state: LoadState.Ready; page: DrugPage; instance: string } | { state: LoadState.Error; message: string };
+enum View { Drugs = "drugs", Batches = "batches", Files = "files" }
+type Drug = DrugPage["items"][number];
 
 const styles = `
 .at-lab-panel{color:var(--dsw-alias-label-primary,inherit);font:inherit;overflow:auto;height:100%;box-sizing:border-box;padding:clamp(1rem,4vw,3rem)}
@@ -20,48 +21,29 @@ const styles = `
 .at-lab-panel th{font-weight:600}.at-lab-panel nav{justify-content:flex-end}.at-lab-panel label{display:flex;align-items:center;gap:.5rem}
 `;
 
-function DrugRows({ page, filter, edit, t }: { page: DrugPage; filter: string; edit(row: DrugPage["items"][number]): void; t: Translate }) {
+function DrugRows({ page, filter, edit, addBatch, t }: { page: DrugPage; filter: string; edit(row: Drug): void; addBatch(id: string): void; t: Translate }) {
   const term = filter.trim().toLocaleLowerCase();
   const rows = page.items.filter(row => [row.name, row.cas_number, row.description].some(text => text?.toLocaleLowerCase().includes(term)));
   if (!rows.length) return <p role="status">{t(page.items.length ? "noMatch" : "empty")}</p>;
-  return <table aria-label={t("drugs")}><thead><tr>{(["name", "cas", "description", "version"] as const).map(key =>
+  return <table aria-label={t("drugs")}><thead><tr>{(["name", "cas", "description", "version", "batches"] as const).map(key =>
     <th key={key} scope="col">{t(key)}</th>)}</tr></thead><tbody>{rows.map(row =>
-    <tr key={row.drug_id}><td><button type="button" onClick={() => edit(row)}>{row.name}</button></td><td>{row.cas_number ?? "—"}</td><td>{row.description ?? "—"}</td><td>{row.version}</td></tr>)}</tbody></table>;
+    <tr key={row.drug_id}><td><button type="button" onClick={() => edit(row)}>{row.name}</button></td><td>{row.cas_number ?? "—"}</td><td>{row.description ?? "—"}</td><td>{row.version}</td><td><button type="button" aria-label={[t("addBatch"), row.name].join(" · ")} onClick={() => addBatch(row.drug_id)}>{t("addBatch")}</button></td></tr>)}</tbody></table>;
 }
 
 export function DrugPanel({ lab, t }: PanelProps) {
-  const [cursors, setCursors] = useState<string[]>([]);
-  const [reload, setReload] = useState(0);
-  const [filter, setFilter] = useState("");
-  const [result, setResult] = useState<Result>({ state: LoadState.Loading });
-  const [files, setFiles] = useState(false);
-  const [editor, setEditor] = useState<DrugBaseline>();
-  const cursor = cursors.at(-1);
-  useEffect(() => {
-    let current = true;
-    setResult({ state: LoadState.Loading });
-    readDrugs(lab, cursor, t).then(data => { if (current) setResult({ state: LoadState.Ready, ...data }); },
-      error => { if (current) setResult({ state: LoadState.Error, message: error instanceof Error ? error.message : t("unavailable") }); });
-    return () => { current = false; };
-  }, [lab, cursor, reload, t]);
-  function refresh() {
-    setCursors([]);
-    setFilter("");
-    setReload(n => n + 1);
-  }
-  if (files) return <section className="at-lab-panel"><style>{styles}</style><FilesPanel lab={lab} t={t} back={() => { setFiles(false); refresh(); }}/></section>;
-  if (editor) return <section className="at-lab-panel"><style>{styles}</style><DrugEditor baseline={editor} lab={lab} t={t}
-    close={() => setEditor(undefined)} saved={() => { setEditor(undefined); refresh(); }}/></section>;
-  const next = result.state === LoadState.Ready && result.page.next_cursor;
-  return <section className="at-lab-panel"><style>{styles}</style>
-    <header><h1>{t("drugs")}</h1><button type="button" onClick={() => setFiles(true)}>{t("files")}</button>{result.state === LoadState.Ready &&
-      <button type="button" onClick={() => setEditor({ instance: result.instance, record: { drug_id: crypto.randomUUID(),
-        version: 0, name: "", cas_number: null, description: null } })}>{t("add")}</button>}<button type="button" onClick={refresh}>{t("refresh")}</button></header>
-    <label>{t("filter")}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>
-    {result.state === LoadState.Loading && <p role="status">{t("loading")}</p>}
-    {result.state === LoadState.Error && <div role="alert"><p>{result.message}</p><button type="button" onClick={() => setReload(n => n + 1)}>{t("retry")}</button></div>}
-    {result.state === LoadState.Ready && <DrugRows page={result.page} filter={filter} t={t} edit={record => setEditor({ record, instance: result.instance })}/>}
-    <nav aria-label={t("drugs")}><button type="button" disabled={!cursors.length} onClick={() => { setFilter(""); setCursors(values => values.slice(0, -1)); }}>{t("previous")}</button>
-      <button type="button" disabled={!next} onClick={() => { if (next) { setFilter(""); setCursors(values => [...values, next]); } }}>{t("next")}</button></nav>
-  </section>;
+  const [view, setView] = useState(View.Drugs);
+  const [batch, setBatch] = useState<Baseline<BatchPage["items"][number]>>();
+  function navigate(next: View) { setBatch(undefined); setView(next); }
+  const navigation = Object.values(View).filter(next => next !== view).map(next =>
+    <button type="button" key={next} onClick={() => navigate(next)}>{t(next)}</button>);
+  const pages = {
+    [View.Drugs]: () => <CatalogList lab={lab} t={t} load={readDrugs} title={t("drugs")} addLabel={t("add")} navigation={navigation}
+      create={(): Drug => ({ drug_id: crypto.randomUUID(), version: 0, name: "", cas_number: null, description: null })}
+      rows={(page, filter, instance, edit) => <DrugRows page={page} filter={filter} edit={edit} t={t}
+        addBatch={id => { setBatch({ record: blankBatch(id), instance }); setView(View.Batches); }}/>}
+      editor={(baseline, close, saved) => <DrugEditor baseline={baseline} lab={lab} t={t} close={close} saved={saved}/>}/>,
+    [View.Batches]: () => <BatchDirectory lab={lab} t={t} initial={batch} navigation={navigation}/>,
+    [View.Files]: () => <FilesPanel lab={lab} t={t} back={() => navigate(View.Drugs)}/>,
+  };
+  return <section className="at-lab-panel"><style>{styles}</style>{pages[view]()}</section>;
 }
