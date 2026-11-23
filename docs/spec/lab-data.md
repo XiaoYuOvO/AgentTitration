@@ -226,6 +226,12 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 服务在提交时重新读取当前目录，依照预览规则比较字段，并复核库存、布局、版本及权限。字段冲突的错误包括文件路径，整组保持原状态。全部通过后按[现场目录提交](../../shared-service/docs/spec/persistence-and-recovery.md#现场目录提交)保存变化。成功回执包含 export_id（无基线时为 null）和 changed_count，按实际发布的实体行计数。原样导入登记成功回执，changed_count 为零。
 
+## 管理端与 MCP 导入文件
+
+管理 CLI 使用 `data import --input <文件> --format json --reason <原因> --authorization-source <授权来源>`。MCP 使用 import_lab_data，参数为 input_path、format、reason、authorization_source。两者默认预览；提交使用 mode=commit（CLI 为 `--mode commit`），并提供 service_instance_id，可指定 request_id。预览或冲突返回字段路径，提交返回请求标识及实际变更数。
+
+输入可以是编辑后的导出 JSON，或只由 document 和 changes 组成的对象，两者至少提供一项。授权和提交模式由调用参数指定。客户端先从已认证实例的 `GET /v1/lab-data/imports/limits` 取得 import_bytes，再按该上限读取本地文件和发送结构化请求。预览响应按普通消息上限与 import_bytes 的较大值接收。文件读取、解析和内容校验失败时给出本地错误，保留输入文件。
+
 ## 数据查询与写入接口
 
 | 路由 | 行为 |

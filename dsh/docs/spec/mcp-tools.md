@@ -18,6 +18,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
 | query_lab_layout | 分页读取当前或指定任务固定的布局 | GET /layout |
 | edit_lab_data | 预览或提交药品、批次、来源、现场布局以及现场库存盘点、补充和换批 | POST /lab-data/changes/preview、POST /lab-data/changes |
+| import_lab_data | 预览或提交现场 JSON 文件 | GET /lab-data/imports/limits、POST /lab-data/imports/preview、POST /lab-data/imports |
 | export_lab_data | 按范围导出现场 JSON 并核对文件摘要 | POST /lab-data/exports、GET /lab-data/exports/:export_id |
 | query_lab_data | drugs、batches、sources 查询[来源目录](../../../docs/spec/lab-data.md#来源目录查询)，inventory 查询[现场库存](../../../docs/spec/lab-data.md#来源库存查询)，layout 查询[现场布局](../../../docs/spec/lab-data.md#现场布局查询)，schemas 读取字段契约，vision_projects 与 vision_models 查询视觉项目和模型 | GET /lab-data/{section}、GET /lab-data/schema、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
 | save_vision_project | `preview` 模式校验项目配置，`create` 模式创建版本 1 | POST /vision/projects/preview、POST /vision/projects |
@@ -166,7 +167,7 @@ submit_device_reconciliation 需要 reconciliation_id、service_instance_id、ex
 
 edit_lab_data 接收 mode=preview 或 commit，默认 preview，以及 changes、reason、authorization_source。commit 需公共写请求字段和受影响实体的预期版本。库存使用 replenish、count、replace_batch 操作，语义见[数据契约](<../../../docs/spec/lab-data.md>)。
 
-import_lab_data 接收 input_path、format=json 或 xlsx、mode=preview 或 commit，默认 preview。Host 按调用者文件权限读取输入，再调用同一导入服务。commit 使用公共写字段、编辑基线及授权说明。字段冲突整次返回，不替换版本重投。
+import_lab_data 使用调用进程的文件权限读取 input_path。stdio 接受 JSON，默认预览；提交需提供服务实例、原因与授权来源，重试沿用请求 ID。字段冲突返回文件路径。XLSX 沿用相同的预览和提交规则。[文件输入与上限](../../../docs/spec/lab-data.md#管理端与-mcp-导入文件)
 
 export_lab_data 接收 format、scope、output_path 和 service_instance_id，可带 request_id。stdio 入口按调用进程的文件权限保存导出。结果返回实际路径及包含格式、范围、版本和摘要的创建回执。文件冲突或下载失败返回已取得的回执及文件错误。[客户端保存规则](../../../docs/spec/lab-data.md#json-导出与基线)
 
