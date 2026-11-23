@@ -32,7 +32,7 @@ record_hash 对去掉该字段后的完整记录采用 RFC 8785 规范 JSON 编�
 
 ## 实验数据导出基线
 
-服务以新文件方式将 JSON 导出写入 `artifacts/exports/<export_id>.json`，同步并核对原件后追加 lab_data_exported。权威记录保存文件摘要及[导出元数据](../../../docs/spec/lab-data.md#json-导出与基线)。服务只接受已登记的导出身份读取文件。重启从日志恢复登记，历史清理基线保留登记元数据。目录和库存提交与导出各自使用独立记录。
+服务在 `artifacts/exports/` 以 export_id 命名文件。JSON 导出的 `.json` 原件兼作编辑基线；XLSX 导出将 `.xlsx` 工作簿与 `.json` 基线作为同组文件保存。所有文件同步并核对长度与摘要后，追加一条 lab_data_exported 登记。下载按回执校验工作簿或 JSON 原件，导入按登记的基线摘要读取 JSON。文件元数据见[JSON 导出](../../../docs/spec/lab-data.md#json-导出与基线)与[XLSX 导出](../../../docs/spec/lab-data.md#xlsx-导出与基线)。服务只接受已登记的导出身份读取文件。重启从日志恢复登记，历史清理基线保留登记元数据。目录和库存提交与导出各自使用独立记录。
 
 ## 现场目录提交
 

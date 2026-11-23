@@ -127,7 +127,7 @@ fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump
 
 ## XLSX 工作表
 
-首版固定工作表为 meta、drugs、batches、sources、inventory、targets、camera_positions、waste_positions、bindings。meta 保存格式版本、运行目录数据身份、导出范围和编辑基线。所有实体表保留 ID 与版本列。
+工作簿固定包含 meta、drugs、batches、sources、inventory、targets、camera_positions、waste_positions、bindings 九张表。首行使用契约字段名，范围外的表只保留表头。meta 采用 key、value 两列，保存 schema_version、export_id、volume_id、directory_file_id 和 scope（JSON 数组文本）。选中布局时另含 layout_id、layout_version、coordinate_unit 和 source_grid（JSON 对象文本）。目录和库存行保留所属实体的 ID 和版本；布局子表共用 meta 中的布局版本。
 
 | 工作表 | 可编辑业务列 |
 |---|---|
@@ -140,7 +140,7 @@ fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump
 | waste_positions | waste_id、x、y、depth_z |
 | bindings | binding_id、source_id |
 
-inventory 的当前量、预留、已知性为只读列。默认 action=keep；用户显式填写库存操作才生成库存修改。换批操作另引用本次创建的新批次。未改库存时保留服务在编辑期间产生的扣减。
+inventory 以 source_id、version 定位库存，knowledge、remaining_ml、reserved_ml 为只读列。精确量和依据保存在服务端编辑基线。默认 action=keep，用户填写操作时以 reason 提供现场观察。换批在 new_batch 列引用同组新批次，以 expected_source_version 核对来源版本。未改库存时保留编辑期间发生的扣减。日期、UUID 和只读毫升显示值使用文本单元格，坐标、容量和版本使用数值单元格，active 使用布尔单元格。
 
 来源网格映射属于 layout 元数据，导出为 meta 中的固定结构字段，UI 用表单编辑。来源位置和目标管编号仍需经过布局校验。
 
@@ -211,6 +211,10 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 管理 CLI 使用 `data export --format json --scope drugs,batches --output <文件> --service-instance-id <UUID>`，可带 --request-id。scope 用逗号分隔所需分区。MCP 的 `export_lab_data` 使用分区数组和 output_path。调用方先核对服务实例，再登记导出，下载前重新核对实例和目录身份。两个入口共用下载与保存逻辑。
 
 客户端按回执长度接收原始字节，核对 SHA-256 后在目标目录发布完整文件。首次保存使用调用方指定的新文件名。目标已存在且长度和摘要相同，可复用该文件。目标内容不同时返回本地文件冲突。成功返回实际路径和创建回执；下载或保存失败时返回错误和已取得的回执，可使用原 request_id 再次保存到选定位置。
+
+## XLSX 导出与基线
+
+管理 CLI 和 MCP 在导出入口使用 format=xlsx 和所需分区。服务从同一已发布视图生成[九张工作表](#xlsx-工作表)及规范 JSON 基线。导出回执的 byte_length 与 sha256 对应 XLSX 文件，baseline 的同名字段对应单独保存的 JSON 原件。下载接口按登记格式返回文件名和媒体类型。客户端沿用回执校验和同名文件冲突规则，重试可取回同一文件。
 
 ## JSON 导入预览
 

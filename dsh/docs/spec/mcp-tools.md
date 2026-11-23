@@ -19,7 +19,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | query_lab_layout | 分页读取当前或指定任务固定的布局 | GET /layout |
 | edit_lab_data | 预览或提交药品、批次、来源、现场布局以及现场库存盘点、补充和换批 | POST /lab-data/changes/preview、POST /lab-data/changes |
 | import_lab_data | 预览或提交现场 JSON 文件 | GET /lab-data/imports/limits、POST /lab-data/imports/preview、POST /lab-data/imports |
-| export_lab_data | 按范围导出现场 JSON 并核对文件摘要 | POST /lab-data/exports、GET /lab-data/exports/:export_id |
+| export_lab_data | 按范围导出现场 JSON 或 XLSX 并核对文件摘要 | POST /lab-data/exports、GET /lab-data/exports/:export_id |
 | query_lab_data | drugs、batches、sources 查询[来源目录](../../../docs/spec/lab-data.md#来源目录查询)，inventory 查询[现场库存](../../../docs/spec/lab-data.md#来源库存查询)，layout 查询[现场布局](../../../docs/spec/lab-data.md#现场布局查询)，schemas 读取字段契约，vision_projects 与 vision_models 查询视觉项目和模型 | GET /lab-data/{section}、GET /lab-data/schema、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
 | save_vision_project | `preview` 模式校验项目配置，`create` 模式创建版本 1 | POST /vision/projects/preview、POST /vision/projects |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
