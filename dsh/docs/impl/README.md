@@ -1,6 +1,6 @@
 # DSH 插件实现状态
 
-MCP 通过 stdio 接入正式独立服务。服务按本次会话装配的 `capabilities.supported_actions` 受理计划，依次调度多动作组合。客户端可预览计划、提交任务、查询进度和分页日志。正式 bundle、preset、skill 和面板仍待实现。见[动作受理与调度](<../../../shared-service/docs/impl/action-sequencing.md#受理与能力>)和[MCP 工具契约](<../spec/mcp-tools.md#m1-首批装配>)。
+MCP 通过 stdio 接入正式独立服务。服务按本次会话装配的 `capabilities.supported_actions` 受理计划，依次调度多动作组合。客户端可预览计划、提交任务、查询进度和分页日志。实验操作 skill 从发布包的 `dsh/skills/at-lab/SKILL.md` 读取。DSH 会话装配与面板按[插件交付](<../spec/build-delivery.md>)推进。见[动作受理与调度](<../../../shared-service/docs/impl/action-sequencing.md#受理与能力>)和[MCP 工具契约](<../spec/mcp-tools.md#m1-首批装配>)。
 
 ## MCP 入口
 

@@ -48,7 +48,9 @@ preset agent-titration 装配 MCP 连接与 at-lab 操作 skill。Host 数据桥
 
 DSH MCP 连接使用 Host 的 Node.js 路径，启动前检查 Node.js 24。通用 MCP 客户端显式配置 Node.js 路径、MCP 入口与运行目录。参数使用数组，路径相对安装包解析，不依赖源码目录或当前 shell。
 
-操作 skill 说明计划预览、模拟、真实执行、任务查询和用户处置。工具清单引用[工具契约](<mcp-tools.md>)；预算、库存与故障规则引用对应当前规格。skill 不复制设备编排代码。
+操作 skill 以 `at-lab` 为名称，使用 DSH 文件系统 skill 的 `name`、`description` 元数据。正文说明如何预览计划、核对能力与实例、区分模拟和真实执行、查询已受理任务，以及按暂停原因取得现场声明。工具、预算、库存和故障规则分别引用[工具契约](<mcp-tools.md>)、[预算与恢复](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)、[现场数据](<../../../docs/spec/lab-data.md>)和[人工核对](<../../../docs/spec/reconciliation.md>)。发布包保留这四份参考及 skill 的相对路径。
+
+离线包验收从安装目录读取 skill、校验名称和参考文件，并用已安装的 MCP 入口执行指南中的短等待预览与模拟示例。DSH 会话中的发现和加载随 preset 安装验收。
 
 preset 卸载和 MCP 连接关闭只释放客户端资源。已受理任务继续由共享服务执行，遵守[生命周期约束](<../intent/001-dsh-plugin.md#会话与任务>)。
 
