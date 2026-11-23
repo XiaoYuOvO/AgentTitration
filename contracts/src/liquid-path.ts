@@ -3,6 +3,7 @@ import { StateCertainty } from "./physical-state.js";
 export enum CleanSkipBasisKind {
   SameSource = "same_source",
   WaterCompleted = "water_completed",
+  StandaloneCleanCompleted = "standalone_clean_completed",
 }
 export enum LiquidPathInvalidationReason {
   OperationUnknown = "operation_unknown",
@@ -13,7 +14,7 @@ export enum LiquidPathInvalidationReason {
 }
 import { Type } from "@sinclair/typebox";
 import type { Static, TSchema } from "@sinclair/typebox";
-import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
+import { NonNegativeInteger, PositiveInteger, Sha256, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { ProtocolVersion } from "./device.js";
 import { NonNegativeRationalSchema } from "./inventory.js";
@@ -45,6 +46,10 @@ const fields = {
     Type.Object({
       kind: Type.Literal(CleanSkipBasisKind.WaterCompleted), liquid_path_version: PositiveInteger, evidence_ids: knownEvidence,
       source_id: Type.Null(), batch_id: Type.Null(), action: Type.Literal(ActionType.Water),
+    }, { additionalProperties: false }),
+    Type.Object({
+      kind: Type.Literal(CleanSkipBasisKind.StandaloneCleanCompleted), liquid_path_version: PositiveInteger, evidence_ids: knownEvidence,
+      action: Type.Literal(ActionType.Clean), snapshot_hash: Sha256, cycle_count: PositiveInteger,
     }, { additionalProperties: false }),
     Type.Null(),
   ]),

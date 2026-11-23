@@ -38,8 +38,16 @@ class WaterCompletedRule extends CleanSkipRule<CleanSkipBasisKind.WaterCompleted
     return last?.action === ActionType.Water && basis.evidence_ids.includes(last.event_id);
   }
 }
+class StandaloneCleanCompletedRule extends CleanSkipRule<CleanSkipBasisKind.StandaloneCleanCompleted> {
+  override matches(basis: Bases[CleanSkipBasisKind.StandaloneCleanCompleted], context: SkipContext): boolean {
+    const last = context.path.last_completed_action, snapshot = context.inspection.definition.snapshot;
+    return last?.action === ActionType.Clean && basis.evidence_ids.includes(last.event_id)
+      && basis.snapshot_hash === snapshot.content_hash && basis.cycle_count >= snapshot.actions.pre_clean.cycles;
+  }
+}
 const rules: { readonly [K in CleanSkipBasisKind]: CleanSkipRule<K> } = Object.freeze({
   [CleanSkipBasisKind.SameSource]: new SameSourceRule(), [CleanSkipBasisKind.WaterCompleted]: new WaterCompletedRule(),
+  [CleanSkipBasisKind.StandaloneCleanCompleted]: new StandaloneCleanCompletedRule(),
 });
 function matches<K extends CleanSkipBasisKind>(kind: K, basis: Bases[K], context: SkipContext): boolean { return rules[kind].matches(basis, context); }
 function skipClean(inspection: AddInspectionContext, source: GridSource): boolean {

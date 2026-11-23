@@ -60,6 +60,17 @@ describe("添加检查与前置清洗选择", () => {
     expect(advance(input)).toMatchObject({ stage: AddStage.Source, clean_progress: null, node_index: 1 });
     expect(input.task.value.plan.move_list[0]).toMatchObject({ post_clean_count: 2 }); expect(input).toEqual(before);
   });
+  it("独立清洗仅在事件、版本、固定快照和循环数均匹配时可复用", () => {
+    const input = context(), path = pathOf(input);
+    const basis = { kind: CleanSkipBasisKind.StandaloneCleanCompleted, action: ActionType.Clean, liquid_path_version: path.version,
+      snapshot_hash: input.task.value.snapshot.content_hash, cycle_count: 2, evidence_ids: [eventId] } as const;
+    const clean = { ...path, skip_basis: basis, last_completed_action: { action: ActionType.Clean, action_id: fixtureId(250), event_id: eventId } } as const;
+    expect(advance(withPath(input, clean)).stage).toBe(AddStage.Source);
+    for (const stale of [{ ...clean, skip_basis: null }, { ...clean, version: path.version + 1 }, { ...clean, evidence_ids: [] },
+      { ...clean, last_completed_action: { ...clean.last_completed_action, event_id: fixtureId(251) } },
+      { ...clean, skip_basis: { ...basis, cycle_count: 1 } }, { ...clean, skip_basis: { ...basis, snapshot_hash: "f".repeat(64) } }])
+      expect(advance(withPath(input, stale)).stage).toBe(AddStage.PreClean);
+  });
   it("完整加水依据允许新来源跳过前置清洗", () => {
     const input = context(), path = pathOf(input);
     expect(advance(withPath(input, { ...path, last_completed_action: { action: ActionType.Water, action_id: fixtureId(250), event_id: eventId },

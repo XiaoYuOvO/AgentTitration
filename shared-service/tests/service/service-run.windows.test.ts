@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CredentialsSchema, DiscoverySchema } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
+import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
+import { LocalTaskProgressRecordSchema } from "../../../contracts/src/task-commit.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { Board, DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
@@ -171,7 +173,12 @@ async function state(runtime: string, device_id: string, source_id: string, task
     const dropwise_records = records.flatMap(record => { const checked = createValidator(DropwiseCompletionRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const vision_controls = records.flatMap(record => { const checked = createValidator(TitrationVisionControlRecordSchema)(record); return checked.valid ? [checked.value] : []; });
-    return { device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, inventories: source_ids.map(id => reader.readInventory(id)),
+    const localProgress = createValidator(LocalTaskProgressRecordSchema);
+    const waits = records.flatMap(record => {
+      const checked = localProgress(record), result = checked.valid && checked.value.payload.action_result;
+      return result && result.progress.action === ActionType.Wait && result.progress.completed ? [{ action_id: result.progress.action_id, record_seq: checked.value.record_seq }] : [];
+    });
+    return { waits, device: reader.readDevice(device_id)!, inventory: reader.readInventory(source_id)!, inventories: source_ids.map(id => reader.readInventory(id)),
       task: task_id ? reader.readTask(task_id) : null, reset_records, intents, observations, clean_records, dropwise_records, startup_records, vision_controls };
   } finally {
     expect((await session.value.shutdown()).status).toBe(FileStatus.Ok);
@@ -707,7 +714,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     for (const saved of [first, second]) {
       expect(saved.task?.value).toMatchObject({ status: TaskStatus.Succeeded, budgets: [], progress: { completed: true, cycle_index: 1, cycle_count: 2 } });
       expect(saved.device.value.resources).toMatchObject({ Z: { position: { value: 0 } }, SYRINGE: { position: { value: 0 } }, WATER: { position: { value: 200000 } } });
-      expect(saved.device.value.liquid_path).toMatchObject({ syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, skip_basis: null,
+      expect(saved.device.value.liquid_path).toMatchObject({ syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } }, skip_basis: { kind: CleanSkipBasisKind.StandaloneCleanCompleted, cycle_count: 2 },
         last_completed_action: { action: ActionType.Clean, action_id: saved.task!.value.action_ids[0] } });
       const complete = saved.clean_records.find(record => record.correlation.task_id === saved.task!.entity_id); expect(complete).toBeDefined();
       expect(complete!.payload.action_result.progress).toEqual(saved.task!.value.progress);
@@ -1037,6 +1044,43 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);
     if (cancel) expect(intents.at(-1)?.correlation.operation_id).toBe(active.inflight_unit?.operation_id);
   }, 180000);
+  it("同一会话连续执行双轮计划，仅第二轮首个添加省去前置清洗", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8")));
+    const snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8")));
+    const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
+    if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid simulation setup.");
+    const plan = join(runtime, "two-rounds.json");
+    await writeFile(plan, JSON.stringify({ initial_volumes_ml: { "0": 0 }, move_list: [
+      { action: ActionType.Start }, ...[0, 1].map(x => ({ action: ActionType.Add, source: { x, y: 0, depth_z: 1 }, volume_ml: 1, target_tube: 0 })),
+      { action: ActionType.Wait, seconds: 0.01 }, { action: ActionType.Clean, cycles: 1 }] }));
+    const token = credentials.value.entries.management.token!, running = cli(["service", "run", "--runtime", runtime], true);
+    const found = await discovery(runtime, running); await ready(found, token);
+    const ids: string[] = [];
+    for (let round = 0; round < 2; round++) {
+      const id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+        "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result);
+      ids.push(id);
+      expect(await task(found, token, id, TaskStatus.Succeeded, 30000)).toMatchObject({ action_index: 4, progress: { action: ActionType.Clean, completed: true } });
+    }
+    await stopped(running);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean);
+    for (const [index, id] of ids.entries()) {
+      const completion = saved.clean_records.find(record => record.correlation.task_id === id)!;
+      const [start, first, second, wait, clean] = completion.payload.changes[0].replacement.value.action_ids;
+      expect(saved.waits.find(record => record.action_id === wait)?.record_seq).toBeLessThan(completion.record_seq);
+      if (index === 1) {
+        const startup = saved.intents.filter(record => record.correlation.action_id === start);
+        expect(startup.map(record => record.payload.command)).toEqual([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z]
+          .map(resource => ({ operation: NativeOperation.State, params: { resource } })));
+      }
+      const pumps = saved.intents.filter(record => record.correlation.task_id === id && record.payload.command.operation === NativeOperation.Parallel);
+      expect(pumps.map(record => record.correlation.action_id)).toEqual(index === 0 ? [first, second, clean] : [second, clean]);
+    }
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "66250000", denominator: "1" });
+    expect(saved.inventory.value.reserved.numerator).toBe("0");
+  }, 90000);
+
   it("真实CLI添加完成前后清洗，重启保留药品与清洗累计扣减", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => readFile(join(runtime, path))));
