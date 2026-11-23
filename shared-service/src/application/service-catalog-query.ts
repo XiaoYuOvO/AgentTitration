@@ -1,5 +1,4 @@
-import type { Static } from "@sinclair/typebox";
-import { LabDataSchemaName, type labDataSchemas } from "../../../contracts/src/lab-data.js";
+import { LabDataSchemaName, type LabDataRow } from "../../../contracts/src/lab-data.js";
 import { CatalogQuerySchema } from "../../../contracts/src/lab-catalog-query.js";
 import type { CatalogPage, CatalogQuery, CatalogSection } from "../../../contracts/src/lab-catalog-query.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
@@ -12,7 +11,7 @@ import { ServiceQuery } from "./service-query.js";
 
 import { nominalMlDisplay } from "../domain/numeric.js";
 
-export type PublishedLabRecords = { readonly [S in CatalogSection]: Readonly<{ rows: Static<typeof labDataSchemas[S]>[]; hash: string }> };
+export type PublishedLabRecords = { readonly [S in CatalogSection]: Readonly<{ rows: LabDataRow<S>[]; hash: string }> };
 const validate = createValidator(CatalogQuerySchema);
 const reject = (code: ApiErrorCode, message: string): QueryResult<never> =>
   ({ status: QueryStatus.Rejected, error: { code, message, details: null } });

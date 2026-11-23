@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import type { TSchema } from "@sinclair/typebox";
+import type { Static, TSchema } from "@sinclair/typebox";
 import { PositiveInteger, Uuid } from "./common.js";
 import { NonNegativeRationalSchema } from "./inventory.js";
 import { LayoutSchema } from "./layout.js";
@@ -53,6 +53,8 @@ export const labDataSchemas = Object.freeze({
   [LabDataSchemaName.ReplaceBatch]: Type.Object({ action: Type.Literal(LabDataSchemaName.ReplaceBatch), ...adjustment,
     volume_ml: absoluteVolume, new_batch: Uuid }, strict),
 } satisfies Record<LabDataSchemaName, TSchema>);
+
+export type LabDataRow<S extends LabDataSchemaName> = Static<typeof labDataSchemas[S]>;
 
 export const LabDataSchemaQuerySchema = Type.Object({ name: Type.Enum(LabDataSchemaName) }, strict);
 export const LabDataSchemaViewSchema = Type.Object({ ...LabDataSchemaQuerySchema.properties,
