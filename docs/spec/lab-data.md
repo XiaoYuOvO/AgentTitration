@@ -160,6 +160,12 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 管理 CLI 入口为 `data get --section drugs|batches|sources`，可带 `--id` 或 `--limit`、`--cursor`。MCP 使用 `query_lab_data` 的同名分区及参数。读取内容来自服务启动时通过引用校验的来源目录，包括停用来源和固定液源。当前任务固定的布局仍由布局查询入口提供。
 
+## 来源库存查询
+
+`GET /v1/lab-data/inventory` 按来源 UUID 查询现场库存。参数、响应页结构、用途和错误与来源目录查询相同，分页按库存视图的记录顺序。游标绑定当前现场库存视图的内容。管理 CLI 使用 `data get --section inventory`，MCP 使用 `query_lab_data` 的 inventory 分区。
+
+服务从已校验的现场库存视图读取版本、已知性、余额、预留量、依据和证据。初始化时余额为 null，预留量为精确零。模拟任务的库存扣减只更新模拟实体，现场库存查询继续返回现场视图。现场库存写入生效时，查询应读取同次提交发布的视图。
+
 ## 数据查询与写入接口
 
 | 路由 | 行为 |
