@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { release as osRelease, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -15,12 +16,13 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const run = promisify(execFile);
 const npm = process.env.npm_execpath;
 const parent = resolve(tmpdir());
-if (process.platform !== "win32" || process.arch !== "x64") throw new Error("M1 包验收需要 Windows x64。");
+if (process.platform !== "win32" || process.arch !== "x64") throw new Error("上位机包验收需要 Windows x64。");
 if (!npm || !isAbsolute(npm)) throw new Error("请通过 npm run test:package 运行验收。");
 
-const [hostFlag, sdkManifest, ...extra] = process.argv.slice(2);
-if (hostFlag !== undefined && (hostFlag !== "--dsh-host" || !sdkManifest || !isAbsolute(sdkManifest) || extra.length)) {
-  throw new Error("Host 验收使用 --dsh-host <已安装 DSH 的 package.json 绝对路径>。");
+const [hostFlag, sdkManifest, releaseFlag, ...extra] = process.argv.slice(2);
+const release = releaseFlag === "--release";
+if (hostFlag !== undefined && (hostFlag !== "--dsh-host" || !sdkManifest || !isAbsolute(sdkManifest) || (releaseFlag !== undefined && !release) || extra.length)) {
+  throw new Error("Host 验收使用 --dsh-host <已安装 DSH 的 package.json 绝对路径> [--release]。");
 }
 
 const temp = await mkdtemp(join(parent, "at-package-"));
@@ -28,10 +30,32 @@ const runtime = join(temp, "runtime");
 const installed = join(temp, "node_modules", "agent-titration");
 const options = { cwd: temp, windowsHide: true, timeout: 180000, maxBuffer: 16 * 1024 * 1024 };
 const installedRequire = createRequire(join(temp, "package.json"));
+const buildParent = join(root, "artifacts");
+if (release) await mkdir(buildParent, { recursive: true });
+const source = release ? await mkdtemp(join(buildParent, "release-build-")) : root;
 const entry = name => installedRequire.resolve(`agent-titration/${name}`);
 
+async function buildReleaseSource() {
+  const git = (...args) => run("git", args, { ...options, cwd: root });
+  const commit = (await git("rev-parse", "HEAD")).stdout.trim();
+  const archive = join(temp, "source.tar");
+  await git("archive", "--format=tar", "--output", archive, commit);
+  await run("tar", ["-xf", archive, "-C", source], options);
+  assert.deepEqual(await readFile(join(source, "package-lock.json")), await readFile(join(root, "package-lock.json")));
+  const locked = JSON.parse(await readFile(join(source, "package-lock.json"), "utf8")).packages;
+  const dependencies = join(root, "node_modules");
+  const installedTree = JSON.parse(await readFile(join(dependencies, ".package-lock.json"), "utf8")).packages;
+  for (const [path, pkg] of Object.entries(installedTree)) {
+    assert.equal(pkg.integrity, locked[path]?.integrity, "安装依赖与锁文件不符 " + path);
+    assert.equal(pkg.version, locked[path]?.version, "安装版本与锁文件不符 " + path);
+  }
+  await cp(dependencies, join(source, "node_modules"), { recursive: true });
+  await run(process.execPath, [npm, "run", "generate"], { ...options, cwd: source });
+  return commit;
+}
+
 async function install() {
-  const { stdout } = await run(process.execPath, [npm, "pack", "--json", "--ignore-scripts", "--pack-destination", temp], { ...options, cwd: root });
+  const { stdout } = await run(process.execPath, [npm, "pack", "--json", "--ignore-scripts", "--pack-destination", temp], { ...options, cwd: source });
   const [{ filename, bundled, files }] = JSON.parse(stdout);
   assert.equal(filename, basename(filename));
   for (const dependency of ["serialport", "koffi"]) assert.ok(bundled.includes(dependency));
@@ -43,6 +67,7 @@ async function install() {
   for (const name of ["service", "mcp", "cli", "contracts"]) await access(join(installed, manifest.exports[`./${name}`].types));
   assert.equal(entry("cli"), join(installed, manifest.bin["agent-titration"]));
   assert.equal(entry("mcp"), join(installed, manifest.bin["agent-titration-mcp"]));
+  return filename;
 }
 
 async function verifyNative() {
@@ -113,7 +138,7 @@ async function verifyEntrypoints() {
       error.code === 1 && JSON.parse(error.stdout).code === "occupied");
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry("mcp"), "--runtime", runtime], cwd: temp, stderr: "inherit" }));
     if (sdkManifest) {
-      const test = join(root, "scripts/test-dsh-host.mjs");
+      const test = join(source, "scripts/test-dsh-host.mjs");
       const host = await run(process.execPath, [test, sdkManifest, temp, runtime, service_instance_id], options);
       process.stdout.write(host.stdout);
     }
@@ -138,14 +163,49 @@ async function verifyEntrypoints() {
   }
 }
 
+async function publishRelease(filename, commit) {
+  const manifest = installedRequire("agent-titration/package.json");
+  const sdk = createRequire(sdkManifest);
+  const { DiscoverySchema, SchemaVersion } = await import(pathToFileURL(entry("contracts")));
+  const bytes = await readFile(join(temp, filename));
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const releases = join(root, "artifacts/releases");
+  await mkdir(releases, { recursive: true });
+  const stage = await mkdtemp(join(releases, ".stage-"));
+  const target = join(releases, manifest.name + "-" + commit.slice(0, 12) + "-" + basename(stage).slice(7));
+  try {
+    await copyFile(join(temp, filename), join(stage, filename));
+    assert.equal(createHash("sha256").update(await readFile(join(stage, filename))).digest("hex"), sha256);
+    const report = { name: manifest.name, version: manifest.version, git_commit: commit,
+      build: { os: process.platform, os_release: osRelease(), arch: process.arch, node: process.version, npm: (await run(process.execPath, [npm, "--version"], options)).stdout.trim() },
+      node_range: manifest.engines.node, dsh_version: sdk("@deepseek-ai/dsh/package.json").version,
+      api_version: DiscoverySchema.properties.api_version.const, protocol_version: DiscoverySchema.properties.protocol_version.const,
+      journal_schema_version: SchemaVersion.const, artifact: { filename, byte_length: bytes.length, sha256 },
+      verified: ["离线安装和两条命令入口", "串口和 Koffi 原生模块加载", "模拟服务独占和任务执行", "DSH Host、Remote 和面板组件", "preset、skill、MCP 工具加载和卸载"] };
+    await writeFile(join(stage, "manifest.json"), JSON.stringify(report, null, 2) + "\n");
+    await rename(stage, target);
+    console.log("上位机分发包和验收清单已保存到 " + target);
+  } finally {
+    assert.equal(dirname(stage), releases);
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
 try {
-  await install();
+  const commit = release ? await buildReleaseSource() : null;
+  const filename = await install();
   await verifyNative();
   await verifyEntrypoints();
+  if (release) await publishRelease(filename, commit);
   console.log("离线包验收通过。已安装 CLI、MCP、串口和 Koffi 可用，at-lab 示例预览及模拟成功。");
 } finally {
   const target = resolve(temp);
   assert.equal(dirname(target), parent);
   assert.ok(basename(target).startsWith("at-package-"));
+  if (release) {
+    assert.equal(dirname(source), buildParent);
+    assert.ok(basename(source).startsWith("release-build-"));
+    await rm(source, { recursive: true, force: true });
+  }
   await rm(target, { recursive: true, force: true });
 }
