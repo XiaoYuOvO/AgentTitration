@@ -106,7 +106,12 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     private readonly archives: RuntimeJournalArchives) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
-    this.reload = new RuntimeConfigReload(context.files, config, () => this.rescheduleMaintenance());
+    const admissionLimits = () => ({ normal: config.limits.request_records, control: config.limits.emergency_records });
+    const admission = new RequestAdmission(context.service_instance_id, admissionLimits());
+    this.reload = new RuntimeConfigReload(context.files, config, timerChanged => {
+      admission.setLimits(admissionLimits());
+      if (timerChanged) this.rescheduleMaintenance();
+    });
     const labCatalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog());
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
     this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new VisionSocket({
@@ -138,7 +143,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
       capture_reconciliation_state: () => device.captureReconciliationState(), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
-      initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
+      initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission, store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       lab_exports: new RuntimeLabExports(context.files, writer, context.runtime_identity, config.limits),

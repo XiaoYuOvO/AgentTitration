@@ -27,6 +27,8 @@ function canonicalJson(value: JsonValue): string {
 
 type Entry = { canonical: string; record: RequestRecord };
 
+type AdmissionLimits = Readonly<{ normal: number; control: number }>;
+
 export class RequestAdmission implements RequestAdmissionPort {
   #entries = new Map<string, Entry>();
   #locks = new Map<string, Promise<void>>();
@@ -35,10 +37,14 @@ export class RequestAdmission implements RequestAdmissionPort {
 
   constructor(
     private readonly instanceId: string,
-    private readonly limits: Readonly<{ normal: number; control: number }> = { normal: 100_000, control: 256 },
+    private limits: AdmissionLimits = { normal: 100_000, control: 256 },
   ) {
     if (!validateUuid(instanceId).valid) throw new TypeError("服务实例标识无效。");
     this.instanceId = instanceId.toLowerCase();
+    this.setLimits(limits);
+  }
+
+  setLimits(limits: AdmissionLimits): void {
     for (const limit of [limits.normal, limits.control]) {
       if (!Number.isSafeInteger(limit) || limit < 0) throw new TypeError("请求登记上限必须为非负安全整数。");
     }

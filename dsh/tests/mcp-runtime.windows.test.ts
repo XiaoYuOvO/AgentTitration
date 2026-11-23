@@ -802,10 +802,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const active = await callMcp(client, McpToolName.GetLabDiagnostics, { section: McpDiagnosticSection.Config });
     expect(envelope(active.body, ConfigResponseSchema).data).toMatchObject({ config_revision: 2, limits: candidate.limits, persistence: candidate.persistence,
       serial: { device_configured: false } });
+    await writeFile(path, JSON.stringify({ ...candidate, limits: { ...candidate.limits, request_records: 1, emergency_records: 1 } }));
+    expect((await reload(2)).data?.result).toEqual({ config_revision: 3, changed: true });
+    expect(await reload(3)).toMatchObject({ request_registered: false, error: { code: ApiErrorCode.ResourceLimit } });
+    expect(await reload(1, request_id)).toEqual(applied);
     const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
     const denied = await fetch(`http://127.0.0.1:${run.found.port}/v1/config`, { headers: { Authorization: "Bearer " + credentials.entries.vision.token } });
     expect(denied.status).toBe(403);
     await env.stop(run);
+    const second = await env.start(run.found.service_instance_id, { delayed_motion: false });
+    const retry = () => env.runCli(["config", "reload", "--expected-config-revision", "1", "--service-instance-id", second.found.service_instance_id]);
+    expect(envelope(JSON.parse((await retry()).text), ApiWriteResponseSchema).data?.result).toEqual({ config_revision: 1, changed: false });
+    expect(envelope(JSON.parse((await retry()).text), ApiWriteResponseSchema).error?.code).toBe(ApiErrorCode.ResourceLimit);
+    await env.stop(second);
   }, 60000);
   it("CLI 和 MCP 读取同一已发布设备状态，视觉用途不能读取完整状态", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false });

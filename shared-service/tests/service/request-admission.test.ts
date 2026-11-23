@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { RequestStatus } from "../../../contracts/src/runtime.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
@@ -150,6 +151,11 @@ describe("请求登记", () => {
     expect(await ledger.admit({ ...second, control_priority: true }, callbacks())).toMatchObject({ status: "accepted" });
     const third = { ...second, context: { ...second.context, request_id: instance }, control_priority: true };
     expect(await ledger.admit(third, callbacks())).toMatchObject({ status: "rejected", error: { code: "RESOURCE_LIMIT" } });
+    ledger.setLimits({ normal: 0, control: 2 });
+    expect(await ledger.admit(input(), callbacks())).toMatchObject({ status: "duplicate" });
+    expect(await ledger.admit(third, callbacks())).toMatchObject({ status: "accepted" });
+    expect(await ledger.admit({ ...third, context: { ...third.context, request_id: randomUUID() }, control_priority: false }, callbacks()))
+      .toMatchObject({ status: "rejected", error: { code: "RESOURCE_LIMIT" } });
   });
 
   it("不同键的异步检查竞争最后一个名额时仍只受理一个", async () => {

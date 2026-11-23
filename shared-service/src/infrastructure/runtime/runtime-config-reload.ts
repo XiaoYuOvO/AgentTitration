@@ -6,7 +6,7 @@ import { loadServiceSettings } from "./runtime-configuration.js";
 
 export class RuntimeConfigReload {
   revision = 1;
-  constructor(private readonly files: JournalReadPort, private readonly current: ServiceConfig, private readonly reschedule: () => void) {}
+  constructor(private readonly files: JournalReadPort, private readonly current: ServiceConfig, private readonly published: (timerChanged: boolean) => void) {}
 
   async prepare(expected: number): Promise<ApiError | (() => ConfigReloadReceipt)> {
     if (expected !== this.revision) return { code: ApiErrorCode.PreconditionFailed, message: "生效配置版本已变化。", details: { config_revision: this.revision } };
@@ -15,9 +15,9 @@ export class RuntimeConfigReload {
     catch (cause) { return { code: cause instanceof JournalReadFailure ? ApiErrorCode.StorageUnavailable : ApiErrorCode.InvalidConfiguration,
       message: "候选配置读取或校验失败。", details: null }; }
     if (isDeepStrictEqual(candidate, this.current)) return () => ({ config_revision: this.revision, changed: false });
-    const { page_default, page_max } = candidate.limits;
+    const { page_default, page_max, request_records, emergency_records } = candidate.limits;
     const { detail_retention_days, maintenance_interval_ms } = candidate.persistence;
-    const limits = { ...this.current.limits, page_default, page_max };
+    const limits = { ...this.current.limits, page_default, page_max, request_records, emergency_records };
     const persistence = { ...this.current.persistence, detail_retention_days, maintenance_interval_ms };
     if (!isDeepStrictEqual({ ...this.current, limits, persistence }, candidate)) {
       return { code: ApiErrorCode.PreconditionFailed, message: "候选配置包含当前无法热重载的设置。", details: null };
@@ -28,7 +28,7 @@ export class RuntimeConfigReload {
       this.current.limits = limits;
       this.current.persistence = persistence;
       this.revision++;
-      if (timerChanged) this.reschedule();
+      this.published(timerChanged);
       return { config_revision: this.revision, changed: true };
     };
   }
