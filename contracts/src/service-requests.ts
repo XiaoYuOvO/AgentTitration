@@ -7,6 +7,7 @@ export enum ServiceOperation {
   RequestGet = "request.get",
   DevicesGet = "devices.get",
   CatalogGet = "catalog.get",
+  LabImportPreview = "lab_data.imports.preview",
   LabChangesPreview = "lab_data.changes.preview",
   LabLayoutGet = "lab_layout.get",
   LayoutGet = "layout.get",
@@ -45,6 +46,7 @@ import type { ApiError, RequestRecord } from "./runtime.js";
 import { SimulationTaskSchema } from "./simulation-task.js";
 import { SimulationDeviceSchema } from "./simulation-device.js";
 import type { TaskLogsGetInput, TaskLogsPage } from "./task-log.js";
+import type { LabImportInput, LabImportPreview } from "./lab-data-import.js";
 import type { LabChangesInput, LabChangesPreview } from "./lab-data-changes.js";
 import type { CatalogPage, CatalogQuery } from "./lab-catalog-query.js";
 import type { LayoutGetInput, LayoutPage, PageInputSchema } from "./layout-query.js";
@@ -104,6 +106,7 @@ export type OperationMap = {
   [ServiceOperation.RequestGet]: { input: RequestGetInput; output: RequestRecord };
   [ServiceOperation.DevicesGet]: { input: Static<typeof DeviceListInputSchema>; output: DeviceListView };
   [ServiceOperation.CatalogGet]: { input: CatalogQuery; output: CatalogPage };
+  [ServiceOperation.LabImportPreview]: { input: LabImportInput; output: LabImportPreview };
   [ServiceOperation.LabChangesPreview]: { input: LabChangesInput; output: LabChangesPreview };
   [ServiceOperation.LabLayoutGet]: { input: Static<typeof PageInputSchema>; output: LayoutPage };
   [ServiceOperation.LayoutGet]: { input: LayoutGetInput; output: LayoutPage };

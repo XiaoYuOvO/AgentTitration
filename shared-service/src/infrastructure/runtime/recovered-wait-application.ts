@@ -66,6 +66,7 @@ function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: st
 }
 class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.Ready;
+  override get importBytes(): number { return this.recovery.configuration.config.limits.import_bytes; }
   override readonly application: ServiceApplication;
   private readonly clock = new RuntimeClock();
   private readonly shutdown = new AbortController();

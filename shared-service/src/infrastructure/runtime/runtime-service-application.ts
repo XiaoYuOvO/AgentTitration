@@ -22,6 +22,7 @@ export abstract class RuntimeApplicationHost {
   abstract readonly application: ServiceApplicationPort;
   abstract readonly startup_status: StartupStatus;
   constructor(readonly authority: CredentialAuthority, readonly recovery_error: FailedRuntimeRecovery | null = null) {}
+  get importBytes(): number { return 1024 * 1024; }
   abstract snapshot(): ServiceSnapshot;
   diagnostics(view: DiagnosticView): StorageDiagnostic { return storageDiagnostics(view); }
   visionSocket(): VisionSocket | undefined { return undefined; }

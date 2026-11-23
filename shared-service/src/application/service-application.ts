@@ -60,6 +60,7 @@ import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js
 import { ServiceLabExport, type LabExportStore } from "./service-lab-export.js";
 import type { LabExportInput } from "../../../contracts/src/lab-data-export.js";
 import { ServiceLabChanges } from "./service-lab-changes.js";
+import { LabImportPreviewQuery } from "./service-lab-import.js";
 import { LabChangesPreviewQuery } from "./service-lab-changes-preview.js";
 import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
@@ -353,6 +354,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.activeTaskId),
       [ServiceOperation.CatalogGet]: new ServiceCatalogQuery(this.options),
+      [ServiceOperation.LabImportPreview]: new LabImportPreviewQuery(this.options),
       [ServiceOperation.LabChangesPreview]: new LabChangesPreviewQuery(this.options),
       [ServiceOperation.LabLayoutGet]: new LabLayoutQuery(this.options),
       [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),

@@ -9,7 +9,8 @@ import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
-import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
+import type { LabImportInput } from "../../../contracts/src/lab-data-import.js";
+import { LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { LabChangesHttpSchema, type LabChangesHttp } from "../../../contracts/src/lab-data-commit.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
 import { catalogSections } from "../../../contracts/src/lab-catalog-query.js";
@@ -61,7 +62,7 @@ const writePaths = new Set([labExportsPath, labChangesPath, shutdownPath, "/v1/t
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
-  requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: VisionSocket }>;
+  import_bytes?: number; requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: VisionSocket }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -202,6 +203,9 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     return reply.type("application/json").header("content-disposition", `attachment; filename="${request.params.export_id.toLowerCase()}.json"`)
       .send(Buffer.from(result.data));
   });
+  app.post<{ Body: LabImportInput }>("/v1/lab-data/imports/preview", { onRequest: guard(Capability.DataEdit), bodyLimit: options.import_bytes ?? 1024 * 1024 },
+    async (request, reply) => query(request, reply, LabImportPreviewResponseSchema,
+      await options.application.query(ServiceOperation.LabImportPreview, principal(request), request.body)));
   app.post<{ Body: LabChangesHttp }>(labChangesPath, { onRequest: guard(Capability.DataEdit), schema: { body: LabChangesHttpSchema } },
     async (request, reply) => {
       const { service_instance_id, request_id, ...input } = request.body;

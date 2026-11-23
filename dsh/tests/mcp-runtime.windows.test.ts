@@ -16,7 +16,7 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { LabExportDocumentSchema, LabExportReceiptSchema, LabExportRecordSchema } from "../../contracts/src/lab-data-export.js";
 import { LabCommitRecordSchema } from "../../contracts/src/lab-data-commit.js";
@@ -131,6 +131,53 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("现场 JSON 导入预览按字段合并并保留实时库存，重叠修改指向文件路径", async () => {
+    const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const common = { reason: "核对导入", authorization_source: "测试" };
+    const edit = async (changes: unknown[]) => envelope((await callMcp(client, McpToolName.EditLabData,
+      { ...common, changes, mode: "commit", service_instance_id: first.found.service_instance_id })).body, ApiWriteResponseSchema).data?.status;
+    const drug = { section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value: { name: "导出原值", cas_number: null, description: null } };
+    expect(await edit([drug])).toBe("succeeded");
+    const output = join(env.runtime, "baseline.json"), scope = [LabDataSchemaName.Drugs, LabDataSchemaName.Layout, LabDataSchemaName.Inventory];
+    expect((await callMcp(client, McpToolName.ExportLabData, { format: "json", scope, output_path: output,
+      service_instance_id: first.found.service_instance_id })).result.isError).toBe(false);
+    const original = JSON.parse(await readFile(output, "utf8"));
+    const { schema_version: _schema, layout_id, version, ...geometry } = structuredClone(original.data.layout);
+    geometry.targets[0].x = 12;
+    expect(await edit([{ ...drug, expected_version: 1, value: { ...drug.value, name: "现场值" } },
+      { section: LabDataSchemaName.Layout, id: layout_id, expected_layout_version: version, value: geometry },
+      { section: LabDataSchemaName.Inventory, action: LabDataSchemaName.Count, source_id: original.data.inventory[0].source_id,
+        expected_inventory_version: 1, volume_ml: 1, observation: "读数" }])).toBe("succeeded");
+    const tokens = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const headers = { authorization: "Bearer " + tokens.entries.management.token, "content-type": "application/json" };
+    const url = "http://127.0.0.1:" + first.found.port + "/v1/lab-data/imports/preview";
+    const preview = async (fields: object) => {
+      const result = await fetch(url, { method: "POST", headers, body: JSON.stringify({ format: "json", ...common, ...fields }) });
+      return { status: result.status, body: await result.json() };
+    };
+    expect(await preview({ document: original })).toMatchObject({ status: 200, body: { data: { paths: [], changes: [] } } });
+    const document = structuredClone(original);
+    document.data.drugs[0].description = "文件说明";
+    document.data.layout.targets = [{ ...document.data.layout.targets[0], y: 15 }];
+    const valid = await preview({ document });
+    expect(valid).toMatchObject({ status: 200, body: { data: { paths: ["/document/data/drugs/0/description", "/document/data/layout/targets/0/y"],
+      changes: [{ expected_version: 2, record: { name: "现场值", description: "文件说明" } }, { expected_version: version + 1 }] } } });
+    const layout = envelope({ value: valid.body }, LabImportPreviewResponseSchema).data!.changes[1]!;
+    if (layout.section !== LabDataSchemaName.Layout) throw new Error("缺少布局候选。");
+    expect(layout.record.targets).toHaveLength(geometry.targets.length);
+    expect(layout.record.targets[0]).toMatchObject({ x: 12, y: 15 });
+    document.data.drugs[0].name = "覆盖现场值";
+    expect(await preview({ document })).toMatchObject({ status: 409, body: { error: { details: { path: "/document/data/drugs/0/name" } } } });
+    const altered = structuredClone(original);
+    altered.data.inventory[0].version++;
+    expect(await preview({ document: altered })).toMatchObject({ status: 422 });
+    expect(await preview({ document: { ...original, scope: [LabDataSchemaName.Drugs] } })).toMatchObject({ status: 422 });
+    expect(await preview({ changes: [{ ...drug, id: randomUUID() }] })).toMatchObject({ status: 200 });
+    const liveDrug = envelope((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: drug.id })).body, CatalogResponseSchema);
+    expect(liveDrug.data?.items).toMatchObject([{ version: 2, description: null }]);
+    await env.stop(first);
+  }, 60000);
   it("现场数据导出支持超过普通消息上限的文件并执行配置的记录上限", async () => {
     const env = current(), catalogPath = join(env.runtime, "data/catalog.json"), configPath = join(env.runtime, "config/service.json");
     const catalog = JSON.parse(await readFile(catalogPath, "utf8")), config = JSON.parse(await readFile(configPath, "utf8"));
@@ -157,7 +204,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const bytes = Buffer.from(await (await fetch(url + "/" + receipt.value.export_id, { headers })).arrayBuffer());
     expect(bytes.length).toBe(receipt.value.byte_length);
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(receipt.value.sha256);
-    expect(JSON.parse(bytes.toString("utf8")).data.drugs).toHaveLength(260);
+    const document = JSON.parse(bytes.toString("utf8"));
+    expect(document.data.drugs).toHaveLength(260);
+    document.data.drugs[0].name = "导入新值";
+    const preview = await fetch("http://127.0.0.1:" + run.found.port + "/v1/lab-data/imports/preview", { method: "POST", headers,
+      body: JSON.stringify({ format: "json", document, reason: "核对大文件", authorization_source: "测试" }) });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({ data: { paths: ["/document/data/drugs/0/name"], changes: [{ record: { name: "导入新值" } }] } });
     const output = join(env.runtime, "client-export.json"), request_id = randomUUID();
     const options = { format: "json", scope: [LabDataSchemaName.Drugs], output_path: output, service_instance_id: run.found.service_instance_id, request_id };
     const exported = await callMcp(client, McpToolName.ExportLabData, options);

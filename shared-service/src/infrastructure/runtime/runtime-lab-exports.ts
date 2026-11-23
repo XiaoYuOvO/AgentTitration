@@ -5,6 +5,7 @@ import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
 import type { LabExportDocument, LabExportDraft, LabExportInput, LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { ApiErrorCode, type RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
 import { QueryStatus, type QueryResult } from "../../../../contracts/src/service-requests.js";
+import { layoutRecordCount } from "../../domain/runtime-data-references.js";
 import type { PublishedLabRecords } from "../../application/service-catalog-query.js";
 import type { LabExportStore, PreparedLabExport } from "../../application/service-lab-export.js";
 import { FileStatus } from "../../ports/platform.js";
@@ -25,7 +26,7 @@ const sections = {
   [LabDataSchemaName.Sources]: (view, data) => (data.sources = view.sources.rows).length,
   [LabDataSchemaName.Layout]: (view, data) => {
     const layout = data.layout = view.layout.record;
-    return 1 + layout.targets.length + layout.camera_positions.length + layout.waste_positions.length + Object.keys(layout.fixed_source_bindings).length;
+    return layoutRecordCount(layout);
   },
 } satisfies Record<LabExportInput["scope"][number], (view: PublishedLabRecords, data: LabExportDocument["data"]) => number>;
 

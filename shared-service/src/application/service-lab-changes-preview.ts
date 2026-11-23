@@ -7,8 +7,8 @@ import { ServiceQuery } from "./service-query.js";
 
 import type { ServiceApplicationOptions } from "./service-application.js";
 
-export function evaluateLabChanges(options: ServiceApplicationOptions, input: LabChangesInput): QueryResult<LabChangesPreview> {
-  const catalog = options.catalog?.(), limit = options.lab_change_limit;
+export function evaluateLabChanges(options: ServiceApplicationOptions, input: LabChangesInput, catalog = options.catalog?.()): QueryResult<LabChangesPreview> {
+  const limit = options.lab_change_limit;
   if (!catalog || limit === undefined) return { status: QueryStatus.Rejected, error: { code: ApiErrorCode.StorageUnavailable, message: "现场目录不可用。", details: null } };
   return previewLabChanges({ drugs: catalog.drugs.rows, batches: catalog.batches.rows, sources: catalog.sources.rows,
     inventory: catalog.inventory.rows, layout: catalog.layout.record, required_waste_ids: catalog.layout.required_waste_ids }, input.changes, limit, options.uuid);

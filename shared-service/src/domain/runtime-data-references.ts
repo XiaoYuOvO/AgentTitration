@@ -3,6 +3,9 @@ import type { Layout } from "../../../contracts/src/layout.js";
 import type { InitialInventoryView, SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import type { ServiceConfig } from "../../../contracts/src/service-config.js";
 
+export function layoutRecordCount(row: Layout): number {
+  return 1 + row.camera_positions.length + row.targets.length + row.waste_positions.length + Object.keys(row.fixed_source_bindings).length;
+}
 export function cleaningWasteIds(config: ServiceConfig): string[] {
   return [config.actions.pre_clean, config.actions.post_clean, config.actions.standalone_clean].map(strategy => strategy.waste_id);
 }
