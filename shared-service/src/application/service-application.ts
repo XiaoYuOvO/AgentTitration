@@ -53,6 +53,8 @@ import type { TaskLogQueryPort } from "../ports/task-logs.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/core/index.js";
 import { ActionRegistry } from "./actions/index.js";
+import { ServiceCatalogQuery } from "./service-catalog-query.js";
+import type { SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
@@ -101,6 +103,7 @@ export type ServiceApplicationOptions = Readonly<{
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
+  catalog?: () => Readonly<{ data: SourceCatalog; hash: string }>;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
@@ -337,6 +340,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.TaskLogsGet]: new TaskLogsQuery(this.options),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.activeTaskId),
+      [ServiceOperation.CatalogGet]: new ServiceCatalogQuery(this.options),
       [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),
       [ServiceOperation.VisionProjectGet]: new VisionProjectQuery(this.options),
       [ServiceOperation.VisionProjectPreview]: new VisionProjectPreviewQuery(this.options),

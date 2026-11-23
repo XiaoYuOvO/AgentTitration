@@ -8,6 +8,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
+import { catalogSections } from "../../../contracts/src/lab-catalog-query.js";
+import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
 import { LayoutGetInputSchema, PageCursorSchema } from "../../../contracts/src/layout-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationGetInput, ReconciliationScope } from "../../../contracts/src/reconciliation-query.js";
@@ -170,6 +172,17 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       return send(LabDataSchemaResponseSchema, reply, 200, { service_instance_id: options.service_instance_id,
         data: { name, schema: labDataSchemas[name] } });
     });
+  for (const section of catalogSections) {
+    app.get<{ Querystring: { id?: string; limit?: string; cursor?: string } }>(`/v1/lab-data/${section}`, {
+      onRequest: guard(Capability.TaskRead),
+      schema: { querystring: Type.Union([Type.Object({ id: Uuid }, { additionalProperties: false }),
+        Type.Object({ limit: logQuerySchema.properties.limit, cursor: Type.Optional(PageCursorSchema) }, { additionalProperties: false })]) },
+    }, async (request, reply) => {
+      const { limit, ...filters } = request.query;
+      return query(request, reply, CatalogResponseSchema, await options.application.query(ServiceOperation.CatalogGet, principal(request),
+        { section, ...filters, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+    });
+  }
   app.get<{ Querystring: { task_id?: string; limit?: string; cursor?: string } }>("/v1/layout",
     { onRequest: guard(Capability.TaskRead), schema: { querystring: layoutQuerySchema } }, async (request, reply) => {
       const { limit, ...input } = request.query;

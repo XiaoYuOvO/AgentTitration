@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { SourceCatalog } from "../../../../contracts/src/runtime-initialization.js";
 import { LayoutSchema } from "../../../../contracts/src/layout.js";
 import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../contracts/src/runtime-initialization.js";
 import { INITIAL_RUNTIME_PATHS, ServiceConfigSchema } from "../../../../contracts/src/service-config.js";
@@ -13,7 +15,8 @@ import { validateSimulationSnapshotInput } from "../simulation/snapshot-validati
 import { validateTaskAcceptanceResourcesInput } from "../simulation/task-resource-input.js";
 
 export const RUNTIME_VISION_RESOURCES_PATH = "data/vision-resources.json";
-export type RuntimeConfiguration = Readonly<{ config: ServiceConfig; snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
+export type RuntimeConfiguration = Readonly<{ config: ServiceConfig; snapshot: SimulationSnapshot; resources: TaskAcceptanceResources;
+  catalog: Readonly<{ data: SourceCatalog; hash: string }> }>;
 const configValidator = createValidator(ServiceConfigSchema), layoutValidator = createValidator(LayoutSchema);
 const catalogValidator = createValidator(SourceCatalogSchema), inventoryValidator = createValidator(InitialInventoryViewSchema);
 async function json(files: JournalReadPort, path: string): Promise<unknown> {
@@ -47,5 +50,6 @@ export async function loadRuntimeConfiguration(files: JournalReadPort): Promise<
     throw new Error("Invalid runtime limits.");
   }
   const resources = await loadVisionResources(files);
-  return { config: settings, snapshot: simulation.value, resources };
+  const hash = createHash("sha256").update(JSON.stringify(catalog.value)).digest("hex");
+  return { config: settings, snapshot: simulation.value, resources, catalog: { data: catalog.value, hash } };
 }

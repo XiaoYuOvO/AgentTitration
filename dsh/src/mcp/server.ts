@@ -15,6 +15,8 @@ import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { TaskControlOperation } from "../../../contracts/src/task-control.js";
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
+import { catalogQueryPath } from "../../../contracts/src/lab-catalog-query.js";
+import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import { ReconciliationListResponseSchema, ReconciliationResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
 import { DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
@@ -209,6 +211,13 @@ class VisionModelQueryHandler extends LabDataQueryHandler<McpLabDataSection.Visi
       response_schema: VisionModelListResponseSchema, timeout_ms: 10000 }));
   }
 }
+type CatalogSection = McpLabDataSection.Drugs | McpLabDataSection.Batches | McpLabDataSection.Sources;
+class CatalogQueryHandler extends LabDataQueryHandler<CatalogSection> {
+  override async execute(client: McpConnection["client"], input: SectionInputs[CatalogSection]): Promise<CallToolResult> {
+    return response(await client.request({ method: HttpMethod.Get, path: catalogQueryPath(input.section, input),
+      response_schema: CatalogResponseSchema, timeout_ms: 10000 }));
+  }
+}
 class FieldSchemaQueryHandler extends LabDataQueryHandler<McpLabDataSection.Schemas> {
   override async execute(client: McpConnection["client"], input: SectionInputs[McpLabDataSection.Schemas]): Promise<CallToolResult> {
     return response(await client.request({ method: HttpMethod.Get, path: "/lab-data/schema?" + new URLSearchParams({ name: input.name }),
@@ -217,9 +226,11 @@ class FieldSchemaQueryHandler extends LabDataQueryHandler<McpLabDataSection.Sche
 }
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
-  readonly description = "读取实验数据字段契约、视觉项目固定版本或模型目录与标签。";
+  readonly description = "查询药品、批次、来源、字段契约、视觉项目固定版本及模型标签。";
+  private readonly catalog = new CatalogQueryHandler();
   private readonly sections: { readonly [S in McpLabDataSection]: LabDataQueryHandler<S> } = {
     [McpLabDataSection.VisionProjects]: new VisionProjectQueryHandler(), [McpLabDataSection.VisionModels]: new VisionModelQueryHandler(),
+    [McpLabDataSection.Drugs]: this.catalog, [McpLabDataSection.Batches]: this.catalog, [McpLabDataSection.Sources]: this.catalog,
     [McpLabDataSection.Schemas]: new FieldSchemaQueryHandler(),
   };
   constructor(connect: Connect) { super(QueryLabDataSchema, connect); }

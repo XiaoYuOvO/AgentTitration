@@ -25,6 +25,8 @@ import { PlanSchema } from "../../contracts/src/plan.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
+import { CatalogQuerySchema, catalogQueryPath, type CatalogQuery } from "../../contracts/src/lab-catalog-query.js";
+import { CatalogResponseSchema } from "../../contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../contracts/src/vision-project-create.js";
@@ -65,6 +67,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   ServiceStop = "service stop",
   DeviceStatus = "device status",
+  DataGet = "data get",
   LayoutGet = "layout get",
   ReconciliationGet = "reconciliation get",
   ReconciliationSubmit = "reconciliation submit",
@@ -89,6 +92,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
+  [CliCommandKind.DataGet]: ["section", "id", "limit", "cursor"],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.ReconciliationGet]: ["reconciliation-id", "scope", "limit", "cursor"],
   [CliCommandKind.ReconciliationSubmit]: ["reconciliation-id", "observations", "service-instance-id", "request-id"],
@@ -111,7 +115,7 @@ function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const valueOptions = new Set(["runtime", "plan", "purpose", "limit", "cursor", "project-id", "version", "project", "model-id", "reconciliation-id", "scope", "observations", "residue-disposition", ...controlOptions, ...resumeOptions, ...budgetOptions]);
+const knownOptions = new Set(["runtime", ...Object.values(commandOptions).flat()]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "resume-after-revision"]);
 class CliError extends Error {
@@ -131,7 +135,7 @@ function readTextOption(argv: readonly string[], index: number, value: string | 
 }
 function readOption(argv: readonly string[], index: number, argument: string, options: Map<string, string>): number {
   const equals = argument.indexOf("="), name = argument.slice(2, equals < 0 ? undefined : equals);
-  if (options.has(name) || (!valueOptions.has(name) && !booleanOptions.has(name))) fail(CliErrorCode.InvalidArguments);
+  if (options.has(name) || !knownOptions.has(name)) fail(CliErrorCode.InvalidArguments);
   const inline = equals < 0 ? undefined : argument.slice(equals + 1);
   const entry = booleanOptions.has(name) ? readBooleanOption(argv, index, inline) : readTextOption(argv, index, inline);
   if (!entry.value || entry.value.startsWith("--")) fail(CliErrorCode.InvalidArguments);
@@ -275,6 +279,18 @@ class ServiceStopCommand extends CliCommand<ServiceStopInput> {
 class DeviceStatusCommand extends UnparameterizedCommand {
   override request({ client }: CliContext): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms });
+  }
+}
+const validateCatalogQuery = createValidator(CatalogQuerySchema);
+class CatalogGetCommand extends ConnectedCliCommand<CatalogQuery> {
+  protected override parseInput(options: ReadonlyMap<string, string>): CatalogQuery {
+    const section = options.get("section"), id = options.get("id"), cursor = options.get("cursor"), limit = options.get("limit");
+    if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
+    return validInput(validateCatalogQuery({ section, ...(id === undefined ? {} : { id }),
+      ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+  }
+  override request({ client }: CliContext, input: CatalogQuery): Promise<ClientResult<unknown>> {
+    return client.request({ method: HttpMethod.Get, path: catalogQueryPath(input.section, input), response_schema: CatalogResponseSchema, timeout_ms });
   }
 }
 type LayoutGetInput = Static<typeof LayoutGetInputSchema>;
@@ -533,6 +549,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
+  [CliCommandKind.DataGet]: new CatalogGetCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.ReconciliationGet]: new ReconciliationGetCommand(),
   [CliCommandKind.ReconciliationSubmit]: new ReconciliationSubmitCommand(),

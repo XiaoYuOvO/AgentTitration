@@ -1,6 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import { LabDataSchemaQuerySchema } from "../../../contracts/src/lab-data.js";
 import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
+import { PageInputSchema } from "../../../contracts/src/layout-query.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { TaskControlHttpSchema, TaskControlInputSchema } from "../../../contracts/src/task-control.js";
@@ -34,7 +35,9 @@ export const GetDeviceReconciliationSchema = Object.assign(Type.Union([Reconcili
   additionalProperties: false, properties: { reconciliation_id: Type.Optional(ReconciliationGetInputSchema.properties.reconciliation_id),
     ...ReconciliationListInputSchema.properties },
 }), { type: ReconciliationGetInputSchema.type });
-export enum McpLabDataSection { VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas" }
+export enum McpLabDataSection {
+  VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources",
+}
 export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
 export const PreviewVisionProjectSchema = Type.Object({
   mode: Type.Optional(Type.Literal(McpVisionProjectMode.Preview, { default: McpVisionProjectMode.Preview })),
@@ -57,8 +60,14 @@ const modelGet = Type.Object({ section: Type.Literal(McpLabDataSection.VisionMod
   ...VisionModelGetInputSchema.properties }, { additionalProperties: false });
 const modelList = Type.Object({ section: Type.Literal(McpLabDataSection.VisionModels),
   ...VisionModelListInputSchema.properties }, { additionalProperties: false });
-export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, modelGet, modelList, fieldQuery], {
+function catalogQueries<S extends McpLabDataSection>(section: S) {
+  return [Type.Object({ section: Type.Literal(section), id: Uuid }, { additionalProperties: false }),
+    Type.Object({ section: Type.Literal(section), ...PageInputSchema.properties }, { additionalProperties: false })] as const;
+}
+export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, modelGet, modelList, fieldQuery,
+  ...catalogQueries(McpLabDataSection.Drugs), ...catalogQueries(McpLabDataSection.Batches), ...catalogQueries(McpLabDataSection.Sources)], {
   additionalProperties: false, properties: { section: Type.Enum(McpLabDataSection), name: Type.Optional(fieldQuery.properties.name),
+    id: Type.Optional(Uuid),
     vision_project_id: Type.Optional(VisionProjectGetInputSchema.properties.vision_project_id),
     vision_project_version: Type.Optional(VisionProjectGetInputSchema.properties.vision_project_version),
     model_id: Type.Optional(VisionModelGetInputSchema.properties.model_id), ...VisionModelListInputSchema.properties },

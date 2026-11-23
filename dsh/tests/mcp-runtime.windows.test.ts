@@ -16,7 +16,7 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
@@ -119,6 +119,35 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("来源目录按身份和游标查询，管理端及 MCP 读取运行目录中的记录", async () => {
+    const env = current(), path = join(env.runtime, "data/catalog.json");
+    const catalog = JSON.parse(await readFile(path, "utf8"));
+    const drug = { drug_id: randomUUID(), version: 1, name: "试剂", cas_number: null, description: null };
+    catalog.drugs = [drug];
+    await writeFile(path, JSON.stringify(catalog));
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    const read = async (args: Record<string, unknown>) => envelope((await callMcp(client, McpToolName.QueryLabData, args)).body, CatalogResponseSchema).data;
+    const sources = McpLabDataSection.Sources;
+    expect(await read({ section: McpLabDataSection.Drugs, id: drug.drug_id.toUpperCase() })).toEqual({
+      section: McpLabDataSection.Drugs, items: [drug], next_cursor: null });
+    expect(await read({ section: McpLabDataSection.Batches })).toEqual({ section: McpLabDataSection.Batches, items: [], next_cursor: null });
+    const first = await read({ section: sources, limit: 1 });
+    expect(first?.items).toEqual(catalog.sources.slice(0, 1));
+    if (!first?.next_cursor) throw new Error("Missing catalog continuation.");
+    expect(await read({ section: sources, cursor: first.next_cursor })).toEqual({ section: sources, items: catalog.sources.slice(1), next_cursor: null });
+    const cli = await env.runCli(["data", "get", "--section", sources, "--id", catalog.sources[0].source_id]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), CatalogResponseSchema).data?.items).toEqual(first.items);
+    expect((await env.runCli(["data", "get", "--section", sources, "--cursor", first.next_cursor])).code).toBe(1);
+    expect((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, cursor: first.next_cursor })).result.isError).toBe(true);
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const endpoint = "http://127.0.0.1:" + run.found.port + "/v1/lab-data/sources";
+    const management = { Authorization: "Bearer " + credentials.entries.management.token };
+    expect((await fetch(endpoint + "?id=" + randomUUID(), { headers: management })).status).toBe(404);
+    expect((await fetch(endpoint + "?limit=1&id=" + catalog.sources[0].source_id, { headers: management })).status).toBe(400);
+    expect((await fetch(endpoint, { headers: { Authorization: "Bearer " + credentials.entries.vision.token } })).status).toBe(403);
+    await env.stop(run);
+  }, 60000);
   it("MCP 和管理端读取同一实验数据字段契约，校验查询范围与用途", async () => {
     const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
