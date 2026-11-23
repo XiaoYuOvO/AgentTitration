@@ -1,4 +1,6 @@
 import { ClientPurpose } from "../../../contracts/src/common.js";
+import { LabFileFormat } from "../../../contracts/src/lab-data-export.js";
+import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { HttpMethod } from "../../src/infrastructure/client/http-client.js";
 import { StartupStatus } from "../../../contracts/src/runtime.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -106,6 +108,14 @@ describe("认证 HTTP 客户端", () => {
       expect(item.url).not.toContain(token);
     }
     expect(JSON.parse(seen[1]?.body ?? "null")).toEqual({ mock: true, request_id: requestId, service_instance_id: instance });
+  });
+
+  it.each([[4, "INVALID_RESPONSE"], [3, "RESPONSE_TOO_LARGE"]])("下载按登记的 %i 字节核对长度和摘要", async (length, code) => {
+    handle = (url, res) => { if (url === "/v1/service") service(res); else res.end("data"); };
+    const receipt = { schema_version: 1 as const, format: LabFileFormat.Json as const, export_id: requestId, scope: [LabDataSchemaName.Drugs as const],
+      data_identity: identity, byte_length: Number(length), sha256: "0".repeat(64) };
+    await expect(client().downloadExport(receipt, async () => {}, AbortSignal.timeout(1000))).rejects.toMatchObject({ code });
+    expect(seen.map(item => item.url)).toEqual(["/v1/service", "/v1/lab-data/exports/" + requestId]);
   });
 
   it("在等待身份核验前固定请求内容", async () => {

@@ -10,6 +10,8 @@ export enum ClientResultKind {
   Response = "response",
   Failure = "failure",
 }
+import { createHash } from "node:crypto";
+import type { LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { request as httpRequest } from "node:http";
 import type { Static, TObject } from "@sinclair/typebox";
 import { Purpose, Uuid } from "../../../../contracts/src/common.js";
@@ -81,8 +83,8 @@ type RequestOptions<S extends ResponseSchema> = Readonly<{
   | { method: HttpMethod.Post; body: JsonObject; request_id?: string }
 );
 
-class TransportFailure extends Error {
-  constructor(readonly code: ClientFailureCode) {
+export class TransportFailure extends Error {
+  constructor(readonly code: ClientFailureCode, readonly status: number | null = null) {
     super(code);
   }
 }
@@ -157,19 +159,8 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     const execute = async (): Promise<ClientResult<Static<R>>> => {
       try {
         if (body !== undefined && Buffer.byteLength(body) > this.maxBytes) return failure(ClientFailureCode.RequestTooLarge);
-        const current = await this.discoveryReader.read(controller.signal);
-        if (!current.ok) return failure(discoveryFailures[current.code]);
+        await this.verifyEndpoint(controller.signal);
         const original = this.options.discovery;
-        if (current.discovery.service_instance_id !== original.service_instance_id || current.discovery.port !== original.port) {
-          return failure(ClientFailureCode.DiscoveryChanged);
-        }
-        const service = await this.exchange(this.url("/service"), HttpMethod.Get, undefined, controller.signal);
-        if (service.status !== 200) return failure(ClientFailureCode.ServiceRejected, service.status);
-        const validatedService = this.validateService(service.value);
-        if (!validatedService.valid) return failure(ClientFailureCode.InvalidResponse, service.status);
-        if (validatedService.value.service_instance_id !== original.service_instance_id) return failure(ClientFailureCode.InstanceMismatch, service.status);
-        const identity = this.options.read_service_identity(validatedService.value);
-        if (!sameDirectory(identity, this.options.expected_identity)) return failure(ClientFailureCode.DirectoryMismatch, service.status);
         controller.signal.throwIfAborted();
         const response = await this.exchange(url, options.method, body, controller.signal, () => { sent = true; });
         const validated = validateResponse(response.value);
@@ -178,7 +169,8 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
         if (requestId !== null && validated.value.request_id !== requestId.toLowerCase()) return failure(ClientFailureCode.RequestIdMismatch, response.status);
         return { kind: ClientResultKind.Response, status: response.status, value: validated.value, correlation };
       } catch (error) {
-        return failure(controller.signal.aborted ? ClientFailureCode.Timeout : error instanceof TransportFailure ? error.code : ClientFailureCode.InvalidResponse);
+        if (controller.signal.aborted) return failure(ClientFailureCode.Timeout);
+        return error instanceof TransportFailure ? failure(error.code, error.status) : failure(ClientFailureCode.InvalidResponse);
       }
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -192,6 +184,49 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
       return await Promise.race([execute(), timeout]);
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  private async verifyEndpoint(signal: AbortSignal): Promise<void> {
+    const current = await this.discoveryReader.read(signal);
+    if (!current.ok) throw new TransportFailure(discoveryFailures[current.code]);
+    const original = this.options.discovery;
+    if (current.discovery.service_instance_id !== original.service_instance_id || current.discovery.port !== original.port) throw new TransportFailure(ClientFailureCode.DiscoveryChanged);
+    const service = await this.exchange(this.url("/service"), HttpMethod.Get, undefined, signal);
+    if (service.status !== 200) throw new TransportFailure(ClientFailureCode.ServiceRejected, service.status);
+    const checked = this.validateService(service.value);
+    if (!checked.valid) throw new TransportFailure(ClientFailureCode.InvalidResponse, service.status);
+    if (checked.value.service_instance_id !== original.service_instance_id) throw new TransportFailure(ClientFailureCode.InstanceMismatch, service.status);
+    if (!sameDirectory(this.options.read_service_identity(checked.value), this.options.expected_identity)) throw new TransportFailure(ClientFailureCode.DirectoryMismatch, service.status);
+  }
+
+  async downloadExport(receipt: LabExportReceipt, write: (chunk: Uint8Array) => Promise<void>, signal: AbortSignal): Promise<void> {
+    const identity = this.options.expected_identity;
+    if (receipt.data_identity.volume_id !== identity.volume_id || receipt.data_identity.directory_file_id !== identity.directory_file_id) throw new TransportFailure(ClientFailureCode.DirectoryMismatch);
+    await this.verifyEndpoint(signal);
+    const hash = createHash("sha256");
+    let length = 0;
+    for await (const chunk of this.exportChunks(receipt.export_id, signal)) {
+      length += chunk.length;
+      if (length > receipt.byte_length) throw new TransportFailure(ClientFailureCode.ResponseTooLarge);
+      hash.update(chunk);
+      await write(chunk);
+    }
+    if (length !== receipt.byte_length || hash.digest("hex") !== receipt.sha256) throw new TransportFailure(ClientFailureCode.InvalidResponse);
+  }
+
+  private async *exportChunks(id: string, signal: AbortSignal) {
+    try {
+      const response = await fetch(this.url("/lab-data/exports/" + id), { redirect: "error", signal,
+        headers: { authorization: `Bearer ${this.options.credential.token}`, "X-AT-Session-Id": this.options.session_id } });
+      if (response.status !== 200 || !response.body) {
+        await response.body?.cancel();
+        throw new TransportFailure(ClientFailureCode.ServiceRejected, response.status);
+      }
+      yield* response.body;
+    } catch (error) {
+      if (error instanceof TransportFailure) throw error;
+      throw new TransportFailure(ClientFailureCode.TransportError);
     }
   }
 

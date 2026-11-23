@@ -16,7 +16,8 @@ import type { TaskControlOperation } from "../../../contracts/src/task-control.j
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
 import type { JsonObject } from "../../../contracts/src/runtime.js";
-import { EditLabDataSchema, McpLabEditMode } from "./schemas.js";
+import { exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
+import { ExportLabDataSchema, EditLabDataSchema, McpLabEditMode } from "./schemas.js";
 import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { catalogQueryPath } from "../../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
@@ -251,6 +252,19 @@ class LabEditCommitHandler extends McpModeHandler<CommitEdit> {
     return confirmedPost(this.connect, "/lab-data/changes", { changes, reason, authorization_source }, input, signal);
   }
 }
+class ExportLabDataTool extends ToolHandler<typeof ExportLabDataSchema> {
+  readonly name = McpToolName.ExportLabData;
+  readonly description = "将指定分区的现场数据导出为 JSON 文件，返回保存路径及基线回执。";
+  constructor(connect: Connect) { super(ExportLabDataSchema, connect); }
+  override async execute({ format, scope, service_instance_id, output_path, request_id = randomUUID() }: Static<typeof ExportLabDataSchema>, signal: AbortSignal) {
+    try {
+      const connection = await this.connect();
+      if (service_instance_id.toLowerCase() !== connection.service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
+      const result = await exportLabData(connection.client, { format, scope }, output_path, request_id.toLowerCase(), signal);
+      return text({ ...result, request_id }, !("output_path" in result));
+    } catch (error) { return failure(error, request_id); }
+  }
+}
 class EditLabDataTool extends ToolHandler<typeof EditLabDataSchema> {
   readonly name = McpToolName.EditLabData;
   readonly description = "预览药品、批次、来源、布局及现场库存盘点、补充和换批，明确授权后可提交整组修改。";
@@ -372,6 +386,7 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.CancelExecution]: new WaitControlTool(connect, McpToolName.CancelExecution, TaskCommitOperation.Cancel, "请求取消任务，在当前动作允许的边界结束执行。"),
     [McpToolName.ReviseTitrationBudget]: new ReviseTitrationBudgetTool(connect),
     [McpToolName.QueryLabLayout]: new LayoutTool(connect),
+    [McpToolName.ExportLabData]: new ExportLabDataTool(connect),
     [McpToolName.EditLabData]: new EditLabDataTool(connect),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect),
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),

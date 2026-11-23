@@ -158,6 +158,30 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(bytes.length).toBe(receipt.value.byte_length);
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(receipt.value.sha256);
     expect(JSON.parse(bytes.toString("utf8")).data.drugs).toHaveLength(260);
+    const output = join(env.runtime, "client-export.json"), request_id = randomUUID();
+    const options = { format: "json", scope: [LabDataSchemaName.Drugs], output_path: output, service_instance_id: run.found.service_instance_id, request_id };
+    const exported = await callMcp(client, McpToolName.ExportLabData, options);
+    expect(exported.result.isError).toBe(false);
+    expect(exported.body.output_path).toBe(output);
+    const reference = createValidator(LabExportReceiptSchema)(envelope(exported.body, ApiWriteResponseSchema).data?.result);
+    if (!reference.valid) throw new Error("MCP 导出回执无效。");
+    const file = await readFile(output);
+    expect(file.length).toBeGreaterThan(1_048_576);
+    expect(createHash("sha256").update(file).digest("hex")).toBe(reference.value.sha256);
+    expect((await callMcp(client, McpToolName.ExportLabData, options)).body).toEqual(exported.body);
+    const cliPath = join(env.runtime, "management-export.json");
+    const command = ["data", "export", "--scope", "drugs", "--format", "json", "--output", cliPath,
+      "--service-instance-id", run.found.service_instance_id, "--request-id", randomUUID()];
+    const cli = await env.runCli(command);
+    expect(cli.code).toBe(0);
+    const completed = JSON.parse(cli.text);
+    expect(completed.output_path).toBe(cliPath);
+    expect(createHash("sha256").update(await readFile(cliPath)).digest("hex")).toBe(completed.value.data.result.sha256);
+    await writeFile(cliPath, "保留已有编辑");
+    const collision = await env.runCli(command);
+    expect(collision.code).toBe(1);
+    expect(JSON.parse(collision.text)).toMatchObject({ file_error: "OUTPUT_CONFLICT", value: { data: { result: completed.value.data.result } } });
+    expect(await readFile(cliPath, "utf8")).toBe("保留已有编辑");
     await env.stop(run);
   }, 60000);
   it("按范围导出现场 JSON，核对持久化登记、权限及重启后的原件摘要", async () => {

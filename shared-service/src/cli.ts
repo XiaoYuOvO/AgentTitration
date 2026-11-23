@@ -26,6 +26,8 @@ import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSche
   ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
+import { LabExportInputSchema, type LabExportInput } from "../../contracts/src/lab-data-export.js";
+import { exportLabData } from "./infrastructure/client/lab-export.js";
 import { LabChangesInputSchema } from "../../contracts/src/lab-data-changes.js";
 import { LabChangesPreviewResponseSchema } from "../../contracts/src/service-http.js";
 import { LabDataReadSchema, catalogQueryPath, type LabDataRead } from "../../contracts/src/lab-catalog-query.js";
@@ -70,6 +72,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   ServiceStop = "service stop",
   DeviceStatus = "device status",
+  DataExport = "data export",
   DataCommit = "data commit",
   DataPreview = "data preview",
   DataGet = "data get",
@@ -97,6 +100,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
+  [CliCommandKind.DataExport]: ["format", "scope", "output", "service-instance-id", "request-id"],
   [CliCommandKind.DataCommit]: ["changes", "service-instance-id", "request-id"],
   [CliCommandKind.DataPreview]: ["changes"],
   [CliCommandKind.DataGet]: ["section", "id", "limit", "cursor"],
@@ -293,6 +297,21 @@ async function readLabChanges(path: string) {
   const raw = await readJsonInput(path, CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
   return validInput(validateLabChanges(raw));
 }
+type ExportInput = { input: LabExportInput; output: string; instance: string; request_id: string };
+const validateExport = createValidator(LabExportInputSchema);
+class LabDataExportCommand extends CliCommand<ExportInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): ExportInput {
+    const input = validInput(validateExport({ format: required(options, "format"), scope: required(options, "scope").split(",") }));
+    return { input, output: required(options, "output"), instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
+  }
+  override async execute(runtime: string, args: ExportInput): Promise<CliCommandResult> {
+    const { client, service_instance_id } = await createLocalServiceClient(runtime);
+    requireInstance(args.instance, service_instance_id);
+    const value = await exportLabData(client, args.input, args.output, args.request_id);
+    return { value, exit_code: "output_path" in value ? 0 : 1 };
+  }
+}
+
 class LabDataCommitCommand extends ConnectedCliCommand<{ path: string; instance: string; request_id: string }> {
   protected override parseInput(options: ReadonlyMap<string, string>) {
     return { path: required(options, "changes"), instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
@@ -583,6 +602,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
+  [CliCommandKind.DataExport]: new LabDataExportCommand(),
   [CliCommandKind.DataCommit]: new LabDataCommitCommand(),
   [CliCommandKind.DataPreview]: new LabDataPreviewCommand(),
   [CliCommandKind.DataGet]: new LabDataGetCommand(),

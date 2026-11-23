@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { LabExportInputSchema } from "../../../contracts/src/lab-data-export.js";
 import { LabChangesInputSchema } from "../../../contracts/src/lab-data-changes.js";
 import { LabDataSchemaQuerySchema } from "../../../contracts/src/lab-data.js";
 import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
@@ -24,6 +25,7 @@ export enum McpToolName {
   CancelExecution = "cancel_execution",
   ReviseTitrationBudget = "revise_titration_budget",
   QueryLabLayout = "query_lab_layout",
+  ExportLabData = "export_lab_data",
   EditLabData = "edit_lab_data",
   QueryLabData = "query_lab_data",
   SaveVisionProject = "save_vision_project",
@@ -45,6 +47,8 @@ const editPreview = Type.Object({ mode: Type.Optional(Type.Literal(McpLabEditMod
   ...LabChangesInputSchema.properties }, { additionalProperties: false });
 const editCommit = Type.Object({ mode: Type.Literal(McpLabEditMode.Commit), service_instance_id: Uuid, request_id: Type.Optional(Uuid),
   ...LabChangesInputSchema.properties }, { additionalProperties: false });
+export const ExportLabDataSchema = Type.Object({ ...LabExportInputSchema.properties, output_path: Type.String({ minLength: 1 }),
+  service_instance_id: Uuid, request_id: Type.Optional(Uuid) }, { additionalProperties: false });
 export const EditLabDataSchema = Object.assign(Type.Union([editPreview, editCommit], { additionalProperties: false,
   properties: { ...LabChangesInputSchema.properties, mode: Type.Optional(Type.Enum(McpLabEditMode)),
     service_instance_id: Type.Optional(Uuid), request_id: Type.Optional(Uuid) } }), { type: editPreview.type });
