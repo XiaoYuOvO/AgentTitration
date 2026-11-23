@@ -4,7 +4,7 @@
 
 设备命令依次经过业务预留、发送、事实记录和结算。`executeDurableTransaction` 先执行预留回调。写入器返回本次存储世代的刷盘回执或同一提交的已有回执后，执行器复核发送权限、通信纪元和当前在途身份，再订阅观测、发送命令。操作结束时释放订阅。任一前置检查失败时，结果直接交回动作驱动。[共用事务](../../src/application/tasks/primitives/durable-device-transaction.ts) · [状态投影与业务提交](../spec/state-projection-commits.md)
 
-定位、阀、取液和排液在准备预留时共用请求校验，动作策略负责核对当前节点。刷盘后，执行器在发送回调中重读任务和设备，按在途单元种类、单元与操作编号、实体版本、通信纪元复核预留。取液与清洗双泵还读取预留所指的库存版本，通过后才订阅观测并发送。普通单命令共用登记与终态处理，定位保留故障锁定分支，清洗双泵单独核对组与成员事实。UV 由其执行器核对预算占用。[预留复核](../../src/application/tasks/primitives/device-reservation-checks.ts) · [取液执行器](../../src/application/tasks/primitives/intake-pump-executor.ts) · [双泵执行器](../../src/application/tasks/cleaning/clean-parallel-pump-executor.ts) · [UV 执行器](../../src/application/tasks/actions/uv-task-executor.ts)
+定位、阀、取液和排液在准备预留时共用请求校验，动作策略负责核对当前节点。刷盘后，执行器在发送回调中重读任务和设备，按在途单元种类、单元与操作编号、实体版本、通信纪元复核预留。取液与清洗双泵还读取预留所指的库存版本，通过后才订阅观测并发送。普通单命令共用登记与终态处理，定位保留故障锁定分支，清洗双泵单独核对组与成员事实。UV 由其执行器核对预算占用。[预留复核](../../src/application/tasks/primitives/device-reservation-checks.ts) · [取液执行器](../../src/application/tasks/primitives/intake-pump-executor.ts) · [双泵执行器](../../src/application/tasks/cleaning/shared/clean-parallel-pump-executor.ts) · [UV 执行器](../../src/application/tasks/actions/uv-task-executor.ts)
 
 ## 登记与终态
 
