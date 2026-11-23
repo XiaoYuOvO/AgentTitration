@@ -134,11 +134,11 @@ MCP 与 management 可读写项目，vision 通过视觉协作接口取得当前
 
 ## 结构化结果与产物
 
-C# 回传各终点的结论、模型与标签、概率序列、确认交付量、目标流速、时间、计算结果和错误。共享服务的确认量是计量依据，C# 不使用时间积分覆盖服务用量。
+C# 使用 vision_result 上报一次终点观察。payload 包含 binding_id、vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash、progress_seq 和 result。服务从当前连接绑定取得任务与动作。上报的进度位置必须与服务当前已结算位置一致。
 
-每条结果关联任务、动作、固定项目、终点下标及对应进度位置。内部终点的局部用量按服务累计确认量之差计算。
+result 包含从零开始的 endpoint_index、固定项目使用的 model_id 和终点 label_id、started_at、ended_at、目标流速 target_flow_ml_min、计算浓度 concentration_mol_l 和 samples。每个样本保存 observed_at、label_id 及 0 到 1 的 probability。每份上报最多 256 个样本，样本按时间排列，落在起止时间内，标签属于该终点的固定模型。长序列通过 JSON 产物保存。样品量未知时浓度为 null。outcome 区分 completed、operator_stop 和 error；错误附带非空的 error_message，其余结论的 error_message 为 null。
 
-样品量未知时，计算结果明确标为不可计算。错误、人工停止和自然完成分别表达。结果留存或上传不重新解释为视觉终点批准。
+服务按当前动作第一次尚未完成的项目终点接收结果。自然完成推进结果序号；人工停止与错误记录当前终点的部分观察，恢复后仍可报告该终点。记录保存来源绑定、已确认累计泵步数和本终点局部泵步数、标定 ID、版本及 reference_nl/reference_steps。局部步数等于累计步数减去上一已完成终点的累计步数，首个终点从零起算。读者可用步数与标定对精确换算交付量。结果记录独立于滴定终点控制、预算结算和设备命令。
 
 产物使用 artifact_id、kind、relative_path、content_type、size_bytes、hash 和状态。状态为 writing、complete、incomplete、missing 或 pruned。产物保存在服务分配的任务目录；视频完成并封装后才标 complete。
 
