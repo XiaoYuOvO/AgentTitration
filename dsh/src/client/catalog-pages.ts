@@ -36,10 +36,18 @@ export function readSources(lab: LabRemote, cursor: string | undefined, t: Trans
   return readPage(sourcePage, { section: LabQuerySection.Sources, ...paging(cursor) }, lab, t);
 }
 
-export async function readInventory(lab: LabRemote, id: string, instance: string, t: Translate) {
-  const result = await readPage(inventoryPage, { section: LabQuerySection.Inventory, id }, lab, t);
+function matchingRow<T extends { source_id: string }>(result: { instance: string; page: { items: T[] } }, id: string, instance: string, t: Translate): T {
   if (result.instance !== instance) throw new Error(t("instanceChanged"));
   const [row] = result.page.items;
   if (result.page.items.length !== 1 || row?.source_id.toLowerCase() !== id.toLowerCase()) throw new Error(t("invalid"));
   return row;
 }
+
+export async function readStockDetail(lab: LabRemote, id: string, instance: string, t: Translate) {
+  const [source, inventory] = await Promise.all([
+    readPage(sourcePage, { section: LabQuerySection.Sources, id }, lab, t),
+    readPage(inventoryPage, { section: LabQuerySection.Inventory, id }, lab, t),
+  ]);
+  return { source: matchingRow(source, id, instance, t), inventory: matchingRow(inventory, id, instance, t) };
+}
+export type StockDetail = Awaited<ReturnType<typeof readStockDetail>>;

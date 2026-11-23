@@ -48,8 +48,9 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
         assert.ok(["labData/query", "labData/previewChanges", "labData/commitChanges", "labData/exportData", "labData/previewImport", "labData/commitImport"].includes(endpoint));
         if (method === "query") queries.push(payload.args.input);
         else edits.push({ method, input: payload.args.input });
-        response = invoke(method, payload.args.input);
-        return { ok: true, value: await response };
+        const call = invoke(method, payload.args.input);
+        response = Promise.all([response, call]).then(() => undefined);
+        return { ok: true, value: await call };
       } },
     });
   });
@@ -224,10 +225,27 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     await submit();
     assert.match(view.root.findByProps({ role: "alert" }).children.join(""), /422/);
     await act(() => button("discard").props.onClick());
-    const counted = await invoke("commitChanges", { ...concurrent, changes: [{ section: "inventory", action: "count",
-      source_id: source.id, expected_inventory_version: initialStock.version, volume_ml: 3, observation: "现场盘点验收" }] });
-    assert.equal(counted.ok, true);
+    const openInventory = () => act(() => button(source.id).parent.parent.findAllByType("button").find(node => node.children.includes("inventory")).props.onClick());
+    async function stockDraft(action, label, amount) {
+      await act(() => button(action).props.onClick());
+      await changeField(label, amount);
+      await changeField("observation", "现场量取");
+      await changeField("reason", "面板库存验收");
+    }
+    await openInventory();
+    await stockDraft("replenish", "addMl", "1");
+    await submit();
+    assert.match(view.root.findByProps({ role: "alert" }).children.join(""), /409/);
+    await act(() => button("discard").props.onClick());
+    await stockDraft("count", "absoluteMl", "3");
+    await submit();
+    assert.ok(button("confirm"));
+    assert.deepEqual(await stock(), initialStock);
+    await submit();
+    await act(() => {});
     const countedStock = await stock();
+    assert.equal(countedStock.remaining_ml, "3");
+    await act(() => button("sources").props.onClick());
     await act(() => button(source.id).props.onClick());
     assert.equal(field("batchId").props.readOnly, true);
     await changeField("capacity", "2");
@@ -243,10 +261,40 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     const actual = (await invoke("query", { section: "sources", id: source.id })).value.value.data.items[0];
     assert.deepEqual(actual.grid, { x: 11, y: 8 });
     assert.equal(actual.capacity_ml, 8);
-    const sourceRow = button(source.id).parent.parent;
-    await act(() => sourceRow.findAllByType("button").find(node => node.children.includes("inventory")).props.onClick());
+    await openInventory();
     const facts = view.root.findAllByType("dd").map(node => node.children.join(""));
-    for (const expected of [source.id, "known", "3", "operator_declared", countedStock.evidence_ids[0]]) assert.ok(facts.includes(expected));
+    for (const expected of [source.id, "known", "3", "operator_declared", countedStock.evidence_ids[0]]) assert.ok(facts.includes(expected), JSON.stringify({ expected, facts }));
+    await stockDraft("replenish", "addMl", "0.000001");
+    await submit();
+    assert.ok(view.root.findAllByType("td").some(node => node.children.includes("3000001")));
+    await submit();
+    await act(() => {});
+    const replenished = await stock();
+    assert.equal(replenished.remaining_ml, "3.000001");
+    assert.equal(replenished.version, countedStock.version + 1);
+    await stockDraft("replace_batch", "initialMl", "0");
+    await changeField("drugId", drug.drug_id);
+    await submit();
+    const group = edits.at(-1).input.changes;
+    const replacement = group.find(item => item.action === "replace_batch");
+    assert.equal(replacement.expected_source_version, actual.version);
+    assert.equal(replacement.expected_inventory_version, replenished.version);
+    assert.equal(replacement.new_batch, group.find(item => item.section === "batches").id);
+    assert.ok(view.root.findAllByType("td").some(node => node.children.includes(batch.id)));
+    assert.ok(view.root.findAllByType("td").some(node => node.children.includes(replacement.new_batch)));
+    assert.deepEqual(await stock(), replenished);
+    await submit();
+    await act(() => {});
+    const swapped = await stock();
+    assert.equal(swapped.remaining_ml, "0");
+    assert.equal(swapped.version, replenished.version + 1);
+    const rebound = (await invoke("query", { section: "sources", id: source.id })).value.value.data.items[0];
+    assert.equal(rebound.version, actual.version + 1);
+    assert.equal(rebound.batch_id, replacement.new_batch);
+    const newBatch = (await invoke("query", { section: "batches", id: rebound.batch_id })).value.value.data.items[0];
+    assert.equal(newBatch.drug_id, drug.drug_id);
+    const refreshed = view.root.findAllByType("dd").map(node => node.children.join(""));
+    for (const value of [newBatch.batch_id, swapped.evidence_ids[0]]) assert.ok(refreshed.includes(value));
     await act(() => button("sources").props.onClick());
   } finally {
     if (view) await renderer.act(() => view.unmount());
@@ -254,5 +302,5 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
   }
   assert.equal(slots.size, 0);
   assert.equal(ctx.get("remote.labData"), undefined);
-  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留、JSON/XLSX 文件往返、批次和来源编辑、库存复核和卸载。");
+  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留、JSON/XLSX 文件往返、批次和来源编辑、库存盘点、补充、原子换批和卸载。");
 }

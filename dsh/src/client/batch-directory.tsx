@@ -1,23 +1,13 @@
 import type { ReactNode } from "react";
-import { BatchSchema, LabDataSchemaName } from "../../../contracts/src/lab-data.js";
-import { ConcentrationUnit } from "../../../contracts/src/task-acceptance-resources.js";
+import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
+import { batchDraft, BatchFields, batchValue, blankBatch, validBatch } from "./batch-fields.js";
 import { CatalogEditor, type EditorProps } from "./catalog-editor.js";
 import { CatalogList, type Baseline } from "./catalog-list.js";
-import { checkCatalog } from "./catalog-validation.js";
 import { readBatches, type BatchPage } from "./catalog-pages.js";
 import type { Translate } from "./locale.js";
 import type { PanelProps } from "./response.js";
 
 type Batch = BatchPage["items"][number];
-type Draft = { drug: string; amount: string; unit: ConcentrationUnit; date: string; notes: string };
-const units = Object.values(ConcentrationUnit);
-
-export function blankBatch(drug = ""): Batch {
-  return { batch_id: crypto.randomUUID(), version: 0, drug_id: drug, concentration: null, prepared_on: null, notes: null };
-}
-function concentration(draft: Draft): Batch["concentration"] {
-  return draft.amount.trim() === "" ? null : { value: Number(draft.amount), unit: draft.unit };
-}
 function concentrationText(row: Batch) {
   return row.concentration && [row.concentration.value, row.concentration.unit].join(" ");
 }
@@ -27,23 +17,12 @@ function fields(row: Batch) {
 }
 function BatchEditor(props: EditorProps<Batch>) {
   const { t, baseline: { record, instance } } = props;
-  const initial: Draft = { drug: record.drug_id, amount: record.concentration?.value.toString() ?? "",
-    unit: record.concentration?.unit ?? ConcentrationUnit.MolL, date: record.prepared_on ?? "", notes: record.notes ?? "" };
-  return <CatalogEditor {...props} instance={instance} title={t(record.version ? "editBatch" : "addBatch")} initial={initial}
-    valid={draft => !!draft.drug.trim() && checkCatalog(BatchSchema.properties.concentration, concentration(draft))}
+  return <CatalogEditor {...props} instance={instance} title={t(record.version ? "editBatch" : "addBatch")} initial={batchDraft(record)}
+    valid={validBatch}
     before={fields(record)} candidate={entry => entry.section === LabDataSchemaName.Batches ? fields(entry.record) : undefined}
     change={draft => ({ section: LabDataSchemaName.Batches, id: record.batch_id, expected_version: record.version,
-      value: { drug_id: draft.drug.trim(), concentration: concentration(draft), prepared_on: draft.date || null, notes: draft.notes || null } })}
-    fields={(draft, patch) => <>
-      <label>{t("drugId")}<input required value={draft.drug} onChange={e => patch({ drug: e.target.value })}/></label>
-      <label>{t("concentration")}<input type="number" min="0" step="any" value={draft.amount} onChange={e => patch({ amount: e.target.value })}/></label>
-      <label>{t("unit")}<select value={draft.unit} onChange={e => {
-        const unit = units.find(item => item === e.target.value);
-        if (unit) patch({ unit });
-      }}>{units.map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></label>
-      <label>{t("preparedOn")}<input type="date" value={draft.date} onChange={e => patch({ date: e.target.value })}/></label>
-      <label>{t("notes")}<textarea maxLength={4096} value={draft.notes} onChange={e => patch({ notes: e.target.value })}/></label>
-    </>}/>;
+      value: batchValue(draft) })}
+    fields={(draft, patch) => <BatchFields draft={draft} patch={patch} t={t}/>}/>;
 }
 
 function BatchRows({ page, filter, edit, addSource, t }: { page: BatchPage; filter: string; edit(row: Batch): void; addSource(id: string): void; t: Translate }) {

@@ -8,28 +8,29 @@ import type { Translate } from "./locale.js";
 
 type CatalogChange = Extract<LabChange, { section: LabDataSchemaName.Drugs | LabDataSchemaName.Batches | LabDataSchemaName.Sources }>;
 type Candidate = LabChangesPreview["changes"][number];
-type Fields = readonly (readonly [Parameters<Translate>[0], string | number | null])[];
+export type Fields = readonly (readonly [Parameters<Translate>[0], string | number | null])[];
 type Review = { fields: Fields; commit: PanelCommit & { request_id: string } };
 export type EditorProps<T> = PanelProps & { baseline: { record: T; instance: string }; close(): void; saved(): void };
 
-type FormProps<D> = PanelProps & {
+type BaseProps<D> = PanelProps & {
   instance: string; title: string; initial: D; before: Fields;
   fields(draft: D, patch: (changes: Partial<D>) => void): ReactNode;
-  change(draft: D): CatalogChange;
-  candidate(entry: Candidate): Fields | undefined;
   valid(draft: D): boolean;
   close(): void; saved(): void;
 };
 
-async function preview<D>(props: FormProps<D>, draft: D, reason: string): Promise<Review> {
-  const change = props.change(draft);
-  const edit = { changes: [change], reason, authorization_source: "DSH 面板手动编辑" };
+type FormProps<D> = BaseProps<D> & {
+  change(draft: D): CatalogChange;
+  candidate(entry: Candidate): Fields | undefined;
+};
+
+export async function reviewChanges(props: PanelProps & { instance: string }, changes: LabChange[], reason: string,
+  display: (entries: Candidate[]) => Fields | undefined): Promise<Review> {
+  const edit = { changes, reason, authorization_source: "DSH 面板手动编辑" };
   const body = responseBody(await props.lab.previewChanges(edit), props.t);
   if (body.service_instance_id !== props.instance) throw new Error(props.t("instanceChanged"));
   if (!checkCatalog(LabChangesPreviewSchema, body.data)) throw new Error(props.t("invalid"));
-  const [entry] = body.data.changes;
-  if (body.data.changes.length !== 1 || !entry || entry.id !== change.id || entry.expected_version !== change.expected_version) throw new Error(props.t("invalid"));
-  const fields = props.candidate(entry);
+  const fields = display(body.data.changes);
   if (!fields) throw new Error(props.t("invalid"));
   return { fields, commit: { ...edit, service_instance_id: props.instance, request_id: crypto.randomUUID() } };
 }
@@ -42,6 +43,17 @@ function Comparison({ before, after, t }: { before: Fields; after: Fields; t: Tr
 }
 
 export function CatalogEditor<D>(props: FormProps<D>) {
+  return <ReviewedForm {...props} preview={(draft, reason) => {
+    const change = props.change(draft);
+    return reviewChanges(props, [change], reason, entries => {
+      const [entry] = entries;
+      if (entries.length === 1 && entry?.id === change.id && entry.expected_version === change.expected_version) return props.candidate(entry);
+      return undefined;
+    });
+  }}/>;
+}
+
+export function ReviewedForm<D>(props: BaseProps<D> & { preview(draft: D, reason: string): Promise<Review> }) {
   const { lab, t } = props;
   const [draft, setDraft] = useState(props.initial);
   const [reason, setReason] = useState("");
@@ -61,7 +73,7 @@ export function CatalogEditor<D>(props: FormProps<D>) {
         const { commit } = review;
         confirmedRecord(responseBody(await lab.commitChanges(commit), t), commit.service_instance_id, commit.request_id, t);
         props.saved();
-      } else setReview(await preview(props, draft, reason));
+      } else setReview(await props.preview(draft, reason));
     } catch (failure) { setError(failure instanceof Error ? failure.message : t("unavailable")); }
     finally { running.current = false; setBusy(false); }
   }
