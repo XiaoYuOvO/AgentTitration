@@ -41,7 +41,7 @@ Host 入口通过 Cordis `ctx.provide` 在根作用域注册 `labData`。它与 
 
 Host 使用配置项 `runtime_directory` 指定本机绝对路径。随包补丁默认从 Host 的 `AGENT_TITRATION_RUNTIME_DIRECTORY` 读取该路径。挂载时只注册服务。调用时发现当前服务并使用 MCP 用途身份，写入复核调用方提交的实例，卸载由 Cordis 释放注册。stdio 会话继续固定首次发现的服务实例。文件操作在 Host 内使用调用方已选择的文件，Client 通过上传或下载交接文件。
 
-Client 通过本插件生成的类型化 Remote 调用进入同一应用服务。Host 使用配置的运行目录与 MCP 用途凭据连接共享服务，凭据不传给 Client。
+Gateway 以 `labData` 为 Remote 命名空间，绑定根作用域服务 `atLabPanel`。六个方法接受一个按方法定义的 `input`。写操作保留实例、请求和版本。方法在进入 `labData` 应用服务前用同一业务 Schema 核对输入，传递字段错误与关联信息。导入只接受文件内容，导出只接受范围、格式和写请求身份。文件路径属于 MCP 和管理客户端。无需会话标识即可调用，凭据由 Host 持有。
 
 Remote 定义属于本插件的新接口，由[插件构建](<build-delivery.md#remote-与公共类型>)生成并在安装验收中调用。无会话面板直接调用 labData 应用服务。
 
