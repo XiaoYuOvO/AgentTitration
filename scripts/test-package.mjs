@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -21,8 +22,8 @@ const temp = await mkdtemp(join(parent, "at-package-"));
 const runtime = join(temp, "runtime");
 const installed = join(temp, "node_modules", "agent-titration");
 const options = { cwd: temp, windowsHide: true, timeout: 180000, maxBuffer: 16 * 1024 * 1024 };
-const cli = join(installed, "dist/shared-service/src/cli.js");
-const mcp = join(installed, "dist/dsh/src/mcp/stdio.js");
+const installedRequire = createRequire(join(temp, "package.json"));
+const entry = name => installedRequire.resolve(`agent-titration/${name}`);
 
 async function install() {
   const { stdout } = await run(process.execPath, [npm, "pack", "--json", "--ignore-scripts", "--pack-destination", temp], { ...options, cwd: root });
@@ -33,6 +34,10 @@ async function install() {
   await writeFile(join(temp, "package.json"), JSON.stringify({ name: "agent-titration-package-test", version: "1.0.0", private: true }));
   await run(process.execPath, [npm, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", join(temp, filename)], options);
   await Promise.all(["agent-titration.cmd", "agent-titration-mcp.cmd"].map(name => access(join(temp, "node_modules", ".bin", name))));
+  const manifest = installedRequire("agent-titration/package.json");
+  for (const name of ["service", "mcp", "cli", "contracts"]) await access(join(installed, manifest.exports[`./${name}`].types));
+  assert.equal(entry("cli"), join(installed, manifest.bin["agent-titration"]));
+  assert.equal(entry("mcp"), join(installed, manifest.bin["agent-titration-mcp"]));
 }
 
 async function verifyNative() {
@@ -51,7 +56,7 @@ async function verifyNative() {
   }
 }
 
-const callCli = async (...args) => JSON.parse((await run(process.execPath, [cli, ...args, "--runtime", runtime], options)).stdout);
+const callCli = async (...args) => JSON.parse((await run(process.execPath, [entry("cli"), ...args, "--runtime", runtime], options)).stdout);
 async function serviceReady(service) {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline && service.exitCode === null) {
@@ -80,18 +85,22 @@ async function readSkillExample() {
 async function verifyEntrypoints() {
   assert.equal((await callCli("init")).status, "initialized");
   const control = join(temp, "service-control.mjs");
-  await writeFile(control, `import { pathToFileURL } from 'node:url';
-    process.on('message', () => process.emit('SIGINT'));
-    const { runCli } = await import(pathToFileURL(process.argv[2]));
-    process.exitCode = await runCli(process.argv.slice(3));
+  await writeFile(control, `import { runService } from "agent-titration/service";
+    import { RuntimeServiceCode } from "agent-titration/contracts";
+    const stop = new AbortController();
+    process.on("message", () => stop.abort());
+    const result = await runService(process.argv[2], stop.signal);
+    process.exitCode = result.code === RuntimeServiceCode.Ok ? 0 : 1;
     process.disconnect();
 `);
-  const service = spawn(process.execPath, [control, cli, "service", "run", "--runtime", runtime], { ...options, stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  const service = spawn(process.execPath, [control, runtime], { ...options, stdio: ["ignore", "inherit", "inherit", "ipc"] });
   const stopped = once(service, "close");
   const client = new Client({ name: "at-installed-smoke", version: "1" });
   try {
     const service_instance_id = await serviceReady(service);
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [mcp, "--runtime", runtime], cwd: temp, stderr: "inherit" }));
+    await assert.rejects(run(process.execPath, [entry("service"), "--runtime", runtime], options), error =>
+      error.code === 1 && JSON.parse(error.stdout).code === "occupied");
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry("mcp"), "--runtime", runtime], cwd: temp, stderr: "inherit" }));
     const plan = await readSkillExample();
     const preview = await client.callTool({ name: "execute_moves", arguments: plan });
     assert.equal(preview.isError, false);

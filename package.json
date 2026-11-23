@@ -14,6 +14,25 @@
     "docs/spec/reconciliation.md",
     "shared-service/docs/spec/titration-budget-and-resume.md"
   ],
+  "exports": {
+    "./service": {
+      "types": "./dist/shared-service/src/service/main.d.ts",
+      "default": "./dist/shared-service/src/service/main.js"
+    },
+    "./mcp": {
+      "types": "./dist/dsh/src/mcp/stdio.d.ts",
+      "default": "./dist/dsh/src/mcp/stdio.js"
+    },
+    "./cli": {
+      "types": "./dist/shared-service/src/cli.d.ts",
+      "default": "./dist/shared-service/src/cli.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts/src/index.d.ts",
+      "default": "./dist/contracts/src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "agent-titration": "dist/shared-service/src/cli.js",
     "agent-titration-mcp": "dist/dsh/src/mcp/stdio.js"
