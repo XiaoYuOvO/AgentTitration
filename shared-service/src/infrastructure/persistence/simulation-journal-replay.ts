@@ -13,7 +13,8 @@ import { TailQuarantineJournalState } from "./tail-isolation-journal.js";
 import type { DurableFactDraft } from "./business-commit-state.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
 import type { LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
-import type { LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
+import { LabCommitParts } from "./lab-commit-parts.js";
+import type { LabPartRecord, LabSealRecord, LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 
@@ -29,9 +30,9 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type ReplayEvent = JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
+type ReplayEvent = JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
   | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted | JournalEventType.SegmentPublished;
-type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailQuarantineJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
+type ReplayContext = Readonly<{ labParts: LabCommitParts; business: BusinessCommitState; isolation: TailQuarantineJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
   abstract readonly event_type: E;
   abstract apply(record: RecordData, context: ReplayContext): void;
@@ -67,6 +68,16 @@ class LabExportReplayHandler extends ReplayHandler<JournalEventType.LabDataExpor
   override apply(record: RecordData, { business }: ReplayContext): void {
     try { business.registerLabExport(record.payload as LabExportReceipt); }
     catch { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Duplicate lab export identity."); }
+  }
+}
+class LabPartReplayHandler extends ReplayHandler<JournalEventType.LabDataPart> {
+  override readonly event_type = JournalEventType.LabDataPart;
+  override apply(record: RecordData, { labParts }: ReplayContext): void { labParts.add(record as LabPartRecord); }
+}
+class LabSealReplayHandler extends ReplayHandler<JournalEventType.LabDataSealed> {
+  override readonly event_type = JournalEventType.LabDataSealed;
+  override apply(record: RecordData, { labParts, business }: ReplayContext): void {
+    business.labCatalog = business.labCatalog.apply(labParts.finish(record as LabSealRecord));
   }
 }
 class LabCatalogReplayHandler extends ReplayHandler<JournalEventType.LabDataCommitted> {
@@ -144,6 +155,8 @@ const handlers = Object.freeze({
   [JournalEventType.SegmentPublished]: new SegmentPublicationReplayHandler(),
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
   [JournalEventType.LabDataExported]: new LabExportReplayHandler(),
+  [JournalEventType.LabDataPart]: new LabPartReplayHandler(),
+  [JournalEventType.LabDataSealed]: new LabSealReplayHandler(),
   [JournalEventType.LabDataCommitted]: new LabCatalogReplayHandler(),
   [JournalEventType.VisionProjectCommitted]: new VisionProjectReplayHandler(),
   [JournalEventType.ReconciliationCommitted]: new ReconciliationReplayHandler(),
@@ -172,6 +185,7 @@ const replayHandlers: ReadonlyMap<string, ReplayHandler> = new Map(Object.entrie
 
 export class SimulationJournalReplay {
   private readonly codec = createSimulationJournalCodec();
+  readonly #labParts = new LabCommitParts();
   readonly #business = new BusinessCommitState();
   #isolation = new TailQuarantineJournalState();
   #evidenceConfigured = false;
@@ -201,6 +215,7 @@ export class SimulationJournalReplay {
   finalizeForRecovery(): SimulationJournalReplay {
     if (this.#failure) throw this.#failure;
     if (this.#claimed) throw new Error("Recovery state was already claimed.");
+    this.#labParts.clear();
     this.#sealed = true;
     return this;
   }
@@ -223,7 +238,8 @@ export class SimulationJournalReplay {
       if (!handler) throw new JournalReplayError(JournalReplayErrorCode.UnsupportedEvent, "Unsupported simulation replay event.");
       const receipt = Object.freeze({ event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash,
         segment_id: record.segment_id, storage_epoch: this.storage_epoch });
-      handler.apply(this.codec.expand(record, this.#business), { business: this.#business, isolation: this.#isolation, receipt, previous: this.#boundary });
+      if (record.event_type !== JournalEventType.LabDataPart && record.event_type !== JournalEventType.LabDataSealed) this.#labParts.clear();
+      handler.apply(this.codec.expand(record, this.#business), { labParts: this.#labParts, business: this.#business, isolation: this.#isolation, receipt, previous: this.#boundary });
       this.history?.include(record);
       this.#segments.add(record.segment_id);
       this.#boundary = receipt;

@@ -1,3 +1,4 @@
+import { labCommitRecords } from "./lab-commit-parts.js";
 import type { HeartbeatWindow, HeartbeatFailure } from "../../../../contracts/src/heartbeat-journal.js";
 export enum JournalWriterErrorCode {
   RecordSeqExhausted = "record_seq_exhausted",
@@ -644,10 +645,23 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       let next;
       try { next = this.business.labCatalog.apply(checked.value.payload); }
       catch { return this.rejected("Invalid catalog version transition."); }
-      const result = await this.append(checked.value, null, undefined, authorized);
+      const result = await this.appendLabGroup(checked.value, authorized);
       if (result.status === WriteStatus.Durable) this.business.labCatalog = next;
       return result;
     });
+  }
+
+  private async appendLabGroup(draft: LabCommitDraft, authorized: () => boolean): Promise<WriteResult> {
+    const records = labCommitRecords(draft), stamp = this.recordedAt();
+    let first;
+    try { first = records.next(); }
+    catch { return this.rejected("Invalid catalog JSON."); }
+    let result = await this.append(first.value, null, stamp, authorized);
+    for (const record of records) {
+      if (result.status !== WriteStatus.Durable) return result;
+      result = await this.append(record, null, stamp, authorized);
+    }
+    return result;
   }
 
   readVisionProjects() { return this.business.readVisionProjects(); }

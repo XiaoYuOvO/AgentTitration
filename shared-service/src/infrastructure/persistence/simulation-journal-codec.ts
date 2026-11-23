@@ -6,7 +6,7 @@ import { createTitrationLifecycleValidator } from "./titration-lifecycle-validat
 import { VisionReadyEventValidator } from "./vision-ready-journal-validator.js";
 import { VisionProjectEventValidator } from "./vision-project-journal.js";
 import { LabExportRecordSchema } from "../../../../contracts/src/lab-data-export.js";
-import { LabCommitRecordSchema } from "../../../../contracts/src/lab-data-commit.js";
+import { LabPartRecordSchema, LabSealRecordSchema, LabCommitRecordSchema } from "../../../../contracts/src/lab-data-commit.js";
 import { ReconciliationSubmitRecordSchema } from "../../../../contracts/src/reconciliation-submit.js";
 import { VisionWindowEventValidator } from "./vision-window-journal-validator.js";
 import { StartupInspectionRecordSchema, StartupArmReserveRecordSchema, StartupArmSettleRecordSchema, StartupPreparationReserveRecordSchema, StartupPreparationSettleRecordSchema } from "../../../../contracts/src/startup-lifecycle-commit.js";
@@ -253,6 +253,14 @@ class LabExportValidator extends JournalEventValidator<JournalEventType.LabDataE
   private readonly validator = createValidator(LabExportRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
+class LabPartValidator extends JournalEventValidator<JournalEventType.LabDataPart> {
+  override readonly event_type = JournalEventType.LabDataPart;
+  override readonly validate = createValidator(LabPartRecordSchema);
+}
+class LabSealValidator extends JournalEventValidator<JournalEventType.LabDataSealed> {
+  override readonly event_type = JournalEventType.LabDataSealed;
+  override readonly validate = createValidator(LabSealRecordSchema);
+}
 class LabCommitValidator extends JournalEventValidator<JournalEventType.LabDataCommitted> {
   override readonly event_type = JournalEventType.LabDataCommitted;
   private readonly validator = createValidator(LabCommitRecordSchema);
@@ -268,13 +276,15 @@ class SegmentPublishedEventValidator extends JournalEventValidator<JournalEventT
   private readonly validator = createValidator(SegmentPublishedRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
-type SimulationJournalEvent = JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
+type SimulationJournalEvent = JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
     [JournalEventType.VisionReadyObserved]: new VisionReadyEventValidator(),
     [JournalEventType.LabDataExported]: new LabExportValidator(),
+    [JournalEventType.LabDataPart]: new LabPartValidator(),
+    [JournalEventType.LabDataSealed]: new LabSealValidator(),
     [JournalEventType.LabDataCommitted]: new LabCommitValidator(),
     [JournalEventType.VisionProjectCommitted]: new VisionProjectEventValidator(),
     [JournalEventType.ReconciliationCommitted]: new ReconciliationEventValidator(),

@@ -104,6 +104,8 @@ export enum JournalEventType {
   VisionContextCommitted = "vision_context_committed",
   VisionConclusionCommitted = "vision_conclusion_committed",
   BudgetRevisionCommitted = "budget_revision_committed",
+  LabDataPart = "lab_data_part",
+  LabDataSealed = "lab_data_sealed",
   LabDataCommitted = "lab_data_committed",
   LabDataExported = "lab_data_exported",
   LabExportCommitted = "lab_export_committed",
