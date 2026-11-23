@@ -115,7 +115,7 @@ fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump
 |---|---|
 | replenish | source_id、expected_inventory_version、volume_ml；明确同批增加量 |
 | count | source_id、expected_inventory_version、volume_ml；声明当前绝对量，可为 0 |
-| replace_batch | source_id、expected_inventory_version、new_batch、volume_ml；建立新批次与初始量 |
+| replace_batch | source_id、expected_source_version、expected_inventory_version、new_batch、volume_ml；绑定同组新建批次并建立初始量 |
 
 操作保存 reason、authorization_source 与现场观察依据。修改前无该来源的在途取液和未解决预留，依赖该来源的任务按运行期间编辑规则暂停。库存有未知影响时，普通盘点不能替代[人工核对](<reconciliation.md>)。
 
@@ -152,7 +152,7 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 管理端与 MCP 以 `GET /v1/lab-data/schema?name=名称` 查询一种资源或库存操作的 JSON Schema。名称为 drugs、batches、sources、inventory、layout、replenish、count 或 replace_batch。响应沿用只读响应信封，data 包含 name 和 schema。每次只返回所选定义，资源定义描述单条记录或布局文档。字段查询仅需相应用途的读取权限，独立于运行数据与任务状态。
 
-药品和批次沿用来源目录的行结构，来源和布局沿用现有公共契约。库存记录关联来源、版本、已知性、精确余额、预留、依据与证据。已知余额可为零，未知余额为 null。库存变更项以 action 区分操作，均携带 source_id、expected_inventory_version、volume_ml 和非空的现场观察说明 observation。补充量须为正数，盘点及新批次初始量可为零。replace_batch 的 new_batch 为本次创建的新批次 ID。整组修改的 reason、authorization_source 及提交时复核遵守下文规则。字段结构校验后，预览和提交仍须核对纳升精度、容量、任务依赖与实时版本。
+药品和批次沿用来源目录的行结构，来源和布局沿用现有公共契约。库存记录关联来源、版本、已知性、精确余额、预留、依据与证据。已知余额可为零，未知余额为 null。库存变更项以 action 区分操作，均携带 source_id、expected_inventory_version、volume_ml 和非空的现场观察说明 observation。补充量须为正数，盘点及新批次初始量可为零。replace_batch 另携带已有来源的 expected_source_version 和同组新建批次的 new_batch。整组修改的 reason、authorization_source 及提交时复核遵守下文规则。字段结构校验后，预览和提交仍须核对纳升精度、容量、任务依赖与实时版本。
 
 ## 来源目录查询
 
@@ -182,6 +182,10 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 现场盘点和同批补充使用 section=inventory，同行填写操作字段 action、source_id、expected_inventory_version、volume_ml 和 observation。盘点按绝对量建立已知库存，同批补充在已知余额上精确相加。余额仍有未知影响或预留时返回 409。新增来源可在同一组内按初始库存版本 1 盘点。服务按整组生效后的容量校验库存，操作顺序不影响结果。
 
+现场换批使用 section=inventory 和 action=replace_batch。服务同时核对已有来源与库存的预期版本，按 volume_ml 建立新批初始余额，并将该来源绑定到同组创建的 new_batch。新批次行与换批行可按任意顺序填写。预留、未知影响、容量和数量精度沿用盘点规则。
+
+同组还可编辑该来源的位置、容量或启用状态。显式来源行填写原批次或本次新批次，两行的预期来源版本都须匹配当前来源。生效后的来源只增加一个版本。若输入省略来源行，服务在候选结果末尾按换批输入顺序追加相应来源行。新批次、来源、库存与本次观察一同发布和恢复。
+
 库存候选行给出下一版本、operator_declared 依据、指向本次现场观察的证据 ID，以及操作、数量和观察说明。每次独立提交的盘点都是新的观察，即使余额相同也更新版本。预览分配的证据 ID 仅供预览；提交回执中的 ID 用于查询与恢复。同一请求重试沿用原回执。
 
 机械布局使用 section=layout、id、expected_layout_version 和 value。id 指向当前现场布局，预期版本为正整数，value 包含布局全部业务字段。服务保留布局身份和 schema_version。目标管、相机和废液位的身份在各自集合内唯一；目标引用有效相机，清洗策略引用有效废液位，固定液源绑定引用活跃来源。UUID 按大小写等价匹配。相同业务内容保留原版本，成功候选与其他分区一样以 expected_version 返回原版本。
@@ -194,7 +198,7 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 `POST /v1/lab-data/changes` 使用与预览相同的 changes、reason 和 authorization_source，另带 service_instance_id 与 request_id。MCP 的 `edit_lab_data` 使用 mode=commit 并核对调用方提供的实例；管理 CLI 使用 `data commit --changes <JSON文件> --service-instance-id <UUID>`，可带 --request-id。两种用途分别按实例内请求去重规则处理重试。版本冲突返回 409，引用错误返回 422。
 
-服务在串行提交期间重新计算整组候选记录，核对凭据、存储状态及当前版本。全部通过后，一条权威记录保存本组实际变化，刷盘成功后一起发布并返回各项最终版本。目录与布局的业务字段相同时保留原版本。库存盘点与补充随同组目录修改发布，库存页的游标绑定生效后的库存内容。查询与后续预览读取最新发布的目录；既有模拟任务继续使用受理时的快照。重启和历史清理后的恢复须保留已提交药品、批次、来源与现场布局的内容、版本及顺序。现场布局可以与目录行在一次请求中提交，任一项冲突整组拒绝。现场布局内容变化后，先前的现场布局游标失效。模拟执行布局继续使用独立快照。
+服务在串行提交期间重新计算整组候选记录，核对凭据、存储状态及当前版本。全部通过后，一条权威记录保存本组实际变化，刷盘成功后一起发布并返回各项最终版本。目录与布局的业务字段相同时保留原版本。库存盘点、补充和换批随同组目录修改发布，库存页的游标绑定生效后的库存内容。查询与后续预览读取最新发布的目录；既有模拟任务继续使用受理时的快照。重启和历史清理后的恢复须保留已提交药品、批次、来源与现场布局的内容、版本及顺序。现场布局可以与目录行在一次请求中提交，任一项冲突整组拒绝。现场布局内容变化后，先前的现场布局游标失效。模拟执行布局继续使用独立快照。
 
 ## 数据查询与写入接口
 
