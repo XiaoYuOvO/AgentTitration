@@ -10,12 +10,11 @@
 |---|---|
 | Host 插件 exports["."] | ./dist/dsh/bundle/index.js |
 | Client exports["./client"] | ./dist/dsh/client.js |
-| 共享服务 exports["./service"] | ./dist/shared-service/service/main.js |
-| MCP exports["./mcp"] | ./dist/dsh/mcp/main.js |
-| 管理入口 exports["./cli"] | ./dist/shared-service/cli/main.js |
-| 公共传输类型 exports["./contracts"] | ./dist/contracts/index.js 及声明 |
-| npm bin: agent-titration | ./dist/shared-service/cli/main.js |
-| npm bin: agent-titration-mcp | ./dist/dsh/mcp/main.js |
+| 共享服务 exports["./service"] | ./dist/shared-service/src/service/main.js |
+| MCP exports["./mcp"] 与 agent-titration-mcp 命令 | ./dist/dsh/src/mcp/stdio.js |
+| 管理入口 exports["./cli"] 与 agent-titration 命令 | ./dist/shared-service/src/cli.js |
+| 公共传输类型 exports["./contracts"] | ./dist/contracts/src/index.js 及声明 |
+| 安装清单 exports["./package.json"] | ./package.json |
 | DSH bundle patch | ./dsh/cordis.patch.yml |
 | preset | ./dsh/presets/agent-titration.yml，稳定标识 agent-titration |
 | 操作 skill | ./dsh/skills/at-lab/SKILL.md |

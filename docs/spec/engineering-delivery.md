@@ -39,7 +39,9 @@
 | `npm run test:package` | 在独立目录验收 npm 包 |
 | `npm pack` | 打包已构建的 `agent-titration` |
 
-包内 `agent-titration` 指向 `dist/shared-service/src/cli.js`，`agent-titration-mcp` 指向 `dist/dsh/src/mcp/stdio.js`。串口与 Koffi 原生依赖随包保留为磁盘文件。安装验收使用 Windows x64 上的独立目录、离线模式和禁用安装脚本，验证两条命令入口共享同一服务。提交源码、锁文件、Schema 定义与验证样例。
+安装方通过 `agent-titration/cli` 和 `agent-titration/mcp` 导入 `runCli`、`runMcp`，对应 npm 命令执行同一模块。`agent-titration/contracts` 发布协议值、Schema 与类型声明。插件可解析 `agent-titration/package.json` 定位已安装资源。模块与命令的路径见[发布包入口](<../../dsh/docs/spec/build-delivery.md#包与入口>)。
+
+`agent-titration/service` 提供 `runService(runtime, signal)`。调用方显式传入运行目录与停止信号，取得公开的 `RuntimeServiceResult`。直接运行该模块使用 `--runtime` 及 `service run` 的参数、输出和退出码。导入模块只加载定义。Windows x64 安装验收从独立目录按包名导入各入口，验证启动、目录占用、任务执行与退出。串口与 Koffi 原生依赖随包保留为磁盘文件，离线安装禁用安装脚本。提交源码、锁文件、Schema 定义与验证样例。
 
 ## 源码与文档维护
 
