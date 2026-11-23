@@ -5,7 +5,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { initialAddProgress, inspectAdd, AddInspectionDecisionKind } from "../../src/application/actions/add/index.js";
-import { preCleanPositionPolicy } from "../../src/application/tasks/cleaning/index.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/cleaning/add/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createCleanDoneContext } from "./clean-done.js";

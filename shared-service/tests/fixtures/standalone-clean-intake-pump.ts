@@ -3,7 +3,7 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { StandaloneCleanIntakeValveReservation, StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { StandaloneCleanIntakeValveReservation, StandaloneCleanIntakePumpExecutor } from "../../src/application/tasks/cleaning/standalone/index.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

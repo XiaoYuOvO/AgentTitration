@@ -8,11 +8,12 @@ import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DeliveredPostCleanContext } from "../../src/application/actions/cleaning/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
+import { CleanIntakePumpReservation, prepareCleanWait, preparePostCleanWait } from "../../src/application/tasks/cleaning/add/index.js";
+import { cleanIntakeVolume, CleanWaitDecisionKind as Kind } from "../../src/application/tasks/cleaning/shared/index.js";
 import {
-  CleanIntakePumpReservation, cleanIntakeVolume, CleanWaitDecisionKind as Kind, prepareCleanWait,
-  preparePostCleanWait, prepareDeliveredPostCleanWait, DeliveredPostCleanIntakePumpContext,
-  DeliveredPostCleanIntakePumpReservation, deliveredPostCleanIntakePumpPolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+  prepareDeliveredPostCleanWait, DeliveredPostCleanIntakePumpContext, DeliveredPostCleanIntakePumpReservation,
+  deliveredPostCleanIntakePumpPolicy,
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakePumpInput as fixture } from "../fixtures/dropwise-post-clean-intake-pump.js";

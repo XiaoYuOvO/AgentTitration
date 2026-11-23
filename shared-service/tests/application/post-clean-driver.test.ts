@@ -13,11 +13,11 @@ import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { PumpContextErrorCode, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { completeAddTaskCommit } from "../../src/application/tasks/transfer/add/index.js";
+import { PostCleanDriver } from "../../src/application/tasks/cleaning/add/index.js";
 import {
-  PostCleanDriver, CleanDriverCode as Code, CleanDriverStatus as Status,
-  type CleanDriverFailure as PostCleanDriverFailure, type CleanDriverOptions as PostCleanDriverOptions,
-  type CleanDriverRequest as PostCleanDriverRequest,
-} from "../../src/application/tasks/cleaning/index.js";
+  CleanDriverCode as Code, CleanDriverStatus as Status, type CleanDriverFailure as PostCleanDriverFailure,
+  type CleanDriverOptions as PostCleanDriverOptions, type CleanDriverRequest as PostCleanDriverRequest,
+} from "../../src/application/tasks/cleaning/shared/index.js";
 import {
   WaterPositionExecutionCode, WaterValveExecutionCode, WaterPumpExecutionCode,
 } from "../../src/application/tasks/primitives/index.js";

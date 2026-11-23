@@ -17,7 +17,7 @@ import { DropwiseCompletionContext, completeDropwiseTaskCommit } from "../../src
 import {
   DeliveredPostCleanPostLiftReservation, prepareDeliveredPostCleanLiftAdvance,
   DeliveredPostCleanPositionReservation, deliveredPostCleanPostLiftPolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { fixtureId, createActionContext } from "../fixtures/action-context.js";
 import { completionIdentity } from "../fixtures/dropwise-completion.js";
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";

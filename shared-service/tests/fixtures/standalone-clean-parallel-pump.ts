@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { StandaloneCleanDispenseValveExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { StandaloneCleanDispenseValveExecutor } from "../../src/application/tasks/cleaning/standalone/index.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

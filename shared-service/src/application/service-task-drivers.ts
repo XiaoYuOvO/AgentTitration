@@ -29,7 +29,7 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { StandaloneCleanError } from "./actions/cleaning/index.js";
 import {
   CleanDriverStatus, CleanDriverCode, type CleanDriverFailure, completeStandaloneCleanTaskCommit,
-  standaloneCleanPositionPolicy,
+  prepareStandaloneCleanPositionAdvance,
 } from "./tasks/cleaning/index.js";
 import { shakePositionPolicy } from "./tasks/actions/position-execution-policy.js";
 import { WaterPositionError, WaterPositionErrorCode } from "./tasks/primitives/index.js";
@@ -268,7 +268,7 @@ class CleanServiceTaskDriver extends ServiceActionDriver {
     if (!factory) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed);
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       identity: { action_id: task.value.action_ids[task.value.action_index]!, action_index: task.value.action_index, node_id: prepared.node_ids[task.value.action_index]! }, correlation: prepared.draft.correlation };
-    try { standaloneCleanPositionPolicy.prepareAdvance({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id },
+    try { prepareStandaloneCleanPositionAdvance({ ...options.context(task), task, now_ms: options.clock.now(), parent_node_id: request.identity.node_id },
       options.uuid(), { ...prepared.draft.correlation, operation_id: options.uuid() }); }
     catch (error) { if (error instanceof StandaloneCleanError) throw new WaterPositionError(WaterPositionErrorCode.PreconditionFailed); throw error; }
     return { drive: async store => {

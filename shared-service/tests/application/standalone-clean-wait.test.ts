@@ -4,10 +4,11 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
+import { CleanWaitExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import {
-  CleanWaitExecutor, CleanWaitCode as Code, CleanWaitStatus as Status, StandaloneCleanWaitExecutor,
-  prepareStandaloneCleanWait, CleanWaitDecisionKind,
-} from "../../src/application/tasks/cleaning/index.js";
+  CleanWaitCode as Code, CleanWaitStatus as Status, CleanWaitDecisionKind,
+} from "../../src/application/tasks/cleaning/shared/index.js";
+import { StandaloneCleanWaitExecutor, prepareStandaloneCleanWait } from "../../src/application/tasks/cleaning/standalone/index.js";
 import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

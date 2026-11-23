@@ -18,7 +18,7 @@ import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import {
   positionEffectDraft, WaterPositionErrorCode, WaterPositionExecutionCode as Code,
   WaterPositionExecutionStatus as Status,

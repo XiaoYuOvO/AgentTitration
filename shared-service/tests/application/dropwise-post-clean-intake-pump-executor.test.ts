@@ -15,11 +15,15 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import {
-  cleanIntakeVolume, CleanIntakePumpExecutor, CleanWaitExecutor, CleanWaitCode as WaitCode,
-  CleanWaitStatus as WaitStatus, type CleanWaitRequest, CleanWaitDecisionKind, prepareDeliveredPostCleanWait,
-  DeliveredPostCleanIntakePumpExecutor, DeliveredPostCleanWaitExecutor, PostCleanIntakePumpExecutor,
-  PostCleanWaitExecutor,
-} from "../../src/application/tasks/cleaning/index.js";
+  cleanIntakeVolume, CleanWaitCode as WaitCode, CleanWaitStatus as WaitStatus, type CleanWaitRequest,
+  CleanWaitDecisionKind,
+} from "../../src/application/tasks/cleaning/shared/index.js";
+import {
+  CleanIntakePumpExecutor, CleanWaitExecutor, PostCleanIntakePumpExecutor, PostCleanWaitExecutor,
+} from "../../src/application/tasks/cleaning/add/index.js";
+import {
+  prepareDeliveredPostCleanWait, DeliveredPostCleanIntakePumpExecutor, DeliveredPostCleanWaitExecutor,
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { DropwiseIntakePumpExecutor } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

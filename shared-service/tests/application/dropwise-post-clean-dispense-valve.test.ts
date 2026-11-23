@@ -12,7 +12,7 @@ import { intakeDependencyVersions } from "../../src/application/actions/transfer
 import {
   DeliveredPostCleanDispenseValveReservation, DeliveredPostCleanIntakeValveReservation,
   deliveredPostCleanDispenseValvePolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";

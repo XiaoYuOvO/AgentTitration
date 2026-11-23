@@ -4,7 +4,7 @@ import { DeliveredPostCleanPositionContext } from "../../src/application/actions
 import { TransferPositionDecisionKind } from "../../src/application/actions/transfer/index.js";
 import {
   type DeliveredPostCleanIntakeValveExecutionRequest, DeliveredPostCleanPositionReservation,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

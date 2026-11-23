@@ -12,7 +12,7 @@ import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanValveReservation } from "../../src/application/tasks/cleaning/index.js";
+import { CleanValveReservation } from "../../src/application/tasks/cleaning/add/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";

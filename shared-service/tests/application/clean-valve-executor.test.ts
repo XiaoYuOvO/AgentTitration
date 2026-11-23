@@ -9,7 +9,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor, CleanPositionQueryExecutor, CleanValveExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionExecutor, CleanPositionQueryExecutor, CleanValveExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import {
   WaterPositionExecutionStatus as PositionStatus, WaterValveExecutionCode as Code,
   WaterValveExecutionStatus as Status,

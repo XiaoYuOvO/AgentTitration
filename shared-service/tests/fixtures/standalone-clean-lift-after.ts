@@ -4,8 +4,8 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import {
   prepareStandaloneCleanCycle, StandaloneCleanIntakeValveExecutor, StandaloneCleanIntakePumpExecutor,
   StandaloneCleanWaitExecutor, StandaloneCleanDispenseValveExecutor, StandaloneCleanParallelPumpExecutor,
-  CleanWaitStatus,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/standalone/index.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/shared/index.js";
 import { WaterPumpExecutionStatus, WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { standaloneCleanParallelPumpRuntime } from "./standalone-clean-parallel-pump.js";
 

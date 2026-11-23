@@ -7,8 +7,8 @@ import { intakeDependencyVersions } from "../../src/application/actions/transfer
 import {
   DeliveredPostCleanDispenseValveExecutor, DeliveredPostCleanDispenseValveReservation,
   type DeliveredPostCleanParallelPumpExecutionRequest, type DeliveredPostCleanParallelReservation,
-  type CleanParallelFacts,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
+import type { CleanParallelFacts } from "../../src/application/tasks/cleaning/shared/index.js";
 import { type SavedPumpObservation, WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

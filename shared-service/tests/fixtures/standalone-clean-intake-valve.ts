@@ -5,7 +5,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { nextStandaloneCleanPosition } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/cleaning/standalone/index.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

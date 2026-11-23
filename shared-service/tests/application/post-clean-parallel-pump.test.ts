@@ -6,7 +6,7 @@ import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { MemberEffectKind } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { CleanParallelReservation } from "../../src/application/tasks/cleaning/index.js";
+import { CleanParallelReservation } from "../../src/application/tasks/cleaning/add/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createCleanParallelFacts as saved, cleanParallelBinding as binding } from "../fixtures/clean-parallel-pump.js";

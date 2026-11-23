@@ -6,7 +6,7 @@ import type { ValidatedTaskDefinition } from "../../../../domain/validated-task.
 import { AddDriverContext } from "./add-driver-context.js";
 import { AddExecutionError, AddExecutionStatus, AddExecutionCode as Code, requireAddExecution as check } from "./add-execution.js";
 import type { AddExecutionRequest, AddExecutorOptions } from "./add-execution.js";
-import { CleanDriverStatus, type CleanDriver, PreCleanDriver, PostCleanDriver, CleanPositionExecutor } from "../../cleaning/index.js";
+import { CleanDriverStatus, PreCleanDriver, PostCleanDriver } from "../../cleaning/index.js";
 import { AddIntakeDriver } from "./add-intake-driver.js";
 import { AddDispenseDriver } from "./add-dispense-driver.js";
 
@@ -15,7 +15,7 @@ export type AddDriverSession = Readonly<{ request: AddExecutionRequest; definiti
 export type AddChildResult = Readonly<{ waiting: true; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
   | Readonly<{ waiting: false; context: AddDriverContext }>
   | Readonly<{ control: { status: AddExecutionStatus.BoundaryPaused | AddExecutionStatus.Cancelled; task: SimulationTaskEntity } }>;
-type Child = Pick<CleanDriver, "execute"> | Pick<AddIntakeDriver, "execute">;
+type Child = Pick<PreCleanDriver, "execute"> | Pick<AddIntakeDriver, "execute">;
 const failures = publicationCodes(Code);
 
 export class AddDriverRuntime extends TransferLifecyclePublisher<AddLifecycleDraft, AddDriverSession, AddDriverContext> {
@@ -23,11 +23,10 @@ export class AddDriverRuntime extends TransferLifecyclePublisher<AddLifecycleDra
   readonly post: PostCleanDriver;
   readonly intake: AddIntakeDriver;
   readonly dispense: AddDispenseDriver;
-  private readonly position: CleanPositionExecutor;
   constructor(options: AddExecutorOptions) {
     super(options, (condition, failure) => check(condition, failures[failure]));
     this.pre = new PreCleanDriver(this.options); this.post = new PostCleanDriver(this.options); this.intake = new AddIntakeDriver(this.options);
-    this.dispense = new AddDispenseDriver(this.options); this.position = new CleanPositionExecutor(this.options);
+    this.dispense = new AddDispenseDriver(this.options);
   }
   read(session: AddDriverSession): AddDriverContext {
     this.ready(session); const context = AddDriverContext.read(this.options, session.request, session.definition);
@@ -66,7 +65,7 @@ export class AddDriverRuntime extends TransferLifecyclePublisher<AddLifecycleDra
     return { waiting: false, context: current };
   }
   async advance(context: AddDriverContext, session: AddDriverSession): Promise<AddDriverContext> {
-    this.ready(session); const result = await this.position.advance({ ...context.childRequest(session.request), operation_id: this.options.next_id(), commit_id: this.options.next_id() });
+    this.ready(session); const result = await this.pre.advanceToSource({ ...context.childRequest(session.request), operation_id: this.options.next_id(), commit_id: this.options.next_id() });
     if ("code" in result) throw new AddExecutionError(result.code);
     this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged); const current = this.read(session);
     check(current.task.version === context.task.version + 1 && current.task.value.task_version === context.task.value.task_version + 1 && current.device.version === context.device.version + 1

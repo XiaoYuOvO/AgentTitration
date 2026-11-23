@@ -10,7 +10,7 @@ import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions, ValveContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import {
   StandaloneCleanIntakeValveReservation, StandaloneCleanIntakeValveExecutor, standaloneCleanIntakeValvePolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/standalone/index.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

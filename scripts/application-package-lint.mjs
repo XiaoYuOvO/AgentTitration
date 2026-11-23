@@ -4,9 +4,10 @@ const application = "shared-service/src/application";
 const actions = application + "/actions";
 const tasks = application + "/tasks";
 const transfer = tasks + "/transfer";
+const cleaning = tasks + "/cleaning";
 
 function packageOwner(file, source) {
-  for (const root of [actions, transfer]) {
+  for (const root of [actions, transfer, cleaning]) {
     if (file.startsWith(root + "/")) {
       const [first, child] = file.slice(root.length + 1).split("/");
       return child === undefined ? root : root + "/" + first;
@@ -16,14 +17,19 @@ function packageOwner(file, source) {
     const [group, child] = file.slice(tasks.length + 1).split("/");
     if (child !== undefined) return tasks + "/" + group;
   }
-  return [tasks + "/cleaning", tasks + "/primitives"].find(root => file.startsWith(root + "/"));
+  return file.startsWith(tasks + "/primitives/") ? tasks + "/primitives" : undefined;
 }
 
 export function packageImportViolation(source, target) {
   const owner = packageOwner(target, source);
   if (owner === undefined) return undefined;
   const entry = owner + "/index.js";
-  if (packageOwner(source, source) !== owner) {
+  const caller = packageOwner(source, source);
+  if (caller?.startsWith(cleaning + "/") && owner === cleaning) return source + ": import from a cleaning subpackage entry instead of " + target;
+  if (caller === cleaning + "/shared" && owner.startsWith(cleaning + "/") && caller !== owner) {
+    return source + ": shared cleaning code cannot depend on " + owner;
+  }
+  if (caller !== owner) {
     if (target !== entry) return `${source}: import from the package entry ${entry} instead of ${target}`;
   } else if (target === entry) {
     return `${source}: import the local implementation directly instead of ${entry}`;

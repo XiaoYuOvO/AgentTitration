@@ -3,8 +3,9 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import {
   PostCleanIntakeValveExecutor, PostCleanIntakePumpExecutor, PostCleanWaitExecutor,
-  PostCleanDispenseValveExecutor, PostCleanParallelPumpExecutor, CleanWaitStatus, preparePostCleanCycleCommit,
-} from "../../src/application/tasks/cleaning/index.js";
+  PostCleanDispenseValveExecutor, PostCleanParallelPumpExecutor, preparePostCleanCycleCommit,
+} from "../../src/application/tasks/cleaning/add/index.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/shared/index.js";
 import { WaterPumpExecutionStatus, WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { createPostCleanPostLiftContext, postCleanPostLiftRuntime } from "./post-clean-lift-after.js";
 import { fixtureId } from "./action-context.js";

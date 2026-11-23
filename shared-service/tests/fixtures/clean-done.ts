@@ -1,4 +1,4 @@
-import { CleanPositionExecutor, CleanPositionReservation } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionExecutor, CleanPositionReservation } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createCleanPostLiftContext, cleanPostLiftRuntime } from "./clean-lift-after.js";

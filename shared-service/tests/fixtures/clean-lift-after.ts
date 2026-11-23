@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CleanParallelPumpExecutor, CleanParallelReservation } from "../../src/application/tasks/cleaning/index.js";
+import { CleanParallelPumpExecutor, CleanParallelReservation } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

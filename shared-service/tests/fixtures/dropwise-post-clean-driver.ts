@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
-  DeliveredPostCleanDriver, type CleanDriverOptions as DeliveredPostCleanDriverOptions,
-  type DeliveredPostCleanDriverRequest,
-} from "../../src/application/tasks/cleaning/index.js";
+  DeliveredPostCleanDriver, type DeliveredPostCleanDriverRequest,
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
+import type { CleanDriverOptions as DeliveredPostCleanDriverOptions } from "../../src/application/tasks/cleaning/shared/index.js";
 import { fixtureId } from "./action-context.js";
 import { completionIdentity, dropwiseCompletionRuntime } from "./dropwise-completion.js";
 import { completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise/index.js";

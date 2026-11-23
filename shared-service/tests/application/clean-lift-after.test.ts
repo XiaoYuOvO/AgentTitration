@@ -14,7 +14,7 @@ import { nextPreCleanPosition } from "../../src/application/actions/cleaning/ind
 import { TransferPositionDecisionKind, parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import {
   prepareCleanPositionAdvance, CleanPositionExecutor, CleanPositionReservation,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

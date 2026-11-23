@@ -12,9 +12,8 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import {
-  DeliveredPostCleanPositionExecutor, PostCleanPositionExecutor, PostCleanPositionQueryExecutor,
-} from "../../src/application/tasks/cleaning/index.js";
+import { DeliveredPostCleanPositionExecutor } from "../../src/application/tasks/cleaning/delivered-post/index.js";
+import { PostCleanPositionExecutor, PostCleanPositionQueryExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { DropwiseSourcePositionExecutor, DropwiseTargetPositionExecutor } from "../../src/application/tasks/transfer/dropwise/index.js";
 import {
   WaterPositionErrorCode, WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status,

@@ -12,7 +12,7 @@ import type { SimulationValveEffectDraft } from "../../../contracts/src/simulati
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { AddDispenseValveExecutor, AddIntakeValveExecutor } from "../../src/application/tasks/transfer/add/index.js";
-import { CleanValveExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanValveExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { ValveContextErrorCode, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

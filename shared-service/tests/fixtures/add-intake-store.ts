@@ -5,7 +5,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { initialAddProgress, inspectAdd, AddInspectionDecisionKind } from "../../src/application/actions/add/index.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

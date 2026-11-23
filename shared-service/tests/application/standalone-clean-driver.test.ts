@@ -10,9 +10,10 @@ import { SimulationEffectOperation } from "../../../contracts/src/simulation-com
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import {
-  StandaloneCleanDriver, CleanDriverStatus as Status, CleanDriverCode as Code,
-  type StandaloneCleanDriverOptions, type StandaloneCleanDriverRequest, completeStandaloneCleanTaskCommit,
-} from "../../src/application/tasks/cleaning/index.js";
+  StandaloneCleanDriver, type StandaloneCleanDriverOptions, type StandaloneCleanDriverRequest,
+  completeStandaloneCleanTaskCommit,
+} from "../../src/application/tasks/cleaning/standalone/index.js";
+import { CleanDriverStatus as Status, CleanDriverCode as Code } from "../../src/application/tasks/cleaning/shared/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

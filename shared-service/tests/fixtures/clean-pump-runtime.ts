@@ -4,8 +4,9 @@ import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import {
   CleanIntakePumpExecutor, CleanPositionExecutor, CleanPositionQueryExecutor, CleanValveExecutor,
-  CleanWaitExecutor, CleanWaitStatus,
-} from "../../src/application/tasks/cleaning/index.js";
+  CleanWaitExecutor,
+} from "../../src/application/tasks/cleaning/add/index.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/shared/index.js";
 import {
   WaterPositionExecutionStatus as PositionStatus, WaterPumpExecutionStatus as Status,
   WaterValveExecutionStatus as ValveStatus,

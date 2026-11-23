@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   DeliveredPostCleanIntakeValveExecutor, DeliveredPostCleanIntakeValveReservation,
   type DeliveredPostCleanIntakePumpExecutionRequest,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

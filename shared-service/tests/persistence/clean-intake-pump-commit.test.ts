@@ -10,7 +10,7 @@ import {
   intakePumpEffectDraft, type IntakePumpReservation, valveEffectDraft, type ValveReservation,
   type SavedPumpObservation,
 } from "../../src/application/tasks/primitives/index.js";
-import { preCleanIntakePumpPolicy, preCleanValvePolicy } from "../../src/application/tasks/cleaning/index.js";
+import { preCleanIntakePumpPolicy, preCleanValvePolicy } from "../../src/application/tasks/cleaning/add/index.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

@@ -4,7 +4,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import {
   prepareAddIntakeCommit, AddSourcePositionExecutor, AddSourcePositionQueryExecutor,
 } from "../../src/application/tasks/transfer/add/index.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { cleanDoneRuntime } from "./clean-done.js";
 

@@ -7,7 +7,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { CleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
 import type { DeviceEvidence } from "../../src/ports/device.js";

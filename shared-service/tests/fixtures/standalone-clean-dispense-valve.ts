@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
-import {
-  StandaloneCleanIntakePumpExecutor, StandaloneCleanWaitExecutor, CleanWaitStatus,
-} from "../../src/application/tasks/cleaning/index.js";
+import { StandaloneCleanIntakePumpExecutor, StandaloneCleanWaitExecutor } from "../../src/application/tasks/cleaning/standalone/index.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/shared/index.js";
 import { WaterPumpExecutionStatus, WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { standaloneCleanPumpSeed } from "./standalone-clean-intake-pump.js";

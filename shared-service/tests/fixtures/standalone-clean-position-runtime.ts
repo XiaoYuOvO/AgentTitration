@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/cleaning/standalone/index.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { createStandaloneCleanPositionContext } from "./standalone-clean-position.js";
 import { waterPositionRuntime } from "./water-position-runtime.js";

@@ -11,10 +11,10 @@ import { EffectCommitPhase, SimulationIntakePumpDraftSchema } from "../../../con
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
+import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/shared/index.js";
 import {
-  cleanIntakeVolume, StandaloneCleanIntakePumpReservation, StandaloneCleanIntakePumpExecutor,
-  standaloneCleanIntakePumpPolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+  StandaloneCleanIntakePumpReservation, StandaloneCleanIntakePumpExecutor, standaloneCleanIntakePumpPolicy,
+} from "../../src/application/tasks/cleaning/standalone/index.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

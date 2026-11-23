@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
-import { CleanPositionReservation } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionReservation } from "../../src/application/tasks/cleaning/add/index.js";
 import { PostCleanPositionContext } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/transfer/index.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";

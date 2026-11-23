@@ -12,10 +12,10 @@ import type { SimulationCleanParallelDraft } from "../../../contracts/src/simula
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
+import { CleanParallelPumpExecutor, PostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import {
-  CleanParallelPumpExecutor, DeliveredPostCleanIntakePumpExecutor, DeliveredPostCleanParallelPumpExecutor,
-  PostCleanParallelPumpExecutor,
-} from "../../src/application/tasks/cleaning/index.js";
+  DeliveredPostCleanIntakePumpExecutor, DeliveredPostCleanParallelPumpExecutor,
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../src/domain/numeric.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

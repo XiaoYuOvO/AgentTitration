@@ -9,7 +9,7 @@ import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { PostCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { PostCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

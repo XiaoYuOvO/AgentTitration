@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { CleanValveReservation, PostCleanDispenseValveExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanValveReservation, PostCleanDispenseValveExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

@@ -14,7 +14,7 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import {
   CleanPositionExecutor, CleanPositionQueryExecutor, PostCleanPositionExecutor,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/add/index.js";
 import {
   WaterPositionErrorCode, WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status,
 } from "../../src/application/tasks/primitives/index.js";

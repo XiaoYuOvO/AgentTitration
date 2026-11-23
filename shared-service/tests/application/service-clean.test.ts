@@ -8,7 +8,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { CleanDriverCode } from "../../src/application/tasks/cleaning/index.js";
+import { CleanDriverCode } from "../../src/application/tasks/cleaning/shared/index.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ServiceApplication } from "../../src/application/service-application.js";

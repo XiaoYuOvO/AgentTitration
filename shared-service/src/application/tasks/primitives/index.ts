@@ -69,3 +69,4 @@ export {
   type WaterValveExecutionResult, WaterValveExecutionStatus, type WaterValveExecutorOptions,
   type WaterValveRejectedCode,
 } from "./water-valve-execution.js";
+export type { PositionDriverOptions, PositionAnchor } from "./position-execution.js";

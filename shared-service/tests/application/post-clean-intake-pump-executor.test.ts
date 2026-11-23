@@ -14,8 +14,11 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import {
   CleanIntakePumpExecutor, PostCleanIntakePumpExecutor, PostCleanWaitExecutor, CleanWaitExecutor,
-  CleanWaitStatus as WaitStatus, CleanWaitDecisionKind, preparePostCleanWait, cleanIntakeVolume,
-} from "../../src/application/tasks/cleaning/index.js";
+  preparePostCleanWait,
+} from "../../src/application/tasks/cleaning/add/index.js";
+import {
+  CleanWaitStatus as WaitStatus, CleanWaitDecisionKind, cleanIntakeVolume,
+} from "../../src/application/tasks/cleaning/shared/index.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

@@ -1,5 +1,5 @@
 import { ActionType } from "../../../contracts/src/plan.js";
-import { CleanParallelReservation, PostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanParallelReservation, PostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { cleanParallelBinding, createCleanParallelFacts } from "./clean-parallel-pump.js";

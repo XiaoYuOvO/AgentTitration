@@ -1,7 +1,8 @@
+import type { PositionDriverOptions, PositionAnchor } from "../../primitives/index.js";
 import type { SimulationTaskEntity } from "../../../../../../contracts/src/simulation-task.js";
 import { PauseReason } from "../../../../../../contracts/src/task-state.js";
 import type {
-  WaterPositionExecutorOptions, WaterPositionBlockedCode,
+  WaterPositionBlockedCode,
   WaterPositionRejectedCode, WaterValveBlockedCode, WaterValveRejectedCode, WaterPumpBlockedCode,
   WaterPumpRejectedCode,
 } from "../../primitives/index.js";
@@ -17,8 +18,8 @@ export type DispenseFailureCode = DispenseExecutionCode | WaterPositionBlockedCo
 export type DispenseExecutionResult = Readonly<{ status: DispenseExecutionStatus.Succeeded; task: SimulationTaskEntity; position_anchor: DispensePositionAnchor }>
   | Readonly<{ status: DispenseExecutionStatus.Rejected; code: DispenseExecutionCode.DriverBusy | DispenseExecutionCode.InvalidState }>
   | Readonly<{ status: DispenseExecutionStatus.Blocked; code: DispenseFailureCode }>;
-export type DispenseExecutorOptions = WaterPositionExecutorOptions & Readonly<{ next_id: () => string }>;
-export type DispensePositionAnchor = Readonly<{ position_operation_id: string; position_commit_id: string }>;
+export type DispenseExecutorOptions = PositionDriverOptions;
+export type DispensePositionAnchor = PositionAnchor;
 export class WaterDispenseError extends Error {
   constructor(readonly code: DispenseExecutionCode) { super(code); this.name = "WaterDispenseError"; }
 }

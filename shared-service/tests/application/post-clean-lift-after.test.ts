@@ -9,7 +9,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { PostCleanPostLiftContext, PostCleanPositionContext } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind, parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionReservation, postCleanPostLiftPolicy } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionReservation, postCleanPostLiftPolicy } from "../../src/application/tasks/cleaning/add/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanPostLiftContext as fixture } from "../fixtures/post-clean-lift-after.js";
 import { createAddTargetPositionObservation as saved } from "../fixtures/add-target-position.js";

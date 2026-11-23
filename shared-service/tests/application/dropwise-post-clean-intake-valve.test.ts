@@ -13,7 +13,7 @@ import {
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import {
   DeliveredPostCleanIntakeValveReservation, deliveredPostCleanIntakeValvePolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakeValveInput as fixture } from "../fixtures/dropwise-post-clean-intake-valve.js";

@@ -15,8 +15,8 @@ import { ValveContextErrorCode, intakeDependencyVersions } from "../../src/appli
 import { DropwiseDispenseValveExecutor, DropwiseIntakeValveExecutor } from "../../src/application/tasks/transfer/dropwise/index.js";
 import {
   DeliveredPostCleanDispenseValveExecutor, DeliveredPostCleanIntakeValveExecutor,
-  PostCleanDispenseValveExecutor,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
+import { PostCleanDispenseValveExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

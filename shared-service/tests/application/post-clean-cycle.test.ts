@@ -8,7 +8,7 @@ import { PostCleanPositionContext, PostCleanPostLiftContext } from "../../src/ap
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import {
   preparePostCleanCycleCommit, CleanValveReservation, CleanIntakePumpContext,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/add/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanCycleCandidate as fixture, postCleanCycleIdentity } from "../fixtures/post-clean-cycle.js";
 import { createPostCleanPostLiftContext } from "../fixtures/post-clean-lift-after.js";

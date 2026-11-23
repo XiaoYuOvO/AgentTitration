@@ -5,7 +5,7 @@ import { DeviceResource } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { completeStandaloneCleanTaskCommit, StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { completeStandaloneCleanTaskCommit, StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/standalone/index.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

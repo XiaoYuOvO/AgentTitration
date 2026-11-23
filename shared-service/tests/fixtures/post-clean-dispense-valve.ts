@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { ActionType } from "../../../contracts/src/plan.js";
 import {
-  CleanIntakePumpReservation, PostCleanIntakePumpExecutor, CleanWaitDecisionKind, preparePostCleanWait,
-  PostCleanWaitExecutor, CleanWaitStatus,
-} from "../../src/application/tasks/cleaning/index.js";
+  CleanIntakePumpReservation, PostCleanIntakePumpExecutor, preparePostCleanWait, PostCleanWaitExecutor,
+} from "../../src/application/tasks/cleaning/add/index.js";
+import { CleanWaitDecisionKind, CleanWaitStatus } from "../../src/application/tasks/cleaning/shared/index.js";
 import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

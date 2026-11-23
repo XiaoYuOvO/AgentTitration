@@ -8,9 +8,8 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DeliveredPostCleanContext } from "../../src/application/actions/cleaning/index.js";
-import {
-  CleanParallelContext, DeliveredPostCleanParallelReservation, CleanParallelReservation,
-} from "../../src/application/tasks/cleaning/index.js";
+import { deliveredPostCleanParallelContext, DeliveredPostCleanParallelReservation } from "../../src/application/tasks/cleaning/delivered-post/index.js";
+import { CleanParallelReservation } from "../../src/application/tasks/cleaning/add/index.js";
 import { adjustVolumeNl } from "../../src/domain/numeric.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
@@ -35,7 +34,7 @@ function hash(input: Input) {
 
 describe("滴加后置清洗首次双泵候选", () => {
   it("真实阀成功后用独立后置参数构造单条 PAR 和三实体预留", () => {
-    const input = fixture(), before = structuredClone(input), context = CleanParallelContext.createDeliveredPost(input);
+    const input = fixture(), before = structuredClone(input), context = deliveredPostCleanParallelContext(input);
     const reservation = DeliveredPostCleanParallelReservation.create(input), pending = current(reservation), parent = dropwiseParent(pending);
     expect(DeliveredPostCleanContext.createParallel(input).progress).toEqual(dropwiseParent(input));
     expect(DeliveredPostCleanParallelReservation.create(input).reservation).toEqual(reservation.reservation);
@@ -65,7 +64,7 @@ describe("滴加后置清洗首次双泵候选", () => {
   it.each([false, true])("同源/独立来源=%s 精确排空 250000 nl，仅扣 WATER 122500 nl 并保留有理数占用", independent => {
     const input = fixture(independent, independent), water = stock(input), clean = stock(input, input.task.value.snapshot.bindings.syringe_clean);
     Reflect.set(input.inventories.find(entry => entry.entity_id === water.entity_id)!.value, "reserved", { numerator: "7", denominator: "3" });
-    const before = structuredClone(input), context = CleanParallelContext.createDeliveredPost(input), reservation = DeliveredPostCleanParallelReservation.create(input);
+    const before = structuredClone(input), context = deliveredPostCleanParallelContext(input), reservation = DeliveredPostCleanParallelReservation.create(input);
     expect(water.entity_id === clean.entity_id).toBe(!independent);
     expect(current(reservation).inventory.value.reserved).toEqual({ numerator: "367507", denominator: "3" });
     expect(context.dependencies().sources).toHaveLength(independent ? 2 : 1);

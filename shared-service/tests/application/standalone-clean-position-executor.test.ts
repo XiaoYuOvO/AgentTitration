@@ -8,7 +8,8 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor, StandaloneCleanPositionExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/add/index.js";
+import { StandaloneCleanPositionExecutor } from "../../src/application/tasks/cleaning/standalone/index.js";
 import {
   WaterPositionErrorCode, WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status,
 } from "../../src/application/tasks/primitives/index.js";

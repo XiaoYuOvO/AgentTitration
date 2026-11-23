@@ -8,10 +8,10 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
+import { CleanWaitDecisionKind, CleanWaitStatus, CleanWaitCode } from "../../src/application/tasks/cleaning/shared/index.js";
 import {
-  CleanWaitDecisionKind, prepareCleanWait, CleanWaitExecutor, CleanWaitStatus, CleanWaitCode,
-  CleanValveReservation, CleanIntakePumpExecutor, CleanValveExecutor,
-} from "../../src/application/tasks/cleaning/index.js";
+  prepareCleanWait, CleanWaitExecutor, CleanValveReservation, CleanIntakePumpExecutor, CleanValveExecutor,
+} from "../../src/application/tasks/cleaning/add/index.js";
 import { WriteStatus, WriteRejectionCode } from "../../../contracts/src/journal.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";

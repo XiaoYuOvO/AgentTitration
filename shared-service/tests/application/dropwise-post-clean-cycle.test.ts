@@ -9,10 +9,10 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DeliveredPostCleanContext } from "../../src/application/actions/cleaning/index.js";
 import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
+import { CleanCycleContext, CleanWaitDecisionKind } from "../../src/application/tasks/cleaning/shared/index.js";
 import {
-  CleanCycleContext, CleanWaitDecisionKind, DeliveredPostCleanCycleContext,
-  prepareDeliveredPostCleanCycleCommit, DeliveredPostCleanIntakePumpReservation,
-} from "../../src/application/tasks/cleaning/index.js";
+  DeliveredPostCleanCycleContext, prepareDeliveredPostCleanCycleCommit, DeliveredPostCleanIntakePumpReservation,
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { adjustVolumeNl } from "../../src/domain/numeric.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";

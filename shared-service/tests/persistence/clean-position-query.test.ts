@@ -10,7 +10,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { preCleanPositionPolicy } from "../../src/application/tasks/cleaning/index.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPositionErrorCode, positionEffectDraft } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";

@@ -9,8 +9,8 @@ import { intakeDependencyVersions } from "../../src/application/actions/transfer
 import {
   prepareStandaloneCleanCycle, StandaloneCleanIntakeValveExecutor, StandaloneCleanIntakePumpExecutor,
   StandaloneCleanWaitExecutor, StandaloneCleanDispenseValveExecutor, StandaloneCleanParallelPumpExecutor,
-  CleanWaitStatus,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/standalone/index.js";
+import { CleanWaitStatus } from "../../src/application/tasks/cleaning/shared/index.js";
 import { WaterPumpExecutionStatus, WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

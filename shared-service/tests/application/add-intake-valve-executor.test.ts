@@ -11,7 +11,7 @@ import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../co
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { AddIntakeValveExecutor, addIntakeValvePolicy } from "../../src/application/tasks/transfer/add/index.js";
-import { CleanValveExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanValveExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import {
   valveEffectDraft, WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status,
 } from "../../src/application/tasks/primitives/index.js";

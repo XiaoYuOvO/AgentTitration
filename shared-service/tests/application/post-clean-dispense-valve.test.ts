@@ -6,7 +6,7 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddPostCleanContext } from "../../src/application/actions/cleaning/index.js";
-import { CleanValveReservation, postCleanDispenseValvePolicy } from "../../src/application/tasks/cleaning/index.js";
+import { CleanValveReservation, postCleanDispenseValvePolicy } from "../../src/application/tasks/cleaning/add/index.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanDispenseValveContext as fixture } from "../fixtures/post-clean-dispense-valve.js";
 import { createWaterValveObservation as saved, waterValveBinding as binding } from "../fixtures/water-valve.js";

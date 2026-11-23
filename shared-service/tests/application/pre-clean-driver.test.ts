@@ -11,10 +11,11 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { AddIntakeDriver, prepareAddIntakeCommit } from "../../src/application/tasks/transfer/add/index.js";
+import { CleanPositionExecutor, PreCleanDriver } from "../../src/application/tasks/cleaning/add/index.js";
 import {
-  CleanPositionExecutor, PreCleanDriver, CleanDriverCode as Code, CleanDriverStatus as Status,
-  type CleanDriverOptions as PreCleanDriverOptions, type CleanDriverRequest as PreCleanDriverRequest,
-} from "../../src/application/tasks/cleaning/index.js";
+  CleanDriverCode as Code, CleanDriverStatus as Status, type CleanDriverOptions as PreCleanDriverOptions,
+  type CleanDriverRequest as PreCleanDriverRequest,
+} from "../../src/application/tasks/cleaning/shared/index.js";
 import { DispenseExecutionStatus } from "../../src/application/tasks/transfer/shared/index.js";
 import {
   WaterPositionExecutionCode, WaterPositionExecutionStatus, WaterPumpExecutionCode,

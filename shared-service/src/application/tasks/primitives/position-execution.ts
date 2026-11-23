@@ -8,3 +8,6 @@ export type PositionAdvanceRequest<A extends PositionAction> = Omit<WaterPositio
 export type PositionQueryRequest<A extends PositionAction> = Pick<PositionExecutionRequest<A>, "task_id" | "expected_task_version" | "identity" | "correlation">
   & Readonly<{ unit_id: string; operation_id: string; commit_id: string; position_operation_id: string; position_commit_id: string }>;
 export type PositionIdentityRequest<A extends PositionAction> = Pick<PositionExecutionRequest<A>, "expected_task_version" | "identity">;
+
+export type PositionDriverOptions = import("./water-position-execution.js").WaterPositionExecutorOptions & Readonly<{ next_id: () => string }>;
+export type PositionAnchor = Readonly<{ position_operation_id: string; position_commit_id: string }>;

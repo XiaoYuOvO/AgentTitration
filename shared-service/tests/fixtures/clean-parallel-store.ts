@@ -3,10 +3,10 @@ import { expect } from "vitest";
 import type { EffectReservation } from "../../src/infrastructure/persistence/reserved-effect-facts.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { cleanParallelEffectDraft, CleanWaitDecisionKind } from "../../src/application/tasks/cleaning/shared/index.js";
 import {
-  cleanParallelEffectDraft, CleanParallelReservation, preCleanIntakePumpPolicy, CleanWaitDecisionKind,
-  prepareCleanWait, preCleanValvePolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+  CleanParallelReservation, preCleanIntakePumpPolicy, prepareCleanWait, preCleanValvePolicy,
+} from "../../src/application/tasks/cleaning/add/index.js";
 import { intakePumpEffectDraft, valveEffectDraft, type SavedPumpObservation } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

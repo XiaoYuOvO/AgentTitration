@@ -9,7 +9,7 @@ import {
   prepareAddBatchFinish, prepareAddBatchFinishCommit, AddDispenseValveExecutor, AddDispensePumpExecutor,
   AddDispenseLiftExecutor,
 } from "../../src/application/tasks/transfer/add/index.js";
-import { CleanPositionReservation, PostCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionReservation, PostCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/add/index.js";
 import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createAddBatchFinishContext } from "./add-batch-finish.js";

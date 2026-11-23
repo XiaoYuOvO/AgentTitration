@@ -4,8 +4,9 @@ import {
   DeliveredPostCleanIntakePumpExecutor, DeliveredPostCleanIntakePumpReservation, DeliveredPostCleanWaitExecutor,
   DeliveredPostCleanDispenseValveExecutor, DeliveredPostCleanDispenseValveReservation,
   DeliveredPostCleanParallelPumpExecutor, DeliveredPostCleanParallelReservation,
-  prepareDeliveredPostCleanCycleCommit, CleanWaitDecisionKind, prepareDeliveredPostCleanWait, CleanWaitStatus,
-} from "../../src/application/tasks/cleaning/index.js";
+  prepareDeliveredPostCleanCycleCommit, prepareDeliveredPostCleanWait,
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
+import { CleanWaitDecisionKind, CleanWaitStatus } from "../../src/application/tasks/cleaning/shared/index.js";
 import { WaterPumpExecutionStatus, WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { cleanParallelBinding } from "./clean-parallel-pump.js";

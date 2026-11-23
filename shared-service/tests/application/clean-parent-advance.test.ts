@@ -8,7 +8,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { nextPreCleanPosition } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor, preCleanPositionPolicy } from "../../src/application/tasks/cleaning/index.js";
+import { CleanPositionExecutor, preCleanPositionPolicy } from "../../src/application/tasks/cleaning/add/index.js";
 import {
   WaterPositionErrorCode, WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code,
 } from "../../src/application/tasks/primitives/index.js";

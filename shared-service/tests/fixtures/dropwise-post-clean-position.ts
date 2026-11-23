@@ -7,7 +7,7 @@ import {
   DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor,
   type DeliveredPostCleanPositionAdvanceRequest, type DeliveredPostCleanPositionExecutionRequest,
   type DeliveredPostCleanPositionQueryRequest,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

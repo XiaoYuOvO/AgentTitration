@@ -7,10 +7,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import {
-  StandaloneCleanDriver, CleanDriverStatus as Status, CleanDriverCode as Code,
-  completeStandaloneCleanTaskCommit, standaloneCleanPositionPolicy, StandaloneCleanPositionExecutor,
-  StandaloneCleanPositionQueryExecutor,
-} from "../../src/application/tasks/cleaning/index.js";
+  StandaloneCleanDriver, completeStandaloneCleanTaskCommit, standaloneCleanPositionPolicy,
+  StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor,
+} from "../../src/application/tasks/cleaning/standalone/index.js";
+import { CleanDriverStatus as Status, CleanDriverCode as Code } from "../../src/application/tasks/cleaning/shared/index.js";
 import { WaterPositionExecutionCode, WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

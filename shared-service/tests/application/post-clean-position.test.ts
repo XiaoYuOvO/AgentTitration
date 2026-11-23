@@ -9,7 +9,7 @@ import { AddCleanPositionContext, CleanPositionError, PostCleanPositionContext }
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import {
   CleanPositionReservation, CleanPositionQueryContext, preparePostCleanPositionAdvance, postCleanPositionPolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/add/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanPositionContext as fixture } from "../fixtures/post-clean-position.js";
 import { createAddTargetPositionObservation } from "../fixtures/add-target-position.js";

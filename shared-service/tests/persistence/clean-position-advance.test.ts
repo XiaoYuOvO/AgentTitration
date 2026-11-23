@@ -9,7 +9,7 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { preCleanPositionPolicy } from "../../src/application/tasks/cleaning/index.js";
+import { preCleanPositionPolicy } from "../../src/application/tasks/cleaning/add/index.js";
 import { CleanPositionError } from "../../src/application/actions/cleaning/index.js";
 import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";

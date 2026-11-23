@@ -4,7 +4,7 @@ import { AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-comm
 import { AddStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { preparePreCleanCycleCommit } from "../../src/application/tasks/cleaning/index.js";
+import { preparePreCleanCycleCommit } from "../../src/application/tasks/cleaning/add/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createCleanPostLiftContext } from "../fixtures/clean-lift-after.js";
 

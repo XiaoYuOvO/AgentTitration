@@ -11,7 +11,7 @@ import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../sr
 import {
   DeliveredPostCleanPositionReservation, prepareDeliveredPostCleanPositionAdvance,
   DeliveredPostCleanPositionQueryContext, deliveredPostCleanPositionPolicy,
-} from "../../src/application/tasks/cleaning/index.js";
+} from "../../src/application/tasks/cleaning/delivered-post/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddTargetPositionObservation } from "../fixtures/add-target-position.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
