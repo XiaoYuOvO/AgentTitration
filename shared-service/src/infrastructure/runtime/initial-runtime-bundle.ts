@@ -14,7 +14,7 @@ import { SimulationOperation } from "../../../../contracts/src/simulation-commit
 import type { SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { validRuntimeCatalogReferences, validRuntimeLayoutReferences } from "../../domain/runtime-data-references.js";
+import { cleaningWasteIds, validRuntimeCatalogReferences, validLayoutPositions } from "../../domain/runtime-data-references.js";
 import { createInitialSimulationDevice } from "../simulation/initial-device.js";
 import { createSimulationInventories } from "../simulation/inventory-fixture.js";
 import { createSimulationSnapshot } from "../simulation/snapshot-fixture.js";
@@ -67,7 +67,7 @@ export function createInitialRuntimeBundle() {
     persistence: { detail_retention_days: 90, maintenance_interval_ms: 3600000, snapshot_record_count: 1000, snapshot_interval_ms: 30000 },
     access: { mcp_native_enabled: false, vision_native_allowed: false }, editors: { xlsx_executable: null, xlsx_args: [] } };
   if (!validateConfig(config).valid || !validateLayout(layout).valid || !validateCatalog(catalog).valid || !validateInventory(inventory).valid
-    || !validRuntimeLayoutReferences(config, layout) || !validRuntimeCatalogReferences(catalog, inventory, layout)) throw new Error("Invalid initial runtime bundle.");
+    || !validLayoutPositions(layout, cleaningWasteIds(config)) || !validRuntimeCatalogReferences(catalog, inventory, layout)) throw new Error("Invalid initial runtime bundle.");
   const draft: SimulationInitializationDraft = { event_type: JournalEventType.SimulationInitialized, commit_id: randomUUID(),
     correlation: { operation_id: randomUUID() }, input_event_ids: [], settlement_keys: [],
     payload: { operation: SimulationOperation.Initialize, mock: true, initialization_evidence_id: evidence_id, snapshot },

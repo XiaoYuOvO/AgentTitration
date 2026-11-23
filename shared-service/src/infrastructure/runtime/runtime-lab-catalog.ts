@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { LabCheckpointRow } from "../../../../contracts/src/lab-data-commit.js";
 import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
 import type { PublishedLabRecords } from "../../application/service-catalog-query.js";
+import { validLayoutBindings, validLayoutPositions } from "../../domain/runtime-data-references.js";
 import type { LabCatalogLedger } from "../persistence/lab-catalog-ledger.js";
 
 function projectRows<T extends { version: number }>(base: T[], idOf: (row: T) => string, edits: LabCheckpointRow[],
@@ -17,6 +18,20 @@ function projectRows<T extends { version: number }>(base: T[], idOf: (row: T) =>
   return rows;
 }
 
+function projectLayout(base: PublishedLabRecords, edits: LabCheckpointRow[], catalogHash: string): PublishedLabRecords["layout"] {
+  const rows = edits.filter(row => row.change.section === LabDataSchemaName.Layout);
+  const entry = rows[0], original = base.layout;
+  let record = original.record;
+  if (entry && entry.change.section === LabDataSchemaName.Layout) {
+    if (rows.length !== 1 || entry.initial_version !== record.version || entry.layout_base_hash !== original.hash
+      || entry.change.id.toLowerCase() !== record.layout_id.toLowerCase()) throw new Error("Layout baseline differs.");
+    record = entry.change.record;
+  }
+  if (!validLayoutPositions(record, original.required_waste_ids) || !validLayoutBindings(record, base.sources.rows)) throw new Error("Invalid published layout references.");
+  const hash = createHash("sha256").update(catalogHash).update(JSON.stringify(record)).digest("hex");
+  return { ...original, record, hash };
+}
+
 export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalogLedger): PublishedLabRecords {
   if (!ledger.base_hash) return base;
   if (ledger.base_hash !== base.drugs.hash) throw new Error("Catalog initialization hash differs from the journal.");
@@ -25,8 +40,10 @@ export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalo
   const batches = projectRows(base.batches.rows, row => row.batch_id, edits, change => change.section === LabDataSchemaName.Batches ? change.record : undefined);
   const drugRows = [...drugs.values()], batchRows = [...batches.values()];
   if (batchRows.some(row => !drugs.has(row.drug_id.toLowerCase()))) throw new Error("Unknown drug in published batch.");
-  const hash = createHash("sha256").update(base.drugs.hash).update(JSON.stringify([drugRows, batchRows])).digest("hex");
-  return { drugs: { rows: drugRows, hash }, batches: { rows: batchRows, hash }, sources: { ...base.sources, hash }, inventory: base.inventory };
+  const hash = edits.some(row => row.change.section !== LabDataSchemaName.Layout)
+    ? createHash("sha256").update(base.drugs.hash).update(JSON.stringify([drugRows, batchRows])).digest("hex") : base.drugs.hash;
+  return { drugs: { rows: drugRows, hash }, batches: { rows: batchRows, hash }, sources: { ...base.sources, hash }, inventory: base.inventory,
+    layout: projectLayout(base, edits, hash) };
 }
 
 export class RuntimeLabCatalog {

@@ -129,6 +129,41 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("现场布局与药品整组编辑，校验位置和液源引用，重启保留布局及模拟隔离", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const physical = (connection: Client, args: Record<string, unknown> = {}) =>
+      callMcp(connection, McpToolName.QueryLabData, { section: McpLabDataSection.Layout, ...args });
+    const whole = envelope((await physical(client)).body, LayoutResponseSchema).data;
+    if (!whole) throw new Error("Missing layout.");
+    const { layout_id, schema_version, version, ...value } = whole.layout;
+    const simulation = envelope((await callMcp(client, McpToolName.QueryLabLayout)).body, LayoutResponseSchema).data;
+    const cursor = envelope((await physical(client, { limit: 1 })).body, LayoutResponseSchema).data?.next_cursor;
+    expect(cursor).toBeTruthy();
+    const revision = { ...value, source_grid: { ...value.source_grid, origin: { ...value.source_grid.origin, x: value.source_grid.origin.x + 1 } } };
+    const layout = { section: LabDataSchemaName.Layout, id: layout_id, expected_layout_version: version, value: revision };
+    const drug = { section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value: { name: "试剂", cas_number: null, description: null } };
+    const edit = (changes: unknown[], args: Record<string, unknown> = {}) =>
+      callMcp(client, McpToolName.EditLabData, { changes, reason: "更新布局", authorization_source: "测试", ...args });
+    for (const invalid of [{ ...value, camera_positions: [] }, { ...value, waste_positions: [] },
+      { ...value, targets: [...value.targets, value.targets[0]] },
+      { ...value, fixed_source_bindings: { ...value.fixed_source_bindings, uv_pump: randomUUID() } }]) {
+      expect((await edit([{ ...layout, value: invalid }])).body).toMatchObject({ status: 422 });
+    }
+    expect((await edit([drug, { ...layout, expected_layout_version: version + 1 }], { mode: "commit", service_instance_id: run.found.service_instance_id })).body)
+      .toMatchObject({ status: 409, value: { request_registered: false } });
+    expect(envelope((await edit([drug, layout])).body, LabChangesPreviewResponseSchema).data?.changes[1]?.record).toMatchObject({ version: version + 1 });
+    const result = await edit([drug, layout], { mode: "commit", service_instance_id: run.found.service_instance_id });
+    expect(envelope(result.body, ApiWriteResponseSchema).data).toMatchObject({ status: "succeeded" });
+    const expected = { ...revision, schema_version, layout_id, version: version + 1 };
+    expect(envelope((await physical(client)).body, LayoutResponseSchema).data?.layout).toEqual(expected);
+    expect((await physical(client, { cursor })).body).toMatchObject({ status: 400 });
+    expect(envelope((await callMcp(client, McpToolName.QueryLabLayout)).body, LayoutResponseSchema).data).toEqual(simulation);
+    await env.stop(run);
+    const second = await env.start(run.found.service_instance_id, { delayed_motion: false }), fresh = await env.connect();
+    expect(envelope((await physical(fresh)).body, LayoutResponseSchema).data?.layout).toEqual(expected);
+    await env.stop(second);
+  }, 60000);
   it("提交药品批次后可查，重复请求及版本冲突不重复写入，重启后可继续编辑", async () => {
     const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

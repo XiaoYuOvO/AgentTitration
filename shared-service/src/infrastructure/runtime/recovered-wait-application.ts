@@ -1,5 +1,6 @@
+import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { ApiErrorCode, StartupStatus, type ApiError } from "../../../../contracts/src/runtime.js";
 import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
 import { StorageStatus } from "../../../../contracts/src/service-requests.js";
@@ -120,12 +121,12 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       lab_change_limit: config.limits.import_records,
       catalog: () => labCatalog.read(),
-      lab_layout: () => ({ ...configuration.lab_layout, content_hash: createHash("sha256")
-        .update(configuration.lab_layout.content_hash).update(labCatalog.read().sources.hash).digest("hex") }),
       lab_writer: { writable: () => this.journalWritable(), commit: (payload, correlation, authorized) => {
-        const before = labCatalog.read().drugs.hash;
+        const before = labCatalog.read().layout.hash;
+        const layoutBasis = payload.changes.some(change => change.section === LabDataSchemaName.Layout) ? { layout_base_hash: configuration.catalog.layout.hash } : {};
         return writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted, correlation,
-          payload: { ...payload, base_hash: configuration.catalog.drugs.hash } }, () => authorized() && labCatalog.read().drugs.hash === before);
+          payload: { ...payload, base_hash: configuration.catalog.drugs.hash, ...layoutBasis } },
+        () => authorized() && labCatalog.read().layout.hash === before);
       } },
       resources: () => ({ snapshot, resources: visionProjects.resources() }),
       vision_projects: visionProjects,

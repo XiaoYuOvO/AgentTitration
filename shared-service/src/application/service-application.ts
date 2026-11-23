@@ -59,7 +59,7 @@ import type { LabCommitDraft } from "../../../contracts/src/lab-data-commit.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
 import { ServiceLabChanges } from "./service-lab-changes.js";
 import { LabChangesPreviewQuery } from "./service-lab-changes-preview.js";
-import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions, type LayoutReadSnapshot } from "./service-layout-query.js";
+import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
 import { ServiceReconciliationSubmission } from "./service-reconciliation-submit.js";
@@ -110,7 +110,6 @@ export type ServiceApplicationOptions = Readonly<{
   lab_writer?: Readonly<{ writable: () => boolean;
     commit: (payload: Omit<LabCommitDraft["payload"], "base_hash">, correlation: LabCommitDraft["correlation"], authorized: () => boolean) => Promise<WriteResult> }>;
   lab_change_limit?: number;
-  lab_layout?: () => LayoutReadSnapshot;
   catalog?: () => PublishedLabRecords;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;

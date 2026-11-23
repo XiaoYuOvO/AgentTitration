@@ -1,5 +1,6 @@
 import { LabDataSchemaName, type LabDataRow } from "../../../contracts/src/lab-data.js";
 import { CatalogQuerySchema } from "../../../contracts/src/lab-catalog-query.js";
+import type { Layout } from "../../../contracts/src/layout.js";
 import type { CatalogPage, CatalogQuery, CatalogSection } from "../../../contracts/src/lab-catalog-query.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import type { Principal } from "../../../contracts/src/runtime.js";
@@ -11,7 +12,9 @@ import { ServiceQuery } from "./service-query.js";
 
 import { nominalMlDisplay } from "../domain/numeric.js";
 
-export type PublishedLabRecords = { readonly [S in CatalogSection]: Readonly<{ rows: LabDataRow<S>[]; hash: string }> };
+export type PublishedLabRecords = { readonly [S in CatalogSection]: Readonly<{ rows: LabDataRow<S>[]; hash: string }> } & {
+  readonly layout: Readonly<{ record: Layout; hash: string; required_waste_ids: readonly string[] }>;
+};
 const validate = createValidator(CatalogQuerySchema);
 const reject = (code: ApiErrorCode, message: string): QueryResult<never> =>
   ({ status: QueryStatus.Rejected, error: { code, message, details: null } });

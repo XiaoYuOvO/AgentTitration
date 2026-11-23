@@ -78,5 +78,10 @@ export class ServiceLayoutQuery extends LayoutQuery<ServiceOperation.LayoutGet> 
 export class LabLayoutQuery extends LayoutQuery<ServiceOperation.LabLayoutGet> {
   protected override readonly operation = ServiceOperation.LabLayoutGet;
   protected override readonly validate = createValidator(PageInputSchema);
-  protected override snapshot(): LayoutReadSnapshot | undefined { return this.options.lab_layout?.(); }
+  protected override snapshot(): LayoutReadSnapshot | undefined {
+    const catalog = this.options.catalog?.();
+    if (!catalog) return undefined;
+    const { record: layout, hash: content_hash } = catalog.layout;
+    return { layout, bindings: layout.fixed_source_bindings, sources: catalog.sources.rows, content_hash };
+  }
 }

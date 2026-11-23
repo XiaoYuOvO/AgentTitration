@@ -8,6 +8,7 @@ import { QueryStatus, ServiceCapability } from "../../../contracts/src/service-r
 import { createValidator } from "../../../contracts/src/validation.js";
 import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
+import { normalizeLayoutValue } from "../domain/lab-data-changes.js";
 import { evaluateLabChanges } from "./service-lab-changes-preview.js";
 
 const validate = createValidator(LabChangesInputSchema);
@@ -26,6 +27,7 @@ export class ServiceLabChanges {
     const input = checked.value;
     for (const change of input.changes) {
       change.id = change.id.toLowerCase();
+      if (change.section === LabDataSchemaName.Layout) change.value = normalizeLayoutValue(change.value);
       if (change.section === LabDataSchemaName.Batches) change.value.drug_id = change.value.drug_id.toLowerCase();
     }
     const store = this.options.lab_writer;

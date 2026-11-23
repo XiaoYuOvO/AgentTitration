@@ -158,9 +158,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const retained = await seed(first, now - day), old = await seed(first, now - 100 * day);
     const active = await seed(first, now - 110 * day, false), old2 = await seed(first, now - 92 * day);
     const id = randomUUID(), record = { drug_id: id, version: 1, name: "保留药品", cas_number: null, description: null };
+    const base = first.configuration.catalog.layout, layout = { ...base.record, version: base.record.version + 1,
+      source_grid: { ...base.record.source_grid, origin: { x: 2, y: 3 } } };
     expect((await first.writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted,
       correlation: { purpose: ClientPurpose.Management, request_id: randomUUID() }, payload: { base_hash: first.configuration.catalog.drugs.hash,
-        changes: [{ section: LabDataSchemaName.Drugs, id, expected_version: 0, record }], reason: "录入", authorization_source: "测试" } }, () => true)).status)
+        layout_base_hash: base.hash, changes: [{ section: LabDataSchemaName.Drugs, id, expected_version: 0, record },
+          { section: LabDataSchemaName.Layout, id: layout.layout_id, expected_version: base.record.version, record: layout }], reason: "录入", authorization_source: "测试" } }, () => true)).status)
       .toBe(WriteStatus.Durable);
     const last = first.writer.status().last_durable_boundary!;
     await first.writer.maintainRetention(now);
@@ -179,13 +182,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const added = await seed(first, now);
     value(await session.close(first.writer.activeHandle()));
     const second = ready(await recoverRuntimeJournal(session, { ...input(), storage_epoch: 3 }));
-    expect(second.writer.readLabCatalog().checkpoint()).toMatchObject([{ initial_version: 0, change: { record } }]);
+    expect(second.writer.readLabCatalog().checkpoint()).toMatchObject([{ initial_version: 0, change: { record } },
+      { initial_version: base.record.version, layout_base_hash: base.hash, change: { record: layout } }]);
     expect(second.writer.readTask(added.task_id)?.value.status).toBe(TaskStatus.Cancelled);
     expect(second.writer.readTask(active.task_id)?.value.status).toBe(TaskStatus.Interrupted);
     expect(second.writer.readPrunedTask(old.task_id)?.pruned).toBe(true);
     expect(await second.writer.commit(old.draft)).toMatchObject({ status: WriteStatus.AlreadyCommitted, receipt: { storage_epoch: 3 } });
     await seed(second, now); value(await session.close(second.writer.activeHandle()));
     const manifest = join(runtime, "journal/manifest.json"), before = await readFile(manifest);
+    const layoutPath = join(runtime, first.configuration.config.data.layout_path), originalLayout = await readFile(layoutPath);
+    await writeFile(layoutPath, JSON.stringify({ ...base.record, source_grid: layout.source_grid }));
+    expect(await recoverRuntimeJournal(session, input())).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Read });
+    expect(await readFile(manifest)).toEqual(before);
+    await writeFile(layoutPath, originalLayout);
     const catalogPath = join(runtime, first.configuration.config.data.catalog_path);
     const altered = JSON.parse(await readFile(catalogPath, "utf8"));
     altered.drugs.push({ ...record, drug_id: randomUUID() });
