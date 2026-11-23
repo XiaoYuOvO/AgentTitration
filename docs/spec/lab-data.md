@@ -148,6 +148,12 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 错误定位提供工作表、行、列和规范 JSON 字段路径。单行错误不能导致其他有效行先提交。
 
+## 字段契约查询
+
+管理端与 MCP 以 `GET /v1/lab-data/schema?name=名称` 查询一种资源或库存操作的 JSON Schema。名称为 drugs、batches、sources、inventory、layout、replenish、count 或 replace_batch。响应沿用只读响应信封，data 包含 name 和 schema。每次只返回所选定义，资源定义描述单条记录或布局文档。字段查询仅需相应用途的读取权限，独立于运行数据与任务状态。
+
+药品和批次沿用来源目录的行结构，来源和布局沿用现有公共契约。库存记录关联来源、版本、已知性、精确余额、预留、依据与证据。已知余额可为零，未知余额为 null。库存变更项以 action 区分操作，均携带 source_id、expected_inventory_version、volume_ml 和非空的现场观察说明 observation。补充量须为正数，盘点及新批次初始量可为零。replace_batch 的 new_batch 为本次创建的新批次 ID。整组修改的 reason、authorization_source 及提交时复核遵守下文规则。字段结构校验后，预览和提交仍须核对纳升精度、容量、任务依赖与实时版本。
+
 ## 数据查询与写入接口
 
 | 路由 | 行为 |
