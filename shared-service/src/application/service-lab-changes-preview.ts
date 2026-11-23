@@ -11,7 +11,7 @@ export function evaluateLabChanges(options: ServiceApplicationOptions, input: La
   const catalog = options.catalog?.(), limit = options.lab_change_limit;
   if (!catalog || limit === undefined) return { status: QueryStatus.Rejected, error: { code: ApiErrorCode.StorageUnavailable, message: "现场目录不可用。", details: null } };
   return previewLabChanges({ drugs: catalog.drugs.rows, batches: catalog.batches.rows, sources: catalog.sources.rows,
-    inventory: catalog.inventory.rows, layout: catalog.layout.record, required_waste_ids: catalog.layout.required_waste_ids }, input.changes, limit);
+    inventory: catalog.inventory.rows, layout: catalog.layout.record, required_waste_ids: catalog.layout.required_waste_ids }, input.changes, limit, options.uuid);
 }
 const validate = createValidator(LabChangesInputSchema);
 export class LabChangesPreviewQuery extends ServiceQuery<ServiceOperation.LabChangesPreview> {

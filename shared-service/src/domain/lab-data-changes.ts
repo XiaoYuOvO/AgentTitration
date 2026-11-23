@@ -2,7 +2,8 @@ import type { LabChange, LabChangesPreview } from "../../../contracts/src/lab-da
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import type { Layout } from "../../../contracts/src/layout.js";
-import { hasInventoryReservation, sourceReferenceIssue, type LabInventory } from "./lab-source-validation.js";
+import { prepareInventory } from "./lab-inventory-changes.js";
+import { hasInventoryReservation, initialSourceInventory, sourceReferenceIssue, type LabInventory } from "./lab-source-validation.js";
 import { validLayoutPositions } from "./runtime-data-references.js";
 import type { SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import { QueryStatus, type QueryResult } from "../../../contracts/src/service-requests.js";
@@ -35,15 +36,19 @@ function proposedSource(change: Inputs[LabDataSchemaName.Sources], current: Sour
   return candidate(current, proposed);
 }
 
+function targetId(change: LabChange): string {
+  return (change.section === LabDataSchemaName.Inventory ? change.source_id : change.id).toLowerCase();
+}
+
 class CatalogChanges {
   private readonly drugs;
   private readonly batches;
   private readonly drugIds;
-  private readonly sources;
+  private readonly sources: Map<string, SourceCatalog["sources"][number]>;
   private readonly inventories;
   private proposedLayout;
   readonly unique: boolean;
-  constructor(private readonly catalog: Catalog, changes: readonly LabChange[]) {
+  constructor(private readonly catalog: Catalog, changes: readonly LabChange[], private readonly uuid: () => string) {
     this.drugs = new Map(catalog.drugs.map(row => [row.drug_id.toLowerCase(), row]));
     this.batches = new Map(catalog.batches.map(row => [row.batch_id.toLowerCase(), row]));
     this.unique = this.drugs.size === catalog.drugs.length && this.batches.size === catalog.batches.length;
@@ -51,7 +56,12 @@ class CatalogChanges {
     this.inventories = new Map(catalog.inventory.map(row => [row.source_id.toLowerCase(), row]));
     this.proposedLayout = catalog.layout;
     this.drugIds = new Set(this.drugs.keys());
-    for (const change of changes) if (change.section === LabDataSchemaName.Drugs) this.drugIds.add(change.id.toLowerCase());
+    for (const change of changes) {
+      if (change.section === LabDataSchemaName.Drugs) this.drugIds.add(targetId(change));
+      if (change.section === LabDataSchemaName.Sources && change.expected_version === 0 && !this.sources.has(targetId(change))) {
+        this.inventories.set(targetId(change), initialSourceInventory(targetId(change)));
+      }
+    }
   }
 
   private drug(change: Inputs[LabDataSchemaName.Drugs], index: number): QueryResult<Candidate> {
@@ -107,10 +117,17 @@ class CatalogChanges {
     return { status: QueryStatus.Ok, data: { section, id, expected_version, record } };
   }
 
+  private inventory(change: Inputs[LabDataSchemaName.Inventory], index: number): QueryResult<Candidate> {
+    const id = targetId(change);
+    const result = prepareInventory(change, this.inventories.get(id), index, this.uuid);
+    if (result.status === QueryStatus.Ok) this.inventories.set(id, result.data.record);
+    return result;
+  }
+
   finish(changes: readonly LabChange[], prepared: Candidate[]): QueryResult<LabChangesPreview> {
     const issue = sourceReferenceIssue([...this.sources.values()], new Set(this.batches.keys()), this.inventories, this.proposedLayout);
     if (!issue) return { status: QueryStatus.Ok, data: { changes: prepared } };
-    const source = changes.findIndex(change => change.section === LabDataSchemaName.Sources && issue.ids.includes(change.id.toLowerCase()));
+    const source = changes.findIndex(change => (change.section === LabDataSchemaName.Sources || change.section === LabDataSchemaName.Inventory) && issue.ids.includes(targetId(change)));
     const index = source >= 0 ? source : changes.findIndex(change => change.section === LabDataSchemaName.Layout);
     return reject(ApiErrorCode.ValidationFailed, issue.message, index >= 0 ? index : null);
   }
@@ -119,6 +136,7 @@ class CatalogChanges {
     [LabDataSchemaName.Drugs]: (change, index) => this.drug(change, index),
     [LabDataSchemaName.Batches]: (change, index) => this.batch(change, index),
     [LabDataSchemaName.Sources]: (change, index) => this.source(change, index),
+    [LabDataSchemaName.Inventory]: (change, index) => this.inventory(change, index),
     [LabDataSchemaName.Layout]: (change, index) => this.layout(change, index),
   };
   evaluate<S extends Section>(change: { [K in S]: Inputs[K] & { section: K } }[S], index: number): QueryResult<Candidate> {
@@ -127,13 +145,13 @@ class CatalogChanges {
   }
 }
 
-export function previewLabChanges(catalog: Catalog, changes: readonly LabChange[], maxRecords: number): QueryResult<LabChangesPreview> {
+export function previewLabChanges(catalog: Catalog, changes: readonly LabChange[], maxRecords: number, uuid: () => string): QueryResult<LabChangesPreview> {
   if (changes.length > maxRecords) return reject(ApiErrorCode.ValidationFailed, "编辑条数超过配置上限。", null);
-  const state = new CatalogChanges(catalog, changes);
+  const state = new CatalogChanges(catalog, changes, uuid);
   if (!state.unique) return reject(ApiErrorCode.InvalidConfiguration, "现场目录含重复身份。", null);
   const seen = new Set<string>(), prepared: Candidate[] = [];
   for (const [index, change] of changes.entries()) {
-    const key = change.section + "/" + change.id.toLowerCase();
+    const key = change.section + "/" + targetId(change);
     if (seen.has(key)) return reject(ApiErrorCode.ValidationFailed, "同一次编辑含重复目标。", index);
     seen.add(key);
     const result = state.evaluate(change, index);

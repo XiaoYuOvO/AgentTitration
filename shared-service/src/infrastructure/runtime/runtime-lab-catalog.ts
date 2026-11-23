@@ -33,15 +33,18 @@ function projectLayout(base: PublishedLabRecords, edits: LabCheckpointRow[], cat
   return { ...original, record, hash };
 }
 
-function projectInventory(base: PublishedLabRecords["inventory"], sources: PublishedLabRecords["sources"]["rows"]) {
+function projectInventory(base: PublishedLabRecords["inventory"], sources: PublishedLabRecords["sources"]["rows"], edits: LabCheckpointRow[]) {
   const byId = new Map(base.rows.map(row => [row.source_id.toLowerCase(), row]));
   for (const source of sources) {
     const id = source.source_id.toLowerCase();
     if (!byId.has(id)) byId.set(id, initialSourceInventory(source.source_id));
   }
-  const rows = [...byId.values()];
-  const view = rows.length === base.rows.length ? base : { rows, hash: createHash("sha256").update(JSON.stringify(rows)).digest("hex") };
-  return { byId, view };
+  const adjustments = edits.filter(row => row.change.section === LabDataSchemaName.Inventory);
+  if (adjustments.some(row => row.inventory_base_hash !== base.hash || !byId.has(row.change.id.toLowerCase()))) throw new Error("Inventory baseline differs.");
+  const published = projectRows([...byId.values()], row => row.source_id, adjustments, change => change.section === LabDataSchemaName.Inventory ? change.record : undefined);
+  const rows = [...published.values()];
+  const view = !adjustments.length && rows.length === base.rows.length ? base : { rows, hash: createHash("sha256").update(JSON.stringify(rows)).digest("hex") };
+  return { byId: published, view };
 }
 
 export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalogLedger): PublishedLabRecords {
@@ -53,9 +56,10 @@ export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalo
   const sources = projectRows(base.sources.rows, row => row.source_id, edits, change => change.section === LabDataSchemaName.Sources ? change.record : undefined);
   const drugRows = [...drugs.values()], batchRows = [...batches.values()], sourceRows = [...sources.values()];
   if (batchRows.some(row => !drugs.has(row.drug_id.toLowerCase()))) throw new Error("Unknown drug in published batch.");
-  const hash = edits.some(row => row.change.section !== LabDataSchemaName.Layout)
+  const hash = edits.some(row => row.change.section !== LabDataSchemaName.Layout && row.change.section !== LabDataSchemaName.Inventory)
     ? createHash("sha256").update(base.drugs.hash).update(JSON.stringify([drugRows, batchRows, sourceRows])).digest("hex") : base.drugs.hash;
-  const layout = projectLayout(base, edits, hash), inventory = projectInventory(base.inventory, sourceRows);
+  const layout = edits.some(row => row.change.section !== LabDataSchemaName.Inventory) ? projectLayout(base, edits, hash) : base.layout;
+  const inventory = projectInventory(base.inventory, sourceRows, edits);
   const issue = sourceReferenceIssue(sourceRows, new Set(batches.keys()), inventory.byId, layout.record);
   if (issue) throw new Error(issue.message);
   return { drugs: { rows: drugRows, hash }, batches: { rows: batchRows, hash }, sources: { rows: sourceRows, hash }, inventory: inventory.view, layout };

@@ -14,6 +14,17 @@ import { evaluateLabChanges } from "./service-lab-changes-preview.js";
 const validate = createValidator(LabChangesInputSchema);
 const unavailable = (): ApiError => ({ code: ApiErrorCode.StorageUnavailable, message: "现场目录当前不可写。", details: null });
 const reject = (error: ApiError) => ({ status: AdmissionStatus.Rejected, request_registered: false, error } as const);
+function normalizeIdentity(change: LabChangesInput["changes"][number]): void {
+  if (change.section === LabDataSchemaName.Inventory) {
+    change.source_id = change.source_id.toLowerCase();
+    return;
+  }
+  change.id = change.id.toLowerCase();
+  if (change.section === LabDataSchemaName.Sources && change.value.batch_id !== null) change.value.batch_id = change.value.batch_id.toLowerCase();
+  if (change.section === LabDataSchemaName.Layout) change.value = normalizeLayoutValue(change.value);
+  if (change.section === LabDataSchemaName.Batches) change.value.drug_id = change.value.drug_id.toLowerCase();
+}
+
 export class ServiceLabChanges {
   constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator) {}
 
@@ -25,12 +36,7 @@ export class ServiceLabChanges {
     const checked = validate(structuredClone(raw));
     if (!checked.valid) return reject({ code: ApiErrorCode.ValidationFailed, message: "编辑内容无效。", details: checked.issues });
     const input = checked.value;
-    for (const change of input.changes) {
-      change.id = change.id.toLowerCase();
-      if (change.section === LabDataSchemaName.Sources && change.value.batch_id !== null) change.value.batch_id = change.value.batch_id.toLowerCase();
-      if (change.section === LabDataSchemaName.Layout) change.value = normalizeLayoutValue(change.value);
-      if (change.section === LabDataSchemaName.Batches) change.value.drug_id = change.value.drug_id.toLowerCase();
-    }
+    input.changes.forEach(normalizeIdentity);
     const store = this.options.lab_writer;
     if (!store) return reject(unavailable());
     const ready = () => this.options.authorize(context.principal, ServiceCapability.DataEdit) ?? (store.writable() ? null : unavailable());

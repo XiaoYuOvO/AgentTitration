@@ -122,11 +122,12 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       lab_change_limit: config.limits.import_records,
       catalog: () => labCatalog.read(),
       lab_writer: { writable: () => this.journalWritable(), commit: (payload, correlation, authorized) => {
-        const before = labCatalog.read().layout.hash;
+        const before = labCatalog.read();
         const layoutBasis = payload.changes.some(change => change.section === LabDataSchemaName.Layout) ? { layout_base_hash: configuration.catalog.layout.hash } : {};
+        const inventoryBasis = payload.changes.some(change => change.section === LabDataSchemaName.Inventory) ? { inventory_base_hash: configuration.catalog.inventory.hash } : {};
         return writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted, correlation,
-          payload: { ...payload, base_hash: configuration.catalog.drugs.hash, ...layoutBasis } },
-        () => authorized() && labCatalog.read().layout.hash === before);
+          payload: { ...payload, base_hash: configuration.catalog.drugs.hash, ...layoutBasis, ...inventoryBasis } },
+        () => authorized() && labCatalog.read() === before);
       } },
       resources: () => ({ snapshot, resources: visionProjects.resources() }),
       vision_projects: visionProjects,

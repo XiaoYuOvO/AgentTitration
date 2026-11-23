@@ -129,6 +129,41 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("现场盘点与同批补充精确结算、去重并恢复现场依据", async () => {
+    const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const source = { section: LabDataSchemaName.Sources, id: randomUUID(), expected_version: 0,
+      value: { kind: SourceContainerKind.Fixed, grid: null, batch_id: null, capacity_ml: 0.5, active: true } };
+    const adjustment = { section: LabDataSchemaName.Inventory, source_id: source.id, expected_inventory_version: 1,
+      action: LabDataSchemaName.Count, volume_ml: 0.25, observation: "核对刻度" };
+    const edit = (changes: unknown[], request_id?: string) => callMcp(client, McpToolName.EditLabData, { changes, reason: "清点液源", authorization_source: "测试",
+      ...(request_id && { mode: "commit", service_instance_id: first.found.service_instance_id, request_id }) });
+    const inventory = async (connection: Client) => envelope((await callMcp(connection, McpToolName.QueryLabData,
+      { section: McpLabDataSection.Inventory, id: source.id })).body, CatalogResponseSchema).data!.items;
+    expect((await edit([{ ...adjustment, action: LabDataSchemaName.Replenish }, source])).body).toMatchObject({ status: 409 });
+    expect((await edit([{ ...adjustment, volume_ml: 0.0000001 }, source])).body).toMatchObject({ status: 422 });
+    expect(envelope((await edit([adjustment, source])).body, LabChangesPreviewResponseSchema).data?.changes[0]?.record.version).toBe(2);
+    expect(envelope((await edit([adjustment, source], randomUUID())).body, ApiWriteResponseSchema).data?.status).toBe("succeeded");
+    expect((await edit([adjustment], randomUUID())).body).toMatchObject({ status: 409, value: { request_registered: false } });
+    const refill = { ...adjustment, expected_inventory_version: 2, action: LabDataSchemaName.Replenish, volume_ml: 0.250001 };
+    expect((await edit([refill], randomUUID())).body).toMatchObject({ status: 422 });
+    const changes = [refill, { ...source, expected_version: 1, value: { ...source.value, capacity_ml: 1 } }], request = randomUUID();
+    const receipt = envelope((await edit(changes, request)).body, ApiWriteResponseSchema);
+    expect(receipt.data?.status).toBe("succeeded");
+    expect(envelope((await edit(changes, request)).body, ApiWriteResponseSchema)).toEqual(receipt);
+    const last = await inventory(client);
+    expect(last).toMatchObject([{ version: 3, basis: "operator_declared", remaining: { numerator: "500001", denominator: "1" }, remaining_ml: "0.500001" }]);
+    await env.stop(first);
+    const saved = await persisted(env.runtime);
+    expect(saved.lab_records).toHaveLength(2);
+    const stock = last[0];
+    if (!stock || !("evidence_ids" in stock)) throw new Error("现场库存缺少观察证据。");
+    expect(saved.lab_records[1]?.payload.changes[0]).toMatchObject({ adjustment: { action: refill.action, volume_ml: refill.volume_ml, observation: refill.observation },
+      record: { evidence_ids: stock.evidence_ids } });
+    const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), fresh = await env.connect();
+    expect(await inventory(fresh)).toEqual(last);
+    await env.stop(second);
+  }, 60000);
   it("来源创建、交换格位和入口改绑按整组提交，未知库存经重启仍可查询", async () => {
     const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

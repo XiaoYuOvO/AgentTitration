@@ -4,6 +4,7 @@ import { buildTaskAcceptance } from "../../src/application/tasks/core/task-accep
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
+import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -160,10 +161,15 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const id = randomUUID(), record = { drug_id: id, version: 1, name: "保留药品", cas_number: null, description: null };
     const base = first.configuration.catalog.layout, layout = { ...base.record, version: base.record.version + 1,
       source_grid: { ...base.record.source_grid, origin: { x: 2, y: 3 } } };
+    const inventories = first.configuration.catalog.inventory, initial = inventories.rows[0]!;
+    const counted = { ...initial, version: initial.version + 1, remaining: { numerator: "0", denominator: "1" },
+      knowledge: StateCertainty.Known as const, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [randomUUID()] };
+    const stockChange = { section: LabDataSchemaName.Inventory as const, id: initial.source_id, expected_version: initial.version,
+      record: counted, adjustment: { action: LabDataSchemaName.Count as const, volume_ml: 0, observation: "确认液源为空" } };
     expect((await first.writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted,
       correlation: { purpose: ClientPurpose.Management, request_id: randomUUID() }, payload: { base_hash: first.configuration.catalog.drugs.hash,
-        layout_base_hash: base.hash, changes: [{ section: LabDataSchemaName.Drugs, id, expected_version: 0, record },
-          { section: LabDataSchemaName.Layout, id: layout.layout_id, expected_version: base.record.version, record: layout }], reason: "录入", authorization_source: "测试" } }, () => true)).status)
+        layout_base_hash: base.hash, inventory_base_hash: inventories.hash, changes: [{ section: LabDataSchemaName.Drugs, id, expected_version: 0, record },
+          { section: LabDataSchemaName.Layout, id: layout.layout_id, expected_version: base.record.version, record: layout }, stockChange], reason: "录入", authorization_source: "测试" } }, () => true)).status)
       .toBe(WriteStatus.Durable);
     const last = first.writer.status().last_durable_boundary!;
     await first.writer.maintainRetention(now);
@@ -183,13 +189,21 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     value(await session.close(first.writer.activeHandle()));
     const second = ready(await recoverRuntimeJournal(session, { ...input(), storage_epoch: 3 }));
     expect(second.writer.readLabCatalog().checkpoint()).toMatchObject([{ initial_version: 0, change: { record } },
-      { initial_version: base.record.version, layout_base_hash: base.hash, change: { record: layout } }]);
+      { initial_version: base.record.version, layout_base_hash: base.hash, change: { record: layout } },
+      { initial_version: initial.version, inventory_base_hash: inventories.hash, change: stockChange }]);
     expect(second.writer.readTask(added.task_id)?.value.status).toBe(TaskStatus.Cancelled);
     expect(second.writer.readTask(active.task_id)?.value.status).toBe(TaskStatus.Interrupted);
     expect(second.writer.readPrunedTask(old.task_id)?.pruned).toBe(true);
     expect(await second.writer.commit(old.draft)).toMatchObject({ status: WriteStatus.AlreadyCommitted, receipt: { storage_epoch: 3 } });
     await seed(second, now); value(await session.close(second.writer.activeHandle()));
     const manifest = join(runtime, "journal/manifest.json"), before = await readFile(manifest);
+    const inventoryPath = join(runtime, first.configuration.config.data.inventory_path), originalInventory = await readFile(inventoryPath);
+    const alteredInventory = JSON.parse(originalInventory.toString());
+    alteredInventory.inventories.reverse();
+    await writeFile(inventoryPath, JSON.stringify(alteredInventory));
+    expect(await recoverRuntimeJournal(session, input())).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Read });
+    expect(await readFile(manifest)).toEqual(before);
+    await writeFile(inventoryPath, originalInventory);
     const layoutPath = join(runtime, first.configuration.config.data.layout_path), originalLayout = await readFile(layoutPath);
     await writeFile(layoutPath, JSON.stringify({ ...base.record, source_grid: layout.source_grid }));
     expect(await recoverRuntimeJournal(session, input())).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Read });

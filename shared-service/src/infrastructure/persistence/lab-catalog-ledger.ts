@@ -13,10 +13,13 @@ function key(change: Change): string {
   return change.section + "/" + id.toLowerCase();
 }
 
-function layoutBasis(change: Change, hash: string | undefined, current?: LabCheckpointRow): { layout_base_hash?: string } {
-  if (change.section !== LabDataSchemaName.Layout) return {};
-  if (!hash || (current && current.layout_base_hash !== hash)) throw new Error("Layout baseline changed.");
-  return { layout_base_hash: hash };
+type Basis = Pick<LabCheckpointRow, "layout_base_hash" | "inventory_base_hash">;
+function sectionBasis(change: Change, basis: Basis, current?: LabCheckpointRow): Basis {
+  const fields = { [LabDataSchemaName.Layout]: "layout_base_hash", [LabDataSchemaName.Inventory]: "inventory_base_hash" } as const;
+  if (change.section !== LabDataSchemaName.Layout && change.section !== LabDataSchemaName.Inventory) return {};
+  const field = fields[change.section], hash = basis[field];
+  if (!hash || (current && current[field] !== hash)) throw new Error("Lab data baseline changed.");
+  return { [field]: hash };
 }
 
 export class LabCatalogLedger {
@@ -26,7 +29,7 @@ export class LabCatalogLedger {
     const entries = new Map<string, LabCheckpointRow>(), hash = rows[0]?.base_hash;
     for (const row of rows) {
       if (!validateRow(row).valid || row.base_hash !== hash || row.initial_version > row.change.expected_version) throw new Error("Invalid catalog checkpoint.");
-      if (row.change.section === LabDataSchemaName.Layout && !row.layout_base_hash) throw new Error("Missing layout baseline hash.");
+      sectionBasis(row.change, row);
       const id = key(row.change);
       if (entries.has(id)) throw new Error("Duplicate catalog checkpoint row.");
       entries.set(id, structuredClone(row));
@@ -34,14 +37,15 @@ export class LabCatalogLedger {
     return new LabCatalogLedger(entries, hash);
   }
   checkpoint(): LabCheckpointRow[] { return structuredClone([...this.rows.values()]); }
-  apply({ changes, base_hash, layout_base_hash }: LabCommitDraft["payload"]): LabCatalogLedger {
+  apply(payload: LabCommitDraft["payload"]): LabCatalogLedger {
+    const { changes, base_hash } = payload;
     if (this.base_hash && this.base_hash !== base_hash) throw new Error("Catalog baseline changed.");
     const next = new Map(this.rows), seen = new Set<string>();
     for (const change of changes) {
       const id = key(change), current = this.rows.get(id);
       if (seen.has(id) || (current && current.change.record.version !== change.expected_version)) throw new Error("Conflicting catalog version.");
       seen.add(id);
-      next.set(id, { change: structuredClone(change), base_hash, ...layoutBasis(change, layout_base_hash, current),
+      next.set(id, { change: structuredClone(change), base_hash, ...sectionBasis(change, payload, current),
         initial_version: current?.initial_version ?? change.expected_version });
     }
     return new LabCatalogLedger(next, base_hash);
