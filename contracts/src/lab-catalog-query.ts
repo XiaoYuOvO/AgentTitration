@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static, TSchema } from "@sinclair/typebox";
 import { Uuid } from "./common.js";
-import { BatchSchema, DrugSchema, LabDataSchemaName, labDataSchemas } from "./lab-data.js";
+import { BatchSchema, DrugSchema, LabDataSchemaName, LabInventoryRowSchema } from "./lab-data.js";
 import { PageCursorSchema, PageInputSchema } from "./layout-query.js";
 import { SourceContainerSchema } from "./sources.js";
 
@@ -19,7 +19,7 @@ function page<S extends CatalogSection, T extends TSchema>(section: S, row: T) {
 }
 export const CatalogPageSchema = Type.Union([page(LabDataSchemaName.Drugs, DrugSchema),
   page(LabDataSchemaName.Batches, BatchSchema), page(LabDataSchemaName.Sources, SourceContainerSchema),
-  page(LabDataSchemaName.Inventory, labDataSchemas[LabDataSchemaName.Inventory])]);
+  page(LabDataSchemaName.Inventory, LabInventoryRowSchema)]);
 export type CatalogQuery = Static<typeof CatalogQuerySchema>;
 export type CatalogPage = Static<typeof CatalogPageSchema>;
 

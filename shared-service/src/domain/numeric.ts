@@ -12,6 +12,14 @@ export function volumeMlToNl(input: unknown): bigint {
   return decimalToScaledInteger(input, 6);
 }
 
+export function nominalMlDisplay(volume: ExactRational): string {
+  const denominator = BigInt(volume.denominator);
+  const roundedNl = (BigInt(volume.numerator) + denominator / 2n) / denominator;
+  const whole = roundedNl / 1_000_000n;
+  const fraction = (roundedNl % 1_000_000n).toString().padStart(6, "0").replace(/0+$/u, "");
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
 export function secondsToMs(input: unknown): bigint {
   return decimalToScaledInteger(input, 3);
 }

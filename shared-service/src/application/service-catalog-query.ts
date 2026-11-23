@@ -1,15 +1,18 @@
-import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
+import type { Static } from "@sinclair/typebox";
+import { LabDataSchemaName, type labDataSchemas } from "../../../contracts/src/lab-data.js";
 import { CatalogQuerySchema } from "../../../contracts/src/lab-catalog-query.js";
 import type { CatalogPage, CatalogQuery, CatalogSection } from "../../../contracts/src/lab-catalog-query.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import type { Principal } from "../../../contracts/src/runtime.js";
-export type PublishedLabRecords = { readonly [S in CatalogSection]: Readonly<{ rows: Extract<CatalogPage, { section: S }>["items"]; hash: string }> };
 import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import type { QueryResult } from "../../../contracts/src/service-requests.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { LayoutQueryOptions } from "./service-layout-query.js";
 import { ServiceQuery } from "./service-query.js";
 
+import { nominalMlDisplay } from "../domain/numeric.js";
+
+export type PublishedLabRecords = { readonly [S in CatalogSection]: Readonly<{ rows: Static<typeof labDataSchemas[S]>[]; hash: string }> };
 const validate = createValidator(CatalogQuerySchema);
 const reject = (code: ApiErrorCode, message: string): QueryResult<never> =>
   ({ status: QueryStatus.Rejected, error: { code, message, details: null } });
@@ -27,7 +30,10 @@ const sections = {
   [LabDataSchemaName.Sources]: (catalog, range, id) => ({ section: LabDataSchemaName.Sources,
     items: select(catalog.sources.rows, "source_id", range, id), next_cursor: range.next_cursor }),
   [LabDataSchemaName.Inventory]: (catalog, range, id) => ({ section: LabDataSchemaName.Inventory,
-    items: select(catalog.inventory.rows, "source_id", range, id), next_cursor: range.next_cursor }),
+    items: select(catalog.inventory.rows, "source_id", range, id).map(row => {
+      const reserved_ml = nominalMlDisplay(row.reserved);
+      return row.remaining === null ? { ...row, remaining_ml: null, reserved_ml } : { ...row, remaining_ml: nominalMlDisplay(row.remaining), reserved_ml };
+    }), next_cursor: range.next_cursor }),
 } satisfies Record<CatalogSection, (catalog: PublishedLabRecords, range: Range, id?: string) => CatalogPage>;
 
 export class ServiceCatalogQuery extends ServiceQuery<ServiceOperation.CatalogGet> {

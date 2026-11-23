@@ -29,10 +29,13 @@ export const UnknownLabInventorySchema = Type.Object({
   ...inventory, knowledge: Type.Literal(StateCertainty.Unknown), remaining: Type.Null(), basis: Type.Null(),
   evidence_ids: Type.Array(Uuid, { uniqueItems: true }),
 }, strict);
-const inventorySchema = Type.Union([
-  Type.Object({ ...inventory, knowledge: Type.Literal(StateCertainty.Known), remaining: NonNegativeRationalSchema,
-    basis: PhysicalBasisSchema, evidence_ids: Type.Array(Uuid, { minItems: 1, uniqueItems: true }) }, strict),
-  UnknownLabInventorySchema,
+const knownInventory = Type.Object({ ...inventory, knowledge: Type.Literal(StateCertainty.Known), remaining: NonNegativeRationalSchema,
+  basis: PhysicalBasisSchema, evidence_ids: Type.Array(Uuid, { minItems: 1, uniqueItems: true }) }, strict);
+const inventorySchema = Type.Union([knownInventory, UnknownLabInventorySchema]);
+const displayMl = Type.String({ pattern: "^(0|[1-9][0-9]*)(\\.[0-9]{0,5}[1-9])?(?![\\s\\S])" });
+export const LabInventoryRowSchema = Type.Union([
+  Type.Object({ ...knownInventory.properties, remaining_ml: displayMl, reserved_ml: displayMl }, strict),
+  Type.Object({ ...UnknownLabInventorySchema.properties, remaining_ml: Type.Null(), reserved_ml: displayMl }, strict),
 ]);
 
 const adjustment = { source_id: Uuid, expected_inventory_version: PositiveInteger, observation: Type.String({ minLength: 1 }) };

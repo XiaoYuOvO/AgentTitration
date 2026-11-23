@@ -102,7 +102,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const env = current(), run = await env.start(undefined, { delayed_motion: false });
     const client = await env.connect();
     await ready(client);
-    const inventory = JSON.parse(await readFile(join(env.runtime, "data/inventory.json"), "utf8")).inventories;
+    const initial = JSON.parse(await readFile(join(env.runtime, "data/inventory.json"), "utf8"));
+    const inventory = initial.inventories.map((row: { source_id: string }) => ({ ...row, remaining_ml: null, reserved_ml: "0" }));
     const physical = async () => envelope((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Inventory })).body, CatalogResponseSchema).data;
     expect((await physical())?.items).toEqual(inventory);
     const reply = await callMcp(client, McpToolName.ExecuteMoves, {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Calibration } from "../../../contracts/src/simulation.js";
 import {
-  NumericError, minimumRequestNl, nominalVolumeNl, portionSteps,
+  NumericError, minimumRequestNl, nominalMlDisplay, nominalVolumeNl, portionSteps,
   quantizeVolumeNl, secondsToMs, volumeMlToNl,
 } from "../../src/domain/numeric.js";
 
@@ -19,6 +19,13 @@ describe("精确单位转换", () => {
     [1e21, 10n ** 27n],
   ])("将 %s ml 转为 %s nl，不用浮点乘法取整", (input, expected) => {
     expect(volumeMlToNl(input)).toBe(expected);
+  });
+
+  it.each([
+    ["0", "1", "0"], ["1", "3", "0"], ["1", "2", "0.000001"], ["1999999", "2", "1"],
+    ["3500000", "1", "3.5"], ["9007199254740993000001", "1", "9007199254740993.000001"],
+  ])("将 %s/%s nl 显示为 %s ml", (numerator, denominator, expected) => {
+    expect(nominalMlDisplay({ numerator, denominator })).toBe(expected);
   });
 
   it("相同 JSON 数字采用相同精度规则", () => {
