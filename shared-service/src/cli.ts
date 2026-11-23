@@ -26,6 +26,8 @@ import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSche
   ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
+import { LabChangesInputSchema } from "../../contracts/src/lab-data-changes.js";
+import { LabChangesPreviewResponseSchema } from "../../contracts/src/service-http.js";
 import { LabDataReadSchema, catalogQueryPath, type LabDataRead } from "../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../../contracts/src/layout-query.js";
@@ -68,6 +70,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   ServiceStop = "service stop",
   DeviceStatus = "device status",
+  DataPreview = "data preview",
   DataGet = "data get",
   LayoutGet = "layout get",
   ReconciliationGet = "reconciliation get",
@@ -93,6 +96,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
+  [CliCommandKind.DataPreview]: ["changes"],
   [CliCommandKind.DataGet]: ["section", "id", "limit", "cursor"],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.ReconciliationGet]: ["reconciliation-id", "scope", "limit", "cursor"],
@@ -280,6 +284,15 @@ class ServiceStopCommand extends CliCommand<ServiceStopInput> {
 class DeviceStatusCommand extends UnparameterizedCommand {
   override request({ client }: CliContext): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms });
+  }
+}
+const validateLabChanges = createValidator(LabChangesInputSchema);
+class LabDataPreviewCommand extends ConnectedCliCommand<string> {
+  protected override parseInput(options: ReadonlyMap<string, string>): string { return required(options, "changes"); }
+  override async request({ client }: CliContext, path: string): Promise<ClientResult<unknown>> {
+    const raw = await readJsonInput(path, CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
+    return client.request({ method: HttpMethod.Post, path: "/lab-data/changes/preview", body: validInput(validateLabChanges(raw)),
+      response_schema: LabChangesPreviewResponseSchema, timeout_ms });
   }
 }
 const validateLabDataRead = createValidator(LabDataReadSchema);
@@ -555,6 +568,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
+  [CliCommandKind.DataPreview]: new LabDataPreviewCommand(),
   [CliCommandKind.DataGet]: new LabDataGetCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.ReconciliationGet]: new ReconciliationGetCommand(),

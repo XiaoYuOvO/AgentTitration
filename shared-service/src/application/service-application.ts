@@ -54,6 +54,7 @@ import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/core/index.js";
 import { ActionRegistry } from "./actions/index.js";
 import { ServiceCatalogQuery, type PublishedLabRecords } from "./service-catalog-query.js";
+import { LabChangesPreviewQuery } from "./service-lab-changes-preview.js";
 import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions, type LayoutReadSnapshot } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
@@ -102,6 +103,7 @@ export type ServiceApplicationOptions = Readonly<{
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
+  lab_change_limit?: number;
   lab_layout?: () => LayoutReadSnapshot;
   catalog?: () => PublishedLabRecords;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
@@ -341,6 +343,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.activeTaskId),
       [ServiceOperation.CatalogGet]: new ServiceCatalogQuery(this.options),
+      [ServiceOperation.LabChangesPreview]: new LabChangesPreviewQuery(this.options),
       [ServiceOperation.LabLayoutGet]: new LabLayoutQuery(this.options),
       [ServiceOperation.LayoutGet]: new ServiceLayoutQuery(this.options),
       [ServiceOperation.VisionProjectGet]: new VisionProjectQuery(this.options),

@@ -16,7 +16,7 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
@@ -127,6 +127,39 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("CLI 与 MCP 预览同组药品和批次编辑，版本冲突及无效引用保持目录原值", async () => {
+    const env = current(), path = join(env.runtime, "data/catalog.json");
+    const catalog = JSON.parse(await readFile(path, "utf8"));
+    const fields = { name: "药品", description: null, cas_number: null };
+    const existing = { ...fields, drug_id: randomUUID(), version: 2 };
+    catalog.drugs = [existing];
+    await writeFile(path, JSON.stringify(catalog));
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    const drug = { section: LabDataSchemaName.Drugs, expected_version: 0, id: randomUUID(), value: fields };
+    const batch = { section: LabDataSchemaName.Batches, expected_version: 0, id: randomUUID(),
+      value: { drug_id: drug.id.toUpperCase(), concentration: null, prepared_on: null, notes: null } };
+    const update = { ...drug, id: existing.drug_id, expected_version: 2, value: { ...fields, name: "新名称" } };
+    const body = { changes: [batch, update, drug], reason: "核对目录", authorization_source: "测试" };
+    const preview = (changes: unknown[]) => callMcp(client, McpToolName.EditLabData, { ...body, changes });
+    const response = await preview(body.changes);
+    const view = envelope(response.body, LabChangesPreviewResponseSchema);
+    expect(view.data?.changes.map(item => item.record.version)).toEqual([1, 3, 1]);
+    expect(view.data?.changes[0]?.record).toMatchObject({ drug_id: drug.id, batch_id: batch.id });
+    expect(response.body).toMatchObject({ correlation: { request_id: null } });
+    const file = join(env.runtime, "changes.json");
+    await writeFile(file, JSON.stringify(body));
+    const cli = await env.runCli(["data", "preview", "--changes", file]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), LabChangesPreviewResponseSchema)).toEqual(view);
+    expect(envelope((await preview([{ ...update, value: fields }])).body, LabChangesPreviewResponseSchema).data?.changes[0]?.record).toEqual(existing);
+    expect((await preview([drug, { ...update, expected_version: 1 }])).body).toMatchObject({ status: 409,
+      value: { error: { details: { index: 1, current_version: 2 } } } });
+    expect((await preview([batch])).body).toMatchObject({ status: 422, value: { error: { details: { index: 0 } } } });
+    expect((await preview([drug, { ...drug, id: drug.id.toUpperCase() }])).body).toMatchObject({ status: 422 });
+    const actual = await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs });
+    expect(envelope(actual.body, CatalogResponseSchema).data?.items).toEqual([existing]);
+    await env.stop(run);
+  }, 60000);
   it("来源目录按身份和游标查询，管理端及 MCP 读取运行目录中的记录", async () => {
     const env = current(), path = join(env.runtime, "data/catalog.json");
     const catalog = JSON.parse(await readFile(path, "utf8"));

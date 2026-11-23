@@ -115,6 +115,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission: new RequestAdmission(context.service_instance_id), store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
+      lab_change_limit: config.limits.import_records,
       lab_layout: () => configuration.lab_layout, catalog: () => configuration.catalog,
       resources: () => ({ snapshot, resources: visionProjects.resources() }),
       vision_projects: visionProjects,

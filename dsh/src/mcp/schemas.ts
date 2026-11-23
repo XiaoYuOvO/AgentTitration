@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { LabChangesInputSchema } from "../../../contracts/src/lab-data-changes.js";
 import { LabDataSchemaQuerySchema } from "../../../contracts/src/lab-data.js";
 import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
 import { PageInputSchema } from "../../../contracts/src/layout-query.js";
@@ -23,6 +24,7 @@ export enum McpToolName {
   CancelExecution = "cancel_execution",
   ReviseTitrationBudget = "revise_titration_budget",
   QueryLabLayout = "query_lab_layout",
+  EditLabData = "edit_lab_data",
   QueryLabData = "query_lab_data",
   SaveVisionProject = "save_vision_project",
   GetDeviceReconciliation = "get_device_reconciliation",
@@ -38,6 +40,10 @@ export const GetDeviceReconciliationSchema = Object.assign(Type.Union([Reconcili
 export enum McpLabDataSection {
   VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory", Layout = "layout",
 }
+export enum McpLabEditMode { Preview = "preview" }
+export const EditLabDataSchema = Type.Object({ mode: Type.Optional(Type.Literal(McpLabEditMode.Preview)),
+  ...LabChangesInputSchema.properties }, { additionalProperties: false });
+
 export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
 export const PreviewVisionProjectSchema = Type.Object({
   mode: Type.Optional(Type.Literal(McpVisionProjectMode.Preview, { default: McpVisionProjectMode.Preview })),

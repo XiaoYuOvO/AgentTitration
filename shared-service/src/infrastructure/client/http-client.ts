@@ -23,7 +23,7 @@ const validateUuid = createValidator(Uuid);
 const validatePurpose = createValidator(Purpose);
 const validateToken = createValidator(CredentialEntrySchema.anyOf[0].properties.token);
 const validateDiscovery = createValidator(DiscoverySchema);
-const previewPaths: ReadonlySet<string> = new Set(["/plans/preview", "/vision/projects/preview"]);
+const previewPaths: ReadonlySet<string> = new Set(["/plans/preview", "/vision/projects/preview", "/lab-data/changes/preview"]);
 
 export enum ClientFailureCode {
   DiscoveryUnavailable = "DISCOVERY_UNAVAILABLE",

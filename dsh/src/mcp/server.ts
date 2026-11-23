@@ -15,6 +15,8 @@ import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { TaskControlOperation } from "../../../contracts/src/task-control.js";
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
+import { EditLabDataSchema } from "./schemas.js";
+import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { catalogQueryPath } from "../../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
@@ -230,6 +232,17 @@ class FieldSchemaQueryHandler extends LabDataQueryHandler<McpLabDataSection.Sche
       response_schema: LabDataSchemaResponseSchema, timeout_ms: 10000 }));
   }
 }
+class EditLabDataTool extends ToolHandler<typeof EditLabDataSchema> {
+  readonly name = McpToolName.EditLabData;
+  readonly description = "预览同组药品与批次编辑，核对实体版本和药品引用。";
+  constructor(connect: Connect) { super(EditLabDataSchema, connect); }
+  override async execute(input: Static<typeof EditLabDataSchema>): Promise<CallToolResult> {
+    const { client } = await this.connect();
+    const { changes, reason, authorization_source } = input;
+    return response(await client.request({ method: HttpMethod.Post, path: "/lab-data/changes/preview",
+      body: { changes, reason, authorization_source }, response_schema: LabChangesPreviewResponseSchema, timeout_ms: 10000 }));
+  }
+}
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
   readonly description = "查询药品、批次、来源、现场库存与布局、字段契约、视觉项目固定版本及模型标签。";
@@ -340,6 +353,7 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.CancelExecution]: new WaitControlTool(connect, McpToolName.CancelExecution, TaskCommitOperation.Cancel, "请求取消任务，在当前动作允许的边界结束执行。"),
     [McpToolName.ReviseTitrationBudget]: new ReviseTitrationBudgetTool(connect),
     [McpToolName.QueryLabLayout]: new LayoutTool(connect),
+    [McpToolName.EditLabData]: new EditLabDataTool(connect),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect),
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),

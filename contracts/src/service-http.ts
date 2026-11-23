@@ -6,6 +6,7 @@ import { StorageDiagnosticSchema } from "./storage-fault-diagnostics.js";
 import { TaskLogsPageSchema } from "./task-log.js";
 import { CatalogPageSchema } from "./lab-catalog-query.js";
 import { LayoutPageSchema } from "./layout-query.js";
+import { LabChangesPreviewSchema } from "./lab-data-changes.js";
 import { LabDataSchemaViewSchema } from "./lab-data.js";
 import { VisionModelSnapshotSchema, VisionProjectPreviewSchema, VisionProjectSnapshotSchema } from "./vision-project.js";
 import { VisionModelPageSchema } from "./vision-model-query.js";
@@ -33,6 +34,7 @@ export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSche
 export const StorageDiagnosticResponseSchema: ApiResponseSchema<typeof StorageDiagnosticSchema> = response(StorageDiagnosticSchema);
 export const DeviceListResponseSchema: ApiResponseSchema<typeof DeviceListViewSchema> = response(DeviceListViewSchema);
 export const CatalogResponseSchema: ApiResponseSchema<typeof CatalogPageSchema> = response(CatalogPageSchema);
+export const LabChangesPreviewResponseSchema: ApiResponseSchema<typeof LabChangesPreviewSchema> = response(LabChangesPreviewSchema);
 export const LayoutResponseSchema: ApiResponseSchema<typeof LayoutPageSchema> = response(LayoutPageSchema);
 export const LabDataSchemaResponseSchema: ApiResponseSchema<typeof LabDataSchemaViewSchema> = response(LabDataSchemaViewSchema);
 export const ReconciliationResponseSchema: ApiResponseSchema<typeof ReconciliationCaseSchema> = response(ReconciliationCaseSchema);

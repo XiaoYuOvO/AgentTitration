@@ -8,6 +8,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
+import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
+import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
 import { catalogSections } from "../../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
 import { LayoutGetInputSchema, PageCursorSchema } from "../../../contracts/src/layout-query.js";
@@ -179,6 +181,9 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LabLayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
     });
+  app.post<{ Body: LabChangesInput }>("/v1/lab-data/changes/preview", { onRequest: guard(Capability.DataEdit) },
+    async (request, reply) => query(request, reply, LabChangesPreviewResponseSchema,
+      await options.application.query(ServiceOperation.LabChangesPreview, principal(request), request.body)));
   for (const section of catalogSections) {
     app.get<{ Querystring: { id?: string; limit?: string; cursor?: string } }>(`/v1/lab-data/${section}`, {
       onRequest: guard(Capability.TaskRead),

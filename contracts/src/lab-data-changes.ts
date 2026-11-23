@@ -1,0 +1,24 @@
+import { Type } from "@sinclair/typebox";
+import type { Static, TSchema } from "@sinclair/typebox";
+import { NonNegativeInteger, Uuid } from "./common.js";
+import { BatchSchema, DrugSchema, LabDataSchemaName } from "./lab-data.js";
+
+const strict = { additionalProperties: false } as const;
+function change<S extends LabDataSchemaName, T extends TSchema>(section: S, value: T) {
+  return Type.Object({ section: Type.Literal(section), id: Uuid, expected_version: NonNegativeInteger, value }, strict);
+}
+const drug = change(LabDataSchemaName.Drugs, Type.Omit(DrugSchema, ["drug_id", "version"]));
+const batch = change(LabDataSchemaName.Batches, Type.Omit(BatchSchema, ["batch_id", "version"]));
+const entry = Type.Union([drug, batch]);
+export const LabChangesInputSchema = Type.Object({
+  changes: Type.Array(entry, { minItems: 1 }), reason: Type.String({ minLength: 1, maxLength: 512 }),
+  authorization_source: Type.String({ minLength: 1, maxLength: 256 }),
+}, strict);
+const result = Type.Union([
+  Type.Object({ ...Type.Omit(drug, ["value"]).properties, record: DrugSchema }, strict),
+  Type.Object({ ...Type.Omit(batch, ["value"]).properties, record: BatchSchema }, strict),
+]);
+export const LabChangesPreviewSchema = Type.Object({ changes: Type.Array(result, { minItems: 1 }) }, strict);
+export type LabChangesInput = Static<typeof LabChangesInputSchema>;
+export type LabChange = LabChangesInput["changes"][number];
+export type LabChangesPreview = Static<typeof LabChangesPreviewSchema>;
