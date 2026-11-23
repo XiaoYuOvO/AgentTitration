@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import React from "react";
 import jsx from "react/jsx-runtime";
 import renderer from "react-test-renderer";
+import { verifyLayout } from "./test-dsh-layout.mjs";
 
 async function browserPlugin(file, id, modules) {
   let entry;
@@ -296,11 +297,12 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
     const refreshed = view.root.findAllByType("dd").map(node => node.children.join(""));
     for (const value of [newBatch.batch_id, swapped.evidence_ids[0]]) assert.ok(refreshed.includes(value));
     await act(() => button("sources").props.onClick());
+    await verifyLayout({ view, invoke, button, act, queries, source: rebound });
   } finally {
     if (view) await renderer.act(() => view.unmount());
     for (const fiber of fibers.reverse()) await fiber.dispose();
   }
   assert.equal(slots.size, 0);
   assert.equal(ctx.get("remote.labData"), undefined);
-  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留、JSON/XLSX 文件往返、批次和来源编辑、库存盘点、补充、原子换批和卸载。");
+  console.log("浏览器产物通过 DSH Client Gateway 读取两页药品，已验证筛选、刷新、新增、并发冲突、草稿与请求 ID 保留、JSON/XLSX 文件往返、批次和来源编辑、库存盘点、补充、原子换批、跨页布局位置和卸载。");
 }

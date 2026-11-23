@@ -7,11 +7,12 @@ import { blankBatch } from "./batch-fields.js";
 import type { SourceContainer } from "../../../contracts/src/sources.js";
 import { SourceDirectory, blankSource } from "./source-directory.js";
 import { InventoryDetail } from "./inventory-detail.js";
+import { LayoutPanel } from "./layout-panel.js";
 import { FilesPanel } from "./files-panel.js";
 import { DrugEditor } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
 
-enum View { Drugs = "drugs", Batches = "batches", Sources = "sources", Files = "files" }
+enum View { Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Files = "files" }
 type Drug = DrugPage["items"][number];
 
 const styles = `
@@ -22,6 +23,9 @@ const styles = `
 .at-lab-panel th,.at-lab-panel td{padding:.6rem;text-align:start;border-bottom:1px solid var(--dsw-alias-border-l1,currentColor);overflow-wrap:anywhere}
 .at-lab-panel fieldset{display:grid;gap:.8rem;padding:1rem 0;border:0}.at-lab-panel fieldset label{display:grid;max-width:38rem;gap:.25rem}
 .at-lab-panel textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l1,currentColor);border-radius:.4rem;min-height:4rem}
+.at-lab-panel figure{margin:1rem 0}.at-layout-map{padding:1.25rem;border:1px solid var(--dsw-alias-border-l1,currentColor);border-radius:.4rem}
+.at-layout-map>div{position:relative;height:clamp(11rem,33vh,22rem)}.at-layout-map button{position:absolute;transform:translate(-50%,50%);line-height:1;padding:.2rem;border:0}
+.at-layout-map button[aria-pressed=true]{outline:2px solid currentColor;z-index:1}.at-lab-panel figcaption{margin:.5rem 0}
 .at-lab-panel th{font-weight:600}.at-lab-panel nav{justify-content:flex-end}.at-lab-panel label{display:flex;align-items:center;gap:.5rem}
 `;
 
@@ -51,6 +55,7 @@ export function DrugPanel({ lab, t }: PanelProps) {
     [View.Batches]: () => <BatchDirectory lab={lab} t={t} initial={batch} navigation={navigation}
       addSource={(id, instance) => { setSource({ record: blankSource(id), instance }); setView(View.Sources); }}/>,
     [View.Sources]: () => <SourceDirectory lab={lab} t={t} initial={source} navigation={navigation} inspect={setInventory}/>,
+    [View.Layout]: () => <LayoutPanel lab={lab} t={t} navigation={navigation}/>,
     [View.Files]: () => <FilesPanel lab={lab} t={t} back={() => navigate(View.Drugs)}/>,
   };
   return <section className="at-lab-panel"><style>{styles}</style>{inventory ?

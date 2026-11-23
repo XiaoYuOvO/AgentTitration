@@ -89,6 +89,12 @@ async function readSkillExample() {
 
 async function verifyEntrypoints() {
   assert.equal((await callCli("init")).status, "initialized");
+  if (sdkManifest) {
+    const configPath = join(runtime, "config/service.json");
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    config.limits.page_default = 9;
+    await writeFile(configPath, JSON.stringify(config));
+  }
   const control = join(temp, "service-control.mjs");
   await writeFile(control, `import { runService } from "agent-titration/service";
     import { RuntimeServiceCode } from "agent-titration/contracts";
