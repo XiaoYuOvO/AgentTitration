@@ -9,6 +9,6 @@
 | 移液与清洗 | [定位、阀和泵](position-valve-pump.md)、[加水、添加与滴加](liquid-transfer-actions.md)、[共用清洗](cleaning-engine.md) | [定位](../spec/transfer-and-position.md)、[加水](../spec/action-water.md)、[添加](../spec/action-add.md)、[滴加](../spec/action-dropwise.md)、[液路与清洗](../spec/liquid-path-and-cleaning.md) |
 | 滴定与人工核对 | [滴定执行](titration-execution.md)、[视觉会话与加液窗口](titration-vision.md)、[人工核对](manual-reconciliation.md) | [滴定](../spec/action-titrate.md)、[预算与恢复](../spec/titration-budget-and-resume.md)、[视觉协作](../spec/vision-execution.md)、[人工核对契约](../../../docs/spec/reconciliation.md) |
 
-字段契约查询由 HTTP 层核对凭据，按名称从公共 Schema 表返回定义。生成脚本从同一张表输出离线 Schema。药品和批次的初始化读取复用表内定义。[实验数据契约](../../../docs/spec/lab-data.md#字段契约查询)
+字段契约查询由 HTTP 层核对凭据，按名称从公共 Schema 表返回定义。生成脚本从同一张表输出离线 Schema。药品和批次的初始化读取复用表内定义。运行配置保留已验证的来源目录；服务按分区选择记录，共用详情与分页检查。管理 CLI 与 MCP 使用同一 HTTP 查询。[实验数据契约](../../../docs/spec/lab-data.md#来源目录查询)
 
 服务接口与权限见[服务契约](../spec/service-contracts.md)。组件边界和运行入口见[项目文档](../../../docs/README.md)。

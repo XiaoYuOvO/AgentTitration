@@ -17,7 +17,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | pause_execution、resume_execution、cancel_execution | 管理当前服务支持的任务，检查已发布状态与控制边界。滴定恢复按[管理契约](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)核对版本、暂停原因及相应声明 | POST /tasks/:task_id/pause、/resume、/cancel |
 | revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
 | query_lab_layout | 分页读取当前或指定任务固定的布局 | GET /layout |
-| query_lab_data | `schemas` 按 `name` 读取实验数据字段契约，`vision_projects` 读取指定项目版本，`vision_models` 分页读取模型目录或指定模型 | GET /lab-data/schema、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
+| query_lab_data | drugs、batches、sources 查询[来源目录](../../../docs/spec/lab-data.md#来源目录查询)，schemas 读取字段契约，vision_projects 与 vision_models 查询视觉项目和模型 | GET /lab-data/{section}、GET /lab-data/schema、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
 | save_vision_project | `preview` 模式校验项目配置，`create` 模式创建版本 1 | POST /vision/projects/preview、POST /vision/projects |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |

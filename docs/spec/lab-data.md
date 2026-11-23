@@ -154,6 +154,12 @@ inventory 的当前量、预留、已知性为只读列。默认 action=keep；�
 
 药品和批次沿用来源目录的行结构，来源和布局沿用现有公共契约。库存记录关联来源、版本、已知性、精确余额、预留、依据与证据。已知余额可为零，未知余额为 null。库存变更项以 action 区分操作，均携带 source_id、expected_inventory_version、volume_ml 和非空的现场观察说明 observation。补充量须为正数，盘点及新批次初始量可为零。replace_batch 的 new_batch 为本次创建的新批次 ID。整组修改的 reason、authorization_source 及提交时复核遵守下文规则。字段结构校验后，预览和提交仍须核对纳升精度、容量、任务依赖与实时版本。
 
+## 来源目录查询
+
+管理端与 MCP 可用 `GET /v1/lab-data/{section}` 读取 drugs、batches、sources 三类来源目录记录。省略 id 时按目录文件顺序分页，limit 与 cursor 遵守[公共分页约定](<client-api.md>)。指定 id 时按该分区的 UUID 匹配，大小写等价，返回包含该条记录的页；缺失返回 404。详情参数与分页参数互斥。响应 data 包含 section、items 和 next_cursor，空分区返回空数组。游标绑定实例、凭据用途及版本、分区和已发布目录内容，失配时返回 400。
+
+管理 CLI 入口为 `data get --section drugs|batches|sources`，可带 `--id` 或 `--limit`、`--cursor`。MCP 使用 `query_lab_data` 的同名分区及参数。读取内容来自服务启动时通过引用校验的来源目录，包括停用来源和固定液源。当前任务固定的布局仍由布局查询入口提供。
+
 ## 数据查询与写入接口
 
 | 路由 | 行为 |
