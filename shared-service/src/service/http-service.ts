@@ -62,8 +62,10 @@ const projectCreatePath = "/v1/vision/projects", projectVersionPath = projectCre
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
 import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
 
+import { CredentialTargetSchema, CredentialUpdateHttpSchema } from "../../../contracts/src/credential-update.js";
+const credentialPath = "/v1/credentials/:purpose/:operation";
 const shutdownPath = `/v1${ServiceShutdownPath}`;
-const writePaths = new Set([labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, projectVersionPath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const writePaths = new Set([credentialPath, labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, projectVersionPath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
@@ -156,6 +158,17 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     const data = options.diagnostics?.(request.query.view ?? DiagnosticView.Records);
     return data ? send(StorageDiagnosticResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data })
       : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例未提供存储故障诊断。"));
+  });
+  app.post<{ Params: Static<typeof CredentialTargetSchema>; Body: Static<typeof CredentialUpdateHttpSchema> }>(credentialPath, {
+    onRequest: guard(Capability.CredentialsManage), schema: { params: CredentialTargetSchema, body: CredentialUpdateHttpSchema },
+  }, async (request, reply) => {
+    const { request_id, service_instance_id, expected_credential_version } = request.body;
+    const result = await options.application.changeCredential?.({ request_id, service_instance_id, principal: principal(request) },
+      { ...request.params, expected_credential_version });
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "凭据管理不可用。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.post<{ Body: ServiceShutdownHttp }>(shutdownPath, {
     onRequest: guard(Capability.ServiceShutdown), schema: { body: ServiceShutdownHttpSchema },

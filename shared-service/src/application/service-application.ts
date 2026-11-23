@@ -2,6 +2,7 @@ import { publishedEntity } from "../domain/published-entity.js";
 import { pausedForTitrationReadiness, titrationResumeState, TitrationInspectionError } from "./actions/titration/index.js";
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
+import { CredentialUpdateSchema, type CredentialUpdate, type CredentialReceipt } from "../../../contracts/src/credential-update.js";
 import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
@@ -108,7 +109,7 @@ const taskOperationViews = [
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
-  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit) => ApiError | null;
+  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit | ServiceCapability.CredentialsManage) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
   lab_writer?: Readonly<{ writable: () => boolean;
@@ -138,6 +139,8 @@ export type ServiceApplicationOptions = Readonly<{
   confirm_residue_reference?: (position: number, profileVersion: number, trace: Correlation, authorized: () => boolean) => Promise<void>;
   titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "resume" | "reviseAndResume" | "continueResumed"> & Partial<Pick<TitrationRunDriver, "continueEndpoint">>;
   next_titration_control_signal?: () => AbortSignal;
+  credential_updates?: Readonly<{ check(input: CredentialUpdate): ApiError | null;
+    execute(input: CredentialUpdate, authorized: () => boolean): Promise<AdmissionExecution<CredentialReceipt>> }>;
   shutdown_signal?: AbortSignal;
   shutdown?: Readonly<{ check: () => ApiError | null; closeAdmission: () => void }>;
   wait_for_device_control?: (task: SimulationTaskEntity) => Promise<void>;
@@ -145,6 +148,7 @@ export type ServiceApplicationOptions = Readonly<{
   clean_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<StandaloneCleanDriver, "execute">;
   shake_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot }>) => Pick<ShakeDriver, "execute">;
 }>;
+const validateCredentialUpdate = createValidator(CredentialUpdateSchema);
 const validateSubmit = createValidator(TaskSubmitInputSchema), validatePreview = createValidator(PlanPreviewInputSchema);
 const deviceBoundaryControls = Object.freeze({
   [ActionType.Water]: { unit: waterControlUnit, paused: settledWaterBoundaryPause, prepare: prepareWaterBoundaryControl },
@@ -439,6 +443,18 @@ export class ServiceApplication implements ServiceApplicationPort {
     return this.submitTask(context, input);
   }
   async drain(): Promise<void> { await Promise.all([...this.background]); }
+
+  changeCredential(context: RequestContext, input: CredentialUpdate): Promise<AdmissionResult<CredentialReceipt>> {
+    const store = this.options.credential_updates, checked = validateCredentialUpdate(input);
+    if (!store) return Promise.resolve(rejected(error(ApiErrorCode.StorageUnavailable, "凭据管理不可用。")));
+    if (!checked.valid) return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "凭据更新参数无效。")));
+    const authorize = (actor: Principal) => this.options.authorize(actor, ServiceCapability.CredentialsManage);
+    return this.serial.run(() => this.options.admission.admit<CredentialReceipt>({ context, operation: ServiceCapability.CredentialsManage,
+      canonical_content: checked.value, control_priority: false }, {
+      validateCurrentIdentity: authorize, check: () => store.check(checked.value),
+      execute: () => store.execute(checked.value, () => authorize(context.principal) === null),
+    }));
+  }
 
   shutdownService(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>> {
     const shutdown = this.options.shutdown;

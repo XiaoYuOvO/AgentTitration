@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EntityKind } from "../../../contracts/src/common.js";
+import { CredentialOperation } from "../../../contracts/src/credential-update.js";
+import { WriteOutcome } from "../../../contracts/src/journal.js";
+import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
+import { createInitialCredentialPreparation, verifyRuntimeCredentials } from "../../src/infrastructure/runtime/initial-credentials.js";
+import { RuntimeCredentialUpdates } from "../../src/infrastructure/runtime/runtime-credential-updates.js";
+import { ClientPurpose, EntityKind } from "../../../contracts/src/common.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
 import { FileStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
@@ -68,6 +73,27 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实W
     value(await session.replaceCredentials({ candidate_id, expected_current, expected_source }));
     expect(await read(path)).toEqual(nextBytes);
     expect((await session.open(source)).status).toBe(FileStatus.Fault);
+  });
+  it("凭据实际替换后回执丢失，暂停目标认证并按磁盘版本恢复", async () => {
+    value(await session.ensureDirectory("credentials"));
+    expect((await createInitialCredentialPreparation()(session)).status).toBe(CandidatePreparationStatus.Prepared);
+    const authority = await verifyRuntimeCredentials(session), path = "credentials/access.json";
+    const tokens = () => read(path).then(bytes => JSON.parse(bytes.toString("utf8")).entries);
+    const before = await tokens(), input = { purpose: ClientPurpose.Vision, operation: CredentialOperation.Rotate, expected_credential_version: 1 };
+    const store = new RuntimeCredentialUpdates({ ...session, async replaceCredentials(update) {
+      value(await session.replaceCredentials(update));
+      return { status: FileStatus.Fault, error: { operation: "replace_credentials", phase: "publish", code: "TEST",
+        platform_code: null, message: "回执丢失", write_outcome: WriteOutcome.Uncertain } };
+    } }, authority, () => true);
+    const execution = await store.execute(input, () => true);
+    expect(execution).toMatchObject({ status: RequestStatus.Unknown, result: null });
+    expect(store.check(input)?.code).toBe(ApiErrorCode.StorageUnavailable);
+    const after = await tokens();
+    const auth = (token: string) => authority.authenticate("Bearer " + token).status;
+    expect([auth(before.vision.token), auth(after.vision.token), auth(before.management.token)]).toEqual(["rejected", "rejected", "authenticated"]);
+    const recovered = await verifyRuntimeCredentials(session);
+    expect(recovered.version(input.purpose)).toBe(2);
+    expect(recovered.authenticate("Bearer " + after.vision.token).status).toBe("authenticated");
   });
   it("首次发布Unicode候选，冲突和异父目录保持原文件", async () => {
     const source_path = "实验/.候选😀.bin", target_path = "实验/已发布.bin", bytes = new Uint8Array([0, 128, 255, 10]);

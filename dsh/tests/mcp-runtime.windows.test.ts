@@ -433,6 +433,41 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect((await download()).status).toBe(503);
     await env.stop(next);
   }, 60000);
+  it("管理端轮换和撤销用途凭据，重复请求复用回执并在重启后生效", async () => {
+    const env = current(), first = await env.start(undefined, { delayed_motion: false });
+    await ready(await env.connect());
+    const credentials = () => readFile(join(env.runtime, "credentials/access.json"), "utf8").then(text => JSON.parse(text).entries);
+    const original = await credentials(), request_id = randomUUID();
+    const url = (port: number) => "http://127.0.0.1:" + port + "/v1";
+    const headers = (token: string) => ({ authorization: "Bearer " + token, "content-type": "application/json" });
+    const status = async (port: number, token: string) => (await fetch(url(port) + "/service", { headers: headers(token) })).status;
+    const command = (operation: string, purpose: string, version: string, id = randomUUID()) => env.runCli(["credentials", operation,
+      "--purpose", purpose, "--expected-credential-version", version, "--request-id", id, "--service-instance-id", first.found.service_instance_id]);
+    const denied = await fetch(url(first.found.port) + "/credentials/mcp/rotate", { method: "POST", headers: headers(original.mcp.token),
+      body: JSON.stringify({ service_instance_id: first.found.service_instance_id, request_id, expected_credential_version: 1 }) });
+    expect(denied.status).toBe(403);
+    const rotated = await command("rotate", "mcp", "1", request_id);
+    expect(rotated.code).toBe(0);
+    const record = envelope(JSON.parse(rotated.text), ApiWriteResponseSchema).data;
+    expect(record?.result).toEqual({ purpose: "mcp", credential_version: 2, status: "active" });
+    expect(envelope(JSON.parse((await command("rotate", "mcp", "1", request_id)).text), ApiWriteResponseSchema).data).toEqual(record);
+    expect(envelope(JSON.parse((await command("rotate", "mcp", "1")).text), ApiWriteResponseSchema)).toMatchObject({
+      request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
+    const next = await credentials();
+    expect(next.management.token === original.management.token && next.vision.token === original.vision.token).toBe(true);
+    expect(await status(first.found.port, original.mcp.token)).toBe(401);
+    expect(await status(first.found.port, next.mcp.token)).toBe(200);
+    expect((await command("revoke", "mcp", "2")).code).toBe(0);
+    expect((await credentials()).mcp).toMatchObject({ token: null, credential_version: 3, status: "revoked" });
+    expect(await status(first.found.port, next.mcp.token)).toBe(401);
+    expect((await command("rotate", "management", "1")).code).toBe(0);
+    expect(await status(first.found.port, original.management.token)).toBe(401);
+    await env.stop(first);
+    const second = await env.start(first.found.service_instance_id, { delayed_motion: false });
+    expect(await status(second.found.port, next.mcp.token)).toBe(401);
+    expect(await status(second.found.port, (await credentials()).management.token)).toBe(200);
+    await env.stop(second);
+  }, 60000);
   it("按范围导出现场 JSON，核对持久化登记、权限及重启后的原件摘要", async () => {
     const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

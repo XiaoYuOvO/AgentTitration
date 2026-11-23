@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { HttpMethod, ClientResultKind } from "./infrastructure/client/http-client.js";
 import { setTimeout as delay } from "node:timers/promises";
+import { CredentialOperation, type CredentialUpdate } from "../../contracts/src/credential-update.js";
 import { ServiceShutdownPath, ShutdownReasonSchema } from "../../contracts/src/service-shutdown.js";
 import { RequestStatus, type RuntimeDirectoryIdentity } from "../../contracts/src/runtime.js";
 import { RuntimeAcquireStatus, RuntimeReleaseStatus } from "./ports/platform.js";
@@ -74,6 +75,8 @@ export enum CliCommandKind {
   ServiceStatus = "service status",
   ServiceRun = "service run",
   ServiceStop = "service stop",
+  CredentialRotate = "credentials rotate",
+  CredentialRevoke = "credentials revoke",
   DeviceStatus = "device status",
   DataEdit = "data edit",
   DataImport = "data import",
@@ -102,10 +105,13 @@ export enum CliCommandKind {
   TaskCancel = "task cancel",
   RequestStatus = "request status",
 }
+const credentialOptions = ["purpose", "expected-credential-version", "service-instance-id", "request-id"] as const;
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
   [CliCommandKind.Init]: ["mock"],
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.ServiceRun]: ["mock"],
+  [CliCommandKind.CredentialRotate]: credentialOptions,
+  [CliCommandKind.CredentialRevoke]: credentialOptions,
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
   [CliCommandKind.DataEdit]: ["scope", "output", "service-instance-id", "request-id", "reason", "authorization-source"],
@@ -263,6 +269,28 @@ abstract class UnparameterizedCommand extends ConnectedCliCommand<void> {
 class ServiceStatusCommand extends UnparameterizedCommand {
   override request({ client }: CliContext): Promise<ClientResult<unknown>> {
     return client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms });
+  }
+}
+function positiveVersion(text: string): number {
+  const version = Number(text);
+  if (!/^[1-9][0-9]{0,15}$/u.test(text) || !Number.isSafeInteger(version)) fail(CliErrorCode.InvalidArguments);
+  return version;
+}
+type CredentialCliInput = Omit<CredentialUpdate, "operation"> & { instance: string; request_id: string };
+class CredentialCommand extends CliCommand<CredentialCliInput> {
+  constructor(private readonly operation: CredentialOperation) { super(); }
+  protected override parseInput(options: ReadonlyMap<string, string>): CredentialCliInput {
+    return { purpose: validInput(validatePurpose(required(options, "purpose"))),
+      expected_credential_version: positiveVersion(required(options, "expected-credential-version")),
+      instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
+  }
+  override async execute(runtime: string, input: CredentialCliInput): Promise<CliCommandResult> {
+    const { client, service_instance_id } = await createLocalServiceClient(runtime);
+    if (input.instance !== service_instance_id) fail(CliErrorCode.InstanceMismatch);
+    const value = await client.request({ method: HttpMethod.Post, path: `/credentials/${input.purpose}/${this.operation}`,
+      request_id: input.request_id, body: { expected_credential_version: input.expected_credential_version },
+      response_schema: ApiWriteResponseSchema, timeout_ms });
+    return { value, exit_code: value.kind === ClientResultKind.Response && value.value.data?.status === RequestStatus.Succeeded ? 0 : 1 };
   }
 }
 type ServiceStopInput = Readonly<{ reason: Static<typeof ShutdownReasonSchema>; instance: string; request_id: string }>;
@@ -529,8 +557,7 @@ class VisionProjectCreateCommand extends ConnectedCliCommand<VisionProjectCreate
 }
 class VisionProjectVersionCommand extends VisionProjectCreateCommand {
   protected override target(options: ReadonlyMap<string, string>): ProjectTarget {
-    const id = uuid(required(options, "project-id")), text = required(options, "expected-project-version"), version = Number(text);
-    if (!/^[1-9][0-9]{0,15}$/u.test(text) || !Number.isSafeInteger(version)) fail(CliErrorCode.InvalidArguments);
+    const id = uuid(required(options, "project-id")), version = positiveVersion(required(options, "expected-project-version"));
     return { path: `/vision/projects/${id}/versions`, fields: { expected_project_version: version } };
   }
 }
@@ -657,6 +684,8 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.Init]: new InitCommand(),
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
+  [CliCommandKind.CredentialRotate]: new CredentialCommand(CredentialOperation.Rotate),
+  [CliCommandKind.CredentialRevoke]: new CredentialCommand(CredentialOperation.Revoke),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
   [CliCommandKind.DataEdit]: new LabDataEditCommand(),

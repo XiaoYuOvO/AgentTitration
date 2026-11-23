@@ -10,6 +10,7 @@ export enum AuthenticationStatus {
 import { ClientPurpose, Uuid } from "../../../contracts/src/common.js";
 import { CredentialStatus } from "../../../contracts/src/runtime.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { readFile } from "node:fs/promises";
 import { CredentialsSchema } from "../../../contracts/src/runtime.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -131,7 +132,18 @@ export class CredentialAuthority {
         throw new CredentialLoadError(CredentialLoadErrorCode.InvalidCredentials);
       }
     }
-    this.#credentials = structuredClone(validated.value);
+    this.#publish(structuredClone(validated.value));
+  }
+
+  version(purpose: ClientPurpose): number { return this.#credentials.entries[purpose].credential_version; }
+  matches(value: unknown): value is Credentials { return isDeepStrictEqual(this.#credentials, value); }
+  suspend(purpose: ClientPurpose): void {
+    const entry = this.#credentials.entries[purpose];
+    this.#publish({ ...this.#credentials, entries: { ...this.#credentials.entries,
+      [purpose]: { ...entry, token: null, status: CredentialStatus.Revoked } } });
+  }
+  #publish(credentials: Credentials): void {
+    this.#credentials = credentials;
     for (const notify of this.#listeners) notify();
   }
 
