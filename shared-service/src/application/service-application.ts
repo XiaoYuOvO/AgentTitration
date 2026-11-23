@@ -53,8 +53,7 @@ import type { TaskLogQueryPort } from "../ports/task-logs.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/core/index.js";
 import { ActionRegistry } from "./actions/index.js";
-import { ServiceCatalogQuery } from "./service-catalog-query.js";
-import type { SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
+import { ServiceCatalogQuery, type PublishedLabRecords } from "./service-catalog-query.js";
 import { ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
@@ -103,7 +102,7 @@ export type ServiceApplicationOptions = Readonly<{
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
-  catalog?: () => Readonly<{ data: SourceCatalog; hash: string }>;
+  catalog?: () => PublishedLabRecords;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;

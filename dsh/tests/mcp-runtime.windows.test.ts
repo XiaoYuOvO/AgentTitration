@@ -102,6 +102,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const env = current(), run = await env.start(undefined, { delayed_motion: false });
     const client = await env.connect();
     await ready(client);
+    const inventory = JSON.parse(await readFile(join(env.runtime, "data/inventory.json"), "utf8")).inventories;
+    const physical = async () => envelope((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Inventory })).body, CatalogResponseSchema).data;
+    expect((await physical())?.items).toEqual(inventory);
     const reply = await callMcp(client, McpToolName.ExecuteMoves, {
       service_instance_id: run.found.service_instance_id, confirm: true,
       move_list: [...uv_plan.move_list, ...wait_plan.move_list, ...uv_plan.move_list],
@@ -113,6 +116,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
       { action_index: 2, used_steps: "500", reserved_steps: "0" },
     ] });
     if (!task) throw new Error("Missing completed task.");
+    expect((await physical())?.items).toEqual(inventory);
+    const entry = await env.runCli(["data", "get", "--section", "inventory", "--id", inventory[0].source_id]);
+    expect(entry.code).toBe(0);
+    expect(envelope(JSON.parse(entry.text), CatalogResponseSchema).data?.items).toEqual([inventory[0]]);
     await env.stop(run);
     const saved = await persisted(env.runtime, task.task_id);
     expect(saved.task?.value.budgets).toEqual(task.budgets);

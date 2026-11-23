@@ -211,7 +211,7 @@ class VisionModelQueryHandler extends LabDataQueryHandler<McpLabDataSection.Visi
       response_schema: VisionModelListResponseSchema, timeout_ms: 10000 }));
   }
 }
-type CatalogSection = McpLabDataSection.Drugs | McpLabDataSection.Batches | McpLabDataSection.Sources;
+type CatalogSection = McpLabDataSection.Drugs | McpLabDataSection.Batches | McpLabDataSection.Sources | McpLabDataSection.Inventory;
 class CatalogQueryHandler extends LabDataQueryHandler<CatalogSection> {
   override async execute(client: McpConnection["client"], input: SectionInputs[CatalogSection]): Promise<CallToolResult> {
     return response(await client.request({ method: HttpMethod.Get, path: catalogQueryPath(input.section, input),
@@ -226,11 +226,11 @@ class FieldSchemaQueryHandler extends LabDataQueryHandler<McpLabDataSection.Sche
 }
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
-  readonly description = "查询药品、批次、来源、字段契约、视觉项目固定版本及模型标签。";
+  readonly description = "查询药品、批次、来源、现场库存、字段契约、视觉项目固定版本及模型标签。";
   private readonly catalog = new CatalogQueryHandler();
   private readonly sections: { readonly [S in McpLabDataSection]: LabDataQueryHandler<S> } = {
     [McpLabDataSection.VisionProjects]: new VisionProjectQueryHandler(), [McpLabDataSection.VisionModels]: new VisionModelQueryHandler(),
-    [McpLabDataSection.Drugs]: this.catalog, [McpLabDataSection.Batches]: this.catalog, [McpLabDataSection.Sources]: this.catalog,
+    [McpLabDataSection.Inventory]: this.catalog, [McpLabDataSection.Drugs]: this.catalog, [McpLabDataSection.Batches]: this.catalog, [McpLabDataSection.Sources]: this.catalog,
     [McpLabDataSection.Schemas]: new FieldSchemaQueryHandler(),
   };
   constructor(connect: Connect) { super(QueryLabDataSchema, connect); }

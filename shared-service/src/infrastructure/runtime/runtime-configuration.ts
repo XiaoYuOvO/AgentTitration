@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { SourceCatalog } from "../../../../contracts/src/runtime-initialization.js";
+import type { PublishedLabRecords } from "../../application/service-catalog-query.js";
 import { LayoutSchema } from "../../../../contracts/src/layout.js";
 import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../contracts/src/runtime-initialization.js";
 import { INITIAL_RUNTIME_PATHS, ServiceConfigSchema } from "../../../../contracts/src/service-config.js";
@@ -16,7 +16,7 @@ import { validateTaskAcceptanceResourcesInput } from "../simulation/task-resourc
 
 export const RUNTIME_VISION_RESOURCES_PATH = "data/vision-resources.json";
 export type RuntimeConfiguration = Readonly<{ config: ServiceConfig; snapshot: SimulationSnapshot; resources: TaskAcceptanceResources;
-  catalog: Readonly<{ data: SourceCatalog; hash: string }> }>;
+  catalog: PublishedLabRecords }>;
 const configValidator = createValidator(ServiceConfigSchema), layoutValidator = createValidator(LayoutSchema);
 const catalogValidator = createValidator(SourceCatalogSchema), inventoryValidator = createValidator(InitialInventoryViewSchema);
 async function json(files: JournalReadPort, path: string): Promise<unknown> {
@@ -51,5 +51,9 @@ export async function loadRuntimeConfiguration(files: JournalReadPort): Promise<
   }
   const resources = await loadVisionResources(files);
   const hash = createHash("sha256").update(JSON.stringify(catalog.value)).digest("hex");
-  return { config: settings, snapshot: simulation.value, resources, catalog: { data: catalog.value, hash } };
+  const inventoryHash = createHash("sha256").update(JSON.stringify(inventory.value)).digest("hex");
+  return { config: settings, snapshot: simulation.value, resources, catalog: {
+    drugs: { rows: catalog.value.drugs, hash }, batches: { rows: catalog.value.batches, hash },
+    sources: { rows: catalog.value.sources, hash }, inventory: { rows: inventory.value.inventories, hash: inventoryHash },
+  } };
 }

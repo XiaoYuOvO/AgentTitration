@@ -3,7 +3,7 @@ import { CatalogQuerySchema } from "../../../contracts/src/lab-catalog-query.js"
 import type { CatalogPage, CatalogQuery, CatalogSection } from "../../../contracts/src/lab-catalog-query.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import type { Principal } from "../../../contracts/src/runtime.js";
-import type { SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
+export type PublishedLabRecords = { readonly [S in CatalogSection]: Readonly<{ rows: Extract<CatalogPage, { section: S }>["items"]; hash: string }> };
 import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import type { QueryResult } from "../../../contracts/src/service-requests.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -21,12 +21,14 @@ function select<T>(rows: T[], key: keyof T, range: Range, id?: string): T[] {
 }
 const sections = {
   [LabDataSchemaName.Drugs]: (catalog, range, id) => ({ section: LabDataSchemaName.Drugs,
-    items: select(catalog.drugs, "drug_id", range, id), next_cursor: range.next_cursor }),
+    items: select(catalog.drugs.rows, "drug_id", range, id), next_cursor: range.next_cursor }),
   [LabDataSchemaName.Batches]: (catalog, range, id) => ({ section: LabDataSchemaName.Batches,
-    items: select(catalog.batches, "batch_id", range, id), next_cursor: range.next_cursor }),
+    items: select(catalog.batches.rows, "batch_id", range, id), next_cursor: range.next_cursor }),
   [LabDataSchemaName.Sources]: (catalog, range, id) => ({ section: LabDataSchemaName.Sources,
-    items: select(catalog.sources, "source_id", range, id), next_cursor: range.next_cursor }),
-} satisfies Record<CatalogSection, (catalog: SourceCatalog, range: Range, id?: string) => CatalogPage>;
+    items: select(catalog.sources.rows, "source_id", range, id), next_cursor: range.next_cursor }),
+  [LabDataSchemaName.Inventory]: (catalog, range, id) => ({ section: LabDataSchemaName.Inventory,
+    items: select(catalog.inventory.rows, "source_id", range, id), next_cursor: range.next_cursor }),
+} satisfies Record<CatalogSection, (catalog: PublishedLabRecords, range: Range, id?: string) => CatalogPage>;
 
 export class ServiceCatalogQuery extends ServiceQuery<ServiceOperation.CatalogGet> {
   override execute(principal: Principal, input: CatalogQuery): QueryResult<CatalogPage> {
@@ -34,28 +36,28 @@ export class ServiceCatalogQuery extends ServiceQuery<ServiceOperation.CatalogGe
     if (denied) return { status: QueryStatus.Rejected, error: denied };
     const checked = validate(input);
     if (!checked.valid) return reject(ApiErrorCode.InvalidRequest, "来源目录查询参数无效。");
-    const published = this.options.catalog?.(), pagination = this.options.pagination;
-    if (!published || !pagination) return reject(ApiErrorCode.StorageUnavailable, "当前来源目录不可用。");
-    const query = checked.value, section = query.section, catalog = published.data;
+    const catalog = this.options.catalog?.(), pagination = this.options.pagination;
+    if (!catalog || !pagination) return reject(ApiErrorCode.StorageUnavailable, "当前来源目录不可用。");
+    const query = checked.value, section = query.section;
     if ("id" in query) return this.detail(catalog, section, query.id);
     const scope = JSON.stringify([ServiceOperation.CatalogGet, this.options.service_instance_id, principal.purpose,
-      principal.credential_version, section, published.hash]);
+      principal.credential_version, section, catalog[section].hash]);
     return this.page(catalog, query, pagination, scope);
   }
 
-  private detail(catalog: SourceCatalog, section: CatalogSection, id: string): QueryResult<CatalogPage> {
+  private detail(catalog: PublishedLabRecords, section: CatalogSection, id: string): QueryResult<CatalogPage> {
     const data = sections[section](catalog, { offset: 0, end: 0, next_cursor: null }, id.toLowerCase());
     if (!data.items.length) return reject(ApiErrorCode.NotFound, "目录记录不存在。");
     if (data.items.length > 1) return reject(ApiErrorCode.InvalidConfiguration, "目录记录身份重复。");
     return { status: QueryStatus.Ok, data };
   }
 
-  private page(catalog: SourceCatalog, query: Exclude<CatalogQuery, { id: string }>, pagination: LayoutQueryOptions, scope: string): QueryResult<CatalogPage> {
+  private page(catalog: PublishedLabRecords, query: Exclude<CatalogQuery, { id: string }>, pagination: LayoutQueryOptions, scope: string): QueryResult<CatalogPage> {
     const { section, limit = pagination.page_default } = query;
     if (limit > pagination.page_max) return reject(ApiErrorCode.InvalidRequest, "目录查询超过单页上限。");
     const offset = query.cursor === undefined ? 0 : pagination.cursor.decode(scope, query.cursor);
     if (offset === null) return reject(ApiErrorCode.InvalidRequest, "目录游标无效或已失效。");
-    const end = offset + limit, next_cursor = end < catalog[section].length ? pagination.cursor.encode(scope, end) : null;
+    const end = offset + limit, next_cursor = end < catalog[section].rows.length ? pagination.cursor.encode(scope, end) : null;
     return { status: QueryStatus.Ok, data: sections[section](catalog, { offset, end, next_cursor }, undefined) };
   }
 }
