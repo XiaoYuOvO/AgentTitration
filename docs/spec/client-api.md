@@ -105,6 +105,8 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 
 `GET /config` 向管理与 MCP 用途返回实例已装载的配置。`config_revision` 从 1 开始，在当前实例内标识已生效配置。响应包含格式版本、模拟设备标识、波特率、设备资源及标定、动作、超时、容量上限、保留策略和访问开关。串口身份、视觉程序、工作目录、模型目录、视频编码器及工作簿编辑器仅公开是否已配置，路径、启动参数和凭据留在本机。实例尚未装载有效配置时返回 `STORAGE_UNAVAILABLE`。管理 CLI 使用 `config get`，MCP 使用 `get_lab_diagnostics` 的 `config` 分区。
 
+`POST /config/reload` 由管理用途提交 `request_id`、`service_instance_id` 和 `expected_config_revision`，管理 CLI 对应 `config reload --service-instance-id <uuid> --expected-config-revision <n>`，可指定 `--request-id`。服务先查重，再核对实例内生效版本并校验磁盘上的完整候选配置。校验或生效条件失败时保留原配置，返回未登记的拒绝。成功回执包含 `config_revision` 和 `changed`。相同内容保持版本，有效变更递增一版。相同请求重试返回原回执。[重载范围与生效边界](<../../shared-service/docs/spec/runtime-and-discovery.md#配置生效>)
+
 `GET /devices` 向 MCP 和管理用途返回 `devices` 数组。每项包含已发布的设备状态与 `locked` 标记。设备状态包含参考、位置、停止依据、资源和设备状态版本。设备有未解决影响或关联任务锁定时，`locked` 为 `true`。只读恢复完成后开放查询。
 
 设备原生命令使用结构化类型、原始速度和整数脉冲等设备字段，服务管理传输协议编号与串口。原语集合及允许状态由 AT1 和后续操作允许矩阵规定。原生业务参数不由服务解释成 C# 流速适配接口。
