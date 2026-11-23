@@ -22,9 +22,7 @@ type Options = Readonly<{ service_instance_id: string; files: JournalReadPort;
   pruned?: (task_id: string) => boolean; page_default: number; page_max: number }>;
 export class RuntimeTaskLogs implements TaskLogQueryPort {
   private readonly cursor: TaskLogCursor;
-  private readonly options: Options;
-  constructor(options: Options) {
-    this.options = { ...options };
+  constructor(private readonly options: Options) {
     this.cursor = new TaskLogCursor(options.service_instance_id);
   }
   async read(principal: Principal, input: TaskLogsGetInput): Promise<QueryResult<TaskLogsPage>> {

@@ -299,12 +299,18 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       expect(await query(older.task_id)).toMatchObject({ data: { status: TaskStatus.Cancelled, budgets: [] } });
       const before = await logs(recent.task_id);
       if (!("data" in before) || !before.data.next_cursor) throw new Error("Expected a cursor before retention.");
+      Object.assign(config.limits, { page_default: 1, page_max: 1 });
       Object.assign(config.persistence, { detail_retention_days: 1, maintenance_interval_ms: 100 });
       await writeFile(configPath, JSON.stringify(config));
       const manager = first.authority.authenticate("Bearer " + creds.entries.management.token);
       if (!("principal" in manager)) throw new Error("Missing management principal.");
       expect(await host.application.reloadConfig?.({ principal: manager.principal, request_id: randomUUID(), service_instance_id }, 1))
         .toMatchObject({ record: { result: { config_revision: 2, changed: true } } });
+      const task_id = recent.task_id;
+      expect(await host.application.query(ServiceOperation.TaskLogsGet, auth.principal, { task_id, limit: 2 }))
+        .toMatchObject({ error: { code: "INVALID_REQUEST" } });
+      expect(await host.application.query(ServiceOperation.TaskLogsGet, auth.principal, { task_id }))
+        .toMatchObject({ data: { items: [expect.objectContaining({ task_id })], next_cursor: expect.any(String) } });
       await expect.poll(() => query(older.task_id), { timeout: 10000 }).toMatchObject({ data: { task_id: older.task_id, pruned: true } });
       expect(await logs(older.task_id)).toMatchObject({ data: { items: [], pruned: true, next_cursor: null } });
       expect(await query(active.task_id)).toMatchObject({ data: { status: TaskStatus.Interrupted } });
