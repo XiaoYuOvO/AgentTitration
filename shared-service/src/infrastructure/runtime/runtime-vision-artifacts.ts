@@ -1,8 +1,8 @@
 import { artifactFile, VisionArtifactStatus, type VisionArtifact } from "../../../../contracts/src/vision-artifact.js";
-import { verifyCandidateFile } from "../persistence/file-verification.js";
+import { verifyCandidateFile, type CandidateReadPort } from "../persistence/file-verification.js";
 import { INITIAL_RUNTIME_PATHS } from "../../../../contracts/src/service-config.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
-import { FileStatus } from "../../ports/platform.js";
+import { FileOpenMode, FileStatus, type FileHandle } from "../../ports/platform.js";
 import type { RuntimeWritableFileSession } from "../platform/runtime-file-session.js";
 
 function artifactDirectories(binding: VisionBinding) {
@@ -11,17 +11,25 @@ function artifactDirectories(binding: VisionBinding) {
   return { task, action };
 }
 
+export type CompleteArtifact = Extract<VisionArtifact, { status: VisionArtifactStatus.Complete }>;
+export function artifactPath(binding: VisionBinding, artifact: VisionArtifact) {
+  return artifactDirectories(binding).action + "/" + artifactFile(artifact).relative_path;
+}
+export function verifyArtifactFile(files: CandidateReadPort, path: string, artifact: CompleteArtifact, current: () => boolean,
+  onRead?: (offset: number, bytes: Uint8Array) => void) {
+  const port = { openExisting: (file: string) => files.openExisting(file, FileOpenMode.ReadArtifact), close: files.close.bind(files),
+    read: async (handle: FileHandle, range: { offset: number; max_bytes: number }) => {
+      if (!current()) throw new Error("视觉文件读取已取消。");
+      const result = await files.read(handle, range);
+      if (result.status === FileStatus.Ok) onRead?.(range.offset, result.value.bytes);
+      return result;
+    } };
+  return verifyCandidateFile(port, { path, byte_length: artifact.size_bytes, sha256: artifact.hash },
+    { read_chunk_bytes: 1_048_576, max_file_bytes: Number.MAX_SAFE_INTEGER - 1 });
+}
 export async function verifyVisionArtifact(files: RuntimeWritableFileSession, binding: VisionBinding, artifact: VisionArtifact, current: () => boolean) {
   if (artifact.status !== VisionArtifactStatus.Complete) return true;
-  const path = artifactDirectories(binding).action + "/" + artifactFile(artifact).relative_path;
-  const port = { openExisting: files.openExisting.bind(files), close: files.close.bind(files),
-    read: (handle: Parameters<typeof files.read>[0], range: Parameters<typeof files.read>[1]) => {
-      if (!current()) throw new Error("视觉连接已释放。");
-      return files.read(handle, range);
-    } };
-  const verified = await verifyCandidateFile(port, { path, byte_length: artifact.size_bytes, sha256: artifact.hash },
-    { read_chunk_bytes: 1_048_576, max_file_bytes: Number.MAX_SAFE_INTEGER - 1 });
-  return verified.ok;
+  return (await verifyArtifactFile(files, artifactPath(binding, artifact), artifact, current)).ok;
 }
 
 export async function prepareVisionArtifactDirectory(files: Pick<RuntimeWritableFileSession, "ensureDirectory">, binding: VisionBinding): Promise<string> {

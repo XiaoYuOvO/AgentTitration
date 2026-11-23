@@ -13,6 +13,9 @@ import type { ConfigReloadReceipt } from "../../../contracts/src/service-config.
 import type { CredentialUpdate, CredentialReceipt } from "../../../contracts/src/credential-update.js";
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 
+export type ArtifactContent = { status: 416; size: number } | { status: 200 | 206; size: number; start: number; end: number;
+  media: string; filename: string; body: AsyncIterable<Uint8Array> };
+export type ReadArtifactContent = (id: string, range: string | undefined, current: () => boolean) => Promise<QueryResult<ArtifactContent>>;
 export type LabExportFile = { receipt: LabExportReceipt; bytes: Uint8Array };
 export type NormalizedWorkbook = { input: LabImportInput; locate(error: ApiError): ApiError };
 export interface ServiceApplicationPort {
@@ -21,6 +24,7 @@ export interface ServiceApplicationPort {
   shutdownService?(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>>;
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;
   createLabExport?(context: RequestContext, input: LabExportInput): Promise<AdmissionResult<LabExportReceipt>>;
+  readArtifactContent?(principal: Principal, id: string, range: string | undefined, signal: AbortSignal): Promise<QueryResult<ArtifactContent>>;
   readLabExport?(principal: Principal, id: string): Promise<QueryResult<LabExportFile>>;
   decodeLabWorkbook?(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>>;
   commitLabImport?(context: RequestContext, input: LabImportInput): Promise<AdmissionResult<LabImportReceipt>>;

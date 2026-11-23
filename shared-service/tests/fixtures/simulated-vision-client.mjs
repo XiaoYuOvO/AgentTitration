@@ -148,7 +148,7 @@ const events = Object.freeze({
     if (!event_id || artifact_id !== artifact.artifact_id || request_id !== artifactFrame.request_id) throw new Error("Invalid artifact receipt.");
     if (artifact.status === "missing") { events.mechanical_ready(resultWindow); return; }
     if (artifact.status === "writing") {
-      const bytes = Buffer.from(JSON.stringify(resultFrame.payload.result.samples));
+      const bytes = Buffer.from(JSON.stringify(Array(24_000).fill(resultFrame.payload.result.samples[0])));
       writeFileSync(join(artifactDirectory, artifact_id + ".json"), bytes, { flag: "wx" });
       Object.assign(artifact, { status: "complete", size_bytes: bytes.length, hash: createHash("sha256").update(bytes).digest("hex") });
       artifactFrame.request_id = randomUUID();

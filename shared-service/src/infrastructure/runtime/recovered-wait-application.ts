@@ -32,6 +32,7 @@ import { RuntimeClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
 import { RuntimeJournalArchives } from "./runtime-journal-archives.js";
 import { RuntimeLayoutCursorCodec } from "./runtime-layout-cursor.js";
+import { RuntimeArtifactContent } from "./runtime-artifact-content.js";
 import { RuntimeLabExports } from "./runtime-lab-exports.js";
 import { RuntimeConfigReload } from "./runtime-config-reload.js";
 import { RuntimeCredentialUpdates } from "./runtime-credential-updates.js";
@@ -114,6 +115,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       if (timerChanged) this.rescheduleMaintenance();
     });
     const labCatalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog());
+    const artifacts = new RuntimeArtifactContent(context.files, id => writer.peekVisionArtifact(id));
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
     this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new VisionSocket({
       message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
@@ -165,6 +167,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         () => authorized() && labCatalog.read() === before);
       } },
       resources: () => ({ snapshot, resources: visionProjects.resources() }),
+      read_artifact_content: artifacts.read.bind(artifacts),
       vision_artifacts: id => writer.peekVisionArtifacts(id),
       vision_results: id => writer.peekVisionResults(id),
       vision_projects: visionProjects,

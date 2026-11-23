@@ -49,7 +49,7 @@ import { analyzeTaskAcceptanceResources } from "../domain/task-acceptance-resour
 import { AdmissionStatus } from "../ports/admission.js";
 import type { AdmissionExecution, AdmissionResult, RequestAdmissionPort, SerialCoordinator } from "../ports/admission.js";
 import type { Clock } from "../ports/clock.js";
-import type { ServiceApplicationPort } from "../ports/requests.js";
+import type { ArtifactContent, ReadArtifactContent, ServiceApplicationPort } from "../ports/requests.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { TaskLogQueryPort } from "../ports/task-logs.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
@@ -124,6 +124,7 @@ export type ServiceApplicationOptions = Readonly<{
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
+  read_artifact_content?: ReadArtifactContent;
   vision_artifacts?: (task_id: string) => readonly SavedVisionArtifact[];
   vision_results?: (task_id: string) => readonly SavedVisionResult[];
   simulation_device_id?: string;
@@ -431,6 +432,15 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
 
   createLabExport(context: RequestContext, input: LabExportInput) { return this.labExport.create(context, input); }
+  async readArtifactContent(principal: Principal, id: string, range: string | undefined, signal: AbortSignal): Promise<QueryResult<ArtifactContent>> {
+    const authorize = () => this.options.validateCurrentIdentity(principal) ?? this.options.authorize(principal, ServiceCapability.TaskRead);
+    const denied = authorize();
+    if (denied) return { status: QueryStatus.Rejected, error: denied };
+    if (!this.options.read_artifact_content) return { status: QueryStatus.Rejected, error: error(ApiErrorCode.StorageUnavailable, "产物文件读取尚未就绪。") };
+    const result = await this.options.read_artifact_content(id, range, () => !signal.aborted && authorize() === null);
+    const changed = authorize();
+    return changed ? { status: QueryStatus.Rejected, error: changed } : result;
+  }
   readLabExport(principal: Principal, id: string) { return this.labExport.read(principal, id); }
   decodeLabWorkbook(principal: Principal, bytes: Uint8Array, audit: Pick<LabImportInput, "reason" | "authorization_source">) {
     return this.labExport.decodeWorkbook(principal, bytes, audit);

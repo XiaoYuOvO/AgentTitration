@@ -385,6 +385,20 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   app.get<{ Params: TaskGetInput }>("/v1/tasks/:task_id", { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema } },
     async (request, reply) => query(request, reply, TaskResponseSchema,
       await options.application.query(ServiceOperation.TaskGet, principal(request), request.params)));
+  app.get<{ Params: { artifact_id: string } }>("/v1/artifacts/:artifact_id/content", { onRequest: guard(Capability.TaskRead),
+    schema: { params: Type.Object({ artifact_id: Uuid }, { additionalProperties: false }) } }, async (request, reply) => {
+    const control = new AbortController();
+    reply.raw.once("close", () => control.abort());
+    const result = await options.application.readArtifactContent?.(principal(request), request.params.artifact_id, request.headers.range, control.signal);
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "产物读取尚未就绪。"));
+    if (result.status === QueryStatus.Rejected) return sendError(request, reply, result.error);
+    const content = result.data;
+    reply.header("accept-ranges", "bytes");
+    if (content.status === 416) return reply.code(416).header("content-range", `bytes */${content.size}`).send();
+    if (content.status === 206) reply.header("content-range", `bytes ${content.start}-${content.end}/${content.size}`);
+    return reply.code(content.status).type(content.media).header("content-length", content.end - content.start + 1)
+      .header("content-disposition", `attachment; filename="${content.filename}"`).send(Readable.from(content.body, { objectMode: false }));
+  });
   type TaskPageRequest = { Params: TaskGetInput; Querystring: { limit?: string; cursor?: string } };
   const taskPageOptions = { onRequest: guard(Capability.TaskRead), schema: { params: TaskGetInputSchema, querystring: logQuerySchema } };
   const taskPageInput = (request: FastifyRequest<TaskPageRequest>) => {

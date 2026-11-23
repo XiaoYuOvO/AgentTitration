@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { on, once } from "node:events";
 import { watch } from "node:fs";
-import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { tmpdir } from "node:os";
@@ -272,6 +272,35 @@ async function taskLogs(runtime: string, task_id: string, limit = 1, cursor?: st
   if (!checked.valid || !checked.value.data) throw new Error("Task log page unavailable.");
   expect(checked.value.data.items.every(item => item.task_id === task_id)).toBe(true);
   return checked.value.data;
+}
+async function verifyArtifactDownload(found: Discovery, token: string, visionToken: string, file: string, id: string) {
+  const url = `http://127.0.0.1:${found.port}/v1/artifacts/${id}/content`;
+  const get = (range?: string, bearer = token) => fetch(url, { headers: { Authorization: `Bearer ${bearer}`, ...(range && { Range: range }) } });
+  const bytes = await readFile(file), size = bytes.length;
+  const full = await get();
+  expect(full.status).toBe(200);
+  expect(full.headers.get("accept-ranges")).toBe("bytes");
+  expect(Buffer.from(await full.arrayBuffer()).equals(bytes)).toBe(true);
+  for (const [range, start, end] of [["bytes=1048574-1048580", 1048574, 1048580], ["bytes=-7", size - 7, size - 1],
+    [`bytes=${size - 5}-`, size - 5, size - 1]] as const) {
+    const response = await get(range);
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe(`bytes ${start}-${end}/${size}`);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes.subarray(start, end + 1));
+  }
+  const outside = await get(`bytes=${size}-`);
+  expect(outside.status).toBe(416);
+  expect(outside.headers.get("content-range")).toBe(`bytes */${size}`);
+  expect((await get(undefined, visionToken)).status).toBe(403);
+  const alias = file + ".link";
+  await link(file, alias);
+  expect((await get("bytes=0-3")).status).toBe(409);
+  await rm(alias);
+  bytes[size - 1] = 0;
+  await writeFile(file, bytes);
+  expect((await get("bytes=0-3")).status).toBe(409);
+  await rm(file);
+  expect((await get()).status).toBe(404);
 }
 async function allTaskLogs(runtime: string, task_id: string) {
   const first = await taskLogs(runtime, task_id, 200), items = [...first.items]; let cursor = first.next_cursor;
@@ -1264,11 +1293,14 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       expect(saved.artifacts.map(row => row.status)).toEqual([VisionArtifactStatus.Writing, VisionArtifactStatus.Complete, VisionArtifactStatus.Missing]);
       expect(last?.artifact_id).toBe(first?.artifact_id);
       const restarted = cli(["service", "run", "--runtime", runtime], true);
-      await discovery(runtime, restarted, found.service_instance_id);
+      const recoveredHost = await discovery(runtime, restarted, found.service_instance_id);
       const recovered = await cli(["task", "artifacts", "--runtime", runtime, "--task-id", task_id]).result;
       expect(recovered.value).toMatchObject({ value: { data: { next_cursor: null, items: [
         { artifact_id: last!.artifact_id, relative_path: last!.artifact_id + ".json", hash: last!.hash }, { status: VisionArtifactStatus.Missing },
       ] } } });
+      if (!last || !saved.task) throw new Error("缺少已恢复的视觉产物。");
+      const action = saved.vision_results[0]!.binding.action_id, file = join(runtime, "artifacts", "tasks", task_id, action, last.artifact_id + ".json");
+      await verifyArtifactDownload(recoveredHost, token, credentials.value.entries.vision.token!, file, last.artifact_id);
       await stopped(restarted);
     }
     if (multiple) expect(saved.vision_results).toMatchObject([

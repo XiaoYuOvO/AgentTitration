@@ -21,6 +21,7 @@ export enum PublicationMode {
   ReplaceExisting = "replace_existing",
 }
 export enum FileOpenMode {
+  ReadArtifact = "read_artifact",
   ReadSegment = "read_segment",
   Read = "read",
   Append = "append",

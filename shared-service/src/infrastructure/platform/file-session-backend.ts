@@ -88,6 +88,7 @@ function openRoot(expected: RuntimeDirectoryIdentity): Directory {
 
 const existingOpenFlags = {
   [FileOpenMode.Read]: "r",
+  [FileOpenMode.ReadArtifact]: "r",
   [FileOpenMode.ReadSegment]: "r",
   [FileOpenMode.Append]: "r+",
 } satisfies Record<FileOpenMode, string>;
@@ -100,6 +101,7 @@ function openFile(path: string, volume: bigint, mode: FileOpenMode | undefined, 
   opened?.();
   try {
     const stats = fstatSync(fd, { bigint: true });
+    if (mode === FileOpenMode.ReadArtifact && stats.nlink !== 1n) throw new FileBackendError(FileSessionErrorCode.UnsafePath, "视觉产物需要单一文件链接。");
     const named = existing ?? inspect(path, volume);
     if (!stats.isFile() || !sameFile(stats, named)) {
       throw new FileBackendError(FileSessionErrorCode.UnsafePath, "打开的文件对象与运行路径不匹配。");
