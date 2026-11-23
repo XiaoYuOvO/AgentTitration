@@ -24,7 +24,7 @@
 
 ## 添加
 
-检查阶段验证针筒已知为空，按最近实验动作与来源批次选择是否执行前置清洗。已知非空进入普通暂停，液路未知或存在未决影响时进入锁定。药品取液先定位固定来源格位，使用动作给出的深度下针。取液阀和泵成功结算后抬针，再定位目标管。来源库存按确认吸入量扣减，目标预算按确认排出量结算。[添加检查](../../src/application/actions/add/add-inspection-context.ts) · [取液驱动](../../src/application/tasks/transfer/add/add-intake-driver.ts) · [添加规格](../spec/action-add.md)
+检查阶段验证针筒已知为空，按[液路依据](../spec/liquid-path-and-cleaning.md#液路状态)选择来源准备或前置清洗。已知非空进入普通暂停，液路未知或存在未决影响时进入锁定。药品取液先定位固定来源格位，使用动作给出的深度下针。取液阀和泵成功结算后抬针，再定位目标管。来源库存按确认吸入量扣减，目标预算按确认排出量结算。[添加检查](../../src/application/actions/add/add-inspection-context.ts) · [取液驱动](../../src/application/tasks/transfer/add/add-intake-driver.ts) · [添加规格](../spec/action-add.md)
 
 `prepareAddBatchFinish` 在本批排液、抬针后比较总交付量。未达目标时返回来源准备下一批。达到目标时按计划建立后置清洗进度或直接收尾。提交添加结果时一并更新液路依据。下一个动作由任务注册表接手。[批次收尾](../../src/application/tasks/transfer/add/add-batch-finish.ts) · [添加完成](../../src/application/tasks/transfer/add/add-completion.ts)
 
