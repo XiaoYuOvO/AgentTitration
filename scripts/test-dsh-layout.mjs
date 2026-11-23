@@ -35,3 +35,73 @@ export async function verifyLayout({ view, invoke, button, act, queries, source 
   await act(() => button("refresh").props.onClick());
   assert.deepEqual(queries[before], { section: "layout" });
 }
+
+export async function verifyLayoutEdits({ view, invoke, button, act, field, changeField, submit, source }) {
+  const load = async () => (await invoke("query", { section: "layout", limit: 200 })).value.value;
+  const start = await load(), base = start.data.layout;
+  const click = key => act(() => button(key).props.onClick());
+  const selectField = (label, value) => act(() => view.root.findAllByType("label").find(node => node.children.includes(label))
+    .findByType("select").props.onChange({ target: { value } }));
+  async function save() {
+    await changeField("reason", "布局面板验收");
+    await submit();
+    assert.ok(button("confirm"), view.root.findAllByProps({ role: "alert" })[0]?.children.join(""));
+    await submit();
+    await act(() => {});
+    assert.equal(view.root.findAllByType("form").length, 0);
+    return (await load()).data.layout;
+  }
+  const { layout_id, version, schema_version: _schema, ...value } = base;
+  await click("editGrid");
+  await changeField("originX", "4.125");
+  await changeField("reason", "版本冲突验收");
+  await submit();
+  assert.ok(button("confirm"));
+  const concurrent = await invoke("commitChanges", { changes: [{ section: "layout", id: layout_id, expected_layout_version: version,
+    value: { ...value, source_grid: { ...value.source_grid, origin: { ...value.source_grid.origin, y: value.source_grid.origin.y + 1 } } } }],
+    service_instance_id: start.service_instance_id, reason: "另一客户端调整原点", authorization_source: "验收" });
+  assert.equal(concurrent.ok, true);
+  await submit();
+  assert.equal(field("originX").props.value, "4.125");
+  assert.match(view.root.findByProps({ role: "alert" }).children.join(""), /409/);
+  await click("discard");
+  await click("refresh");
+  await click("editGrid");
+  await changeField("originX", "4.125");
+  const grid = await save();
+  assert.equal(grid.source_grid.origin.x, 4.125);
+  assert.equal(grid.source_grid.origin.y, base.source_grid.origin.y + 1);
+  assert.deepEqual(grid.targets, base.targets);
+  assert.deepEqual(grid.waste_positions, base.waste_positions);
+  await click("addCamera");
+  const camera = field("cameraPosition").props.value;
+  await changeField("slidePosition", "3.75");
+  const withCamera = await save();
+  assert.deepEqual(withCamera.camera_positions, [...base.camera_positions, { camera_position_id: camera, position: 3.75 }]);
+  await click("addTarget");
+  await changeField("tubeId", "701");
+  await selectField("cameraPosition", camera);
+  const withTarget = await save();
+  const target = withTarget.targets.at(-1);
+  assert.equal(target.tube_id, 701);
+  assert.equal(target.camera_position_id, camera);
+  await selectField("location", "targetTube/701");
+  await click("editPosition");
+  assert.equal(field("tubeId").props.readOnly, true);
+  await changeField("coordY", "-1.25");
+  const edited = await save();
+  assert.deepEqual(edited.targets, [...base.targets, { ...target, y: -1.25 }]);
+  await click("addWaste");
+  const waste = field("wastePosition").props.value;
+  await changeField("depth", "1.5");
+  const withWaste = await save();
+  assert.deepEqual(withWaste.waste_positions, [...base.waste_positions, { waste_id: waste, x: 0, y: 0, depth_z: 1.5 }]);
+  await click("fixedBindings");
+  await selectField("valve_water", source.source_id);
+  const final = await save();
+  assert.deepEqual(final.fixed_source_bindings, { ...base.fixed_source_bindings, valve_water: source.source_id });
+  assert.deepEqual(final.targets, edited.targets);
+  assert.deepEqual(final.camera_positions, withCamera.camera_positions);
+  assert.deepEqual(final.waste_positions, withWaste.waste_positions);
+  assert.equal(final.version, base.version + 7);
+}

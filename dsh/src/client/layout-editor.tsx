@@ -1,0 +1,33 @@
+import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
+import { ReviewedForm, reviewChanges, type Fields } from "./catalog-editor.js";
+import type { LayoutData } from "./layout-data.js";
+import type { Draft, Field, LayoutForm } from "./layout-forms.js";
+import type { PanelProps } from "./response.js";
+
+function display(fields: Field[], version: number): Fields {
+  const values: Fields = fields.map(field => [field.label, field.value]);
+  return [...values, ["version", version]];
+}
+
+export function LayoutEditor(props: PanelProps & { base: LayoutData; form: LayoutForm; close(): void; saved(): void }) {
+  const { t, form, base: { layout, instance } } = props;
+  const initial: Draft = Object.fromEntries(form.fields.map(field => [field.label, String(field.value)]));
+  return <ReviewedForm {...props} instance={instance} title={t(form.title)} initial={initial}
+    before={display(form.existing ? form.fields : [], layout.version)}
+    valid={draft => form.fields.every(({ label }) => draft[label]?.trim())}
+    preview={(draft, reason) => {
+      const { layout_id, version, schema_version: _schema, ...value } = form.apply(layout, draft);
+      const change = { section: LabDataSchemaName.Layout as const, id: layout_id, expected_layout_version: version, value };
+      return reviewChanges({ ...props, instance }, [change], reason, entries => {
+        const [entry] = entries;
+        if (entries.length !== 1 || entry?.section !== LabDataSchemaName.Layout || entry.id !== layout_id || entry.expected_version !== version) return;
+        const fields = form.read(entry.record, draft);
+        return fields && display(fields, entry.record.version);
+      });
+    }}
+    fields={(draft, patch) => form.fields.map(field => <label key={field.label}>{t(field.label)}
+      {field.options ? <select required value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}>
+        {field.options.map(id => <option key={id} value={id}>{id}</option>)}</select> :
+        <input required readOnly={field.readonly} type={typeof field.value === "number" ? "number" : "text"} min={field.min} step={field.step ?? "any"}
+          value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}/>}</label>)}/>;
+}
