@@ -6,6 +6,8 @@
 
 ## 运动许可
 
+需要平台运动时，启动先补齐可查询的状态。平台版本缺失时先查询 STATE PLATFORM，提交后重读设备，再按 X、Y、Z 顺序查询必需且缺少资源版本或板端计数依据的轴。单轴查询以当前通信纪元和可信参考为前提。每次查询通过启动预留、登记、事实和结算验证目标与回执；一次启动尝试对同一持续缺失的状态只查询一次，仍未就绪时进入原有检查和暂停流程。恢复时按当前设备重新判定。
+
 `startupNextCommand` 每次从当前设备状态选择一个准备命令。同一通信纪元已确认使能的板直接复用。缺少使能依据时，驱动先关闭已有运动许可，再按 B1、B2 顺序使能本任务需要的板。已有可信参考、逻辑位置、板端计数和资源版本时保留原值。模拟 Z 轴缺参考且满足配置与实时 CAPS 条件时，先取得 ARM 运动许可，再执行 HOME 和 STATE Z。缺少人工参考的其他资源使任务进入普通暂停。恢复请求复核权威设备状态，取得可信参考后从同一启动动作继续。[命令选择](../../src/application/actions/basic/startup-preparation.ts) · [任务控制](../../src/application/tasks/actions/startup-task-control.ts)
 
 每个命令各有任务在途单元、发送意图、协议登记与终态。预留和结算分别更新任务与设备版本。HOME 预留使 Z 轴位置和平台版本待核实，成功终态更新平台版本、逻辑零位与参考。随后 STATE Z 提供资源版本和独立板端计数。最终检视复核当前许可及各项依赖版本，成功后保存动作结果并交接。[启动驱动](../../src/application/tasks/actions/startup-driver.ts) · [预留与结算](../../src/application/tasks/actions/startup-arm-transition.ts) · [日志重放](../../src/infrastructure/persistence/business-startup-lifecycle-ledger.ts)
