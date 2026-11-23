@@ -22,7 +22,7 @@ import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
-import { VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
@@ -84,6 +84,7 @@ export enum CliCommandKind {
   LayoutGet = "layout get",
   ReconciliationGet = "reconciliation get",
   ReconciliationSubmit = "reconciliation submit",
+  VisionCapabilities = "vision capabilities",
   VisionModelList = "vision model list",
   VisionModelGet = "vision model get",
   VisionProjectList = "vision project list",
@@ -116,6 +117,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
   [CliCommandKind.ReconciliationGet]: ["reconciliation-id", "scope", "limit", "cursor"],
   [CliCommandKind.ReconciliationSubmit]: ["reconciliation-id", "observations", "service-instance-id", "request-id"],
+  [CliCommandKind.VisionCapabilities]: [],
   [CliCommandKind.VisionModelList]: ["limit", "cursor"],
   [CliCommandKind.VisionModelGet]: ["model-id"],
   [CliCommandKind.VisionProjectList]: ["limit", "cursor"],
@@ -471,6 +473,11 @@ class ReconciliationSubmitCommand extends ConnectedCliCommand<ReconciliationSubm
       response_schema: ApiWriteResponseSchema, timeout_ms });
   }
 }
+class VisionCapabilitiesCommand extends UnparameterizedCommand {
+  override request({ client }: CliContext) {
+    return client.request({ method: HttpMethod.Get, path: "/vision/capabilities", response_schema: VisionCapabilitiesResponseSchema, timeout_ms });
+  }
+}
 class VisionModelGetCommand extends ConnectedCliCommand<string | undefined> {
   protected override parseInput(options: ReadonlyMap<string, string>): string | undefined { return options.get("model-id"); }
   override request({ client }: CliContext, input: string | undefined): Promise<ClientResult<unknown>> {
@@ -661,6 +668,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
   [CliCommandKind.ReconciliationGet]: new ReconciliationGetCommand(),
   [CliCommandKind.ReconciliationSubmit]: new ReconciliationSubmitCommand(),
+  [CliCommandKind.VisionCapabilities]: new VisionCapabilitiesCommand(),
   [CliCommandKind.VisionModelList]: new VisionModelListCommand(),
   [CliCommandKind.VisionModelGet]: new VisionModelGetCommand(),
   [CliCommandKind.VisionProjectList]: new VisionProjectListCommand(),

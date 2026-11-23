@@ -18,7 +18,7 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { VisionProjectListResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { LabFileFormat, LabExportDocumentSchema, LabExportReceiptSchema, LabExportRecordSchema } from "../../contracts/src/lab-data-export.js";
 import { LabCommitRecordSchema } from "../../contracts/src/lab-data-commit.js";
@@ -1049,6 +1049,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     await writeFile(join(env.runtime, "data/vision-resources.json"), JSON.stringify({ ...resources, models: [model, second] }));
     const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);
+    const capability = await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.VisionCapabilities });
+    const supported = envelope(capability.body, VisionCapabilitiesResponseSchema).data!;
+    expect(supported).toMatchObject({ project_schema_versions: [1], speed_provider_types: ["critical"], recording_defaults: resources.projects[0]!.content.recording });
+    expect(supported.recording_codecs).toContain(supported.recording_defaults.recorder.codec);
+    expect(supported.recording_presets).toContain(supported.recording_defaults.recorder.preset);
+    const cliCapability = await env.runCli(["vision", "capabilities"]);
+    expect(envelope(JSON.parse(cliCapability.text), VisionCapabilitiesResponseSchema).data).toEqual(supported);
     const section = McpLabDataSection.VisionModels;
     const first = envelope((await callMcp(client, McpToolName.QueryLabData, { section, limit: 1 })).body, VisionModelListResponseSchema).data;
     if (!first?.next_cursor) throw new Error("Missing model catalog cursor.");

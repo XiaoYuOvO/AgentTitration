@@ -42,7 +42,7 @@ export const GetDeviceReconciliationSchema = Object.assign(Type.Union([Reconcili
     ...ReconciliationListInputSchema.properties },
 }), { type: ReconciliationGetInputSchema.type });
 export enum McpLabDataSection {
-  VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory", Layout = "layout",
+  VisionCapabilities = "vision_capabilities", VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory", Layout = "layout",
 }
 export { McpLabEditMode };
 const editPreview = Type.Object({ mode: Type.Optional(Type.Literal(McpLabEditMode.Preview)),
@@ -73,6 +73,7 @@ export const SaveVisionProjectSchema = Object.assign(Type.Union([PreviewVisionPr
     reason: Type.Optional(createProject.reason), authorization_source: Type.Optional(createProject.authorization_source),
     service_instance_id: Type.Optional(Uuid) },
 }), { type: PreviewVisionProjectSchema.type });
+const capabilitiesQuery = Type.Object({ section: Type.Literal(McpLabDataSection.VisionCapabilities) }, { additionalProperties: false });
 const fieldQuery = Type.Object({ section: Type.Literal(McpLabDataSection.Schemas), ...LabDataSchemaQuerySchema.properties }, { additionalProperties: false });
 const projectQuery = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
   ...VisionProjectGetInputSchema.properties }, { additionalProperties: false });
@@ -85,7 +86,7 @@ function catalogQueries<S extends McpLabDataSection>(section: S) {
   return [Type.Object({ section: Type.Literal(section), id: Uuid }, { additionalProperties: false }),
     Type.Object({ section: Type.Literal(section), ...PageInputSchema.properties }, { additionalProperties: false })] as const;
 }
-export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, projectList, modelGet, modelList, fieldQuery,
+export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, projectList, capabilitiesQuery, modelGet, modelList, fieldQuery,
   ...catalogQueries(McpLabDataSection.Drugs), ...catalogQueries(McpLabDataSection.Batches), ...catalogQueries(McpLabDataSection.Sources),
   ...catalogQueries(McpLabDataSection.Inventory), Type.Object({ section: Type.Literal(McpLabDataSection.Layout),
     ...PageInputSchema.properties }, { additionalProperties: false })], {

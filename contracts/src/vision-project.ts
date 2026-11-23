@@ -86,6 +86,20 @@ const EndPoint = Type.Object({
   }, { additionalProperties: false }),
 }, { additionalProperties: false });
 
+const supported = { minItems: 1, uniqueItems: true };
+export const VisionCapabilitiesSchema = Type.Object({
+  project_schema_versions: Type.Array(SchemaVersion, supported),
+  speed_provider_types: Type.Array(EndPoint.properties.speed_provider.properties.type, supported),
+  recording_codecs: Type.Array(VisionRecorderSchema.properties.codec, supported), recording_presets: Type.Array(VisionRecorderSchema.properties.preset, supported),
+  recording_defaults: VisionRecordingSchema,
+}, { additionalProperties: false });
+
+export function visionCapabilities() {
+  return { project_schema_versions: [SchemaVersion.const], speed_provider_types: [EndPoint.properties.speed_provider.properties.type.const],
+    recording_codecs: VisionRecorderSchema.properties.codec.anyOf.map(item => item.const),
+    recording_presets: VisionRecorderSchema.properties.preset.anyOf.map(item => item.const), recording_defaults: createDefaultVisionRecording() };
+}
+
 export const VisionProjectContentSchema = Type.Object({
   schema_version: SchemaVersion,
   name: Text,

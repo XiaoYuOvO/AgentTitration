@@ -6,7 +6,7 @@ import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { LabDataSchemaResponseSchema } from "../../../contracts/src/service-http.js";
 import { visionListPath } from "../../../contracts/src/vision-project-query.js";
-import { VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
@@ -201,6 +201,11 @@ type SectionInput<S extends McpLabDataSection> = { [K in S]: SectionInputs[K] & 
 abstract class LabDataQueryHandler<S extends McpLabDataSection> {
   abstract execute(client: McpConnection["client"], input: SectionInputs[S]): Promise<CallToolResult>;
 }
+class VisionCapabilitiesHandler extends LabDataQueryHandler<McpLabDataSection.VisionCapabilities> {
+  override async execute(client: McpConnection["client"]) {
+    return response(await client.request({ method: HttpMethod.Get, path: "/vision/capabilities", response_schema: VisionCapabilitiesResponseSchema, timeout_ms: 10000 }));
+  }
+}
 class VisionProjectQueryHandler extends LabDataQueryHandler<McpLabDataSection.VisionProjects> {
   override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionProjects }>): Promise<CallToolResult> {
     if (!("vision_project_id" in input)) return response(await client.request({ method: HttpMethod.Get, path: visionListPath("/vision/projects", input),
@@ -293,6 +298,7 @@ class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly description = "查询药品、批次、来源、现场库存与布局、字段契约、视觉项目固定版本及模型标签。";
   private readonly catalog = new CatalogQueryHandler();
   private readonly sections: { readonly [S in McpLabDataSection]: LabDataQueryHandler<S> } = {
+    [McpLabDataSection.VisionCapabilities]: new VisionCapabilitiesHandler(),
     [McpLabDataSection.VisionProjects]: new VisionProjectQueryHandler(), [McpLabDataSection.VisionModels]: new VisionModelQueryHandler(),
     [McpLabDataSection.Layout]: new LabLayoutQueryHandler(),
     [McpLabDataSection.Inventory]: this.catalog, [McpLabDataSection.Drugs]: this.catalog, [McpLabDataSection.Batches]: this.catalog, [McpLabDataSection.Sources]: this.catalog,

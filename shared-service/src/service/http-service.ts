@@ -32,7 +32,8 @@ import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, JsonValue, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
-import { VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
+import { visionCapabilities } from "../../../contracts/src/vision-project.js";
+import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DiagnosticView, StorageDiagnosticQuerySchema, type StorageDiagnostic, type StorageDiagnosticQuery } from "../../../contracts/src/storage-fault-diagnostics.js";
@@ -257,6 +258,8 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
     });
+  app.get("/v1/vision/capabilities", { onRequest: guard(Capability.TaskRead), schema: { querystring: Type.Object({}, { additionalProperties: false }) } },
+    (_request, reply) => send(VisionCapabilitiesResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: visionCapabilities() }));
   app.get<{ Querystring: { limit?: string; cursor?: string } }>("/v1/vision/models", {
     onRequest: guard(Capability.TaskRead), schema: { querystring: Type.Object({ limit: logQuerySchema.properties.limit,
       cursor: Type.Optional(PageCursorSchema) }, { additionalProperties: false }) },

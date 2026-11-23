@@ -1,3 +1,4 @@
+import { VisionCapabilitiesSchema } from "./vision-project.js";
 import { VisionProjectPageSchema } from "./vision-project-query.js";
 import { Type } from "@sinclair/typebox";
 import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, TUnion } from "@sinclair/typebox";
@@ -43,6 +44,7 @@ export const LayoutResponseSchema: ApiResponseSchema<typeof LayoutPageSchema> = 
 export const LabDataSchemaResponseSchema: ApiResponseSchema<typeof LabDataSchemaViewSchema> = response(LabDataSchemaViewSchema);
 export const ReconciliationResponseSchema: ApiResponseSchema<typeof ReconciliationCaseSchema> = response(ReconciliationCaseSchema);
 export const ReconciliationListResponseSchema: ApiResponseSchema<typeof ReconciliationPageSchema> = response(ReconciliationPageSchema);
+export const VisionCapabilitiesResponseSchema: ApiResponseSchema<typeof VisionCapabilitiesSchema> = response(VisionCapabilitiesSchema);
 export const VisionModelResponseSchema: ApiResponseSchema<typeof VisionModelSnapshotSchema> = response(VisionModelSnapshotSchema);
 export const VisionModelListResponseSchema: ApiResponseSchema<typeof VisionModelPageSchema> = response(VisionModelPageSchema);
 export const VisionProjectListResponseSchema: ApiResponseSchema<typeof VisionProjectPageSchema> = response(VisionProjectPageSchema);
