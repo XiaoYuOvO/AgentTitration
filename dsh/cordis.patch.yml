@@ -1,0 +1,5 @@
+- insert:
+    - id: at-lab-data
+      name: agent-titration
+      config:
+        runtime_directory: !!js process.env.AGENT_TITRATION_RUNTIME_DIRECTORY || ''

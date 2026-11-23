@@ -4,33 +4,26 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { LabDataSchemaResponseSchema } from "../../../contracts/src/service-http.js";
-import { visionListPath } from "../../../contracts/src/vision-project-query.js";
-import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { LabDataApplication } from "../lab-data/application.js";
+import { clientError, connectMcp, confirmedPost as postConfirmed, type Connect } from "../service-client.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
-import { createLocalServiceClient, LocalServiceClientError } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
   McpReturnReason, McpToolName, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { TaskControlOperation } from "../../../contracts/src/task-control.js";
-import { NewVisionProjectVersionSchema, CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
+import { NewVisionProjectVersionSchema, CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
 import type { JsonObject } from "../../../contracts/src/runtime.js";
 import { LabImportFileSchema } from "../../../contracts/src/lab-data-import.js";
-import { importLabFile } from "../../../shared-service/src/infrastructure/client/lab-import.js";
-import { exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
 import { ExportLabDataSchema, EditLabDataSchema, McpLabEditMode } from "./schemas.js";
-import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
-import { catalogQueryPath } from "../../../contracts/src/lab-catalog-query.js";
-import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
 import { ConfigResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
 import { DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
 
-type Connect = () => Promise<McpConnection>;
 function planInput(input: Static<typeof ExecuteMovesSchema>) {
   return { move_list: input.move_list, initial_volumes_ml: input.initial_volumes_ml ?? {} };
 }
@@ -196,120 +189,44 @@ class SubmitReconciliationTool extends ToolHandler<typeof SubmitDeviceReconcilia
   }
 }
 
-type LabDataInput = Static<typeof QueryLabDataSchema>;
-type SectionInputs = { [S in McpLabDataSection]: Extract<LabDataInput, { section: S }> };
-type SectionInput<S extends McpLabDataSection> = { [K in S]: SectionInputs[K] & { section: K } }[S];
-abstract class LabDataQueryHandler<S extends McpLabDataSection> {
-  abstract execute(client: McpConnection["client"], input: SectionInputs[S]): Promise<CallToolResult>;
-}
-class VisionCapabilitiesHandler extends LabDataQueryHandler<McpLabDataSection.VisionCapabilities> {
-  override async execute(client: McpConnection["client"]) {
-    return response(await client.request({ method: HttpMethod.Get, path: "/vision/capabilities", response_schema: VisionCapabilitiesResponseSchema, timeout_ms: 10000 }));
-  }
-}
-class VisionProjectQueryHandler extends LabDataQueryHandler<McpLabDataSection.VisionProjects> {
-  override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionProjects }>): Promise<CallToolResult> {
-    if (!("vision_project_id" in input)) return response(await client.request({ method: HttpMethod.Get, path: visionListPath("/vision/projects", input),
-      response_schema: VisionProjectListResponseSchema, timeout_ms: 10000 }));
-    const path = `/vision/projects/${input.vision_project_id.toLowerCase()}/versions/${input.vision_project_version}`;
-    return response(await client.request({ method: HttpMethod.Get, path, response_schema: VisionProjectResponseSchema, timeout_ms: 10000 }));
-  }
-}
-class VisionModelQueryHandler extends LabDataQueryHandler<McpLabDataSection.VisionModels> {
-  override async execute(client: McpConnection["client"], input: Extract<LabDataInput, { section: McpLabDataSection.VisionModels }>): Promise<CallToolResult> {
-    if ("model_id" in input) return response(await client.request({ method: HttpMethod.Get, path: `/vision/models/${input.model_id.toLowerCase()}`,
-      response_schema: VisionModelResponseSchema, timeout_ms: 10000 }));
-    return response(await client.request({ method: HttpMethod.Get, path: visionListPath("/vision/models", input),
-      response_schema: VisionModelListResponseSchema, timeout_ms: 10000 }));
-  }
-}
-type CatalogSection = McpLabDataSection.Drugs | McpLabDataSection.Batches | McpLabDataSection.Sources | McpLabDataSection.Inventory;
-class CatalogQueryHandler extends LabDataQueryHandler<CatalogSection> {
-  override async execute(client: McpConnection["client"], input: SectionInputs[CatalogSection]): Promise<CallToolResult> {
-    return response(await client.request({ method: HttpMethod.Get, path: catalogQueryPath(input.section, input),
-      response_schema: CatalogResponseSchema, timeout_ms: 10000 }));
-  }
-}
-class LabLayoutQueryHandler extends LabDataQueryHandler<McpLabDataSection.Layout> {
-  override async execute(client: McpConnection["client"], input: SectionInputs[McpLabDataSection.Layout]): Promise<CallToolResult> {
-    return response(await client.request({ method: HttpMethod.Get, path: catalogQueryPath(input.section, input),
-      response_schema: LayoutResponseSchema, timeout_ms: 10000 }));
-  }
-}
-class FieldSchemaQueryHandler extends LabDataQueryHandler<McpLabDataSection.Schemas> {
-  override async execute(client: McpConnection["client"], input: SectionInputs[McpLabDataSection.Schemas]): Promise<CallToolResult> {
-    return response(await client.request({ method: HttpMethod.Get, path: "/lab-data/schema?" + new URLSearchParams({ name: input.name }),
-      response_schema: LabDataSchemaResponseSchema, timeout_ms: 10000 }));
-  }
-}
 abstract class McpModeHandler<T> {
   constructor(protected readonly connect: Connect) {}
   abstract execute(input: T, signal: AbortSignal): Promise<CallToolResult>;
 }
-type EditInput = Static<typeof EditLabDataSchema>;
-type CommitEdit = Extract<EditInput, { mode: McpLabEditMode.Commit }>;
-class LabEditPreviewHandler extends McpModeHandler<Exclude<EditInput, CommitEdit>> {
-  override async execute({ changes, reason, authorization_source }: Exclude<EditInput, CommitEdit>): Promise<CallToolResult> {
-    const { client } = await this.connect();
-    return response(await client.request({ method: HttpMethod.Post, path: "/lab-data/changes/preview", body: { changes, reason, authorization_source },
-      response_schema: LabChangesPreviewResponseSchema, timeout_ms: 10000 }));
-  }
-}
-class LabEditCommitHandler extends McpModeHandler<CommitEdit> {
-  override execute({ changes, reason, authorization_source, ...input }: CommitEdit, signal: AbortSignal): Promise<CallToolResult> {
-    return confirmedPost(this.connect, "/lab-data/changes", { changes, reason, authorization_source }, input, signal);
-  }
-}
 class ImportLabDataTool extends ToolHandler<typeof LabImportFileSchema> {
   readonly name = McpToolName.ImportLabData;
   readonly description = "从本地 JSON 或 XLSX 文件预览现场数据修改，明确授权后向指定服务实例提交。";
-  constructor(connect: Connect) { super(LabImportFileSchema, connect); }
+  constructor(connect: Connect, private readonly data: LabDataApplication) { super(LabImportFileSchema, connect); }
   override async execute(input: Static<typeof LabImportFileSchema>, signal: AbortSignal) {
-    const result = await importLabFile(await this.connect(), input, signal);
+    const result = input.mode === McpLabEditMode.Commit ? await this.data.commitImport(input, signal) : await this.data.previewImport(input, signal);
     return text(result.value, !result.ok);
   }
 }
 class ExportLabDataTool extends ToolHandler<typeof ExportLabDataSchema> {
   readonly name = McpToolName.ExportLabData;
   readonly description = "将指定分区的现场数据导出为 JSON 或 XLSX 文件，返回保存路径及基线回执。";
-  constructor(connect: Connect) { super(ExportLabDataSchema, connect); }
-  override async execute({ format, scope, service_instance_id, output_path, request_id = randomUUID() }: Static<typeof ExportLabDataSchema>, signal: AbortSignal) {
-    try {
-      const connection = await this.connect();
-      if (service_instance_id.toLowerCase() !== connection.service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
-      const result = await exportLabData(connection.client, { format, scope }, output_path, request_id.toLowerCase(), signal);
-      return text({ ...result, request_id }, !("output_path" in result));
-    } catch (error) { return failure(error, request_id); }
+  constructor(connect: Connect, private readonly data: LabDataApplication) { super(ExportLabDataSchema, connect); }
+  override async execute(input: Static<typeof ExportLabDataSchema>, signal: AbortSignal) {
+    const result = await this.data.exportData(input, signal);
+    return text(result.value, !result.ok);
   }
 }
 class EditLabDataTool extends ToolHandler<typeof EditLabDataSchema> {
   readonly name = McpToolName.EditLabData;
   readonly description = "预览药品、批次、来源、布局及现场库存盘点、补充和换批，明确授权后可提交整组修改。";
-  private readonly modes;
-  constructor(connect: Connect) {
-    super(EditLabDataSchema, connect);
-    this.modes = Object.freeze({ [McpLabEditMode.Preview]: new LabEditPreviewHandler(connect), [McpLabEditMode.Commit]: new LabEditCommitHandler(connect) });
-  }
-  override execute(input: EditInput, signal: AbortSignal): Promise<CallToolResult> {
-    return input.mode === McpLabEditMode.Commit ? this.modes[input.mode].execute(input, signal) : this.modes[input.mode ?? McpLabEditMode.Preview].execute(input);
+  constructor(connect: Connect, private readonly data: LabDataApplication) { super(EditLabDataSchema, connect); }
+  override async execute(input: Static<typeof EditLabDataSchema>, signal: AbortSignal) {
+    const result = input.mode === McpLabEditMode.Commit ? await this.data.commitChanges(input, signal) : await this.data.previewChanges(input);
+    return text(result.value, !result.ok);
   }
 }
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
   readonly description = "查询药品、批次、来源、现场库存与布局、字段契约、视觉项目固定版本及模型标签。";
-  private readonly catalog = new CatalogQueryHandler();
-  private readonly sections: { readonly [S in McpLabDataSection]: LabDataQueryHandler<S> } = {
-    [McpLabDataSection.VisionCapabilities]: new VisionCapabilitiesHandler(),
-    [McpLabDataSection.VisionProjects]: new VisionProjectQueryHandler(), [McpLabDataSection.VisionModels]: new VisionModelQueryHandler(),
-    [McpLabDataSection.Layout]: new LabLayoutQueryHandler(),
-    [McpLabDataSection.Inventory]: this.catalog, [McpLabDataSection.Drugs]: this.catalog, [McpLabDataSection.Batches]: this.catalog, [McpLabDataSection.Sources]: this.catalog,
-    [McpLabDataSection.Schemas]: new FieldSchemaQueryHandler(),
-  };
-  constructor(connect: Connect) { super(QueryLabDataSchema, connect); }
-  override async execute<S extends McpLabDataSection>(input: SectionInput<S>): Promise<CallToolResult> {
-    const { client } = await this.connect();
-    const section: S = input.section;
-    return this.sections[section].execute(client, input);
+  constructor(connect: Connect, private readonly data: LabDataApplication) { super(QueryLabDataSchema, connect); }
+  override async execute(input: Static<typeof QueryLabDataSchema>) {
+    const result = await this.data.query(input);
+    return text(result.value, !result.ok);
   }
 }
 class VisionProjectPreviewHandler extends McpModeHandler<Static<typeof PreviewVisionProjectSchema>> {
@@ -334,13 +251,8 @@ class NewVisionProjectVersionHandler extends McpModeHandler<Static<typeof NewVis
 }
 async function confirmedPost(connect: Connect, path: string, body: JsonObject, input: { service_instance_id: string; request_id?: string },
   signal: AbortSignal): Promise<CallToolResult> {
-  const request_id = (input.request_id ?? randomUUID()).toLowerCase();
-  try {
-    const { client, service_instance_id } = await connect();
-    if (input.service_instance_id.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
-    if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
-    return response({ ...await client.request({ method: HttpMethod.Post, path, request_id, body, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 }), request_id });
-  } catch (error) { return failure(error, request_id); }
+  const result = await postConfirmed(connect, path, body, input, signal);
+  return text(result.value, !result.ok);
 }
 class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> {
   readonly name = McpToolName.SaveVisionProject;
@@ -396,12 +308,12 @@ async function submitTaskControl(connect: Connect, input: ControlInput, operatio
   } catch (error) { return failure(error, request_id); }
 }
 function failure(error: unknown, request_id: string | null = null): CallToolResult {
-  const code = error instanceof McpAdapterError || error instanceof LocalServiceClientError ? error.code : McpAdapterCode.ClientError;
-  return text({ error: { code }, request_id }, true);
+  return text(clientError(error, request_id), true);
 }
 export function createMcpServer(runtime: string): Server {
   let pending: Promise<McpConnection> | undefined;
-  const connect: Connect = () => pending ??= createLocalServiceClient(runtime, ClientPurpose.Mcp).catch(error => { pending = undefined; throw error; });
+  const connect: Connect = () => pending ??= connectMcp(runtime).catch(error => { pending = undefined; throw error; });
+  const data = new LabDataApplication(connect);
   const handlers = Object.freeze({
     [McpToolName.ExecuteMoves]: new ExecuteMovesTool(connect),
     [McpToolName.GetExecutionStatus]: new ExecutionStatusTool(connect),
@@ -412,10 +324,10 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.CancelExecution]: new WaitControlTool(connect, McpToolName.CancelExecution, TaskCommitOperation.Cancel, "请求取消任务，在当前动作允许的边界结束执行。"),
     [McpToolName.ReviseTitrationBudget]: new ReviseTitrationBudgetTool(connect),
     [McpToolName.QueryLabLayout]: new LayoutTool(connect),
-    [McpToolName.ImportLabData]: new ImportLabDataTool(connect),
-    [McpToolName.ExportLabData]: new ExportLabDataTool(connect),
-    [McpToolName.EditLabData]: new EditLabDataTool(connect),
-    [McpToolName.QueryLabData]: new QueryLabDataTool(connect),
+    [McpToolName.ImportLabData]: new ImportLabDataTool(connect, data),
+    [McpToolName.ExportLabData]: new ExportLabDataTool(connect, data),
+    [McpToolName.EditLabData]: new EditLabDataTool(connect, data),
+    [McpToolName.QueryLabData]: new QueryLabDataTool(connect, data),
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
     [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),

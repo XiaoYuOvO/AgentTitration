@@ -8,7 +8,8 @@
   "include": [
     "contracts/src/**/*.ts",
     "shared-service/src/**/*.ts",
-    "dsh/src/mcp/**/*.ts"
+    "dsh/src/**/*.ts",
+    "dsh/bundle/**/*.ts"
   ],
   "exclude": ["node_modules", "dist", ".agent-worktrees", "**/*.test.ts"]
 }

@@ -8,13 +8,24 @@
   },
   "files": [
     "dist",
+    "dsh/cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
     "dsh/skills/at-lab/SKILL.md",
     "dsh/docs/spec/mcp-tools.md",
     "docs/spec/lab-data.md",
     "docs/spec/reconciliation.md",
     "shared-service/docs/spec/titration-budget-and-resume.md"
   ],
+  "icon": "./icon.svg",
+  "dsh": { "bundle": { "patch": "./dsh/cordis.patch.yml" } },
   "exports": {
+    ".": {
+      "types": "./dist/dsh/bundle/index.d.ts",
+      "default": "./dist/dsh/bundle/index.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./dsh/cordis.patch.yml": "./dsh/cordis.patch.yml",
     "./service": {
       "types": "./dist/shared-service/src/service/main.d.ts",
       "default": "./dist/shared-service/src/service/main.js"

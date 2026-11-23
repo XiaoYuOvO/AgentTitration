@@ -4,7 +4,7 @@ import allowances from "./tooling/lint/complexity-allowances.json" with { type: 
 export default [{
   ignores: ["**/node_modules/**", "dist/**", ".agent-worktrees/**", ".agent-state/**"],
 }, {
-  files: ["contracts/src/**/*.ts", "shared-service/src/**/*.ts", "dsh/src/**/*.{ts,tsx}", "tooling/lint/*.mjs", "scripts/lint-complexity.mjs", "eslint.config.mjs"],
+  files: ["contracts/src/**/*.ts", "shared-service/src/**/*.ts", "dsh/src/**/*.{ts,tsx}", "dsh/bundle/**/*.ts", "tooling/lint/*.mjs", "scripts/lint-complexity.mjs", "eslint.config.mjs"],
   languageOptions: { parser, ecmaVersion: "latest", sourceType: "module" },
   plugins: { project: { rules: { "complexity-limit": cappedComplexity(allowances) } } },
   rules: {

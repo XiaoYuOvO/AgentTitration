@@ -1,18 +1,12 @@
 import { Type } from "@sinclair/typebox";
-import { LabEditMode as McpLabEditMode } from "../../../contracts/src/lab-data-import.js";
-import { LabExportInputSchema } from "../../../contracts/src/lab-data-export.js";
-import { LabChangesInputSchema } from "../../../contracts/src/lab-data-changes.js";
-import { LabDataSchemaQuerySchema } from "../../../contracts/src/lab-data.js";
 import { ClientPurpose, Purpose, Uuid } from "../../../contracts/src/common.js";
-import { PageInputSchema } from "../../../contracts/src/layout-query.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { TaskControlHttpSchema, TaskControlInputSchema } from "../../../contracts/src/task-control.js";
 import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
 import { DropwiseResumeInputSchema, TitrationManagementResumeInputSchema } from "../../../contracts/src/titration-management.js";
-import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
+import { VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema, VisionProjectVersionInputSchema } from "../../../contracts/src/vision-project-create.js";
-import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../../../contracts/src/vision-model-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
 import { reconciliationSubmissionOptions, ReconciliationSubmitInputSchema } from "../../../contracts/src/reconciliation-submit.js";
 
@@ -41,19 +35,8 @@ export const GetDeviceReconciliationSchema = Object.assign(Type.Union([Reconcili
   additionalProperties: false, properties: { reconciliation_id: Type.Optional(ReconciliationGetInputSchema.properties.reconciliation_id),
     ...ReconciliationListInputSchema.properties },
 }), { type: ReconciliationGetInputSchema.type });
-export enum McpLabDataSection {
-  VisionCapabilities = "vision_capabilities", VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory", Layout = "layout",
-}
-export { McpLabEditMode };
-const editPreview = Type.Object({ mode: Type.Optional(Type.Literal(McpLabEditMode.Preview)),
-  ...LabChangesInputSchema.properties }, { additionalProperties: false });
-const editCommit = Type.Object({ mode: Type.Literal(McpLabEditMode.Commit), service_instance_id: Uuid, request_id: Type.Optional(Uuid),
-  ...LabChangesInputSchema.properties }, { additionalProperties: false });
-export const ExportLabDataSchema = Type.Object({ ...LabExportInputSchema.properties, output_path: Type.String({ minLength: 1 }),
-  service_instance_id: Uuid, request_id: Type.Optional(Uuid) }, { additionalProperties: false });
-export const EditLabDataSchema = Object.assign(Type.Union([editPreview, editCommit], { additionalProperties: false,
-  properties: { ...LabChangesInputSchema.properties, mode: Type.Optional(Type.Enum(McpLabEditMode)),
-    service_instance_id: Type.Optional(Uuid), request_id: Type.Optional(Uuid) } }), { type: editPreview.type });
+export { LabQuerySection as McpLabDataSection, EditLabDataSchema, ExportLabDataSchema, QueryLabDataSchema } from "../lab-data/inputs.js";
+export { LabEditMode as McpLabEditMode } from "../../../contracts/src/lab-data-import.js";
 
 export enum McpVisionProjectMode { Preview = "preview", Create = "create", NewVersion = "new_version" }
 export const PreviewVisionProjectSchema = Type.Object({
@@ -73,40 +56,11 @@ export const SaveVisionProjectSchema = Object.assign(Type.Union([PreviewVisionPr
     reason: Type.Optional(createProject.reason), authorization_source: Type.Optional(createProject.authorization_source),
     service_instance_id: Type.Optional(Uuid) },
 }), { type: PreviewVisionProjectSchema.type });
-const capabilitiesQuery = Type.Object({ section: Type.Literal(McpLabDataSection.VisionCapabilities) }, { additionalProperties: false });
-const fieldQuery = Type.Object({ section: Type.Literal(McpLabDataSection.Schemas), ...LabDataSchemaQuerySchema.properties }, { additionalProperties: false });
-const projectQuery = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects),
-  ...VisionProjectGetInputSchema.properties }, { additionalProperties: false });
-const projectList = Type.Object({ section: Type.Literal(McpLabDataSection.VisionProjects), ...PageInputSchema.properties }, { additionalProperties: false });
-const modelGet = Type.Object({ section: Type.Literal(McpLabDataSection.VisionModels),
-  ...VisionModelGetInputSchema.properties }, { additionalProperties: false });
-const modelList = Type.Object({ section: Type.Literal(McpLabDataSection.VisionModels),
-  ...VisionModelListInputSchema.properties }, { additionalProperties: false });
-function catalogQueries<S extends McpLabDataSection>(section: S) {
-  return [Type.Object({ section: Type.Literal(section), id: Uuid }, { additionalProperties: false }),
-    Type.Object({ section: Type.Literal(section), ...PageInputSchema.properties }, { additionalProperties: false })] as const;
-}
-export const QueryLabDataSchema = Object.assign(Type.Union([projectQuery, projectList, capabilitiesQuery, modelGet, modelList, fieldQuery,
-  ...catalogQueries(McpLabDataSection.Drugs), ...catalogQueries(McpLabDataSection.Batches), ...catalogQueries(McpLabDataSection.Sources),
-  ...catalogQueries(McpLabDataSection.Inventory), Type.Object({ section: Type.Literal(McpLabDataSection.Layout),
-    ...PageInputSchema.properties }, { additionalProperties: false })], {
-  additionalProperties: false, properties: { section: Type.Enum(McpLabDataSection), name: Type.Optional(fieldQuery.properties.name),
-    id: Type.Optional(Uuid),
-    vision_project_id: Type.Optional(VisionProjectGetInputSchema.properties.vision_project_id),
-    vision_project_version: Type.Optional(VisionProjectGetInputSchema.properties.vision_project_version),
-    model_id: Type.Optional(VisionModelGetInputSchema.properties.model_id), ...VisionModelListInputSchema.properties },
-}), { type: projectQuery.type });
 export enum McpReturnReason {
   Preview = "preview", Accepted = "accepted", Status = "status", Paused = "paused", Terminal = "terminal",
   Blocked = "blocked", WaitTimeout = "wait_timeout", ConnectionLost = "connection_lost",
 }
-export enum McpAdapterCode {
-  InvalidArguments = "INVALID_ARGUMENTS", InstanceMismatch = "INSTANCE_MISMATCH", ClientError = "CLIENT_ERROR",
-  UnknownTool = "UNKNOWN_TOOL", Cancelled = "CANCELLED",
-}
-export class McpAdapterError extends Error {
-  constructor(readonly code: McpAdapterCode) { super(code); }
-}
+export { DshClientCode as McpAdapterCode, DshClientError as McpAdapterError } from "../service-client-error.js";
 export enum McpDetail { Status = "status", Logs = "logs" }
 export enum McpDiagnosticSection { Config = "config", Service = "service", Devices = "devices", Records = "records", Metrics = "metrics" }
 function describedUuid(description: string): typeof Uuid { return { ...Uuid, description }; }

@@ -21,7 +21,8 @@
   "include": [
     "contracts/**/*.ts",
     "shared-service/**/*.ts",
-    "dsh/src/mcp/**/*.ts",
+    "dsh/src/**/*.ts",
+    "dsh/bundle/**/*.ts",
     "dsh/tests/**/*.ts",
     "tests/**/*.ts",
     "vitest.config.ts"

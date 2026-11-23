@@ -18,6 +18,11 @@ const parent = resolve(tmpdir());
 if (process.platform !== "win32" || process.arch !== "x64") throw new Error("M1 包验收需要 Windows x64。");
 if (!npm || !isAbsolute(npm)) throw new Error("请通过 npm run test:package 运行验收。");
 
+const [hostFlag, sdkManifest, ...extra] = process.argv.slice(2);
+if (hostFlag !== undefined && (hostFlag !== "--dsh-host" || !sdkManifest || !isAbsolute(sdkManifest) || extra.length)) {
+  throw new Error("Host 验收使用 --dsh-host <已安装 DSH 的 package.json 绝对路径>。");
+}
+
 const temp = await mkdtemp(join(parent, "at-package-"));
 const runtime = join(temp, "runtime");
 const installed = join(temp, "node_modules", "agent-titration");
@@ -101,6 +106,11 @@ async function verifyEntrypoints() {
     await assert.rejects(run(process.execPath, [entry("service"), "--runtime", runtime], options), error =>
       error.code === 1 && JSON.parse(error.stdout).code === "occupied");
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry("mcp"), "--runtime", runtime], cwd: temp, stderr: "inherit" }));
+    if (sdkManifest) {
+      const test = join(root, "scripts/test-dsh-host.mjs");
+      const host = await run(process.execPath, [test, sdkManifest, temp, runtime, service_instance_id], options);
+      process.stdout.write(host.stdout);
+    }
     const plan = await readSkillExample();
     const preview = await client.callTool({ name: "execute_moves", arguments: plan });
     assert.equal(preview.isError, false);
