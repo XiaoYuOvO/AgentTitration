@@ -1,0 +1,25 @@
+- insert:
+    - id: preset-agent-titration
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: agent-titration
+        name: AgentTitration
+        description: 预览实验计划、模拟执行并管理现场数据。
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: 使用 at-lab 操作指南和实验工具处理用户的实验请求。
+          - id: at-skills
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              providerName: agent-titration
+              includeDefaultRoots: false
+              watch: false
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('agent-titration/package.json')), 'dsh', 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: at-mcp
+            name: '@deepseek-ai/dsh-mcp-client'
+            config: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('agent-titration/preset').mcpConfig()

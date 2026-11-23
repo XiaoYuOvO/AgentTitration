@@ -5,6 +5,8 @@ description: 使用 AgentTitration 的 MCP 工具预览实验计划、提交模�
 
 # 操作 AgentTitration
 
+在 DSH 的 `agent-titration` preset 中，以下工具名均带 `mcp__at_lab__` 前缀。例如，`execute_moves` 对应 `mcp__at_lab__execute_moves`。通用 MCP 客户端使用连接中公布的名称。
+
 ## 准备和预览
 
 用 `get_lab_diagnostics` 查询 `section=service`，记录 `service_instance_id` 和支持的动作。用 `query_lab_layout` 核对管位，用 `query_lab_data` 核对药品、来源和库存。滴定还需确认固定视觉项目的标识和版本。列表有 `next_cursor` 时可继续查询。

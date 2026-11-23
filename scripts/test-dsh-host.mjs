@@ -16,7 +16,21 @@ async function verifyDshHost(client) {
   const { Context } = await import(pathToFileURL(sdk.resolve("@deepseek-ai/cordis")));
   const host = await import(pathToFileURL(installedRequire.resolve("agent-titration")));
   const ctx = new Context();
-  const fiber = ctx.plugin(host, { runtime_directory: runtime });
+  const { applyEntryPatches, entryListSchema } = await import(pathToFileURL(sdk.resolve("@deepseek-ai/cordis-plugin-include")));
+  const { interpolate } = await import(pathToFileURL(sdk.resolve("@deepseek-ai/cordis-plugin-loader")));
+  const yaml = sdk("js-yaml");
+  const manifestPath = installedRequire.resolve("agent-titration/package.json");
+  const manifest = installedRequire(manifestPath);
+  let entries = [];
+  for (const file of manifest.dsh.bundle.patch) {
+    const source = await readFile(new URL(file, pathToFileURL(manifestPath)), "utf8");
+    entries = applyEntryPatches(entries, yaml.load(source, { schema: entryListSchema }), message => assert.fail(message));
+  }
+  process.env.AGENT_TITRATION_RUNTIME_DIRECTORY = runtime;
+  process.env.DSH_HOME = join(temp, "dsh-home");
+  const loaderContext = { baseUrl: pathToFileURL(manifestPath).href };
+  const hostRow = entries.find(row => row.name === manifest.name);
+  const fiber = ctx.plugin(host, interpolate(loaderContext, hostRow.config));
   await fiber.await();
   try {
     const lab = ctx.get("labData", true);
@@ -59,6 +73,47 @@ async function verifyDshHost(client) {
   }
   assert.equal(ctx.get("labData"), undefined);
   console.log("已安装 Host 通过 Cordis 挂载与卸载，六项操作及 MCP 结果核对通过。");
+  const preset = entries.find(row => row.name === "@deepseek-ai/dsh-agent-preset");
+  assert.equal(preset.config.id, "agent-titration");
+  await verifyPreset({ ctx, sdk, loaderContext, interpolate, rows: preset.config.plugins, client });
+}
+
+async function verifyPreset({ ctx, sdk, loaderContext, interpolate, rows, client }) {
+  const fibers = [];
+  async function mount(name, config) {
+    const plugin = await import(pathToFileURL(sdk.resolve(name)));
+    const fiber = ctx.plugin(plugin.default ?? plugin, config);
+    fibers.push(fiber);
+    await fiber.await();
+  }
+  let taskId;
+  const executeTool = "mcp__at_lab__execute_moves";
+  try {
+    for (const name of ["@deepseek-ai/dsh-system-prompt", "@deepseek-ai/dsh-tools", "@deepseek-ai/dsh-skill"]) await mount(name, {});
+    const skill = rows.find(row => row.name === "@deepseek-ai/dsh-skill-filesystem");
+    await mount(skill.name, interpolate(loaderContext, skill.config));
+    const loaded = await ctx.get("skills", true).get("at-lab", { cwd: temp });
+    assert.ok(loaded.content.includes(executeTool));
+    const example = JSON.parse(/```json\s+([^`]+)```/.exec(loaded.content)[1]);
+    const mcp = rows.find(row => row.name === "@deepseek-ai/dsh-mcp-client");
+    const config = interpolate(loaderContext, mcp.config);
+    assert.equal(config.command, process.execPath);
+    assert.deepEqual(config.args, [installedRequire.resolve("agent-titration/mcp"), "--runtime", runtime]);
+    await mount(mcp.name, config);
+    const tools = ctx.get("tools", true);
+    const submitted = await tools.get(executeTool).execute({ ...example, confirm: true, mock: true, async_exec: true, service_instance_id },
+      { signal: AbortSignal.timeout(10000) });
+    const reply = JSON.parse(submitted.content[0].text);
+    assert.equal(reply.return_reason, "accepted");
+    taskId = reply.value.data.task_id;
+    await fibers.pop().dispose();
+    assert.equal(tools.get(executeTool), undefined);
+  } finally {
+    for (const fiber of fibers.reverse()) await fiber.dispose();
+  }
+  const queried = await client.callTool({ name: "get_execution_status", arguments: { task_id: taskId, wait_timeout_ms: 3000 } });
+  assert.equal(JSON.parse(queried.content[0].text).value.data.status, "succeeded");
+  console.log("DSH 已发现 at-lab 并通过预设工具受理模拟任务，卸载后仍可查询终态。");
 }
 
 const client = new Client({ name: "at-host-package-test", version: "1" });

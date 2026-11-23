@@ -9,6 +9,7 @@
   "files": [
     "dist",
     "dsh/cordis.patch.yml",
+    "dsh/presets/agent-titration.yml",
     "locale/*.json",
     "icon.svg",
     "dsh/skills/at-lab/SKILL.md",
@@ -18,12 +19,14 @@
     "shared-service/docs/spec/titration-budget-and-resume.md"
   ],
   "icon": "./icon.svg",
-  "dsh": { "bundle": { "patch": "./dsh/cordis.patch.yml" } },
+  "dsh": { "bundle": { "patch": ["./dsh/cordis.patch.yml", "./dsh/presets/agent-titration.yml"] } },
   "exports": {
     ".": {
       "types": "./dist/dsh/bundle/index.d.ts",
       "default": "./dist/dsh/bundle/index.js"
     },
+    "./preset": "./dist/dsh/bundle/preset.js",
+    "./dsh/presets/agent-titration.yml": "./dsh/presets/agent-titration.yml",
     "./locale/*.json": "./locale/*.json",
     "./dsh/cordis.patch.yml": "./dsh/cordis.patch.yml",
     "./service": {
