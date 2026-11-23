@@ -242,9 +242,9 @@ XLSX 与 JSON 共用导入预览和提交路由。工作簿请求使用媒体类
 
 ## 管理端与 MCP 导入文件
 
-管理 CLI 使用 `data import --input <文件> --format json --reason <原因> --authorization-source <授权来源>`。MCP 使用 import_lab_data，参数为 input_path、format、reason、authorization_source。两者默认预览；提交使用 mode=commit（CLI 为 `--mode commit`），并提供 service_instance_id，可指定 request_id。预览或冲突返回字段路径，提交返回请求标识及实际变更数。
+管理 CLI 使用 `data import --input <文件> --format <json|xlsx> --reason <原因> --authorization-source <授权来源>`。MCP 使用 import_lab_data，参数为 input_path、format、reason、authorization_source。默认模式为预览。提交时指定 mode=commit（CLI 为 `--mode commit`）及 service_instance_id，可提供 request_id。两端返回同一份候选变更、字段路径或提交回执。XLSX 字段错误同时返回可定位的工作表、行和列。
 
-输入可以是编辑后的导出 JSON，或只由 document 和 changes 组成的对象，两者至少提供一项。授权和提交模式由调用参数指定。客户端先从已认证实例的 `GET /v1/lab-data/imports/limits` 取得 import_bytes，再按该上限读取本地文件和发送结构化请求。预览响应按普通消息上限与 import_bytes 的较大值接收。文件读取、解析和内容校验失败时给出本地错误，保留输入文件。
+客户端先从已认证实例的 `GET /v1/lab-data/imports/limits` 取得 import_bytes，再按上限读取本地文件和发送请求。JSON 输入可以是编辑后的导出文档，也可以是包含 document 或 changes 的对象。客户端校验 JSON，按调用参数补入授权与提交标识。XLSX 按[工作簿导入契约](#xlsx-导入预览与提交)发送原始字节和独立元数据头，由服务解析一次。两种格式均在发送前核对实例及运行目录，预览按普通消息上限与 import_bytes 的较大值接收。输入文件始终保留。
 
 ## 数据查询与写入接口
 
