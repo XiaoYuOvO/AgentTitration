@@ -3,6 +3,7 @@ export enum ServiceOperation {
   TaskSubmit = "task.submit",
   PlanPreview = "plan.preview",
   TaskGet = "task.get",
+  VisionResultsGet = "task.vision_results.get",
   TaskLogsGet = "task.logs.get",
   RequestGet = "request.get",
   DevicesGet = "devices.get",
@@ -46,6 +47,7 @@ import { ApiErrorSchema, JsonValueSchema, RuntimeIdentitySchema } from "./runtim
 import type { ApiError, RequestRecord } from "./runtime.js";
 import { SimulationTaskSchema } from "./simulation-task.js";
 import { SimulationDeviceSchema } from "./simulation-device.js";
+import type { VisionResultsPage } from "./vision-result.js";
 import type { TaskLogsGetInput, TaskLogsPage } from "./task-log.js";
 import type { LabImportInput, LabImportPreview } from "./lab-data-import.js";
 import type { LabChangesInput, LabChangesPreview } from "./lab-data-changes.js";
@@ -104,6 +106,7 @@ export type OperationMap = {
   [ServiceOperation.TaskSubmit]: { input: TaskSubmitInput; output: TaskAcceptedView };
   [ServiceOperation.PlanPreview]: { input: PlanPreviewInput; output: PlanPreviewView };
   [ServiceOperation.TaskGet]: { input: TaskGetInput; output: TaskView | PrunedTaskView };
+  [ServiceOperation.VisionResultsGet]: { input: TaskLogsGetInput; output: VisionResultsPage };
   [ServiceOperation.TaskLogsGet]: { input: TaskLogsGetInput; output: TaskLogsPage };
   [ServiceOperation.RequestGet]: { input: RequestGetInput; output: RequestRecord };
   [ServiceOperation.DevicesGet]: { input: Static<typeof DeviceListInputSchema>; output: DeviceListView };

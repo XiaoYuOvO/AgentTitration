@@ -161,6 +161,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         () => authorized() && labCatalog.read() === before);
       } },
       resources: () => ({ snapshot, resources: visionProjects.resources() }),
+      vision_results: id => writer.peekVisionResults(id),
       vision_projects: visionProjects,
       reconciliation: id => writer.readReconciliation(id), list_reconciliations: scope => writer.listReconciliations(scope),
       check_reconciliation: input => writer.checkReconciliation(input), record_reconciliation: writer.recordReconciliation.bind(writer),

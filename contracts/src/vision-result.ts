@@ -31,6 +31,13 @@ export const VisionResultRecordSchema = Type.Object({ ...envelope.properties, co
 export const SavedVisionResultSchema = Type.Object({ request_id: Uuid, event_id: Uuid, recorded_at: Timestamp, ...VisionResultPayloadSchema.properties }, strict);
 export type SavedVisionResult = DeepReadonly<Static<typeof SavedVisionResultSchema>>;
 
+const publicResult = Type.Object({ ...resultFields, outcome: Type.Enum(VisionResultOutcome) }, strict);
+const publicBinding = Type.Pick(VisionBindingSchema, ["task_id", "action_id", "plan_revision", "vision_project_id", "vision_project_version", "project_hash"]);
+const item = Type.Object({ ...publicBinding.properties, event_id: Uuid, recorded_at: Timestamp, progress_seq: NonNegativeInteger, result: publicResult, metering }, strict);
+export const VisionResultsPageSchema = Type.Object({ pruned: Type.Optional(Type.Literal(true)), items: Type.Array(item),
+  next_cursor: Type.Union([Type.String({ minLength: 1, maxLength: 4096 }), Type.Null()]) }, strict);
+export type VisionResultsPage = DeepReadonly<Static<typeof VisionResultsPageSchema>>;
+
 export function matchesResultScope(binding: Static<typeof scope>, report: Static<typeof scope>): boolean {
   return binding.binding_id === report.binding_id && binding.vision_session_id === report.vision_session_id && binding.plan_revision === report.plan_revision
     && binding.vision_project_id === report.vision_project_id && binding.vision_project_version === report.vision_project_version && binding.project_hash === report.project_hash;

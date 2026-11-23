@@ -14,12 +14,12 @@ const validateList = createValidator(VisionModelListInputSchema);
 const validateGet = createValidator(VisionModelGetInputSchema);
 const rejected = (code: ApiErrorCode, message: string): QueryResult<never> => ({ status: QueryStatus.Rejected, error: { code, message, details: null } });
 
-function pageBounds(pagination: LayoutQueryOptions | undefined, scope: string, input: VisionModelListInput) {
-  if (!pagination) return rejected(ApiErrorCode.InvalidConfiguration, "视觉目录分页不可用。");
+export function pageBounds(pagination: LayoutQueryOptions | undefined, scope: string, input: VisionModelListInput) {
+  if (!pagination) return rejected(ApiErrorCode.InvalidConfiguration, "分页不可用。");
   const { limit = pagination.page_default, cursor } = input;
-  if (limit > pagination.page_max) return rejected(ApiErrorCode.InvalidRequest, "视觉目录页条数超出允许范围。");
+  if (limit > pagination.page_max) return rejected(ApiErrorCode.InvalidRequest, "页条数超出允许范围。");
   const offset = cursor === undefined ? 0 : pagination.cursor.decode(scope, cursor);
-  if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "视觉目录游标无效或已失效。");
+  if (offset === null) return rejected(ApiErrorCode.InvalidRequest, "分页游标无效或已失效。");
   const end = offset + limit;
   return { status: QueryStatus.Ok, data: { offset, end, next: (length: number) => end < length ? pagination.cursor.encode(scope, end) : null } } as const;
 }

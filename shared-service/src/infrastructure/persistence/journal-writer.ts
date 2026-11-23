@@ -602,7 +602,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
-  readVisionResults(task_id: string) { return structuredClone(this.business.visionResults.read(task_id)); }
+  peekVisionResults(task_id: string) { return this.business.visionResults.read(task_id); }
   async recordVisionResult(binding: VisionBinding, request_id: string, report: VisionResultReport, current: () => boolean) {
     if (this.admissionError() || binding.service_instance_id !== this.options.service_instance_id || !matchesResultScope(binding, report)) return;
     return this.enqueue(async () => {

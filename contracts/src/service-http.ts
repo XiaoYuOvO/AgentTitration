@@ -6,6 +6,7 @@ import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, T
 import { Uuid } from "./common.js";
 import { ApiErrorSchema } from "./runtime.js";
 import { StorageDiagnosticSchema } from "./storage-fault-diagnostics.js";
+import { VisionResultsPageSchema } from "./vision-result.js";
 import { TaskLogsPageSchema } from "./task-log.js";
 import { CatalogPageSchema } from "./lab-catalog-query.js";
 import { LayoutPageSchema } from "./layout-query.js";
@@ -54,6 +55,7 @@ export const VisionProjectResponseSchema: ApiResponseSchema<typeof VisionProject
 export const VisionProjectPreviewResponseSchema: ApiResponseSchema<typeof VisionProjectPreviewSchema> = response(VisionProjectPreviewSchema);
 export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);
 export const TaskResponseSchema: ApiResponseSchema<typeof TaskQueryViewSchema> = response(TaskQueryViewSchema);
+export const VisionResultsResponseSchema: ApiResponseSchema<typeof VisionResultsPageSchema> = response(VisionResultsPageSchema);
 export const TaskLogsResponseSchema: ApiResponseSchema<typeof TaskLogsPageSchema> = response(TaskLogsPageSchema);
 export const RequestResponseSchema: ApiResponseSchema<typeof RequestRecordSchema> = response(RequestRecordSchema);
 export const ApiWriteResponseSchema: ApiWriteResponseSchema<typeof RequestRecordSchema> = Type.Object({

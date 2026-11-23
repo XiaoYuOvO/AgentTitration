@@ -1,3 +1,4 @@
+import { VisionResultsResponseSchema } from "../../../contracts/src/service-http.js";
 import { VisionResultRecordSchema } from "../../../contracts/src/vision-result.js";
 import { activeJournalRecords, logicalFileBytes } from "../fixtures/journal-records.js";
 import { spawn } from "node:child_process";
@@ -1217,6 +1218,22 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       pause: { locked: false, reason: unavailable ? PauseReason.VisionUnavailable : PauseReason.ResidueRemaining },
       progress: { dose_epoch: null, active_segment: null } });
     const used = Number(paused.budgets[0]?.used_steps);
+    if (multiple) {
+      const url = `http://127.0.0.1:${found.port}/v1/tasks/${task_id}/vision-results`;
+      const read = (bearer: string, query = "") => fetch(url + query, { headers: { Authorization: `Bearer ${bearer}` } });
+      const http = await read(token, "?limit=1"), body = await http.json();
+      expect(http.status, JSON.stringify(body)).toBe(200);
+      const first = createValidator(VisionResultsResponseSchema)(body);
+      expect(first.valid, JSON.stringify(first.valid ? first.value.data : first)).toBe(true);
+      if (!first.valid || !first.value.data?.next_cursor) throw new Error("缺少终点结果续页游标。");
+      expect(first.value.data.items).toMatchObject([{ task_id, result: { endpoint_index: 0 }, metering: { endpoint_steps: "40000" } }]);
+      const cursor = first.value.data.next_cursor;
+      const second = await cli(["task", "vision-results", "--runtime", runtime, "--task-id", task_id, "--cursor", cursor]).result;
+      expect(second.code, second.text).toBe(0);
+      expect(second.value).toMatchObject({ value: { data: { next_cursor: null, items: [{ result: { endpoint_index: 1 }, metering: { cumulative_steps: "80000" } }] } } });
+      expect((await read(credentials.value.entries.mcp.token!, "?cursor=" + encodeURIComponent(cursor))).status).toBe(400);
+      expect((await read(credentials.value.entries.vision.token!)).status).toBe(403);
+    }
     if (unavailable || multiple) expect(used).toBe(multiple ? 80000 : 40000);
     else expect(used).toBeLessThan(200000);
     if (unavailable) {

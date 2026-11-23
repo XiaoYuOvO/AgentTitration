@@ -24,7 +24,7 @@ import { pathToFileURL } from "node:url";
 import { Purpose, Uuid } from "../../contracts/src/common.js";
 import { PlanSchema } from "../../contracts/src/plan.js";
 import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
-  ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
+  ApiWriteResponseSchema, TaskLogsResponseSchema, VisionResultsResponseSchema } from "../../contracts/src/service-http.js";
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { LabFileFormat, LabExportInputSchema, type LabExportInput } from "../../contracts/src/lab-data-export.js";
@@ -101,6 +101,7 @@ export enum CliCommandKind {
   TaskSubmit = "task submit",
   TaskStatus = "task status",
   TaskLogs = "task logs",
+  TaskVisionResults = "task vision-results",
   TaskPause = "task pause",
   TaskResume = "task resume",
   TaskReviseBudget = "task revise-budget",
@@ -138,6 +139,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
   [CliCommandKind.TaskStatus]: ["task-id"],
+  [CliCommandKind.TaskVisionResults]: ["task-id", "limit", "cursor"],
   [CliCommandKind.TaskLogs]: ["task-id", "limit", "cursor"],
   [CliCommandKind.TaskPause]: controlOptions,
   [CliCommandKind.TaskResume]: [...controlOptions, ...resumeOptions, "residue-disposition"],
@@ -612,7 +614,8 @@ class TaskStatusCommand extends ConnectedCliCommand<string | undefined> {
   }
 }
 type TaskLogsInput = Static<typeof TaskLogsGetInputSchema>;
-class TaskLogsCommand extends ConnectedCliCommand<TaskLogsInput> {
+class TaskPageCommand extends ConnectedCliCommand<TaskLogsInput> {
+  constructor(private readonly path: string, private readonly schema: typeof TaskLogsResponseSchema | typeof VisionResultsResponseSchema) { super(); }
   protected override parseInput(options: ReadonlyMap<string, string>): TaskLogsInput {
     const limit = options.get("limit");
     if (limit !== undefined && !/^[1-9]\d*$/u.test(limit)) fail(CliErrorCode.InvalidArguments);
@@ -623,8 +626,8 @@ class TaskLogsCommand extends ConnectedCliCommand<TaskLogsInput> {
     const query = new URLSearchParams();
     if (input.limit !== undefined) query.set("limit", String(input.limit));
     if (input.cursor !== undefined) query.set("cursor", input.cursor);
-    return client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id.toLowerCase()}/logs${query.size ? `?${query}` : ""}`,
-      response_schema: TaskLogsResponseSchema, timeout_ms });
+    return client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id.toLowerCase()}/${this.path}${query.size ? `?${query}` : ""}`,
+      response_schema: this.schema, timeout_ms });
   }
 }
 type ParsedControlInput = TaskControlInput | ManagementResumeInput | TitrationBudgetManagementInput;
@@ -731,7 +734,8 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
-  [CliCommandKind.TaskLogs]: new TaskLogsCommand(),
+  [CliCommandKind.TaskLogs]: new TaskPageCommand("logs", TaskLogsResponseSchema),
+  [CliCommandKind.TaskVisionResults]: new TaskPageCommand("vision-results", VisionResultsResponseSchema),
   [CliCommandKind.TaskPause]: new WaitControlCommand(TaskCommitOperation.Pause),
   [CliCommandKind.TaskResume]: new ResumeCommand(),
   [CliCommandKind.TaskReviseBudget]: new BudgetRevisionCommand(),

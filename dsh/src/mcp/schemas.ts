@@ -61,7 +61,7 @@ export enum McpReturnReason {
   Blocked = "blocked", WaitTimeout = "wait_timeout", ConnectionLost = "connection_lost",
 }
 export { DshClientCode as McpAdapterCode, DshClientError as McpAdapterError } from "../service-client-error.js";
-export enum McpDetail { Status = "status", Logs = "logs" }
+export enum McpDetail { Status = "status", Logs = "logs", VisionResults = "vision_results" }
 export enum McpDiagnosticSection { Config = "config", Service = "service", Devices = "devices", Records = "records", Metrics = "metrics" }
 function describedUuid(description: string): typeof Uuid { return { ...Uuid, description }; }
 const requestPurpose: typeof Purpose = { ...Purpose, default: ClientPurpose.Mcp };
@@ -80,7 +80,8 @@ export const StatusDetailSchema = Type.Object({ task_id: Uuid,
   detail: Type.Optional(Type.Literal(McpDetail.Status, { default: McpDetail.Status })),
 }, { additionalProperties: false });
 export const LogsDetailSchema = Type.Object({ ...TaskLogsGetInputSchema.properties, detail: Type.Literal(McpDetail.Logs) }, { additionalProperties: false });
-export const ExecutionStatusSchema = Object.assign(Type.Union([StatusDetailSchema, LogsDetailSchema], {
+export const VisionResultsDetailSchema = Type.Object({ ...TaskLogsGetInputSchema.properties, detail: Type.Literal(McpDetail.VisionResults) }, { additionalProperties: false });
+export const ExecutionStatusSchema = Object.assign(Type.Union([StatusDetailSchema, LogsDetailSchema, VisionResultsDetailSchema], {
   additionalProperties: false, properties: { ...StatusDetailSchema.properties, ...LogsDetailSchema.properties,
     detail: Type.Optional(Type.Enum(McpDetail, { default: McpDetail.Status })) },
 }), { type: StatusDetailSchema.type });

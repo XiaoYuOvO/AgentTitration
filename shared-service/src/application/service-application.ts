@@ -66,6 +66,8 @@ import { ServiceLabChanges } from "./service-lab-changes.js";
 import { LabImportPreviewQuery } from "./service-lab-import.js";
 import { LabChangesPreviewQuery } from "./service-lab-changes-preview.js";
 import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions } from "./service-layout-query.js";
+import type { SavedVisionResult } from "../../../contracts/src/vision-result.js";
+import { VisionResultsQuery } from "./service-vision-results-query.js";
 import { VisionProjectsListQuery, VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
 import { ReconciliationGetQuery, ReconciliationListQuery } from "./service-reconciliation-query.js";
 import { ServiceReconciliationSubmission } from "./service-reconciliation-submit.js";
@@ -121,6 +123,7 @@ export type ServiceApplicationOptions = Readonly<{
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
+  vision_results?: (task_id: string) => readonly SavedVisionResult[];
   simulation_device_id?: string;
   vision_projects?: VisionProjectWritePort;
   reconciliation?: (reconciliation_id?: string) => ReconciliationCase | null;
@@ -357,6 +360,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task, principal) => this.view(task, principal)),
+      [ServiceOperation.VisionResultsGet]: new VisionResultsQuery(this.options),
       [ServiceOperation.TaskLogsGet]: new TaskLogsQuery(this.options),
       [ServiceOperation.RequestGet]: new RequestGetQuery(this.options),
       [ServiceOperation.DevicesGet]: new DeviceListQuery(this.options, () => this.activeTaskId),

@@ -6,11 +6,11 @@ import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { LabDataApplication } from "../lab-data/application.js";
 import { clientError, connectMcp, confirmedPost as postConfirmed, type Connect } from "../service-client.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema, VisionResultsResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
-  McpReturnReason, McpToolName, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
+  McpReturnReason, McpToolName, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema, VisionResultsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { TaskControlOperation } from "../../../contracts/src/task-control.js";
 import { NewVisionProjectVersionSchema, CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
@@ -87,27 +87,28 @@ class StatusDetailHandler {
     return response(await waitForTask(await this.connect(), input.task_id.toLowerCase(), input.wait_timeout_ms ?? 0, signal));
   }
 }
-class LogsDetailHandler {
-  constructor(private readonly connect: Connect) {}
-  async execute(input: Static<typeof LogsDetailSchema>): Promise<CallToolResult> {
+class TaskPageDetailHandler {
+  constructor(private readonly connect: Connect, private readonly path: string, private readonly schema: typeof TaskLogsResponseSchema | typeof VisionResultsResponseSchema) {}
+  async execute(input: Static<typeof LogsDetailSchema | typeof VisionResultsDetailSchema>): Promise<CallToolResult> {
     const { client } = await this.connect(), query = new URLSearchParams();
     if (input.limit !== undefined) query.set("limit", String(input.limit));
     if (input.cursor !== undefined) query.set("cursor", input.cursor);
-    return response({ ...await client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id.toLowerCase()}/logs${query.size ? `?${query}` : ""}`,
-      response_schema: TaskLogsResponseSchema, timeout_ms: 10000 }), task_id: input.task_id.toLowerCase() });
+    return response({ ...await client.request({ method: HttpMethod.Get, path: `/tasks/${input.task_id.toLowerCase()}/${this.path}${query.size ? `?${query}` : ""}`,
+      response_schema: this.schema, timeout_ms: 10000 }), task_id: input.task_id.toLowerCase() });
   }
 }
 class ExecutionStatusTool extends ToolHandler<typeof ExecutionStatusSchema> {
   readonly name = McpToolName.GetExecutionStatus;
-  readonly description = "查询或等待指定任务状态，或以logs详情分页读取已刷盘任务记录。";
+  readonly description = "查询或等待指定任务状态，分页读取任务日志或视觉终点结果。";
   private readonly details;
   constructor(connect: Connect) {
     super(ExecutionStatusSchema, connect);
-    this.details = Object.freeze({ [McpDetail.Status]: new StatusDetailHandler(connect), [McpDetail.Logs]: new LogsDetailHandler(connect) });
+    this.details = Object.freeze({ [McpDetail.Status]: new StatusDetailHandler(connect), [McpDetail.Logs]: new TaskPageDetailHandler(connect, "logs", TaskLogsResponseSchema),
+      [McpDetail.VisionResults]: new TaskPageDetailHandler(connect, "vision-results", VisionResultsResponseSchema) });
   }
   override execute(input: Static<typeof ExecutionStatusSchema>, signal: AbortSignal): Promise<CallToolResult> {
-    return input.detail === McpDetail.Logs ? this.details[input.detail].execute(input)
-      : this.details[input.detail ?? McpDetail.Status].execute(input, signal);
+    if (input.detail === McpDetail.Logs || input.detail === McpDetail.VisionResults) return this.details[input.detail].execute(input);
+    return this.details[McpDetail.Status].execute(input, signal);
   }
 }
 class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {

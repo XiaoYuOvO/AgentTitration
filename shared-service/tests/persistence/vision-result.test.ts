@@ -27,6 +27,6 @@ it("拒绝过期进度和无效模型标签，保留错误观察并按同一请�
   expect(await record({ ...report, result: { ...report.result, target_flow_ml_min: 1 } })).toBeUndefined();
   const final = await env.writer.recordVisionResult(binding, randomUUID(), { ...report, result: { ...report.result, outcome: VisionResultOutcome.Completed, error_message: null } }, () => true);
   expect(final?.event_id).toBeDefined();
-  expect(env.writer.readVisionResults(task.entity_id).map(row => row.result.outcome)).toEqual([VisionResultOutcome.Error, VisionResultOutcome.Completed]);
+  expect(env.writer.peekVisionResults(task.entity_id).map(row => row.result.outcome)).toEqual([VisionResultOutcome.Error, VisionResultOutcome.Completed]);
   expect(env.current().task).toEqual(task);
 }, 60000);
