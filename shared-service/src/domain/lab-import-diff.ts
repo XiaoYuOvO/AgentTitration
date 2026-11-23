@@ -44,14 +44,14 @@ export class LabImportDiff {
       this.fields.paths.push(path);
     }
   }
-  document(base: LabExportDocument, edited: LabExportDocument, live: Required<Data>, limit: number): void {
+  document(base: LabExportDocument, edited: LabExportDocument, live: Data, limit: number): void {
     checkMeta(base, edited);
     if (fileCount(edited.data) > limit) invalidField("/document/data", "导入记录数超过配置上限。");
     for (const section of catalogSections) {
       const rows = edited.data[section];
-      if (rows) this.rows(section, base.data[section]!, rows, live[section]);
+      if (rows) this.rows(section, base.data[section]!, rows, live[section]!);
     }
-    if (edited.data.layout) this.layout(base.data.layout!, edited.data.layout, live.layout);
+    if (edited.data.layout) this.layout(base.data.layout!, edited.data.layout, live.layout!);
   }
   private rows(section: CatalogSection, base: readonly JsonObject[], edited: readonly JsonObject[], live: readonly JsonObject[]): void {
     const key = ids[section], original = new Map(base.map(row => [rowKey(row, key), row])), current = new Map(live.map(row => [rowKey(row, key), row]));

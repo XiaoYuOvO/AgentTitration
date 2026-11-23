@@ -5,7 +5,6 @@ import { QueryStatus, ServiceCapability, ServiceOperation, type QueryResult } fr
 import { createValidator } from "../../../contracts/src/validation.js";
 import { LabImportDiff } from "../domain/lab-import-diff.js";
 import { LabImportIssue } from "../domain/lab-import-fields.js";
-import type { PublishedLabRecords } from "./service-catalog-query.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
 import { evaluateLabChanges } from "./service-lab-changes-preview.js";
 import { ServiceQuery } from "./service-query.js";
@@ -31,13 +30,12 @@ function locate(error: ApiError, origins: string[]): ApiError {
   }
   return error;
 }
-function mergeInput(input: LabImportInput, base: LabExportDocument | undefined, view: PublishedLabRecords, limit: number): QueryResult<LabImportDiff> {
+function mergeInput(input: LabImportInput, base: LabExportDocument | undefined, live: LabExportDocument["data"] | undefined, limit: number): QueryResult<LabImportDiff> {
   const diff = new LabImportDiff(), explicit = input.changes ?? [];
   try {
     if ("document" in input) {
       if (!base) return unavailable();
-      diff.document(base, input.document, { drugs: view.drugs.rows, batches: view.batches.rows,
-        sources: view.sources.rows, inventory: view.inventory.rows, layout: view.layout.record }, limit - explicit.length);
+      diff.document(base, input.document, live ?? base.data, limit - explicit.length);
     }
     diff.explicit(explicit, base?.scope);
     return { status: QueryStatus.Ok, data: diff };
@@ -49,7 +47,8 @@ function mergeInput(input: LabImportInput, base: LabExportDocument | undefined, 
 function evaluate(options: ServiceApplicationOptions, input: LabImportInput, base?: LabExportDocument): QueryResult<LabImportPreview> {
   const view = options.catalog?.(), limit = options.lab_change_limit;
   if (!view || limit === undefined) return unavailable();
-  const merged = mergeInput(input, base, view, limit);
+  const merged = mergeInput(input, base, { drugs: view.drugs.rows, batches: view.batches.rows,
+    sources: view.sources.rows, inventory: view.inventory.rows, layout: view.layout.record }, limit);
   if (merged.status === QueryStatus.Rejected) return merged;
   const diff = merged.data;
   const result = evaluateLabChanges(options, { changes: diff.changes, reason: input.reason, authorization_source: input.authorization_source }, view);
@@ -57,15 +56,25 @@ function evaluate(options: ServiceApplicationOptions, input: LabImportInput, bas
   return { status: QueryStatus.Rejected, error: locate(result.error, diff.origins) };
 }
 
+export async function prepareLabImport(options: ServiceApplicationOptions, principal: Principal, input: LabImportInput) {
+  const denied = options.validateCurrentIdentity(principal) ?? options.authorize(principal, ServiceCapability.DataEdit);
+  if (denied) return { status: QueryStatus.Rejected, error: denied } as const;
+  const checked = validateInput(input);
+  if (!checked.valid) return { status: QueryStatus.Rejected, error: { code: ApiErrorCode.ValidationFailed, message: "导入内容无效。", details: checked.issues } } as const;
+  const base = await readBase(options, "document" in input ? input.document : undefined);
+  const changed = options.validateCurrentIdentity(principal) ?? options.authorize(principal, ServiceCapability.DataEdit);
+  if (changed) return { status: QueryStatus.Rejected, error: changed } as const;
+  if (base.status === QueryStatus.Rejected) return base;
+  return { status: QueryStatus.Ok, data: {
+    export_id: base.data?.export_id.toLowerCase() ?? null,
+    preview: () => evaluate(options, input, base.data),
+    original: () => mergeInput(input, base.data, undefined, options.lab_change_limit ?? 0),
+  } } as const;
+}
+
 export class LabImportPreviewQuery extends ServiceQuery<ServiceOperation.LabImportPreview> {
   override async execute(principal: Principal, input: LabImportInput): Promise<QueryResult<LabImportPreview>> {
-    const denied = this.options.authorize(principal, ServiceCapability.DataEdit);
-    if (denied) return { status: QueryStatus.Rejected, error: denied };
-    const checked = validateInput(input);
-    if (!checked.valid) return { status: QueryStatus.Rejected, error: { code: ApiErrorCode.ValidationFailed, message: "导入内容无效。", details: checked.issues } };
-    const base = await readBase(this.options, "document" in input ? input.document : undefined);
-    const changed = this.options.validateCurrentIdentity(principal) ?? this.options.authorize(principal, ServiceCapability.DataEdit);
-    if (changed) return { status: QueryStatus.Rejected, error: changed };
-    return base.status === QueryStatus.Rejected ? base : evaluate(this.options, checked.value, base.data);
+    const result = await prepareLabImport(this.options, principal, input);
+    return result.status === QueryStatus.Rejected ? result : result.data.preview();
   }
 }

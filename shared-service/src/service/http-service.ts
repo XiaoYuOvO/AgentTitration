@@ -9,7 +9,7 @@ import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
-import type { LabImportInput } from "../../../contracts/src/lab-data-import.js";
+import { LabImportHttpSchema, type LabImportInput, type LabImportHttp } from "../../../contracts/src/lab-data-import.js";
 import { LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { LabChangesHttpSchema, type LabChangesHttp } from "../../../contracts/src/lab-data-commit.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
@@ -52,13 +52,14 @@ const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as 
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
 const labExportsPath = "/v1/lab-data/exports";
+const labImportsPath = "/v1/lab-data/imports";
 const labChangesPath = "/v1/lab-data/changes";
 const projectCreatePath = "/v1/vision/projects";
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
 import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
 
 const shutdownPath = `/v1${ServiceShutdownPath}`;
-const writePaths = new Set([labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const writePaths = new Set([labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
@@ -203,7 +204,16 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     return reply.type("application/json").header("content-disposition", `attachment; filename="${request.params.export_id.toLowerCase()}.json"`)
       .send(Buffer.from(result.data));
   });
-  app.post<{ Body: LabImportInput }>("/v1/lab-data/imports/preview", { onRequest: guard(Capability.DataEdit), bodyLimit: options.import_bytes ?? 1024 * 1024 },
+  app.post<{ Body: LabImportHttp }>(labImportsPath, { onRequest: guard(Capability.DataEdit), bodyLimit: options.import_bytes ?? 1024 * 1024,
+    schema: { body: LabImportHttpSchema } }, async (request, reply) => {
+    const { service_instance_id, request_id, ...input } = request.body;
+    const result = await options.application.commitLabImport?.({ service_instance_id, request_id, principal: principal(request) }, input);
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "现场数据导入不可用。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+  });
+  app.post<{ Body: LabImportInput }>(labImportsPath + "/preview", { onRequest: guard(Capability.DataEdit), bodyLimit: options.import_bytes ?? 1024 * 1024 },
     async (request, reply) => query(request, reply, LabImportPreviewResponseSchema,
       await options.application.query(ServiceOperation.LabImportPreview, principal(request), request.body)));
   app.post<{ Body: LabChangesHttp }>(labChangesPath, { onRequest: guard(Capability.DataEdit), schema: { body: LabChangesHttpSchema } },

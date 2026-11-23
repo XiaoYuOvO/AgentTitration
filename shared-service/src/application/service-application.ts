@@ -56,6 +56,7 @@ import { ActionRegistry } from "./actions/index.js";
 import { ServiceCatalogQuery, type PublishedLabRecords } from "./service-catalog-query.js";
 import type { WriteResult } from "../../../contracts/src/journal.js";
 import type { LabCommitDraft } from "../../../contracts/src/lab-data-commit.js";
+import type { LabImportInput } from "../../../contracts/src/lab-data-import.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
 import { ServiceLabExport, type LabExportStore } from "./service-lab-export.js";
 import type { LabExportInput } from "../../../contracts/src/lab-data-export.js";
@@ -417,6 +418,7 @@ export class ServiceApplication implements ServiceApplicationPort {
 
   createLabExport(context: RequestContext, input: LabExportInput) { return this.labExport.create(context, input); }
   readLabExport(principal: Principal, id: string) { return this.labExport.read(principal, id); }
+  commitLabImport(context: RequestContext, input: LabImportInput) { return this.labChanges.import(context, input); }
   commitLabChanges(context: RequestContext, input: LabChangesInput) { return this.labChanges.commit(context, input); }
   createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {
     return this.visionProjectCreation.execute(context, input);

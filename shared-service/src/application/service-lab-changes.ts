@@ -1,10 +1,12 @@
 import { ClientPurpose } from "../../../contracts/src/common.js";
+import type { LabImportInput, LabImportReceipt } from "../../../contracts/src/lab-data-import.js";
+import { prepareLabImport } from "./service-lab-import.js";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { LabDataWriteOperation } from "../../../contracts/src/lab-data-commit.js";
 import { LabChangesInputSchema, type LabChangesInput, type LabChangesPreview } from "../../../contracts/src/lab-data-changes.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { ApiErrorCode, RequestStatus, type ApiError, type RequestContext } from "../../../contracts/src/runtime.js";
-import { QueryStatus, ServiceCapability } from "../../../contracts/src/service-requests.js";
+import { ApiErrorCode, RequestStatus, type ApiError, type JsonValue, type RequestContext } from "../../../contracts/src/runtime.js";
+import { QueryStatus, ServiceCapability, type QueryResult } from "../../../contracts/src/service-requests.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
@@ -30,20 +32,42 @@ export class ServiceLabChanges {
   constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator) {}
 
   async commit(context: RequestContext, raw: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>> {
-    const purpose = context.principal.purpose;
-    if (purpose !== ClientPurpose.Management && purpose !== ClientPurpose.Mcp) {
-      return reject({ code: ApiErrorCode.PermissionDenied, message: "该用途不能编辑现场目录。", details: null });
-    }
     const checked = validate(structuredClone(raw));
     if (!checked.valid) return reject({ code: ApiErrorCode.ValidationFailed, message: "编辑内容无效。", details: checked.issues });
     const input = checked.value;
     input.changes.forEach(normalizeIdentity);
+    return this.commitGroup(context, LabDataWriteOperation.Commit, input, input, () => evaluateLabChanges(this.options, input), data => data);
+  }
+
+  async import(context: RequestContext, raw: LabImportInput): Promise<AdmissionResult<LabImportReceipt>> {
+    const input = structuredClone(raw);
+    const prepared = await prepareLabImport(this.options, context.principal, input);
+    if (prepared.status === QueryStatus.Rejected) return reject(prepared.error);
+    const original = prepared.data.original();
+    if (original.status === QueryStatus.Rejected) return reject(original.error);
+    const { export_id, preview } = prepared.data, { reason, authorization_source } = input;
+    const changes = original.data.changes;
+    changes.forEach(normalizeIdentity);
+    const file = changes.slice(0, changes.length - (input.changes?.length ?? 0));
+    const key = (change: typeof file[number]) => change.section + "/" + ("id" in change ? change.id : change.source_id);
+    file.sort((a, b) => key(a).localeCompare(key(b), "en"));
+    const audit = { reason, authorization_source, import_export_id: export_id };
+    return this.commitGroup(context, LabDataWriteOperation.Import, { ...audit, file, changes: input.changes ?? [] }, audit,
+      preview, (_data, changed_count) => ({ export_id, changed_count }));
+  }
+
+  private commitGroup<T extends JsonValue>(context: RequestContext, operation: LabDataWriteOperation, canonical_content: JsonValue,
+    audit: Pick<LabChangesInput, "reason" | "authorization_source"> & { import_export_id?: string | null },
+    prepare: () => QueryResult<LabChangesPreview>, receipt: (data: LabChangesPreview, count: number) => T): Promise<AdmissionResult<T>> {
+    const purpose = context.principal.purpose;
+    if (purpose !== ClientPurpose.Management && purpose !== ClientPurpose.Mcp) {
+      return Promise.resolve(reject({ code: ApiErrorCode.PermissionDenied, message: "该用途不能编辑现场目录。", details: null }));
+    }
     const store = this.options.lab_writer;
-    if (!store) return reject(unavailable());
-    const ready = () => this.options.authorize(context.principal, ServiceCapability.DataEdit) ?? (store.writable() ? null : unavailable());
+    if (!store) return Promise.resolve(reject(unavailable()));
+    const ready = () => this.options.validateCurrentIdentity(context.principal) ?? this.options.authorize(context.principal, ServiceCapability.DataEdit) ?? (store.writable() ? null : unavailable());
     return this.serial.run(() => {
-      const prepare = () => evaluateLabChanges(this.options, input);
-      return this.options.admission.admit<LabChangesPreview>({ context, operation: LabDataWriteOperation.Commit, canonical_content: input,
+      return this.options.admission.admit<T>({ context, operation, canonical_content,
         control_priority: false }, {
         validateCurrentIdentity: this.options.validateCurrentIdentity,
         check: () => {
@@ -59,12 +83,12 @@ export class ServiceLabChanges {
           if (result.status === QueryStatus.Rejected) return { status: RequestStatus.Failed, task_id: null, result: null, error: result.error };
           const changes = result.data.changes.filter(change => change.record.version !== change.expected_version);
           if (changes.length) {
-            const outcome = await store.commit({ changes, reason: input.reason, authorization_source: input.authorization_source },
+            const outcome = await store.commit({ ...audit, changes },
               { purpose, request_id: context.request_id.toLowerCase() }, () => ready() === null);
             if (outcome.status !== WriteStatus.Durable) return { status: outcome.status === WriteStatus.StorageFault ? RequestStatus.Unknown : RequestStatus.Failed,
               task_id: null, result: null, error: unavailable() };
           }
-          return { status: RequestStatus.Succeeded, task_id: null, result: result.data, error: null };
+          return { status: RequestStatus.Succeeded, task_id: null, result: receipt(result.data, changes.length), error: null };
         },
       });
     });

@@ -3,6 +3,7 @@ import type { OperationInput, OperationOutput, QueryOperation, QueryResult, Subm
 import type { AdmissionResult } from "./admission.js";
 import type { ReconciliationSubmitted, ReconciliationSubmitInput } from "../../../contracts/src/reconciliation-submit.js";
 import type { LabExportInput, LabExportReceipt } from "../../../contracts/src/lab-data-export.js";
+import type { LabImportInput, LabImportReceipt } from "../../../contracts/src/lab-data-import.js";
 import type { LabChangesInput, LabChangesPreview } from "../../../contracts/src/lab-data-changes.js";
 import type { VisionProjectCreateInput, VisionProjectCreated } from "../../../contracts/src/vision-project-create.js";
 import type { DropwiseResumeInput, TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
@@ -15,6 +16,7 @@ export interface ServiceApplicationPort {
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;
   createLabExport?(context: RequestContext, input: LabExportInput): Promise<AdmissionResult<LabExportReceipt>>;
   readLabExport?(principal: Principal, id: string): Promise<QueryResult<Uint8Array>>;
+  commitLabImport?(context: RequestContext, input: LabImportInput): Promise<AdmissionResult<LabImportReceipt>>;
   commitLabChanges?(context: RequestContext, input: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>>;
   createVisionProject?(context: RequestContext, input: VisionProjectCreateInput): Promise<AdmissionResult<VisionProjectCreated>>;
   reviseTitrationBudget?(context: RequestContext, input: TitrationBudgetManagementInput): Promise<AdmissionResult<TaskControlView>>;

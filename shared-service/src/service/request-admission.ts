@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { RequestStatus } from "../../../contracts/src/runtime.js";
 import { AdmissionStatus } from "../ports/admission.js";
@@ -70,7 +71,7 @@ export class RequestAdmission implements RequestAdmissionPort {
     const operation = input.operation;
     let canonical: string;
     try {
-      canonical = canonicalJson({ operation, content: input.canonical_content });
+      canonical = createHash("sha256").update(canonicalJson({ operation, content: input.canonical_content })).digest("hex");
     } catch {
       return rejected(error(ApiErrorCode.InvalidRequest, "规范业务内容无效。"));
     }

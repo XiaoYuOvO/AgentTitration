@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Static, TObject } from "@sinclair/typebox";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ApiErrorCode } from "../../contracts/src/runtime.js";
 import { ActionType } from "../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../contracts/src/sources.js";
 import { ServiceConfigSchema } from "../../contracts/src/service-config.js";
@@ -176,6 +177,24 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(await preview({ changes: [{ ...drug, id: randomUUID() }] })).toMatchObject({ status: 200 });
     const liveDrug = envelope((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: drug.id })).body, CatalogResponseSchema);
     expect(liveDrug.data?.items).toMatchObject([{ version: 2, description: null }]);
+    const commit = async (request_id: string, fields: object) => {
+      const response = await fetch(url.replace("/imports/preview", "/imports"), { method: "POST", headers,
+        body: JSON.stringify({ format: "json", ...common, service_instance_id: first.found.service_instance_id, request_id, ...fields }) });
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await commit(randomUUID(), { document })).toMatchObject({ status: 409, body: { request_registered: false,
+      error: { details: { path: "/document/data/drugs/0/name" } } } });
+    expect(await commit(randomUUID(), { document: original })).toMatchObject({ status: 202, body: { data: { result: { changed_count: 0 } } } });
+    expect(await edit([{ ...drug, expected_version: 2, value: { ...drug.value, name: "预览后修改" } }])).toBe("succeeded");
+    document.data.drugs[0].name = original.data.drugs[0].name;
+    const request_id = randomUUID(), submitted = await commit(request_id, { document });
+    expect(submitted).toMatchObject({ status: 202, body: { data: { status: "succeeded", result: { export_id: original.export_id, changed_count: 2 } } } });
+    document.data.inventory = [];
+    expect(await commit(request_id, { document })).toEqual(submitted);
+    expect(await commit(request_id, { document, reason: "不同授权事项" })).toMatchObject({ status: 409, body: { error: { code: ApiErrorCode.RequestConflict } } });
+    expect(await commit(randomUUID(), { changes: [{ ...drug, id: randomUUID() }] })).toMatchObject({ status: 202, body: { data: { result: { export_id: null, changed_count: 1 } } } });
+    const saved = envelope((await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: drug.id })).body, CatalogResponseSchema);
+    expect(saved.data?.items).toMatchObject([{ version: 4, name: "预览后修改", description: "文件说明" }]);
     await env.stop(first);
   }, 60000);
   it("现场数据导出支持超过普通消息上限的文件并执行配置的记录上限", async () => {
@@ -235,7 +254,18 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(collision.code).toBe(1);
     expect(JSON.parse(collision.text)).toMatchObject({ file_error: "OUTPUT_CONFLICT", value: { data: { result: completed.value.data.result } } });
     expect(await readFile(cliPath, "utf8")).toBe("保留已有编辑");
+    for (const row of document.data.drugs) row.name = "批量更新";
+    const committed = await fetch(url.replace("/exports", "/imports"), { method: "POST", headers,
+      body: JSON.stringify({ format: "json", document, reason: "批量导入", authorization_source: "测试",
+        service_instance_id: run.found.service_instance_id, request_id: randomUUID() }) });
+    expect(committed.status).toBe(202);
+    expect(await committed.json()).toMatchObject({ data: { status: "succeeded", result: { changed_count: 260 } } });
     await env.stop(run);
+    const restart = await env.start(undefined, { delayed_motion: false }), after = await env.connect();
+    await ready(after);
+    const saved = envelope((await callMcp(after, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: document.data.drugs[259].drug_id })).body, CatalogResponseSchema);
+    expect(saved.data?.items).toMatchObject([{ name: "批量更新", version: 2 }]);
+    await env.stop(restart);
   }, 60000);
   it("按范围导出现场 JSON，核对持久化登记、权限及重启后的原件摘要", async () => {
     const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
