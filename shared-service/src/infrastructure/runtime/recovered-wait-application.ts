@@ -36,6 +36,7 @@ import { RuntimeLabExports } from "./runtime-lab-exports.js";
 import { RuntimeConfigReload } from "./runtime-config-reload.js";
 import { RuntimeCredentialUpdates } from "./runtime-credential-updates.js";
 import { RuntimeLabCatalog } from "./runtime-lab-catalog.js";
+import { prepareVisionArtifactDirectory } from "./runtime-vision-artifacts.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
@@ -118,7 +119,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
       heartbeat_timeout_ms: config.timeouts.vision_heartbeat_timeout_ms,
     }) : undefined;
-    const visionPort = this.vision ? new SocketVisionPort(this.vision, new ExternalVisionProcess(config.vision, context.runtime_identity.canonical_path), writer.recordVisionResult.bind(writer)) : undefined;
+    const visionPort = this.vision ? new SocketVisionPort(this.vision, binding => prepareVisionArtifactDirectory(context.files, binding),
+      new ExternalVisionProcess(config.vision, context.runtime_identity.canonical_path), writer.recordVisionResult.bind(writer)) : undefined;
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
       store: { ...input.store, status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),

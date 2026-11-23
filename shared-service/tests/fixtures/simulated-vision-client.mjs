@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -33,7 +34,9 @@ function request(operation, binding, fields) {
 }
 let reported = 0, resultFrame, resultWindow, firstReceipt;
 const events = Object.freeze({
-  context({ binding, project }) {
+  context({ binding, project, artifact_directory }) {
+    const expected = `artifacts/tasks/${binding.task_id.toLowerCase()}/${binding.action_id.toLowerCase()}`;
+    if (artifact_directory !== expected || !statSync(join(runtime, expected)).isDirectory()) throw new Error("Missing assigned artifact directory.");
     const { vision_project_id, vision_project_version, project_hash } = binding;
     if (project.content_hash !== project_hash) throw new Error("Fixed project hash mismatch.");
     if (scenario === "multiple-endpoints") {

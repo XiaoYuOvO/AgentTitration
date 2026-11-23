@@ -158,7 +158,8 @@ type Occupant = {
 export class SocketVisionPort implements VisionPort, TitrationRunVision {
   private occupant: Occupant | null = null;
 
-  constructor(private readonly socket: VisionSocket, private readonly process?: ExternalVisionProcess, private readonly recordResult?: RecordResult) {}
+  constructor(private readonly socket: VisionSocket, private readonly prepareDirectory: (binding: VisionBinding) => Promise<string>,
+    private readonly process?: ExternalVisionProcess, private readonly recordResult?: RecordResult) {}
 
   connections(): readonly VisionConnection[] {
     const connection_id = this.socket.peer()?.stream_id;
@@ -192,7 +193,10 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
     const control = new AbortController();
     this.occupant = { binding, control, connection_loss: peer.connection_loss, closedOperations: new Set(), active: null };
     try {
-      const ready = await peer.exchange(VisionSocketEvent.Context, delivery, request => matchReady(binding, request), AbortSignal.any([signal, control.signal]));
+      const active = AbortSignal.any([signal, control.signal, peer.connection_loss]);
+      const artifact_directory = await this.prepareDirectory(binding);
+      active.throwIfAborted();
+      const ready = await peer.exchange(VisionSocketEvent.Context, { ...delivery, artifact_directory }, request => matchReady(binding, request), active);
       if (this.recordResult) this.watchResults(peer, binding, control.signal, this.recordResult);
       return ready;
     } catch (cause) {

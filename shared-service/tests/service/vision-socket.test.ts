@@ -124,14 +124,14 @@ describe("模拟视觉 WebSocket", () => {
     const context = TitrationVisionContext.create(await createTitrationVisionInput());
     const env = await serverFor(5000);
     try {
-      const port = new SocketVisionPort(env.vision), signal = AbortSignal.timeout(4000);
+      const port = new SocketVisionPort(env.vision, async () => "prepared-directory"), signal = AbortSignal.timeout(4000);
       const connected = port.waitForConnection(signal, true);
       const { socket, snapshot } = await env.connect();
       expect(await connected).toBe(snapshot.stream_id);
       const binding = context.binding(env.service_instance_id, randomUUID(), snapshot.stream_id);
       const delivery = context.delivery(binding);
       const sent = message(socket), ready = port.deliver(delivery, signal);
-      expect(await sent).toEqual({ ...snapshot, type: "event", event_seq: 1, data: { event: "context", payload: delivery } });
+      expect(await sent).toEqual({ ...snapshot, type: "event", event_seq: 1, data: { event: "context", payload: { ...delivery, artifact_directory: "prepared-directory" } } });
       expect(port.connections()).toEqual([{ connection_id: binding.connection_id, state: VisionConnectionState.Occupied, binding_id: binding.binding_id }]);
       const { vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash } = binding;
       const payload = { vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true };
@@ -167,7 +167,7 @@ describe("模拟视觉 WebSocket", () => {
       const executable = process.execPath;
       const program = "require('node:fs').appendFileSync('started', process.env.AGENT_TITRATION_RUNTIME_DIRECTORY); "
         + "new WebSocket(process.argv[1], {headers:{Authorization: 'Bearer ' + 'v'.repeat(43)}});";
-      const port = new SocketVisionPort(env.vision, new ExternalVisionProcess({
+      const port = new SocketVisionPort(env.vision, async () => "prepared-directory", new ExternalVisionProcess({
         executable, working_directory: "vision", model_directory: null, args: ["-e", program, `ws://${listener.address}:${listener.port}${path}`],
       }, directory));
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
@@ -194,7 +194,7 @@ describe("模拟视觉 WebSocket", () => {
     try {
       const program = "const fs = require('node:fs'); fs.appendFileSync(process.argv[1], 'start'); "
         + "setTimeout(() => fs.appendFileSync(process.argv[1], 'exit'), 1500)";
-      const port = new SocketVisionPort(env.vision, new ExternalVisionProcess({
+      const port = new SocketVisionPort(env.vision, async () => "prepared-directory", new ExternalVisionProcess({
         executable: process.execPath, working_directory: null, model_directory: null, args: ["-e", program, started],
       }, directory));
       await expect(port.waitForConnection(AbortSignal.timeout(80), true)).rejects.toHaveProperty("name", "TimeoutError");
