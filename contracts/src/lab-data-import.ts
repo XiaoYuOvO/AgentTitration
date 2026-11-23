@@ -1,5 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { NonNegativeInteger, Uuid } from "./common.js";
+import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 import { LabChangeResultSchema, LabChangesInputSchema } from "./lab-data-changes.js";
 import { LabExportDocumentSchema, LabExportInputSchema } from "./lab-data-export.js";
 
@@ -14,6 +14,14 @@ export const LabImportHttpSchema = Type.Union([
   Type.Object({ ...LabImportInputSchema.anyOf[0].properties, ...request }, strict),
   Type.Object({ ...LabImportInputSchema.anyOf[1].properties, ...request }, strict),
 ]);
+export enum LabEditMode { Preview = "preview", Commit = "commit" }
+export const LabImportLimitsSchema = Type.Object({ import_bytes: PositiveInteger }, strict);
+const file = { ...common, input_path: Type.String({ minLength: 1 }) };
+const previewFile = Type.Object({ ...file, mode: Type.Optional(Type.Literal(LabEditMode.Preview)) }, strict);
+const commitFile = Type.Object({ ...file, mode: Type.Literal(LabEditMode.Commit), service_instance_id: Uuid, request_id: Type.Optional(Uuid) }, strict);
+export const LabImportFileSchema = Object.assign(Type.Union([previewFile, commitFile], { ...strict, properties: { ...file,
+  mode: Type.Optional(Type.Enum(LabEditMode)), service_instance_id: Type.Optional(Uuid), request_id: Type.Optional(Uuid) } }), { type: previewFile.type });
+export type LabImportFile = Static<typeof LabImportFileSchema>;
 export const LabImportReceiptSchema = Type.Object({ export_id: Type.Union([Uuid, Type.Null()]), changed_count: NonNegativeInteger }, strict);
 export type LabImportHttp = Static<typeof LabImportHttpSchema>;
 export type LabImportReceipt = Static<typeof LabImportReceiptSchema>;

@@ -255,11 +255,28 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(JSON.parse(collision.text)).toMatchObject({ file_error: "OUTPUT_CONFLICT", value: { data: { result: completed.value.data.result } } });
     expect(await readFile(cliPath, "utf8")).toBe("保留已有编辑");
     for (const row of document.data.drugs) row.name = "批量更新";
-    const committed = await fetch(url.replace("/exports", "/imports"), { method: "POST", headers,
-      body: JSON.stringify({ format: "json", document, reason: "批量导入", authorization_source: "测试",
-        service_instance_id: run.found.service_instance_id, request_id: randomUUID() }) });
-    expect(committed.status).toBe(202);
-    expect(await committed.json()).toMatchObject({ data: { status: "succeeded", result: { changed_count: 260 } } });
+    const importPath = join(env.runtime, "bulk-import.json");
+    await writeFile(importPath, JSON.stringify(document));
+    const fileArgs = { format: "json", input_path: importPath, reason: "批量导入", authorization_source: "测试" };
+    const proposed = await callMcp(client, McpToolName.ImportLabData, fileArgs);
+    expect(proposed.result.isError).toBe(false);
+    expect(envelope(proposed.body, LabImportPreviewResponseSchema).data?.changes).toHaveLength(260);
+    const commandImport = ["data", "import", "--format", "json", "--input", importPath, "--reason", "批量导入", "--authorization-source", "测试",
+      "--mode", "commit", "--service-instance-id", run.found.service_instance_id, "--request-id", randomUUID()];
+    const completedImport = await env.runCli(commandImport);
+    expect(completedImport.code).toBe(0);
+    expect(JSON.parse(completedImport.text)).toMatchObject({ value: { data: { status: "succeeded", result: { changed_count: 260 } } } });
+    const repeated = await env.runCli(commandImport);
+    expect(repeated.code).toBe(0);
+    expect(JSON.parse(repeated.text).value).toEqual(JSON.parse(completedImport.text).value);
+    await writeFile(importPath, JSON.stringify({ changes: [{ section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value }] }));
+    const submitted = await callMcp(client, McpToolName.ImportLabData, { ...fileArgs, mode: "commit", service_instance_id: run.found.service_instance_id });
+    expect(submitted.result.isError).toBe(false);
+    expect(envelope(submitted.body, ApiWriteResponseSchema).data?.result).toMatchObject({ changed_count: 1, export_id: null });
+    await writeFile(importPath, "{");
+    const invalid = await callMcp(client, McpToolName.ImportLabData, fileArgs);
+    expect(invalid.body).toMatchObject({ code: "INVALID_IMPORT_FILE", request_id: null });
+    expect(await readFile(importPath, "utf8")).toBe("{");
     await env.stop(run);
     const restart = await env.start(undefined, { delayed_motion: false }), after = await env.connect();
     await ready(after);

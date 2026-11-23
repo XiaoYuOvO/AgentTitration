@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { LabEditMode as McpLabEditMode } from "../../../contracts/src/lab-data-import.js";
 import { LabExportInputSchema } from "../../../contracts/src/lab-data-export.js";
 import { LabChangesInputSchema } from "../../../contracts/src/lab-data-changes.js";
 import { LabDataSchemaQuerySchema } from "../../../contracts/src/lab-data.js";
@@ -25,6 +26,7 @@ export enum McpToolName {
   CancelExecution = "cancel_execution",
   ReviseTitrationBudget = "revise_titration_budget",
   QueryLabLayout = "query_lab_layout",
+  ImportLabData = "import_lab_data",
   ExportLabData = "export_lab_data",
   EditLabData = "edit_lab_data",
   QueryLabData = "query_lab_data",
@@ -42,7 +44,7 @@ export const GetDeviceReconciliationSchema = Object.assign(Type.Union([Reconcili
 export enum McpLabDataSection {
   VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory", Layout = "layout",
 }
-export enum McpLabEditMode { Preview = "preview", Commit = "commit" }
+export { McpLabEditMode };
 const editPreview = Type.Object({ mode: Type.Optional(Type.Literal(McpLabEditMode.Preview)),
   ...LabChangesInputSchema.properties }, { additionalProperties: false });
 const editCommit = Type.Object({ mode: Type.Literal(McpLabEditMode.Commit), service_instance_id: Uuid, request_id: Type.Optional(Uuid),

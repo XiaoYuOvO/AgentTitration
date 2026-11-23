@@ -25,7 +25,7 @@ const validateUuid = createValidator(Uuid);
 const validatePurpose = createValidator(Purpose);
 const validateToken = createValidator(CredentialEntrySchema.anyOf[0].properties.token);
 const validateDiscovery = createValidator(DiscoverySchema);
-const previewPaths: ReadonlySet<string> = new Set(["/plans/preview", "/vision/projects/preview", "/lab-data/changes/preview"]);
+const previewPaths: ReadonlySet<string> = new Set(["/plans/preview", "/vision/projects/preview", "/lab-data/changes/preview", "/lab-data/imports/preview"]);
 
 export enum ClientFailureCode {
   DiscoveryUnavailable = "DISCOVERY_UNAVAILABLE",
@@ -80,13 +80,22 @@ type RequestOptions<S extends ResponseSchema> = Readonly<{
   timeout_ms: number;
 }> & (
   | { method: HttpMethod.Get; body?: never; request_id?: never }
-  | { method: HttpMethod.Post; body: JsonObject; request_id?: string }
+  | { method: HttpMethod.Post; body: JsonObject; request_id?: string; import_bytes?: number }
 );
 
 export class TransportFailure extends Error {
   constructor(readonly code: ClientFailureCode, readonly status: number | null = null) {
     super(code);
   }
+}
+
+function transferLimits<R extends ResponseSchema>(options: RequestOptions<R>, ordinary: number) {
+  const bytes = options.method === HttpMethod.Post ? options.import_bytes : undefined;
+  if (bytes === undefined) return { input: ordinary, output: ordinary };
+  if (!Number.isSafeInteger(bytes) || bytes < 1 || !(options.path === "/lab-data/imports" || options.path === "/lab-data/imports/preview")) {
+    throw new RangeError("导入上限或路径无效。");
+  }
+  return { input: bytes, output: options.path === "/lab-data/imports/preview" ? Math.max(ordinary, bytes) : ordinary };
 }
 
 function requireClosed(schema: TObject): void {
@@ -139,6 +148,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     if (options.method === HttpMethod.Post && (Object.hasOwn(options.body, "request_id") || Object.hasOwn(options.body, "service_instance_id"))) {
       throw new TypeError("业务字段不得覆盖请求标识或绑定实例。");
     }
+    const limits = transferLimits(options, this.maxBytes);
     const url = this.url(options.path);
     const validateResponse = createValidator(options.response_schema);
     const body = options.method === HttpMethod.Get ? undefined : JSON.stringify(requestId === null ? options.body : {
@@ -158,11 +168,11 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     });
     const execute = async (): Promise<ClientResult<Static<R>>> => {
       try {
-        if (body !== undefined && Buffer.byteLength(body) > this.maxBytes) return failure(ClientFailureCode.RequestTooLarge);
+        if (body !== undefined && Buffer.byteLength(body) > limits.input) return failure(ClientFailureCode.RequestTooLarge);
         await this.verifyEndpoint(controller.signal);
         const original = this.options.discovery;
         controller.signal.throwIfAborted();
-        const response = await this.exchange(url, options.method, body, controller.signal, () => { sent = true; });
+        const response = await this.exchange(url, options.method, body, controller.signal, () => { sent = true; }, limits.output);
         const validated = validateResponse(response.value);
         if (!validated.valid) return failure(ClientFailureCode.InvalidResponse, response.status);
         if (validated.value.service_instance_id !== original.service_instance_id) return failure(ClientFailureCode.InstanceMismatch, response.status);
@@ -237,7 +247,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     return url;
   }
 
-  private exchange(url: URL, method: string, body: string | undefined, signal: AbortSignal, onSend?: () => void): Promise<{ status: number; value: unknown }> {
+  private exchange(url: URL, method: string, body: string | undefined, signal: AbortSignal, onSend?: () => void, maxBytes = this.maxBytes): Promise<{ status: number; value: unknown }> {
     signal.throwIfAborted();
     return new Promise((resolve, reject) => {
       const request = httpRequest(url, {
@@ -253,7 +263,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
         let length = 0;
         response.on("data", (chunk: Buffer) => {
           length += chunk.length;
-          if (length > this.maxBytes) {
+          if (length > maxBytes) {
             reject(new TransportFailure(ClientFailureCode.ResponseTooLarge));
             response.destroy();
             return;

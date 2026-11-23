@@ -1,0 +1,81 @@
+import { randomUUID } from "node:crypto";
+import { open } from "node:fs/promises";
+import { LabEditMode, LabImportInputSchema, LabImportReceiptSchema, type LabImportFile, type LabImportInput } from "../../../../contracts/src/lab-data-import.js";
+import { RequestStatus } from "../../../../contracts/src/runtime.js";
+import { ApiWriteResponseSchema, LabImportLimitsResponseSchema, LabImportPreviewResponseSchema, ServiceResponseSchema } from "../../../../contracts/src/service-http.js";
+import { createValidator } from "../../../../contracts/src/validation.js";
+import { ClientFailureCode, ClientResultKind, HttpMethod, type AuthenticatedHttpClient } from "./http-client.js";
+import { decodeUtf8Json } from "./utf8-json.js";
+
+export enum ImportFileError { Unavailable = "INPUT_UNAVAILABLE", Invalid = "INVALID_IMPORT_FILE", Cancelled = "CANCELLED" }
+export type LocalImportFailure = { kind: ClientResultKind.Failure; code: ImportFileError | ClientFailureCode; request_id: string | null };
+const validate = createValidator(LabImportInputSchema), receipt = createValidator(LabImportReceiptSchema);
+type Connection = { client: AuthenticatedHttpClient<typeof ServiceResponseSchema>; service_instance_id: string };
+class FileIssue extends Error {
+  constructor(readonly code: LocalImportFailure["code"]) { super(code); }
+}
+
+async function readInput(path: string, limit: number, signal?: AbortSignal): Promise<unknown> {
+  const file = await open(path, "r");
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile()) throw new FileIssue(ImportFileError.Unavailable);
+    if (stat.size > limit) throw new FileIssue(ClientFailureCode.RequestTooLarge);
+    const chunks: Buffer[] = [];
+    let length = 0;
+    for await (const chunk of file.createReadStream({ end: stat.size, autoClose: false, signal })) {
+      length += chunk.length;
+      if (length > stat.size) throw new FileIssue(ImportFileError.Unavailable);
+      chunks.push(chunk);
+    }
+    if (length !== stat.size) throw new FileIssue(ImportFileError.Unavailable);
+    try { return decodeUtf8Json(Buffer.concat(chunks)); }
+    catch { throw new FileIssue(ImportFileError.Invalid); }
+  } finally { await file.close(); }
+}
+
+function fileInput(raw: unknown, args: LabImportFile) {
+  const wrapped = raw !== null && typeof raw === "object" && Object.keys(raw).every(key => key === "document" || key === "changes");
+  const input = validate({ ...(wrapped ? raw : { document: raw }), reason: args.reason, authorization_source: args.authorization_source, format: args.format });
+  if (!input.valid) throw new FileIssue(ImportFileError.Invalid);
+  return input.value;
+}
+
+async function postImport(client: Connection["client"], body: LabImportInput, import_bytes: number, request_id: string | null) {
+  const post = { method: HttpMethod.Post, body, import_bytes, timeout_ms: 30000 } as const;
+  if (request_id === null) {
+    const value = await client.request({ ...post, path: "/lab-data/imports/preview", response_schema: LabImportPreviewResponseSchema });
+    return { ok: value.kind === ClientResultKind.Response && value.status === 200, value };
+  }
+  const value = await client.request({ ...post, path: "/lab-data/imports", request_id, response_schema: ApiWriteResponseSchema });
+  if (value.kind === ClientResultKind.Failure || value.status !== 202 || value.value.data?.status !== RequestStatus.Succeeded) {
+    return { ok: false, value: { ...value, request_id } };
+  }
+  const checked = receipt(value.value.data.result);
+  const expected = "document" in body ? body.document.export_id.toLowerCase() : null;
+  if (!checked.valid || checked.value.export_id !== expected) return { ok: false, value: { ...value, request_id, code: ClientFailureCode.InvalidResponse } };
+  return { ok: true, value: { ...value, request_id } };
+}
+
+async function prepareFile(args: LabImportFile, limit: number, signal?: AbortSignal) {
+  try {
+    const body = fileInput(await readInput(args.input_path, limit, signal), args);
+    signal?.throwIfAborted();
+    return { body } as const;
+  } catch (error) {
+    const code = error instanceof FileIssue ? error.code : ImportFileError.Unavailable;
+    return { error: signal?.aborted ? ImportFileError.Cancelled : code } as const;
+  }
+}
+
+export async function importLabFile({ client, service_instance_id }: Connection, args: LabImportFile, signal?: AbortSignal) {
+  const request_id = args.mode === LabEditMode.Commit ? (args.request_id ?? randomUUID()).toLowerCase() : null;
+  const fail = (code: LocalImportFailure["code"]) => ({ ok: false, value: { kind: ClientResultKind.Failure, code, request_id } satisfies LocalImportFailure });
+  if (args.mode === LabEditMode.Commit && service_instance_id.toLowerCase() !== args.service_instance_id.toLowerCase()) return fail(ClientFailureCode.InstanceMismatch);
+  const limits = await client.request({ method: HttpMethod.Get, path: "/lab-data/imports/limits", response_schema: LabImportLimitsResponseSchema, timeout_ms: 10000 });
+  if (limits.kind === ClientResultKind.Failure || limits.status !== 200 || !limits.value.data) return { ok: false, value: { ...limits, request_id } };
+  const { import_bytes } = limits.value.data;
+  const file = await prepareFile(args, import_bytes, signal);
+  if (file.error) return fail(file.error);
+  return postImport(client, file.body, import_bytes, request_id);
+}

@@ -10,7 +10,7 @@ import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
 import { LabImportHttpSchema, type LabImportInput, type LabImportHttp } from "../../../contracts/src/lab-data-import.js";
-import { LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
+import { LabImportLimitsResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { LabChangesHttpSchema, type LabChangesHttp } from "../../../contracts/src/lab-data-commit.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
 import { catalogSections } from "../../../contracts/src/lab-catalog-query.js";
@@ -204,7 +204,10 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     return reply.type("application/json").header("content-disposition", `attachment; filename="${request.params.export_id.toLowerCase()}.json"`)
       .send(Buffer.from(result.data));
   });
-  app.post<{ Body: LabImportHttp }>(labImportsPath, { onRequest: guard(Capability.DataEdit), bodyLimit: options.import_bytes ?? 1024 * 1024,
+  const import_bytes = options.import_bytes ?? 1024 * 1024;
+  app.get(labImportsPath + "/limits", { onRequest: guard(Capability.DataEdit) }, (_request, reply) =>
+    send(LabImportLimitsResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: { import_bytes } }));
+  app.post<{ Body: LabImportHttp }>(labImportsPath, { onRequest: guard(Capability.DataEdit), bodyLimit: import_bytes,
     schema: { body: LabImportHttpSchema } }, async (request, reply) => {
     const { service_instance_id, request_id, ...input } = request.body;
     const result = await options.application.commitLabImport?.({ service_instance_id, request_id, principal: principal(request) }, input);
@@ -213,7 +216,7 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
       request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
-  app.post<{ Body: LabImportInput }>(labImportsPath + "/preview", { onRequest: guard(Capability.DataEdit), bodyLimit: options.import_bytes ?? 1024 * 1024 },
+  app.post<{ Body: LabImportInput }>(labImportsPath + "/preview", { onRequest: guard(Capability.DataEdit), bodyLimit: import_bytes },
     async (request, reply) => query(request, reply, LabImportPreviewResponseSchema,
       await options.application.query(ServiceOperation.LabImportPreview, principal(request), request.body)));
   app.post<{ Body: LabChangesHttp }>(labChangesPath, { onRequest: guard(Capability.DataEdit), schema: { body: LabChangesHttpSchema } },

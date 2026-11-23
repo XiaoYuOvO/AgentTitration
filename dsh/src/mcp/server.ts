@@ -16,6 +16,8 @@ import type { TaskControlOperation } from "../../../contracts/src/task-control.j
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
 import type { JsonObject } from "../../../contracts/src/runtime.js";
+import { LabImportFileSchema } from "../../../contracts/src/lab-data-import.js";
+import { importLabFile } from "../../../shared-service/src/infrastructure/client/lab-import.js";
 import { exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
 import { ExportLabDataSchema, EditLabDataSchema, McpLabEditMode } from "./schemas.js";
 import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
@@ -252,6 +254,15 @@ class LabEditCommitHandler extends McpModeHandler<CommitEdit> {
     return confirmedPost(this.connect, "/lab-data/changes", { changes, reason, authorization_source }, input, signal);
   }
 }
+class ImportLabDataTool extends ToolHandler<typeof LabImportFileSchema> {
+  readonly name = McpToolName.ImportLabData;
+  readonly description = "从本地 JSON 文件预览现场数据修改，明确授权后向指定服务实例提交。";
+  constructor(connect: Connect) { super(LabImportFileSchema, connect); }
+  override async execute(input: Static<typeof LabImportFileSchema>, signal: AbortSignal) {
+    const result = await importLabFile(await this.connect(), input, signal);
+    return text(result.value, !result.ok);
+  }
+}
 class ExportLabDataTool extends ToolHandler<typeof ExportLabDataSchema> {
   readonly name = McpToolName.ExportLabData;
   readonly description = "将指定分区的现场数据导出为 JSON 文件，返回保存路径及基线回执。";
@@ -386,6 +397,7 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.CancelExecution]: new WaitControlTool(connect, McpToolName.CancelExecution, TaskCommitOperation.Cancel, "请求取消任务，在当前动作允许的边界结束执行。"),
     [McpToolName.ReviseTitrationBudget]: new ReviseTitrationBudgetTool(connect),
     [McpToolName.QueryLabLayout]: new LayoutTool(connect),
+    [McpToolName.ImportLabData]: new ImportLabDataTool(connect),
     [McpToolName.ExportLabData]: new ExportLabDataTool(connect),
     [McpToolName.EditLabData]: new EditLabDataTool(connect),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect),

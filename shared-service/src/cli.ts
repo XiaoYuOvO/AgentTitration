@@ -27,6 +27,8 @@ import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSche
 import { TaskLogsGetInputSchema } from "../../contracts/src/task-log.js";
 import { LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { LabExportInputSchema, type LabExportInput } from "../../contracts/src/lab-data-export.js";
+import { LabImportFileSchema, type LabImportFile } from "../../contracts/src/lab-data-import.js";
+import { importLabFile, type LocalImportFailure } from "./infrastructure/client/lab-import.js";
 import { exportLabData } from "./infrastructure/client/lab-export.js";
 import { LabChangesInputSchema } from "../../contracts/src/lab-data-changes.js";
 import { LabChangesPreviewResponseSchema } from "../../contracts/src/service-http.js";
@@ -72,6 +74,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   ServiceStop = "service stop",
   DeviceStatus = "device status",
+  DataImport = "data import",
   DataExport = "data export",
   DataCommit = "data commit",
   DataPreview = "data preview",
@@ -100,6 +103,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
+  [CliCommandKind.DataImport]: ["format", "input", "mode", "reason", "authorization-source", "request-id", "service-instance-id"],
   [CliCommandKind.DataExport]: ["format", "scope", "output", "service-instance-id", "request-id"],
   [CliCommandKind.DataCommit]: ["changes", "service-instance-id", "request-id"],
   [CliCommandKind.DataPreview]: ["changes"],
@@ -207,7 +211,7 @@ enum ShutdownReleaseStatus {
   TimedOut = "timed_out",
   Unavailable = "unavailable",
 }
-type CliCommandResult = Readonly<{ value: ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
+type CliCommandResult = Readonly<{ value: LocalImportFailure | ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
   | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1 }>;
 abstract class CliCommand<TInput> {
   async run(runtime: string, options: ReadonlyMap<string, string>): Promise<CliCommandResult> {
@@ -296,6 +300,18 @@ const validateLabChanges = createValidator(LabChangesInputSchema);
 async function readLabChanges(path: string) {
   const raw = await readJsonInput(path, CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
   return validInput(validateLabChanges(raw));
+}
+const validateImportFile = createValidator(LabImportFileSchema);
+class LabDataImportCommand extends CliCommand<LabImportFile> {
+  protected override parseInput(options: ReadonlyMap<string, string>): LabImportFile {
+    const input = Object.fromEntries([...options].filter(([key]) => key !== "runtime").map(([key, value]) =>
+      [key === "input" ? "input_path" : key.replaceAll("-", "_"), value]));
+    return validInput(validateImportFile(input));
+  }
+  override async execute(runtime: string, args: LabImportFile): Promise<CliCommandResult> {
+    const result = await importLabFile(await createLocalServiceClient(runtime), args);
+    return { value: result.value, exit_code: result.ok ? 0 : 1 };
+  }
 }
 type ExportInput = { input: LabExportInput; output: string; instance: string; request_id: string };
 const validateExport = createValidator(LabExportInputSchema);
@@ -602,6 +618,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
+  [CliCommandKind.DataImport]: new LabDataImportCommand(),
   [CliCommandKind.DataExport]: new LabDataExportCommand(),
   [CliCommandKind.DataCommit]: new LabDataCommitCommand(),
   [CliCommandKind.DataPreview]: new LabDataPreviewCommand(),
