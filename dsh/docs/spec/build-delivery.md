@@ -43,9 +43,11 @@ Host 与 Client 的类型化 Remote 产物由构建阶段生成。生成结果�
 
 ## preset 与 skill
 
-preset agent-titration 装配 MCP 连接与 at-lab 操作 skill。Host 数据桥接和全局面板随 bundle 装配，不随单个聊天会话挂载。
+bundle 按序应用 Host 补丁和 `dsh/presets/agent-titration.yml`。后者向 DSH 注册标识为 `agent-titration` 的会话 preset，使用文件系统 skill 提供方发现安装包内的 `at-lab`，通过 DSH 的 skill 工具按需加载。MCP 服务名为 `at_lab`，DSH 以 `mcp__at_lab__` 前缀公布工具。Host 数据服务归根作用域，实验工具和操作指南归所选 preset。
 
-DSH MCP 连接使用 Host 的 Node.js 路径，启动前检查 Node.js 24。通用 MCP 客户端显式配置 Node.js 路径、MCP 入口与运行目录。参数使用数组，路径相对安装包解析，不依赖源码目录或当前 shell。
+preset 启动 MCP 前核对 Host 进程使用 Node.js 24，使用 Host 的 `process.execPath` 及安装包的 `./mcp` 导出。运行目录取自 `AGENT_TITRATION_RUNTIME_DIRECTORY`，须为本机绝对路径；配置错误在装配实验连接时报告。参数按数组传递，工具调用超时设为 150 秒，覆盖同步实验等待上限和服务通信时间。通用 MCP 客户端可自行指定 Node.js、MCP 入口和运行目录。
+
+安装包验收用 DSH Loader 解析实际补丁，通过 DSH 文件系统提供方读取 `at-lab` 正文，用 DSH MCP 客户端连接已安装的 stdio 服务并执行短等待模拟。卸载后检查实验工具注册已释放，使用独立客户端查询已受理任务。
 
 操作 skill 以 `at-lab` 为名称，使用 DSH 文件系统 skill 的 `name`、`description` 元数据。正文说明如何预览计划、核对能力与实例、区分模拟和真实执行、查询已受理任务，以及按暂停原因取得现场声明。工具、预算、库存和故障规则分别引用[工具契约](<mcp-tools.md>)、[预算与恢复](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)、[现场数据](<../../../docs/spec/lab-data.md>)和[人工核对](<../../../docs/spec/reconciliation.md>)。发布包保留这四份参考及 skill 的相对路径。
 
