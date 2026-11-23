@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
@@ -73,7 +74,7 @@ function replay(env: Pick<Awaited<ReturnType<typeof setup>>, "writer" | "files">
   expect(source.readTask(task_id)).toEqual(env.writer.readTask(task_id)); expect(source.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));
 }
 function expectReservation(env: Awaited<ReturnType<typeof setup>>) {
-  const reserve = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.payload.phase === "reserve");
+  const reserve = journalRecords(env.files.bytes).find(record => record.payload.phase === "reserve");
   expect(reserve).toBeDefined(); expect(env.writer.readTask(env.input.task.entity_id)).toEqual(reserve.payload.changes[0].replacement);
   expect(env.writer.readDevice(env.input.device.entity_id)).toEqual(reserve.payload.changes[1].replacement);
 }
@@ -187,7 +188,7 @@ describe("加水排液阀执行器", () => {
       expect(path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(path.last_source).toEqual(before.device.value.liquid_path.last_source);
       expect(env.current().task.value.budgets).toEqual(before.task.value.budgets);
       expect(env.input.inventories.map(inventory => env.writer.readInventory(inventory.entity_id))).toEqual(env.input.inventories);
-      const record = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line))
+      const record = journalRecords(env.files.bytes)
         .find(record => record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === req.execution_identity.operation_id);
       expect(record.payload.observation.result).toMatchObject({ operation: NativeOperation.Valve, result_code: TerminalCode.Ok, effect: Effect.Full, basis: EvidenceBasis.Output, payload: { applied_us: fixed.dispense_us } });
       expect(record.payload.observation.result.payload.settle_elapsed_ms).toBeGreaterThanOrEqual(fixed.settle_ms);

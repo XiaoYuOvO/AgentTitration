@@ -75,7 +75,7 @@ export async function restoreTitrationRefillRuntime(source: Readonly<{ seed: Tit
   let previous = { record_seq: 0, record_hash: GENESIS_HASH };
   try {
     for (const line of seed.bytes.toString("utf8").trimEnd().split("\n")) {
-      const record = codec.verifyLine(Buffer.from(`${line}\n`), previous);
+      const record = codec.expand(codec.verifyLine(Buffer.from(`${line}\n`), previous), writer);
       previous = record; original = record;
       const ready = createValidator(VisionReadyObservationRecordSchema)(record), window = createValidator(VisionWindowRecordSchema)(record);
       const next = createValidator(NextVisionWindowRecordSchema)(record), segment = createValidator(SimulationTitrationSegmentRecordSchema)(record);

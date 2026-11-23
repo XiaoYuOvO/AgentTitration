@@ -9,7 +9,12 @@ import type { NativeCommandDescription } from "../../../contracts/src/device.js"
 import type { NativeResult, SystemState } from "../../../contracts/src/device-results.js";
 import type { DurableReceipt, SendIntentPayload, WriteResult } from "../../../contracts/src/journal.js";
 import type { ByteTransport, DeviceDescriptor, DeviceEvidence, DevicePort, DeviceSendPolicy } from "../../src/ports/device.js";
-import { createDevicePort } from "../../src/infrastructure/device/at1-device-port.js";
+import { RuntimeHeartbeat } from "../../src/infrastructure/runtime/runtime-heartbeat.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { MemoryJournalFiles } from "../fixtures/journal-files.js";
+import { createDeviceJournalCodec } from "../../src/infrastructure/persistence/device-journal-codec.js";
+import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
+import { createDevicePort, type RuntimeDevicePort } from "../../src/infrastructure/device/at1-device-port.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";
 import { createSimulatedByteTransport } from "../../src/infrastructure/simulation/simulated-byte-transport.js";
 
@@ -42,7 +47,7 @@ function system(result: NativeResult): SystemState {
   return result.payload;
 }
 async function withPort(
-  run: (port: DevicePort, writes: Uint8Array[], intents: SendIntentPayload[]) => Promise<void>, overrides: Partial<DeviceSendPolicy> = {},
+  run: (port: RuntimeDevicePort, writes: Uint8Array[], intents: SendIntentPayload[]) => Promise<void>, overrides: Partial<DeviceSendPolicy> = {},
 ) {
   const inner = createSimulatedByteTransport({ worker_entry, operation_delay_ms: 500 });
   const writes: Uint8Array[] = [], intents: SendIntentPayload[] = [];
@@ -61,6 +66,47 @@ async function withPort(
 }
 
 describe("唯一发送器与独立模拟 Pico", () => {
+  it("60 次定时保活只刷盘一次，保留原帧，人工 PING 和失败单独留证", async () => {
+    await withPort(async (port, writes, intents) => {
+      const rows: Parameters<AuthoritativeJournalStore["recordHeartbeat"]>[0][] = [];
+      const files = new MemoryJournalFiles();
+      const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createDeviceJournalCodec(), initial_offset: 0,
+        last_durable_boundary: null, storage_epoch: 1, service_instance_id: randomUUID(), segment_id: randomUUID() });
+      let tick = 0;
+      const heartbeat = new RuntimeHeartbeat(port, { recordHeartbeat: async row => {
+        rows.push(row);
+        return writer.recordHeartbeat(row);
+      } }, descriptor({ operation: NativeOperation.Ping, params: {} }).snapshot_refs, () => tick);
+      await port.synchronize();
+      for (let i = 0; i < 59; i++) { tick += 100; await heartbeat.pulse(); }
+      expect(rows).toHaveLength(0);
+      await heartbeat.pulse();
+      expect(rows).toHaveLength(1);
+      expect(files.calls).toEqual(["append", "sync"]);
+      const window = rows[0]!;
+      if (window.event_type !== JournalEventType.HeartbeatWindow) throw new Error("Expected heartbeat window");
+      expect(window.payload).toMatchObject({ count: 60, first_request_id: 1, last_request_id: 60, max_gap_ms: 100 });
+      expect(window.payload.samples).toHaveLength(60);
+      for (const [index, sample] of window.payload.samples.entries()) {
+        expect(sample.frames[0]).toBe(Buffer.from(writes[index + 1]!).toString("ascii"));
+        expect(sample.frames[1]).toContain(`AT1|A|${index + 1}|`);
+        expect(sample.frames[2]).toContain(`AT1|R|${index + 1}|`);
+      }
+      await heartbeat.pulse();
+      await execute(port, { operation: NativeOperation.Ping, params: {} });
+      await heartbeat.pulse();
+      expect(intents.map(intent => intent.pico_request_id)).toEqual([62]);
+      expect(rows[1]?.payload).toMatchObject({ first_request_id: 61, count: 1 });
+      tick += 30_000;
+      await heartbeat.flushDue();
+      expect(rows[2]?.payload).toMatchObject({ first_request_id: 63, count: 1 });
+      await port.close();
+      await expect(heartbeat.pulse()).rejects.toThrow();
+      expect(files.calls.filter(call => call === "sync")).toHaveLength(4);
+      expect(rows[3]).toMatchObject({ event_type: JournalEventType.HeartbeatFailure, payload: { registered: false, pico_request_id: null } });
+    });
+  });
+
   it("显式参考和许可后执行 UV，登记后可查询且终态保存确认量", async () => {
     await withPort(async (port, writes, intents) => {
       const evidence: DeviceEvidence[] = [];

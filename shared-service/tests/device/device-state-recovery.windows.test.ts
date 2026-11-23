@@ -1,3 +1,4 @@
+import { activeJournalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -249,7 +250,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");
-    const records = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trim().split("\n").map(line => JSON.parse(line) as unknown);
+    const records = await activeJournalRecords(runtime, loaded.publication.generation, files);
     const intents = records.flatMap(record => { const checked = validateIntent(record); return checked.valid ? [checked.value] : []; });
     const registrations = records.flatMap(record => { const checked = validateRegistered(record); return checked.valid ? [checked.value] : []; });
     const facts = records.flatMap(record => { const checked = validateObservation(record); return checked.valid ? [checked.value] : []; });
@@ -376,7 +377,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const reader = new PublishedJournalReader(files, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");
-    const records = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trim().split("\n").map(line => JSON.parse(line) as unknown);
+    const records = await activeJournalRecords(runtime, loaded.publication.generation, files);
     const intents = records.flatMap(record => { const checked = validateIntent(record); return checked.valid ? [checked.value] : []; });
     const registrations = records.flatMap(record => { const checked = validateRegistered(record); return checked.valid ? [checked.value] : []; });
     const facts = records.flatMap(record => { const checked = validateObservation(record); return checked.valid ? [checked.value] : []; });
@@ -591,7 +592,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (!loaded.publication) throw new Error("Publication unavailable.");
     const records = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).split("\n");
     const lines = records.filter(line => line.includes('"event_type":"device_observation"'));
-    const parsed = records.filter(Boolean).map(line => JSON.parse(line) as unknown);
+    const parsed = await activeJournalRecords(runtime, loaded.publication.generation, files);
     const intents = parsed.flatMap(record => { const checked = validateIntent(record); return checked.valid ? [checked.value] : []; });
     const registered = parsed.flatMap(record => { const checked = validateRegistered(record); return checked.valid ? [checked.value] : []; });
     const observed = parsed.flatMap(record => { const checked = validateObservation(record); return checked.valid ? [checked.value] : []; });

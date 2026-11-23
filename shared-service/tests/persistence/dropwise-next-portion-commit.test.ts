@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -24,7 +25,7 @@ import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 type Runtime = Awaited<ReturnType<typeof setup>>;
 const validDraft = createValidator(DropwiseNextPortionDraftSchema, true), validPump = createValidator(SimulationPumpEffectDraftSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function replay(env: Runtime, bytes = env.files.bytes, before = views(env)) {
   const source = new SimulationJournalReplay(2);
   for (const line of bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);

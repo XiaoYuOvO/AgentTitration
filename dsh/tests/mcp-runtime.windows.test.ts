@@ -1,3 +1,4 @@
+import { activeJournalRecords } from "../../shared-service/tests/fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -55,7 +56,7 @@ async function persisted(runtime: string, task_id?: string) {
     const reader = new PublishedJournalReader(session.value, 3);
     const loaded = await reader.read(); expect(loaded.status).toBe("verified_prefix");
     if (!loaded.publication) throw new Error("Publication unavailable.");
-    const records: unknown[] = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trimEnd().split("\n").map(line => JSON.parse(line));
+    const records: unknown[] = await activeJournalRecords(runtime, loaded.publication.generation, session.value);
     const reset_records = records.flatMap(record => { const checked = createValidator(SimulationLiquidResetRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const intents = records.flatMap(record => { const checked = createValidator(SendIntentRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });

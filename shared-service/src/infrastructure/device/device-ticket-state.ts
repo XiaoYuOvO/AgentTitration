@@ -16,7 +16,7 @@ export class DeviceTicketState {
   private resolveRegistered: ((value: Registered | TransportUncertainty) => void) | undefined;
   private resolveTerminal: ((value: DeviceTerminal) => void) | undefined;
 
-  constructor(descriptor: DeviceDescriptor) {
+  constructor(descriptor: DeviceDescriptor, readonly heartbeatTrace?: (frame: string) => void) {
     this.descriptor = structuredClone(descriptor);
     this.ticket = {
       ticket_id: randomUUID(), operation_id: this.descriptor.operation_id,

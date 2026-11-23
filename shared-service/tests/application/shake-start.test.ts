@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ShakeStage } from "../../../contracts/src/action-progress.js";
@@ -17,7 +18,7 @@ function request(env: Runtime) { const task = env.writer.readTask(env.input.task
   expected_task_version: task.value.task_version, identity: { action_id: task.value.action_ids[0]!, action_index: 0, node_id: fixtureId(202) }, correlation: {} }; }
 function views(env: Runtime) { return { task: env.writer.readTask(env.input.task.entity_id)!, device: env.writer.readDevice(env.input.device.entity_id)!,
   inventories: env.input.inventories.map(v => env.writer.readInventory(v.entity_id)) }; }
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function replay(env: Runtime) { const reader = new SimulationJournalReplay(2);
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) reader.consumeLine(Buffer.from(`${line}\n`), shakeSegment); return reader; }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }

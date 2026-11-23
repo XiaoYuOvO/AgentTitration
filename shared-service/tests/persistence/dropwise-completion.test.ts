@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -22,7 +23,7 @@ type Runtime = Awaited<ReturnType<typeof setup>>;
 const validDraft = createValidator(DropwiseCompletionDraftSchema, true), validRecord = createValidator(DropwiseCompletionRecordSchema, true);
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
 function completion(env: Runtime) { const input = env.current(); return completeDropwiseTaskCommit(input, completionIdentity(input)); }
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function assertViews(source: SimulationJournalReplay, current: ReturnType<typeof views>) {
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);
   for (const inventory of current.inventories) expect(source.readInventory(inventory.entity_id)).toEqual(inventory);

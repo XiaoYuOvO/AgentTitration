@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { WaterStage } from "../../../contracts/src/action-progress.js";
@@ -38,7 +39,7 @@ async function setup(z = 0, worker = true) {
 type Environment = Awaited<ReturnType<typeof setup>>;
 function views(env: Environment) { const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)!) }; }
 function expectReserved(env: Environment) {
-  const records = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+  const records = journalRecords(env.files.bytes);
   const reserve = records.find(record => record.payload.operation === SimulationEffectOperation.IntakePump && record.payload.phase === EffectCommitPhase.Reserve);
   expect(reserve).toBeDefined(); const current = views(env);
   expect(current.task).toEqual(reserve.payload.changes[0].replacement); expect(current.device).toEqual(reserve.payload.changes[1].replacement);

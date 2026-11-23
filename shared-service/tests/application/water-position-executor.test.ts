@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
@@ -93,7 +94,7 @@ function referenceCounter(axis: ResourcePhysicalState): ResourcePhysicalState {
   return { ...axis, board_position: { ...axis.board_position, value: 0 } };
 }
 function expectReservation(env: Awaited<ReturnType<typeof setup>>) {
-  const reserved = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.payload.phase === "reserve");
+  const reserved = journalRecords(env.files.bytes).find(record => record.payload.phase === "reserve");
   expect(reserved).toBeDefined();
   expect(env.writer.readTask(env.input.task.entity_id)).toEqual(reserved.payload.changes[0].replacement);
   expect(env.writer.readDevice(env.input.device.entity_id)).toEqual(reserved.payload.changes[1].replacement);

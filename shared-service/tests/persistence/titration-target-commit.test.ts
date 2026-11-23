@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -39,7 +40,7 @@ function parent(task: SimulationTaskEntity) {
 }
 function progress(candidate: TitrationTargetDraft) { return parent(candidate.changes[0].replacement); }
 function views(env: Environment) { const { task, device, inventories } = env.current(); return { task, device, inventories }; }
-function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Environment) { return journalRecords(env.files.bytes); }
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 function replay(env: Environment) {
   const source = new SimulationJournalReplay(2), current = views(env);

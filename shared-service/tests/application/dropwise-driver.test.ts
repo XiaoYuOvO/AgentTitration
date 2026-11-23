@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -22,7 +23,7 @@ import { dropwiseDriverRuntime as setup } from "../fixtures/dropwise-driver.js";
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function taskRecords(env: Runtime) { return records(env).filter(record => record.correlation.task_id === env.input.task.entity_id); }
 function intents(env: Runtime) { return taskRecords(env).filter(record => record.event_type === JournalEventType.SendIntent); }
 function lifecycle(env: Runtime, operation: DropwiseLifecycleOperation) {

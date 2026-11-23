@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { createHttpService } from "../../src/service/http-service.js";
 import { CredentialStatus, RequestStatus, StartupStatus } from "../../../contracts/src/runtime.js";
@@ -38,7 +39,7 @@ function taskId(result: Awaited<ReturnType<ServiceApplication["submit"]>>) {
   if (result.status === AdmissionStatus.Rejected || result.record.task_id === null) throw new Error(JSON.stringify(result));
   return result.record.task_id;
 }
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function taskRecords(env: Runtime, task_id: string) { return records(env).filter(record => record.correlation.task_id === task_id); }
 function lifecycle(env: Runtime, task_id: string, operation: DropwiseLifecycleOperation) {
   return taskRecords(env, task_id).filter(record => record.event_type === JournalEventType.DropwiseLifecycleCommitted && record.payload.operation === operation);

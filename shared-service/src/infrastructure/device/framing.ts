@@ -67,7 +67,7 @@ export class FrameDecoder {
     this.buffer = new Uint8Array(maxFrameBytes - 1);
   }
 
-  *push(bytes: Uint8Array): Generator<FrameParseResult, void> {
+  *push(bytes: Uint8Array, observe?: (frame: WireFrame, bytes: Uint8Array) => void): Generator<FrameParseResult, void> {
     for (const byte of bytes) {
       if (this.discarding) {
         if (byte === 10) this.discarding = false;
@@ -75,6 +75,7 @@ export class FrameDecoder {
       }
       if (byte === 10) {
         const result = parseLine(this.buffer.subarray(0, this.length));
+        if (result.kind === FrameParseKind.Frame) observe?.(result.frame, this.buffer.subarray(0, this.length));
         this.length = 0;
         yield result;
       } else if (this.length === this.buffer.length) {

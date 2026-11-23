@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
@@ -81,7 +82,7 @@ describe("定位后的任务所属查询", () => {
     const env = await waterPositionRuntime();
     try {
       await env.motion(); const draft = await capture(env);
-      const lines = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+      const lines = journalRecords(env.files.bytes);
       const anchor = lines.find(record => record.payload.commit_id === draft.payload.position_commit_id);
       const intent = lines.find(record => record.event_type === JournalEventType.SendIntent && record.correlation.operation_id === draft.correlation.operation_id);
       const registration = lines.find(record => record.event_type === JournalEventType.ProtocolRegistered && record.correlation.operation_id === draft.correlation.operation_id);

@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
@@ -70,7 +71,7 @@ describe("添加网格来源取液发送及持久化", () => {
       expect(after.task.value.progress?.dependency_versions).toEqual(intakeDependencyVersions(after.device, [{ ...before.task.value.progress!.dependency_versions.sources[0]!, inventory_version: after.inventory.version }]));
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(submit).toHaveBeenCalledTimes(1);
       expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: 100 } }); replay(env);
-      const stored = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.payload.commit_id === request.settle_commit_id);
+      const stored = journalRecords(env.files.bytes).find(record => record.payload.commit_id === request.settle_commit_id);
       const { event_type, correlation, payload } = stored, { operation, phase: storedPhase, action_result, now_ms, ...fields } = payload;
       const duplicate = createValidator(SimulationIntakePumpDraftSchema)({ event_type, correlation, ...fields, payload: { operation, phase: storedPhase, action_result, now_ms } });
       if (!duplicate.valid) throw new Error("Stored intake draft required."); const bytes = Buffer.from(env.files.bytes);

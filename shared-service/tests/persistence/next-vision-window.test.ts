@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { archiveRecord } from "../../src/infrastructure/persistence/retention-archive.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -75,20 +76,20 @@ async function verifyRequestRetry(env: Runtime, original: CommitResult, commit_i
   expect(env.files.bytes).toEqual(before); expect(recovered.files.bytes.length).toBe(0);
 }
 
-async function verifyLegacyRequestRetry(env: Runtime, original: CommitResult, commit_id: string, retry: Retry) {
+async function verifyCheckpointRequestRetry(env: Runtime, original: CommitResult, commit_id: string, retry: Retry) {
   if (original.status !== WriteStatus.Durable) throw new Error("Durable original request required.");
   const replay = replayVisionObservation(env), boundary = replay.status().last_verified_boundary!;
   const state = SimulationJournalReplay.takeRecoveryState(replay.finalizeForRecovery(), 1, boundary, id()).business.checkpoint([]);
   const prior = state.commits.find(([key]) => key === commit_id)![1];
   expect(typeof prior.request_hash).toBe("string");
-  Reflect.deleteProperty(prior, "request_hash");
-  const rows = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => archiveRecord(JSON.parse(line))).filter(row => row !== null);
-  for (const archive of [rows, []]) {
+  const archive = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => archiveRecord(JSON.parse(line))).filter(row => row !== null);
+  for (const withDigest of [true, false]) {
+    if (!withDigest) Reflect.deleteProperty(prior, "request_hash");
     const source = new SimulationJournalReplay(1);
     source.restoreRetention({ business: state, boundary, archive, segments: [env.segment] });
     const recovered = writerFromReplay(env, source);
     const result = await retry(recovered.writer, false);
-    if (archive.length) expect(result).toEqual({ status: WriteStatus.AlreadyCommitted, commit_id, receipt: original.receipt });
+    if (withDigest) expect(result).toEqual({ status: WriteStatus.AlreadyCommitted, commit_id, receipt: original.receipt });
     else expect(result).toMatchObject({ status: WriteStatus.Rejected, code: WriteRejectionCode.IdentityConflict });
     expect(recovered.files.bytes.length).toBe(0);
   }
@@ -107,7 +108,7 @@ function recordAt(env: VisionObservationJournal, record_seq: number) {
   const lines = env.files.bytes.toString("utf8").trimEnd().split("\n");
   const line = lines[record_seq - 1];
   if (!line) throw new Error("Durable record required.");
-  return { record: JSON.parse(line) as unknown, prefix: Buffer.from(`${lines.slice(0, record_seq - 1).join("\n")}\n`) };
+  return { record: journalRecords(env.files.bytes)[record_seq - 1] as unknown, prefix: Buffer.from(`${lines.slice(0, record_seq - 1).join("\n")}\n`) };
 }
 function expectReplay(env: VisionObservationJournal) {
   const status = env.writer.status(), replay = replayVisionObservation(env, env.files.bytes.subarray(0, status.durable_offset));
@@ -259,7 +260,7 @@ async function verifyResidue(env: Runtime, saved: SavedFinalReviewResolution, em
     expect(complete.device.value.resources).toEqual(lifted.device.value.resources);
     expect(complete.inventories).toEqual(lifted.inventories);
     expectReplay(env);
-    const checked = createValidator(TitrationCompletionRecordSchema)(JSON.parse(env.files.bytes.subarray(prefix.length).toString("utf8")));
+    const checked = createValidator(TitrationCompletionRecordSchema)(journalRecords(env.files.bytes).at(-1));
     if (!checked.valid) throw new Error("Expected closed titration completion result.");
     expect(checked.value.payload.action_result.progress).toEqual(complete.task.value.progress);
     const altered = structuredClone(checked.value);
@@ -283,7 +284,7 @@ async function settledPrefix() {
   let previous = { record_seq: 0, record_hash: GENESIS_HASH };
   try {
     for (const line of bytes.toString("utf8").trimEnd().split("\n")) {
-      const record = env.codec.verifyLine(Buffer.from(`${line}\n`), previous);
+      const record = env.codec.expand(env.codec.verifyLine(Buffer.from(`${line}\n`), previous), writer);
       previous = record; original = record;
       const ready = createValidator(VisionReadyObservationRecordSchema)(record), window = createValidator(VisionWindowRecordSchema)(record);
       const segment = createValidator(SimulationTitrationSegmentRecordSchema)(record);
@@ -553,7 +554,7 @@ describe("后续机械就绪窗口与连续加液段", () => {
         : writer.resolveTitrationFinalReview(env.session, env.binding_id, event, { ...input, operation_id: changed ? id() : input.operation_id });
       const result = timeout ? await env.writer.timeoutTitrationFinalReview(event, input) : await resolve();
       await verifyRequestRetry(env, result, input.commit_id, retry);
-      if (timeout) await verifyLegacyRequestRetry(env, result, input.commit_id, retry);
+      if (timeout) await verifyCheckpointRequestRetry(env, result, input.commit_id, retry);
       if (result.status !== WriteStatus.Durable) throw new Error(JSON.stringify(result));
       const after = visionObservationViews(env);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets);
@@ -615,8 +616,8 @@ describe("后续机械就绪窗口与连续加液段", () => {
   });
 
   it("严格结构、原hash及合法Schema重算hash的段关联、版本、预算和重复nonce篡改均拒绝", () => {
-    const env = runtimes[0]!, chain = chains[0]!, line = chain.next_bytes.toString("utf8").trimEnd().split("\n").at(-1)!;
-    const checked = createValidator(NextVisionWindowRecordSchema)(JSON.parse(line));
+    const env = runtimes[0]!, chain = chains[0]!;
+    const checked = createValidator(NextVisionWindowRecordSchema)(journalRecords(chain.next_bytes).at(-1));
     if (!checked.valid) throw new Error("Original strict subsequent window record required.");
     const template = checked.value, boundary = replayVisionObservation(env, chain.first_bytes).status().last_verified_boundary;
     const extra = structuredClone(template); Reflect.set(extra.payload, "ready_event_id", id());

@@ -31,7 +31,10 @@ const necessary: ReadonlySet<NativeOperation> = new Set([NativeOperation.Ping, N
 const ordinary: ReadonlySet<NativeOperation> = new Set([NativeOperation.Home, NativeOperation.MoveXy, NativeOperation.MoveZ, NativeOperation.PumpMove,
   NativeOperation.CameraMove, NativeOperation.RackMove, NativeOperation.Valve, NativeOperation.Parallel]);
 
-export function createDevicePort(options: DevicePortOptions): DevicePort {
+export interface RuntimeDevicePort extends DevicePort {
+  submitHeartbeat(operation_id: string, snapshot_refs: SendIntentPayload["snapshot_refs"], trace: (frame: string) => void): DeviceTicket;
+}
+export function createDevicePort(options: DevicePortOptions): RuntimeDevicePort {
   return new At1DevicePort(options);
 }
 
@@ -72,7 +75,15 @@ class At1DevicePort implements DevicePort {
   }
 
   submit(descriptor: DeviceDescriptor): DeviceTicket {
-    const state = new DeviceTicketState(descriptor);
+    return this.enqueue(new DeviceTicketState(descriptor));
+  }
+
+  submitHeartbeat(operation_id: string, snapshot_refs: SendIntentPayload["snapshot_refs"], trace: (frame: string) => void): DeviceTicket {
+    return this.enqueue(new DeviceTicketState({ operation_id, unit_id: null, command: { operation: NativeOperation.Ping, params: {} },
+      correlation: { operation_id }, resources: [], member_effects: [], snapshot_refs, reservation_commit_ids: [], target_operation_id: null }, trace));
+  }
+
+  private enqueue(state: DeviceTicketState): DeviceTicket {
     if (this.closed || !this.synced || this.active.size >= 32) {
       state.fail(this.closed ? DevicePortErrorCode.Closed : !this.synced ? DevicePortErrorCode.Unsynced : DevicePortErrorCode.QueueFull);
       return state.ticket;
@@ -192,6 +203,10 @@ class At1DevicePort implements DevicePort {
       const descriptor = state.descriptor;
       const data = this.options.registry.encode(descriptor.command);
       const bytes = encodeFrame({ kind: FrameKind.Q, id, code: descriptor.command.operation, data }, 4096);
+      if (state.heartbeatTrace && authorization.mode === SendAuthorizationMode.Normal) {
+        this.write(state, bytes, authorization);
+        return;
+      }
       const intent: SendIntentPayload = {
         operation_id: descriptor.operation_id, unit_id: descriptor.unit_id, command: descriptor.command,
         communication_generation: state.generation!, pico_request_id: id,
@@ -254,6 +269,7 @@ class At1DevicePort implements DevicePort {
       return;
     }
     state.write_started = true;
+    state.heartbeatTrace?.(Buffer.from(bytes).toString("ascii"));
     try {
       void this.options.transport.write(bytes).then(
         (result) => this.written(state, result),
@@ -276,7 +292,9 @@ class At1DevicePort implements DevicePort {
     const target: FrameTarget = { synchronize: (frame: WireFrame) => this.confirmSynchronization(frame),
       acknowledge: (frame: WireFrame) => this.acknowledge(frame), result: (frame: WireFrame) => this.result(frame),
       fail: (code) => this.loseSync(code) };
-    for (const parsed of this.decoder.push(bytes)) {
+    for (const parsed of this.decoder.push(bytes, (frame, raw) => {
+      this.records.get(frame.id)?.heartbeatTrace?.(Buffer.from(raw).toString("ascii") + "\n");
+    })) {
       if (parsed.kind === FrameParseKind.Error) { this.loseSync(parsed.code); continue; }
       receiveDeviceFrame(parsed.frame, target);
     }

@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddLifecycleOperation } from "../../../contracts/src/add-lifecycle-commit.js";
@@ -40,7 +41,7 @@ async function setup(independent = false) {
   return { ...env, options, driver, driverRequest: request, setTime: (value: number) => { clock = value; } };
 }
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)) }; }
 function replay(env: Runtime) { const source = new SimulationJournalReplay(2), current = views(env);
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);

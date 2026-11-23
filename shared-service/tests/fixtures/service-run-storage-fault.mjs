@@ -8,6 +8,7 @@ if (isMainThread) {
   const path = name => new URL(`./infrastructure/${name}.js`, base).href;
   const files = path("platform/runtime-file-session");
   const transport = path("simulation/simulated-byte-transport");
+  const heartbeat = path("runtime/runtime-heartbeat");
   const policy = path("device/journal-device-policy");
   registerHooks({ load(url, context, next) {
     const original = JSON.stringify(`${url}?original`);
@@ -15,6 +16,12 @@ if (isMainThread) {
     if (url === transport) return module(`
       import { createSimulatedByteTransport as actual } from ${original};
       export function createSimulatedByteTransport(options = {}) { return actual({ ...options, operation_delay_ms: 5000 }); }
+    `);
+    if (url === heartbeat) return module(`
+      import { RuntimeHeartbeat as Actual } from ${original};
+      export class RuntimeHeartbeat extends Actual {
+        constructor(device, writer, refs) { super(device, writer, refs, () => performance.now() * 100); }
+      }
     `);
     if (url === files) return module(`
       import { startRuntimeWritableFileSession as actual } from ${original};
@@ -29,12 +36,12 @@ if (isMainThread) {
             const appended = await session.appendFull(handle, input);
             if (appended.status !== 'ok' || input.bytes[0] !== 0x7b) return appended;
             const row = JSON.parse(Buffer.from(input.bytes).toString('utf8'));
-            if (row.event_type && (idle || (row.event_type === 'protocol_registered' && row.correlation.task_id))) faultRecord = row;
+            if (row.event_type && ((idle && row.event_type === 'heartbeat_window') || (row.event_type === 'protocol_registered' && row.correlation.task_id))) faultRecord = row;
             return appended;
           },
           sync(handle) {
             if (!faultRecord) return session.sync(handle);
-            globalThis.atFixtureFault = { event_id: faultRecord.event_id, pico_request_id: faultRecord.correlation.pico_request_id ?? null };
+            globalThis.atFixtureFault = { event_id: faultRecord.event_id, event_type: faultRecord.event_type, pico_request_id: faultRecord.correlation.pico_request_id ?? null };
             faultRecord = undefined;
             idle = false;
             return Promise.resolve({ status: 'fault', error: { operation: 'sync', phase: 'injected_sync', code: 'SYNC_FAILED',

@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
@@ -50,7 +51,7 @@ async function setup(empty = true) {
   return { ...env, app, factory, options, request, close };
 }
 type Environment = Awaited<ReturnType<typeof setup>>;
-function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Environment) { return journalRecords(env.files.bytes); }
 function taskId(result: Awaited<ReturnType<ServiceApplication["submit"]>>) {
   if (result.status === AdmissionStatus.Rejected || result.record.task_id === null) throw new Error(JSON.stringify(result)); return result.record.task_id;
 }

@@ -1,3 +1,4 @@
+import { activeJournalRecords } from "../fixtures/journal-records.js";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { on, once } from "node:events";
@@ -164,8 +165,7 @@ async function state(runtime: string, device_id: string, source_id: string, task
   try {
     const reader = new PublishedJournalReader(session.value, 3), loaded = await reader.read();
     expect(loaded.status).toBe("verified_prefix"); if (!loaded.publication) throw new Error("Publication unavailable.");
-    const lines = (await readFile(join(runtime, loaded.publication.generation.active_segment.path), "utf8")).trimEnd().split("\n");
-    const records: unknown[] = lines.map(line => JSON.parse(line));
+    const records: unknown[] = await activeJournalRecords(runtime, loaded.publication.generation, session.value);
     const reset_records = records.flatMap(record => { const checked = createValidator(SimulationLiquidResetRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const intents = records.flatMap(record => { const checked = createValidator(SendIntentRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const observations = records.flatMap(record => { const checked = createValidator(DeviceObservationRecordSchema)(record); return checked.valid ? [checked.value] : []; });
@@ -1765,7 +1765,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       task_id = accepted.value.data.task_id;
     } else running.child.send("fail_idle_sync");
     const [evidence] = await message;
-    expect(evidence).toMatchObject({ injected: { event_id: expect.any(String), pico_request_id: expect.any(Number) },
+    expect(evidence).toMatchObject({ injected: { event_id: expect.any(String),
+      event_type: mode === "idle" ? JournalEventType.HeartbeatWindow : JournalEventType.ProtocolRegistered, pico_request_id: mode === "idle" ? null : expect.any(Number) },
       status: { storage_epoch: 2, fault: { code: "SYNC_FAILED", phase: "sync" }, dropped_records: 0 } });
     const records: ReturnType<JournalDevicePolicy["unpersistedEvidence"]> = evidence.records;
     const intent = records.find(row => "command" in row);

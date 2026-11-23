@@ -1,3 +1,4 @@
+import { JournalTestProjection } from "../fixtures/journal-records.js";
 import { createFixtureJournalCodec } from "../fixtures/journal-codec.js";
 import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { ClientPurpose, EntityKind } from "../../../contracts/src/common.js";
@@ -62,10 +63,11 @@ function records(files: MemoryJournalFiles, codec: JournalCodec): RecordData[] {
   const lines = Buffer.from(files.bytes).toString("utf8").split("\n");
   expect(lines.pop()).toBe("");
   let previous = { record_seq: 0, record_hash: GENESIS_HASH };
+  const projection = new JournalTestProjection();
   return lines.map((line) => {
     const record = codec.verifyLine(Buffer.from(`${line}\n`, "utf8"), previous);
     previous = { record_seq: record.record_seq, record_hash: record.record_hash };
-    return record;
+    return projection.read(line);
   });
 }
 

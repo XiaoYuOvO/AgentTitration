@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -56,7 +57,7 @@ describe("滴加份内实际排液发送与持久化", () => {
       expect(after.device.value.resources.SYRINGE.position.value).toBe(before.device.value.resources.SYRINGE.position.value! - 2);
       for (const field of ["valve", "last_source", "last_completed_action", "invalidated_by"] as const) expect(after.device.value.liquid_path[field]).toEqual(before.device.value.liquid_path[field]);
       expect(after.inventories).toEqual(before.inventories); expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.PumpMove, params: { delta_steps: -2 } }); replay(env);
-      const record = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(value => value.payload.commit_id === request.settle_commit_id);
+      const record = journalRecords(env.files.bytes).find(value => value.payload.commit_id === request.settle_commit_id);
       const { event_type, correlation, payload } = record, { operation, phase: storedPhase, action_result, now_ms, ...fields } = payload;
       const duplicate = validDraft({ event_type, correlation, ...fields, payload: { operation, phase: storedPhase, action_result, now_ms } });
       if (!duplicate.valid) throw new Error("Stored pump draft required."); const bytes = Buffer.from(env.files.bytes);

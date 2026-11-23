@@ -4,8 +4,8 @@ import { MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/s
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus } from "../../ports/device.js";
-import type { DevicePort } from "../../ports/device.js";
-import { createDevicePort } from "../device/at1-device-port.js";
+import { RuntimeHeartbeat } from "./runtime-heartbeat.js";
+import { createDevicePort, type RuntimeDevicePort } from "../device/at1-device-port.js";
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
@@ -22,7 +22,8 @@ import { StorageFaultDeviceHalt } from "./runtime-storage-stop.js";
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export class RuntimeSimulatedDevice {
-  readonly port: DevicePort;
+  readonly port: RuntimeDevicePort;
+  private readonly pulses: RuntimeHeartbeat;
   readonly policy: JournalDevicePolicy;
   readonly snapshot_refs;
   private readonly commands: RuntimeDeviceCommands;
@@ -30,6 +31,7 @@ export class RuntimeSimulatedDevice {
   private stoppingForFault: Promise<void> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private pending: Promise<void> | null = null;
+  private flushing: Promise<void> | null = null;
   private failed = false;
   private closing = false;
   private constructor(private readonly options: RuntimeSimulatedDeviceOptions) {
@@ -39,6 +41,7 @@ export class RuntimeSimulatedDevice {
     this.snapshot_refs = Object.freeze({ config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
     const commands = { device: this.port, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs };
     this.commands = new RuntimeDeviceCommands(commands);
+    this.pulses = new RuntimeHeartbeat(this.port, writer, this.snapshot_refs);
     this.storageStop = new StorageFaultDeviceHalt(commands);
   }
   static async start(options: RuntimeSimulatedDeviceOptions): Promise<RuntimeSimulatedDevice> {
@@ -73,10 +76,13 @@ export class RuntimeSimulatedDevice {
   async close(): Promise<void> {
     this.closing = true;
     if (this.heartbeat !== null) { clearInterval(this.heartbeat); this.heartbeat = null; }
-    await this.pending;
-    this.options.writer.storageFaultSignal.removeEventListener("abort", this.stopForStorageFault);
-    try { await this.stoppingForFault; }
-    finally { await this.port.close(); }
+    try {
+      await Promise.all([this.pending, this.flushing]);
+      if (!this.options.writer.storageFaultSignal.aborted) await this.pulses.flush();
+    } finally {
+      this.options.writer.storageFaultSignal.removeEventListener("abort", this.stopForStorageFault);
+      try { await this.stoppingForFault; } finally { await this.port.close(); }
+    }
   }
   private readonly stopForStorageFault = (): void => {
     if (this.stoppingForFault !== null) return;
@@ -84,8 +90,10 @@ export class RuntimeSimulatedDevice {
     void this.stoppingForFault.catch(() => { this.failed = true; });
   };
   private pulse(): void {
-    if (this.pending !== null || this.closing || this.failed || this.stoppingForFault !== null) return;
-    this.pending = this.commands.execute({ operation: NativeOperation.Ping, params: {} }).then(() => undefined).catch(() => { this.failed = true; })
+    if (this.closing || this.failed || this.stoppingForFault !== null) return;
+    this.flushing ??= this.pulses.flushDue().catch(() => { this.failed = true; }).finally(() => { this.flushing = null; });
+    if (this.pending !== null) return;
+    this.pending = this.pulses.pulse().catch(() => { this.failed = true; })
       .finally(() => { this.pending = null; });
   }
   private current() { return this.options.writer.peekDevice(this.options.device_id)!.value; }

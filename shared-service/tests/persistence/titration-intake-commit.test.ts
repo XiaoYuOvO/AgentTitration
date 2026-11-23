@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -29,7 +30,7 @@ function progress(candidate: TitrationIntakeDraft) {
   if (parent?.action !== ActionType.Titrate || parent.completed) throw new Error("Titration progress required.");
   return parent;
 }
-function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Environment) { return journalRecords(env.files.bytes); }
 function expectReplay(env: Environment) {
   const source = replay(env), current = env.current();
   expect(source.readTask(current.task.entity_id)).toEqual(current.task); expect(source.readDevice(current.device.entity_id)).toEqual(current.device);

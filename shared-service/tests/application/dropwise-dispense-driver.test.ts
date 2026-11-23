@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -24,7 +25,7 @@ import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function records(env: Pick<Runtime, "files">) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Pick<Runtime, "files">) { return journalRecords(env.files.bytes); }
 function intents(env: Runtime) {
   return records(env).slice(env.offset).filter(record => record.event_type === JournalEventType.SendIntent && record.correlation.task_id === env.input.task.entity_id);
 }

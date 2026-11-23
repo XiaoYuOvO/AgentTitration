@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -70,7 +71,7 @@ describe("首次视觉窗口持久化", () => {
     expect(visionObservationViews(env)).toEqual({ ...before, task: candidate.changes[0].replacement });
     expect(env.writer.readVisionWindow(identity.commit_id)).toEqual(saved);
     expect(env.writer.readLatestVisionWindow(before.task.entity_id)).toEqual(saved);
-    const record: unknown = JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!);
+    const record: unknown = journalRecords(env.files.bytes).at(-1)!;
     expect(createValidator(VisionWindowRecordSchema)(record).valid).toBe(true);
     expect(record).toMatchObject({ event_type: JournalEventType.VisionContextCommitted, service_instance_id: env.service_instance_id,
       correlation: candidate.correlation, payload: { ...candidate.payload, input_event_ids: [env.saved.receipt.event_id],

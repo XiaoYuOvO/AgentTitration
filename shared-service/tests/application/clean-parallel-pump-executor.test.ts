@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { describe, expect, it, vi } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { Effect, OperationPhase, TerminalCode } from "../../../contracts/src/device-results.js";
@@ -15,7 +16,7 @@ import { fixtureId } from "../fixtures/action-context.js";
 import { cleanParallelRuntime as setup, replayCleanPump as replay } from "../fixtures/clean-pump-runtime.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function phase(env: Runtime) { const last = records(env).at(-1); return last?.payload.operation === SimulationEffectOperation.CleanParallelPump ? last.payload.phase : null; }
 function expectReserved(env: Runtime) {
   const reserve = records(env).find(record => record.payload.operation === SimulationEffectOperation.CleanParallelPump && record.payload.phase === EffectCommitPhase.Reserve);

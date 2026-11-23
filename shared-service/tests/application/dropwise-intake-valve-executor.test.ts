@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -50,7 +51,7 @@ describe("滴加来源取液阀发送和持久化", () => {
       expect(after.device.value.liquid_path.syringe_contents).toEqual(before.device.value.liquid_path.syringe_contents); expect(after.device.value.resources).toEqual(before.device.value.resources);
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(env.input.inventories.map(value => env.writer.readInventory(value.entity_id))).toEqual(inventories);
       expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.Valve, params: { pulse_width_us: configuration.intake_us, settle_ms: configuration.settle_ms } }); replay(env);
-      const records = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)), stored = records.find(record => record.payload.commit_id === request.settle_commit_id);
+      const records = journalRecords(env.files.bytes), stored = records.find(record => record.payload.commit_id === request.settle_commit_id);
       const { payload, event_type, correlation } = stored, { operation, phase: storedPhase, action_result, now_ms, ...fields } = payload;
       const duplicate = createValidator(SimulationValveEffectDraftSchema)({ event_type, correlation, ...fields, payload: { operation, phase: storedPhase, action_result, now_ms } });
       if (!duplicate.valid) throw new Error("Stored valve draft required."); const bytes = Buffer.from(env.files.bytes);

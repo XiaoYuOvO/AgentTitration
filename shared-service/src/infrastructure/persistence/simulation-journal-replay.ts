@@ -1,3 +1,4 @@
+import type { BusinessJournalEvent as BusinessEvent } from "../../../../contracts/src/journal-entity-delta.js";
 import type { RetainedJournalHistory } from "./retention-archive.js";
 import type { RetentionBaseline } from "./retention-baseline.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -26,8 +27,7 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type BusinessEvent = JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
-type ReplayEvent = FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
+type ReplayEvent = JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
   | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted | JournalEventType.SegmentPublished;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailQuarantineJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
@@ -123,6 +123,8 @@ class SegmentPublicationReplayHandler extends ReplayHandler<JournalEventType.Seg
   }
 }
 const handlers = Object.freeze({
+  [JournalEventType.HeartbeatWindow]: { event_type: JournalEventType.HeartbeatWindow, apply() {} },
+  [JournalEventType.HeartbeatFailure]: { event_type: JournalEventType.HeartbeatFailure, apply() {} },
   [JournalEventType.SegmentPublished]: new SegmentPublicationReplayHandler(),
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
   [JournalEventType.VisionProjectCommitted]: new VisionProjectReplayHandler(),
@@ -203,7 +205,7 @@ export class SimulationJournalReplay {
       if (!handler) throw new JournalReplayError(JournalReplayErrorCode.UnsupportedEvent, "Unsupported simulation replay event.");
       const receipt = Object.freeze({ event_id: record.event_id, record_seq: record.record_seq, record_hash: record.record_hash,
         segment_id: record.segment_id, storage_epoch: this.storage_epoch });
-      handler.apply(record, { business: this.#business, isolation: this.#isolation, receipt, previous: this.#boundary });
+      handler.apply(this.codec.expand(record, this.#business), { business: this.#business, isolation: this.#isolation, receipt, previous: this.#boundary });
       this.history?.include(record);
       this.#segments.add(record.segment_id);
       this.#boundary = receipt;

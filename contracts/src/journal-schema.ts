@@ -82,6 +82,8 @@ export const SendIntentPayloadSchema = Type.Object({
 }, { additionalProperties: false });
 
 export enum JournalEventType {
+  HeartbeatWindow = "heartbeat_window",
+  HeartbeatFailure = "heartbeat_failure",
   SimulationInitialized = "simulation_initialized",
   SimulationLiquidReset = "simulation_liquid_reset",
   TaskAccepted = "task_accepted",

@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
@@ -73,7 +74,7 @@ function replay(env: Pick<Awaited<ReturnType<typeof setup>>, "writer" | "files">
   expect(source.readTask(task_id)).toEqual(env.writer.readTask(task_id)); expect(source.readDevice(device_id)).toEqual(env.writer.readDevice(device_id));
 }
 function expectReservation(env: Awaited<ReturnType<typeof setup>>) {
-  const reserve = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.payload.phase === "reserve");
+  const reserve = journalRecords(env.files.bytes).find(record => record.payload.phase === "reserve");
   expect(reserve).toBeDefined(); expect(env.writer.readTask(env.input.task.entity_id)).toEqual(reserve.payload.changes[0].replacement);
   expect(env.writer.readDevice(env.input.device.entity_id)).toEqual(reserve.payload.changes[1].replacement);
 }
@@ -190,7 +191,7 @@ describe("加水排液泵执行器", () => {
       const path = env.current().device.value.liquid_path;
       expect(path.syringe_contents).toMatchObject({ knowledge: StateCertainty.Known, value: { volume_nl: { numerator: "0", denominator: "1" } } });
       expect(path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(path.last_completed_action).toEqual(before.device.value.liquid_path.last_completed_action);
-      const fact = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line))
+      const fact = journalRecords(env.files.bytes)
         .find(record => record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === req.execution_identity.operation_id);
       expect(fact.payload.observation.result).toMatchObject({ operation: NativeOperation.PumpMove, result_code: TerminalCode.Ok, effect: Effect.Full,
         payload: { requested_steps: -100, sent_steps: -100, board_delta: -100, resource_version: 4 } });

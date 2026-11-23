@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
@@ -25,7 +26,7 @@ async function setup(worker = false, zero = false) {
     ...(zero ? { z: 0, target_xy: true, missing_versions: true } : {}) });
 }
 type Environment = Awaited<ReturnType<typeof setup>>;
-function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Environment) { return journalRecords(env.files.bytes); }
 function prepare(env: Environment): WaterBatchDraft {
   const decision = prepareWaterBatchCommit(env.current(), { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: fixtureId(202), transfer_node_id: fixtureId(210), correlation: {} });
   if (decision.kind !== WaterBatchDecisionKind.Prepared) throw new Error("Prepared water unavailable."); return decision.draft;

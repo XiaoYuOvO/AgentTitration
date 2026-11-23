@@ -1,3 +1,4 @@
+import { compactRecord, expandCompact, isCompact, validateCompact, type EntityDeltaSources } from "./journal-entity-delta.js";
 import { createHash } from "node:crypto";
 import type { Correlation, JournalRecord } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -83,11 +84,12 @@ export class JournalCodec {
     return this.encodeTrusted(copy, metadata);
   }
 
-  encodeTrusted(copy: unknown, metadata: RecordMetadata): EncodedRecord {
+  encodeTrusted(copy: unknown, metadata: RecordMetadata, sources?: EntityDeltaSources): EncodedRecord {
     if (!object(copy)) throw new Error("Invalid journal draft.");
     const candidate = { ...copy, ...metadata, schema_version: 1, record_hash: GENESIS_HASH };
     const validated = this.validate(candidate);
-    const record = { ...validated, record_hash: this.hash(validated) };
+    const stored = sources ? compactRecord(validated, sources) : validated;
+    const record = { ...stored, record_hash: this.hash(stored) };
     const bytes = Buffer.from(`${canonicalJson(record, this.limits)}\n`, "utf8");
     if (bytes.length > this.limits.max_bytes) throw new Error("Journal record byte limit exceeded.");
     return { record, bytes };
@@ -102,13 +104,18 @@ export class JournalCodec {
     if (text.includes("\n")) throw new Error("Expected one complete journal line.");
     rejectDuplicateKeys(text);
     const parsed: unknown = JSON.parse(text);
-    const record = this.validate(parsed);
+    const record = object(parsed) && isCompact({ payload: parsed.payload }) ? validateCompact(parsed) : this.validate(parsed);
+    if (!this.validators.has(record.event_type)) throw new Error("Unsupported journal event type.");
     if (previous.record_seq === Number.MAX_SAFE_INTEGER || record.record_seq !== previous.record_seq + 1) {
       throw new Error("Journal sequence discontinuity.");
     }
     if (record.prev_record_hash !== previous.record_hash) throw new Error("Journal predecessor mismatch.");
     if (record.record_hash !== this.hash(record)) throw new Error("Journal record hash mismatch.");
     return record;
+  }
+
+  expand(record: RecordData, sources: EntityDeltaSources): RecordData {
+    return isCompact(record) ? this.validate(expandCompact(record, sources)) : record;
   }
 
   private validate(input: unknown): RecordData {

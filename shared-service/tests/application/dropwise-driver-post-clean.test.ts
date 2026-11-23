@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
@@ -24,7 +25,7 @@ async function setup(independent = false, following_wait = false) {
     water_source_id: fixtureId(independent ? 44 : 43), following_wait });
 }
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function taskRecords(env: Runtime) { return records(env).filter(record => record.correlation.task_id === env.input.task.entity_id); }
 function intents(env: Runtime) { return taskRecords(env).filter(record => record.event_type === JournalEventType.SendIntent); }
 function lifecycle(env: Runtime, operation: DropwiseLifecycleOperation) {

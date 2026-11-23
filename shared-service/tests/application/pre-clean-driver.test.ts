@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
@@ -32,7 +33,7 @@ async function setup(independent = false) {
   return { ...env, options, driver, driverRequest: request, setTime: (value: number) => { clock = value; } };
 }
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function views(env: Runtime) { return { ...env.current(), inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)) }; }
 async function execute(env: Runtime, driver = env.driver) { await env.command({ operation: NativeOperation.Ping, params: {} }); return driver.execute(env.driverRequest()); }
 async function finish(env: Runtime, driver = env.driver) { let result = await execute(env, driver);

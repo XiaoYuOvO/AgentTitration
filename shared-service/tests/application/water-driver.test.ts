@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -36,7 +37,7 @@ async function setup(initial: Initial = {}) {
 }
 type Environment = Awaited<ReturnType<typeof setup>>;
 function views(env: Environment) { const { task, device } = env.current(); return { task, device, inventories: env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id)) }; }
-function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Environment) { return journalRecords(env.files.bytes); }
 function difference(left: { numerator: string; denominator: string }, right: { numerator: string; denominator: string }) {
   return { numerator: BigInt(left.numerator) * BigInt(right.denominator) - BigInt(right.numerator) * BigInt(left.denominator), denominator: BigInt(left.denominator) * BigInt(right.denominator) };
 }

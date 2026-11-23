@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -30,7 +31,7 @@ type Runtime = Awaited<ReturnType<typeof titrationSegmentRuntime>>;
 const runtimes: Runtime[] = [];
 const syncFault = { operation: "sync", phase: "flush", code: "segment_sync_fault", platform_code: null,
   message: "Injected segment sync failure.", write_outcome: WriteOutcome.Uncertain };
-function records(bytes: Buffer): Record<string, unknown>[] { return bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line) as Record<string, unknown>); }
+function records(bytes: Buffer): Record<string, unknown>[] { return journalRecords(bytes); }
 function lastRecord(env: Pick<VisionObservationJournal, "files">) { return records(env.files.bytes).at(-1)!; }
 function expectForeignSegmentEvidenceRejected(env: Runtime, operation_id: string, reserveSeq: number, settleSeq: number) {
   const lines = env.files.bytes.toString("utf8").trimEnd().split("\n"), foreign = randomUUID();
@@ -447,9 +448,10 @@ describe("滴定有限段持久化与真实派发", () => {
 
   it("合法Schema和重算hash的请求量、窗口、预算和事实关联篡改均在重放拒绝", () => {
     const env = runtimes[0]!, lines = env.files.bytes.toString("utf8").trimEnd().split("\n");
+    const expanded = records(env.files.bytes);
     let phases = 0;
     for (let index = 0; index < lines.length; index++) {
-      const checked = createValidator(SimulationTitrationSegmentRecordSchema)(JSON.parse(lines[index]!));
+      const checked = createValidator(SimulationTitrationSegmentRecordSchema)(expanded[index]);
       if (!checked.valid) continue;
       phases++;
       const template = checked.value, prefix = Buffer.from(`${lines.slice(0, index).join("\n")}\n`);
@@ -473,13 +475,14 @@ describe("滴定有限段持久化与真实派发", () => {
 
   it("正式恢复保留在途预算与历史，物理失效后拒绝旧Settle且不自动重发", async () => {
     const env = runtimes[0]!, lines = env.files.bytes.toString("utf8").trimEnd().split("\n");
-    const settleIndex = lines.findIndex(line => {
-      const checked = createValidator(SimulationTitrationSegmentRecordSchema)(JSON.parse(line));
+    const expanded = records(env.files.bytes);
+    const settleIndex = expanded.findIndex(record => {
+      const checked = createValidator(SimulationTitrationSegmentRecordSchema)(record);
       return checked.valid && checked.value.payload.phase === EffectCommitPhase.Settle;
     });
     expect(settleIndex).toBeGreaterThan(0);
     const source = replayVisionObservation(env, Buffer.from(`${lines.slice(0, settleIndex).join("\n")}\n`), 2);
-    const settle = createValidator(SimulationTitrationSegmentRecordSchema)(JSON.parse(lines[settleIndex]!));
+    const settle = createValidator(SimulationTitrationSegmentRecordSchema)(expanded[settleIndex]);
     if (!settle.valid) throw new Error("Original settle record required.");
     const request_id = settle.value.payload.request.request_id, saved = env.writer.readTitrationSegment(request_id)!;
     if (!saved.settle) throw new Error("Original successful settle required.");

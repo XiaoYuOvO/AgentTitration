@@ -53,7 +53,7 @@ export async function restoreVisionObservationJournal(seed: VisionObservationSee
     event_id: () => event_id ?? randomUUID(), recorded_at: () => recorded_at ?? options.recorded_at?.() ?? new Date().toISOString() });
   let previous = { record_seq: 0, record_hash: GENESIS_HASH };
   for (const line of seed.bytes.toString("utf8").trimEnd().split("\n")) {
-    const record = codec.verifyLine(Buffer.from(`${line}\n`), previous);
+    const record = codec.expand(codec.verifyLine(Buffer.from(`${line}\n`), previous), writer);
     previous = record; event_id = record.event_id; recorded_at = record.recorded_at;
     const candidate = { event_type: record.event_type, correlation: record.correlation, payload: record.payload };
     const fact = validateSimulationFact(candidate);

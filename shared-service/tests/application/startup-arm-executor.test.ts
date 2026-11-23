@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { StartupStage } from "../../../contracts/src/action-progress.js";
@@ -21,7 +22,7 @@ import { createWaterPositionContext } from "../fixtures/water-position.js";
 import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";
 
 function records(env: Pick<StartupArmExecutorStore, "files">) {
-  return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+  return journalRecords(env.files.bytes);
 }
 function replay(env: Pick<StartupArmExecutorStore, "writer" | "files"> & Readonly<{ segment: string }>, task_id: string, device_id: string, inventories: readonly string[]) {
   const source = new SimulationJournalReplay(2);

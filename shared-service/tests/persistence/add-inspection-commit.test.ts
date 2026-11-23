@@ -37,6 +37,11 @@ describe("添加启动检查提交与重放", () => {
   it.each([false, true])("从 Accepted 原子启动，零发送并重放（跳过清洗=%s）", async skip => {
     const env = await createAddInspectionStore(createAddInspectionInput(skip)), before = views(env), candidate = draft(env);
     expect((await env.writer.commit(candidate)).status).toBe(WriteStatus.Durable);
+    const stored = records(env).at(-1).payload.changes[0];
+    expect(stored).toMatchObject({ entity_id: before.task.entity_id, expected_version: before.task.version });
+    expect(stored.edits.length).toBeGreaterThan(0);
+    expect(stored).not.toHaveProperty("replacement");
+    expect(stored.edits.map(([path]: [string[]]) => path[0])).not.toContain("snapshot");
     const after = views(env); expect(after.task.value).toMatchObject({ status: TaskStatus.Running, progress: { stage: skip ? AddStage.Source : AddStage.PreClean } });
     expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.device).toEqual(before.device); expect(after.inventories).toEqual(before.inventories);
     expect(records(env).some(record => record.event_type === JournalEventType.SendIntent)).toBe(false); replay(env);

@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
@@ -80,7 +81,7 @@ describe("独立清洗末次抬针", () => {
       expect(submit.mock.calls[0]?.[0].command).toMatchObject({ operation: NativeOperation.MoveZ, params: { dz: 0 } });
       expect(env.current().task.value.progress).toMatchObject({ stage: CleanStage.Done, completed: false, pending_unit_id: null });
       expect(env.current().device.value.resources.Z.stopped).toMatchObject({ knowledge: StateCertainty.Known, value: true });
-      const reserve = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.payload.phase === EffectCommitPhase.Reserve);
+      const reserve = journalRecords(env.files.bytes).find(record => record.payload.phase === EffectCommitPhase.Reserve);
       expect(reserve.payload.changes[0].replacement.value.progress).toMatchObject({ stage: CleanStage.PostLift, pending_unit_id: expect.any(String) });
       expect(reserve.payload.changes[1].replacement.value.resources.Z.position.knowledge).toBe(StateCertainty.Unknown); replay(env);
     } finally { if (env) await env.port.close(); await original.port.close(); }

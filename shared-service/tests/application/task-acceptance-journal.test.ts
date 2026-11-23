@@ -1,3 +1,4 @@
+import { JournalTestProjection } from "../fixtures/journal-records.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { createFixtureJournalCodec } from "../fixtures/journal-codec.js";
@@ -76,10 +77,11 @@ describe("原始等待计划到权威任务日志", () => {
     expect(h.writer.readTask(fixtureId(203))).toMatchObject({ version: 6, value: { status: "succeeded", task_version: 3, progress_seq: 4 } });
     const lines = Buffer.from(h.files.bytes).toString("utf8").trimEnd().split("\n");
     let previous = { record_seq: 0, record_hash: GENESIS_HASH };
+    const projection = new JournalTestProjection();
     const log = lines.map((line) => {
       const record = h.codec.verifyLine(Buffer.from(`${line}\n`, "utf8"), previous);
       previous = { record_seq: record.record_seq, record_hash: record.record_hash };
-      const checked = createValidator(TaskBusinessRecordSchema)(record);
+      const checked = createValidator(TaskBusinessRecordSchema)(projection.read(line));
       if (!checked.valid) throw new Error("业务日志结构无效。");
       return checked.value;
     });

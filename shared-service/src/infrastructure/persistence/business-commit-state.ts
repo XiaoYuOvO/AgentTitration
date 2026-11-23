@@ -1,5 +1,6 @@
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { recordedRequestHash, titrationRequestHash, type RequestOperation } from "./titration-request-receipt.js";
+import { isCompact } from "./journal-entity-delta.js";
 import type { ArchivedRecord } from "./retention-archive.js";
 import type { RecordData } from "./journal-codec.js";
 import { isDropwiseDisposition, dropwiseDispositionMatches } from "./business-dropwise-disposition.js";
@@ -466,7 +467,7 @@ export class BusinessCommitState {
 
   restoreRequestHashes(archive: readonly ArchivedRecord[]): void {
     for (const { record } of archive) {
-      if (record.event_type !== JournalEventType.TitrationLifecycleCommitted) continue;
+      if (record.event_type !== JournalEventType.TitrationLifecycleCommitted || isCompact(record)) continue;
       const draft = storedBusinessDraft(record, JournalEventType.TitrationLifecycleCommitted);
       const prior = this.commits.get(draft.commit_id);
       if (!prior || prior.request_hash || prior.receipt.record_hash !== record.record_hash) continue;

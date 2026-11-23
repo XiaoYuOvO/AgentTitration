@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -22,7 +23,7 @@ import { createTitrationInspectionInput } from "../fixtures/titration-inspection
 
 type Environment = Awaited<ReturnType<typeof createTitrationInspectionStore>>;
 function draft(env: Environment) { return prepareTitrationInspectionCommit(env.current(), titrationInspectionCommitIdentity()); }
-function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Environment) { return journalRecords(env.files.bytes); }
 function replay(env: Environment) {
   const source = new SimulationJournalReplay(2), current = env.current();
   for (const line of env.files.bytes.toString("utf8").trimEnd().split("\n")) source.consumeLine(Buffer.from(`${line}\n`), env.segment);

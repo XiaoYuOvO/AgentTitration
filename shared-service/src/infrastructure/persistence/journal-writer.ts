@@ -1,3 +1,4 @@
+import type { HeartbeatWindow, HeartbeatFailure } from "../../../../contracts/src/heartbeat-journal.js";
 export enum JournalWriterErrorCode {
   RecordSeqExhausted = "record_seq_exhausted",
   FileOffsetExhausted = "file_offset_exhausted",
@@ -653,6 +654,14 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
+  recordHeartbeat(draft: { event_type: JournalEventType.HeartbeatWindow; payload: HeartbeatWindow } | { event_type: JournalEventType.HeartbeatFailure; payload: HeartbeatFailure }): Promise<WriteResult> {
+    const denied = this.admissionError();
+    if (denied || this.recoveryPending) return Promise.resolve(denied ?? this.rejected("Recovery pending."));
+    if (draft.event_type !== JournalEventType.HeartbeatWindow && draft.event_type !== JournalEventType.HeartbeatFailure) return Promise.resolve(this.rejected("Invalid heartbeat event."));
+    const row = structuredClone({ ...draft, correlation: {} });
+    return this.enqueue(() => this.append(row));
+  }
+
   recordFact(draft: FactDraft): Promise<WriteResult> {
     const denied = this.admissionError();
     if (denied) return Promise.resolve(denied);
@@ -840,7 +849,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
         recorded_at,
         service_instance_id: this.options.service_instance_id,
         segment_id: this.target.segment_id,
-      });
+      }, this.business);
     } catch (error) {
       return this.rejected(error instanceof Error ? error.message : "Invalid journal record.");
     }

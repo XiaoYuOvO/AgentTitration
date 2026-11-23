@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AddStage } from "../../../contracts/src/action-progress.js";
@@ -53,7 +54,7 @@ describe("添加首次来源取液阀发送及持久化", () => {
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(inventories);
       expect(submit).toHaveBeenCalledTimes(1); expect(submit.mock.calls[0]![0].command).toMatchObject({ operation: NativeOperation.Valve, params: { pulse_width_us: configuration.intake_us, settle_ms: configuration.settle_ms } });
       replay(env);
-      const records = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+      const records = journalRecords(env.files.bytes);
       const stored = records.find(record => record.payload.commit_id === request.settle_commit_id), { payload, event_type, correlation } = stored;
       const { operation, phase: storedPhase, action_result, now_ms, ...fields } = payload;
       const duplicate = createValidator(SimulationValveEffectDraftSchema)({ event_type, correlation, ...fields, payload: { operation, phase: storedPhase, action_result, now_ms } });

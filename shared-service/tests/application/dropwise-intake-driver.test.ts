@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -55,7 +56,7 @@ async function setup(fraction = false) {
   try { await env.command({ operation: NativeOperation.Ping, params: {} }); return { ...prepareDriver(env), ...heartbeat }; }
   catch (error) { await heartbeat.close(); throw error; }
 }
-function records(env: Environment) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Environment) { return journalRecords(env.files.bytes); }
 function intents(env: Environment & { offset: number }) {
   return records(env).slice(env.offset).filter(record => record.event_type === JournalEventType.SendIntent && record.correlation.task_id === env.input.task.entity_id);
 }

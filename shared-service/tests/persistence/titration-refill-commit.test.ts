@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
@@ -95,7 +96,7 @@ describe("滴定补取专用提交与请求处理历史", () => {
     expect(current.device).toEqual(before.device); expect(current.inventories).toEqual(before.inventories);
     const appended = env.files.bytes.subarray(bytes.length).toString("utf8").trimEnd().split("\n");
     expect(appended).toHaveLength(1);
-    expect(createValidator(TitrationRefillRecordSchema)(JSON.parse(appended[0]!)).valid).toBe(true);
+    expect(createValidator(TitrationRefillRecordSchema)(journalRecords(env.files.bytes).at(-1)).valid).toBe(true);
     expect(JSON.parse(appended[0]!).event_type).toBe(JournalEventType.TitrationLifecycleCommitted);
     expect(env.writer.readTitrationSegment(env.request.request_id)).toBeNull();
     const replay = expectReplay(env);
@@ -236,8 +237,8 @@ describe("滴定补取专用提交与请求处理历史", () => {
   });
 
   it("严格结构、原hash和合法Schema重算hash的窗口请求版本预算及选量篡改均拒绝", () => {
-    const env = runtime, saved = originalRefill(), line = env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!;
-    const checked = createValidator(TitrationRefillRecordSchema)(JSON.parse(line));
+    const env = runtime, saved = originalRefill();
+    const checked = createValidator(TitrationRefillRecordSchema)(journalRecords(env.files.bytes).at(-1));
     if (!checked.valid) throw new Error("Original strict refill record required.");
     const template = checked.value, boundary = replayVisionObservation(env, env.seed.bytes).status().last_verified_boundary;
     const extra = structuredClone(template); Reflect.set(extra.payload, "execution_identity", { unit_id: randomUUID() });

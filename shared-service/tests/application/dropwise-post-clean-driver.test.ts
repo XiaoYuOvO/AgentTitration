@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DropwiseStage } from "../../../contracts/src/action-progress.js";
@@ -15,7 +16,7 @@ import { dropwisePostCleanDriverRuntime as setup } from "../fixtures/dropwise-po
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";
 
 type Runtime = Awaited<ReturnType<typeof setup>>;
-function records(env: Runtime) { return env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)); }
+function records(env: Runtime) { return journalRecords(env.files.bytes); }
 function views(env: Runtime) { const { task, device } = env.current(); return { task, device, inventories: env.inventories() }; }
 function replay(env: Runtime) {
   const source = new SimulationJournalReplay(2), current = views(env);

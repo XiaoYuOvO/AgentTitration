@@ -1,3 +1,4 @@
+import { journalRecords } from "../fixtures/journal-records.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
@@ -41,7 +42,7 @@ function replay(env: Runtime) {
 }
 function phase(env: Runtime) { return JSON.parse(env.files.bytes.toString("utf8").trimEnd().split("\n").at(-1)!).payload.phase; }
 function expectReserved(env: Runtime) {
-  const reserve = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record =>
+  const reserve = journalRecords(env.files.bytes).find(record =>
     record.payload.operation === SimulationEffectOperation.IntakePump && record.payload.phase === EffectCommitPhase.Reserve);
   expect(reserve).toBeDefined(); const current = env.current();
   expect(current.task).toEqual(reserve.payload.changes[0].replacement); expect(current.device).toEqual(reserve.payload.changes[1].replacement);
@@ -69,7 +70,7 @@ describe("清洗排液阀", () => {
       expect(after.device.value.liquid_path.last_source).toEqual(before.device.value.liquid_path.last_source); expect(after.device.value.liquid_path.invalidated_by).toEqual(before.device.value.liquid_path.invalidated_by);
       expect(after.device.value.resources).toEqual(before.device.value.resources); expect(after.task.value.budgets).toEqual(before.task.value.budgets);
       expect(env.input.inventories.map(entry => env.writer.readInventory(entry.entity_id))).toEqual(stocks);
-      const record = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record => record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === input.execution_identity.operation_id);
+      const record = journalRecords(env.files.bytes).find(record => record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === input.execution_identity.operation_id);
       expect(record.payload.observation.result).toMatchObject({ operation: NativeOperation.Valve, result_code: TerminalCode.Ok, effect: Effect.Full, payload: { applied_us: 1700 } });
       expect(record.payload.observation.result.payload.settle_elapsed_ms).toBeGreaterThanOrEqual(650); replay(env);
     } finally { await env.port.close(); }
@@ -283,7 +284,7 @@ describe("清洗针筒取液发送执行器", () => {
       expect(stock.value).toMatchObject({ remaining: { numerator: "95000000", denominator: "1" }, reserved: { numerator: "0", denominator: "1" } });
       expect(after.task.value.budgets).toEqual(before.task.value.budgets); expect(after.device.value.liquid_path.last_completed_action).toEqual(before.device.value.liquid_path.last_completed_action);
       for (const inventory of env.input.inventories) if (inventory.entity_id !== stock.entity_id) expect(env.writer.readInventory(inventory.entity_id)).toEqual(inventory);
-      const observed = env.files.bytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line)).find(record =>
+      const observed = journalRecords(env.files.bytes).find(record =>
         record.event_type === JournalEventType.DeviceObservation && record.payload.operation_id === input.execution_identity.operation_id);
       expect(observed.payload.observation.result).toMatchObject({ operation: NativeOperation.PumpMove, result_code: TerminalCode.Ok,
         effect: Effect.Full, payload: { requested_steps: 200000, sent_steps: 200000, board_delta: 200000 } }); replay(env);

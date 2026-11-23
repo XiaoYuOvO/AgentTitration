@@ -29,6 +29,8 @@ import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/sr
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
 import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema } from "../dist/contracts/src/plan-analysis.js";
+import { CompactBusinessRecordSchema } from "../dist/contracts/src/journal-entity-delta.js";
+import { HeartbeatWindowRecordSchema, HeartbeatFailureRecordSchema } from "../dist/contracts/src/heartbeat-journal.js";
 import { RegisteredRecordSchema, SendIntentRecordSchema } from "../dist/contracts/src/journal-schema.js";
 import { TailQuarantineEvidenceSchema, TailQuarantinePayloadSchema, TailQuarantineRecordSchema } from "../dist/contracts/src/tail-quarantine.js";
 import { DeviceObservationSchema, DeviceObservationRecordSchema, FactDraftSchema } from "../dist/contracts/src/device-observation.js";
@@ -265,6 +267,9 @@ const schemas = {
   PlanAnalysisResult: PlanAnalysisResultSchema,
   SnapshotValidationIssue: SnapshotValidationIssueSchema,
   SnapshotValidationIssues: SnapshotValidationIssuesSchema,
+  CompactBusinessRecord: CompactBusinessRecordSchema,
+  HeartbeatWindowRecord: HeartbeatWindowRecordSchema,
+  HeartbeatFailureRecord: HeartbeatFailureRecordSchema,
   RegisteredRecord: RegisteredRecordSchema,
   SendIntentRecord: SendIntentRecordSchema,
   DeviceObservation: DeviceObservationSchema,
