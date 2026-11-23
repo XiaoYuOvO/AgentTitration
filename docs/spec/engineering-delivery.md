@@ -73,7 +73,7 @@
 
 ## 发布与版本
 
-上位机分发使用 `npm run test:package -- --dsh-host <已安装 DSH 的 package.json 绝对路径> --release`。命令从当前提交构建代码和公共 Schema，打包一次，在独立目录离线安装该 tgz，运行命令入口和 DSH Host 验收。构建与验收输入须与提交一致。通过后将同一份 tgz 和发布清单共同保存到 `artifacts/releases/` 的独立目录，命令输出该目录。
+上位机分发使用 `npm run test:package -- --dsh-host <已安装 DSH 的 package.json 绝对路径> --release`。命令从当前提交构建代码和公共 Schema，打包一次，在独立目录离线安装该 tgz，通过安装生成的 `agent-titration.cmd` 查询服务状态，通过 `agent-titration-mcp.cmd` 完成 stdio 握手和工具调用，并运行 DSH Host 验收。构建与验收输入须与提交一致。通过后将同一份 tgz 和发布清单共同保存到 `artifacts/releases/` 的独立目录，命令输出该目录。
 
 发布清单记录包名与版本、Git 提交、构建系统与工具版本、Node.js 运行时范围、实际 DSH 版本、API、AT1 和权威记录格式版本，以及该 tgz 的文件名、字节数与 SHA-256。验收范围分项列出本次实际运行的安装、模拟服务、命令入口、DSH 注册与面板测试。桌面显示及实机验收各自记录实测结果。固件源码 ZIP 使用独立产物清单，C# 程序与模型独立部署。
 

@@ -24,7 +24,7 @@ C# 加载并确认项目后才允许视觉控制。实验结束或服务退出�
 
 模型目录向 MCP 和 management 用途开放。游标绑定服务实例、用途、凭据版本及目录查询。
 
-模型 ID 使用服务稳定登记的 UUID。模型快照保存 model_id、name、model_type、input_size 和 labels。model_type 保留目录元数据的非空字符串。input_size 包含正 Int32 的 width 与 height，分别对应原 infer_size 的宽与高。尺寸结构通过不代表模型可加载或内存足够，真实就绪阶段另检查执行资源。
+模型 ID 使用服务稳定登记的 UUID。登记和目录以小写表示，查询、项目预览、任务受理与视觉结果核对按 UUID 匹配，大小写等价。已固定项目保留原始内容及摘要，标签 ID 逐字符匹配。模型快照保存 model_id、name、model_type、input_size 和 labels。model_type 保留目录元数据的非空字符串。input_size 包含正 Int32 的 width 与 height，分别对应原 infer_size 的宽与高。尺寸结构通过不代表模型可加载或内存足够，真实就绪阶段另检查执行资源。
 
 labels 是非空数组，按 class_index 升序排列。每项保存 label_id、class_index、name 和 color。label_id 保留原 LabelInfo.Id 的非空字符串，class_index 为非负 Int32。登记时检查索引连续覆盖 0 至 N-1，以及本模型内标签 ID 唯一。不同模型可以使用相同标签 ID。color 保留原 HTML 颜色文本，桥接使用受管目录中的实际标签对象。
 

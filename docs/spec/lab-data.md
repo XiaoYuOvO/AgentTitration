@@ -206,7 +206,7 @@ inventory 以 source_id、version 定位库存，knowledge、remaining_ml、rese
 
 服务从同一个已发布视图读取所选分区。JSON 文件保存 schema_version=1、export_id、data_identity、scope 和 data。data_identity 由运行目录的 volume_id 和 directory_file_id 组成。data 只包含所选分区，目录和库存为按当前顺序排列的完整记录数组，layout 为完整布局。库存保留精确余额、预留、版本与依据。记录上限沿用 import_records，布局按目标管、相机位、废液位、固定绑定和一条几何记录计数。文件大小受 import_bytes 限制。
 
-服务保存导出时的原始 JSON 文件作为编辑基线。权威日志登记 export_id、运行目录身份、范围、格式、字节数与 SHA-256。登记刷盘后，创建回执返回该元数据。持有回执的客户端使用 `GET /v1/lab-data/exports/{export_id}` 下载文件。服务按登记核对文件长度和摘要，客户端下载的字节与登记一致。导入通过 export_id 重新取得受校验的原始值。业务数据随后发生变化时，同一次导出的文件内容保持固定。
+服务保存导出时的原始 JSON 文件作为编辑基线。权威日志登记 export_id、运行目录身份、范围、格式、字节数与 SHA-256。登记刷盘后，创建回执返回该元数据。准备文件失败或登记明确被拒绝时，服务回收本次独占创建的导出文件及基线。删除限于导出目录中 UUID 命名的 JSON 和 XLSX，并复核路径、单一硬链接、长度和 SHA-256。复核或删除失败时返回存储错误。登记结果不确定时保留文件供恢复核对。持有回执的客户端使用 `GET /v1/lab-data/exports/{export_id}` 下载文件。服务按登记核对文件长度和摘要，客户端下载的字节与登记一致。导入通过 export_id 重新取得受校验的原始值。业务数据随后发生变化时，同一次导出的文件内容保持固定。
 
 管理 CLI 使用 `data export --format json --scope drugs,batches --output <文件> --service-instance-id <UUID>`，可带 --request-id。scope 用逗号分隔所需分区。MCP 的 `export_lab_data` 使用分区数组和 output_path。调用方先核对服务实例，再登记导出，下载前重新核对实例和目录身份。两个入口共用下载与保存逻辑。
 
@@ -226,7 +226,7 @@ inventory 以 source_id、version 定位库存，knowledge、remaining_ml、rese
 
 ## JSON 导入提交
 
-`POST /v1/lab-data/imports` 在预览输入上增加 service_instance_id 与 request_id。management 或 MCP 可提交。服务以登记原件计算文件编辑内容，按稳定身份归并文件目录行，保留显式操作的顺序、原因和授权来源。请求登记按服务实例、用途、请求 ID 及规范内容去重。同一请求重试返回原回执，复用请求 ID 改写业务内容返回 409。
+`POST /v1/lab-data/imports` 在预览输入上增加 service_instance_id 与 request_id。management 或 MCP 可提交。服务以登记原件计算文件编辑内容，按稳定身份归并文件目录行，保留显式操作的顺序、原因和授权来源。服务核对身份、实例和请求字节上限后，以服务实例、用途、请求 ID 及规范业务内容识别重试。JSON 与 XLSX 均在首次受理和执行时按当前 import_records 复核业务变更。已登记请求在记录上限调低后仍返回原回执，复用请求 ID 改写规范业务内容返回 409。
 
 服务在提交时重新读取当前目录，依照预览规则比较字段，并复核库存、布局、版本及权限。字段冲突的错误包括文件路径，整组保持原状态。全部通过后按[现场目录提交](../../shared-service/docs/spec/persistence-and-recovery.md#现场目录提交)保存变化。成功回执包含 export_id（无基线时为 null）和 changed_count，按实际发布的实体行计数。原样导入登记成功回执，changed_count 为零。
 
