@@ -31,8 +31,8 @@
 | `npm ci` | 安装项目锁定的依赖 |
 | `npm ci --prefix tooling/lint --ignore-scripts` | 安装独立的圈复杂度检查工具 |
 | `npm run typecheck` | 检查项目源码和测试的 TypeScript 类型 |
-| `npm run build` | 构建上位机 Node 入口 |
-| `npm run generate` | 构建 Node 入口并生成公共 Schema |
+| `npm run build` | 构建上位机 Node 入口、DSH Remote 与浏览器面板 |
+| `npm run generate` | 执行项目构建并生成公共 Schema |
 | `npm run lint` | 检查类型用法、枚举、依赖方向和圈复杂度 |
 | `npm run test` | 运行 Vitest 套件 |
 | `npm run test:lint` | 验证圈复杂度工具规则 |

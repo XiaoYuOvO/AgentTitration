@@ -31,7 +31,7 @@ DSH 运行时包和 React 作为宿主提供的 peer 依赖，不随业务包复
 
 Client 的 React 从 DSH 模块表取得。非基线运行时导入在 dsh.client.external 中显式声明。Host 注入、Client 注入与模块 external 分别按实际契约声明。
 
-Client 构建产物执行时只注册懒加载工厂。组件、样式和订阅在插件生命周期内创建并释放。Client 及其传输类型不导入 Node、串口、Koffi 或凭据实现。
+Client 入口按目标 DSH 的 ModuleLoader 约定注册 `agent-titration` 工厂。构建将业务代码和本包生成的 Remote 描述打入浏览器产物，React 和 JSX runtime 由宿主提供。工厂挂载时通过 `remote.$mount` 注册 `labData` 描述，随后通过 locale、layout 和 sidebar 提供的插槽接入页面。卸载时释放本次注册。Client 构建产物执行时只注册懒加载工厂。组件、样式和订阅在插件生命周期内创建并释放。Client 及其传输类型不导入 Node、串口、Koffi 或凭据实现。
 
 ## Remote 与公共类型
 
