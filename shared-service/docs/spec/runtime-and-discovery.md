@@ -94,7 +94,7 @@ service.json 保存服务设置，布局、药品与库存由数据服务管理�
 | limits | 消息、分页、队列、记录数和文件导入上限 |
 | persistence | 保留期、快照、清理与诊断分片开关 |
 | access | MCP 原生命令开关及获准视觉泵操作 |
-| editors | XLSX 编辑器路径和参数数组 |
+| editors | xlsx_executable 为用户配置的编辑器可执行文件路径，xlsx_args 为按顺序传入的参数。管理 CLI 从本机运行目录的 config/service.json 读取设置，将工作簿绝对路径作为最后一个参数启动。xlsx_executable 为空时用 Windows 的 .xlsx 文件关联打开。 |
 
 凭据不进入 service.json。管理用途重载配置，数据编辑通过独立业务接口提交。
 
