@@ -18,7 +18,7 @@
 
 宿主按[配置查询契约](<../../../docs/spec/client-api.md#http-路由>)从已校验的运行配置生成公开视图。查询读取内存中已装载的配置，磁盘上的候选修改在服务采纳前不会进入响应。
 
-[服务宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)装配共享写入器、保活与等待时钟、请求登记和各动作驱动。等待使用运行时钟。启动、UV、加水、添加、滴加、清洗和振荡使用模拟设备端口，滴定另需视觉端口。宿主根据装配和当前写入条件公开可用动作，[ActionRegistry](<../../src/application/actions/index.ts>)负责按任务当前动作选择驱动。任务日志查询读取权威段及已刷盘边界。
+[服务宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)装配共享写入器、保活与等待时钟、请求登记和各动作驱动。等待使用运行时钟。启动、UV、加水、添加、滴加、清洗和振荡使用模拟设备端口，滴定另需视觉端口。宿主根据装配和当前写入条件公开可用动作，[ActionRegistry](<../../src/application/actions/index.ts>)负责按任务当前动作选择驱动。任务日志查询从已刷盘边界读取权威段，每次开始读页时取当前分页默认值和上限。续页仍按游标中的边界和位置读取。
 
 ## 模拟设备准备
 
