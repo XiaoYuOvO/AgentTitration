@@ -18,7 +18,7 @@ import { RuntimeJournalArchives } from "../../src/infrastructure/runtime/runtime
 import { appendFile, mkdtemp, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RuntimeInitializationStatus } from "../../../contracts/src/runtime-initialization.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { FileOpenMode, FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../src/ports/platform.js";
@@ -279,29 +279,32 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     value(await session.close(first.writer.activeHandle()));
   }, 60000);
 
-  it("常驻服务按配置到期清理，并提供摘要与连续的保留日志", async () => {
+  it("常驻服务重载保留期和维护间隔后清理到期任务，保留活跃任务与日志游标", async () => {
     const start = Date.now(), day = 86400000;
     const first = ready(await recoverRuntimeJournal(session, input()));
-    const older = await seed(first, start - day + 30000), recent = await seed(first, start - 3600000);
+    const older = await seed(first, start - 2 * day), recent = await seed(first, start - 3600000);
     const active = await seed(first, start - 2 * day, false);
     value(await session.close(first.writer.activeHandle()));
     const configPath = join(runtime, "config/service.json"), config = JSON.parse(await readFile(configPath, "utf8"));
-    Object.assign(config.persistence, { detail_retention_days: 1, maintenance_interval_ms: 100 });
-    await writeFile(configPath, JSON.stringify(config));
     const creds = JSON.parse(await readFile(join(runtime, INITIAL_RUNTIME_PATHS.credentials), "utf8"));
     const auth = first.authority.authenticate("Bearer " + creds.entries.mcp.token);
     if (!("principal" in auth)) throw new Error("Missing test principal.");
+    const service_instance_id = randomUUID();
     const host = await new RecoveredServiceApplicationStartup(new URL("./journal-archive-worker.js", worker_entry)).start({ files: session, authority: first.authority,
-      service_instance_id: randomUUID(), runtime_identity: lease.identity });
+      service_instance_id, runtime_identity: lease.identity });
     host.activate();
     const query = (id: string) => host.application.query(ServiceOperation.TaskGet, auth.principal, { task_id: id });
     const logs = (id: string, cursor?: string) => host.application.query(ServiceOperation.TaskLogsGet, auth.principal, { task_id: id, limit: 1, ...(cursor ? { cursor } : {}) });
-    const realNow = Date.now.bind(Date), clock = vi.spyOn(Date, "now");
     try {
       expect(await query(older.task_id)).toMatchObject({ data: { status: TaskStatus.Cancelled, budgets: [] } });
       const before = await logs(recent.task_id);
       if (!("data" in before) || !before.data.next_cursor) throw new Error("Expected a cursor before retention.");
-      clock.mockImplementation(() => realNow() + 60000);
+      Object.assign(config.persistence, { detail_retention_days: 1, maintenance_interval_ms: 100 });
+      await writeFile(configPath, JSON.stringify(config));
+      const manager = first.authority.authenticate("Bearer " + creds.entries.management.token);
+      if (!("principal" in manager)) throw new Error("Missing management principal.");
+      expect(await host.application.reloadConfig?.({ principal: manager.principal, request_id: randomUUID(), service_instance_id }, 1))
+        .toMatchObject({ record: { result: { config_revision: 2, changed: true } } });
       await expect.poll(() => query(older.task_id), { timeout: 10000 }).toMatchObject({ data: { task_id: older.task_id, pruned: true } });
       expect(await logs(older.task_id)).toMatchObject({ data: { items: [], pruned: true, next_cursor: null } });
       expect(await query(active.task_id)).toMatchObject({ data: { status: TaskStatus.Interrupted } });
@@ -309,7 +312,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       const page = await logs(recent.task_id); if (!("data" in page) || !page.data.next_cursor) throw new Error("Missing retained history.");
       const next = await logs(recent.task_id, page.data.next_cursor);
       expect(next).toMatchObject({ data: { items: [{ task_id: recent.task_id, record_seq: page.data.items[0]!.record_seq + 1 }] } });
-    } finally { clock.mockRestore(); host.stop(); await host.drain(); }
+    } finally { host.stop(); await host.drain(); }
   }, 60000);
 
   it("缺少发布子目录的旧目录恢复并交接新段，原文件保持原字节", async () => {

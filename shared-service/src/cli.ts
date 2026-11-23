@@ -72,6 +72,7 @@ const validateManagementResume = createValidator(ManagementResumeInputSchema);
 const validateBudgetRevision = createValidator(TitrationBudgetManagementInputSchema);
 export enum CliCommandKind {
   Init = "init",
+  ConfigReload = "config reload",
   ConfigGet = "config get",
   ServiceStatus = "service status",
   ServiceRun = "service run",
@@ -109,6 +110,7 @@ export enum CliCommandKind {
 const credentialOptions = ["purpose", "expected-credential-version", "service-instance-id", "request-id"] as const;
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
   [CliCommandKind.Init]: ["mock"],
+  [CliCommandKind.ConfigReload]: ["service-instance-id", "expected-config-revision", "request-id"],
   [CliCommandKind.ConfigGet]: [],
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.ServiceRun]: ["mock"],
@@ -292,12 +294,24 @@ class CredentialCommand extends CliCommand<CredentialCliInput> {
       instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
   }
   override async execute(runtime: string, input: CredentialCliInput): Promise<CliCommandResult> {
-    const { client, service_instance_id } = await createLocalServiceClient(runtime);
-    if (input.instance !== service_instance_id) fail(CliErrorCode.InstanceMismatch);
-    const value = await client.request({ method: HttpMethod.Post, path: `/credentials/${input.purpose}/${this.operation}`,
-      request_id: input.request_id, body: { expected_credential_version: input.expected_credential_version },
-      response_schema: ApiWriteResponseSchema, timeout_ms });
-    return { value, exit_code: value.kind === ClientResultKind.Response && value.value.data?.status === RequestStatus.Succeeded ? 0 : 1 };
+    return submitManagementUpdate(runtime, input, `/credentials/${input.purpose}/${this.operation}`, { expected_credential_version: input.expected_credential_version });
+  }
+}
+type ManagementWrite = Readonly<{ instance: string; request_id: string }>;
+async function submitManagementUpdate(runtime: string, input: ManagementWrite, path: string, body: Record<string, number>): Promise<CliCommandResult> {
+  const { client, service_instance_id } = await createLocalServiceClient(runtime);
+  if (input.instance !== service_instance_id) fail(CliErrorCode.InstanceMismatch);
+  const value = await client.request({ method: HttpMethod.Post, path, request_id: input.request_id, body, response_schema: ApiWriteResponseSchema, timeout_ms });
+  return { value, exit_code: value.kind === ClientResultKind.Response && value.value.data?.status === RequestStatus.Succeeded ? 0 : 1 };
+}
+type ReloadInput = ManagementWrite & { expected_config_revision: number };
+class ConfigReloadCommand extends CliCommand<ReloadInput> {
+  protected override parseInput(options: ReadonlyMap<string, string>): ReloadInput {
+    return { instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")),
+      expected_config_revision: positiveVersion(required(options, "expected-config-revision")) };
+  }
+  override execute(runtime: string, input: ReloadInput) {
+    return submitManagementUpdate(runtime, input, "/config/reload", { expected_config_revision: input.expected_config_revision });
   }
 }
 type ServiceStopInput = Readonly<{ reason: Static<typeof ShutdownReasonSchema>; instance: string; request_id: string }>;
@@ -689,6 +703,7 @@ class RequestStatusCommand extends ConnectedCliCommand<RequestStatusOptions> {
 }
 const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>> = Object.freeze({
   [CliCommandKind.Init]: new InitCommand(),
+  [CliCommandKind.ConfigReload]: new ConfigReloadCommand(),
   [CliCommandKind.ConfigGet]: new ConfigGetCommand(),
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),

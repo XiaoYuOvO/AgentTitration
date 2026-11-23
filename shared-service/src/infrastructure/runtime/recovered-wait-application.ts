@@ -33,6 +33,7 @@ import { RuntimeTaskLogs } from "./runtime-task-logs.js";
 import { RuntimeJournalArchives } from "./runtime-journal-archives.js";
 import { RuntimeLayoutCursorCodec } from "./runtime-layout-cursor.js";
 import { RuntimeLabExports } from "./runtime-lab-exports.js";
+import { RuntimeConfigReload } from "./runtime-config-reload.js";
 import { RuntimeCredentialUpdates } from "./runtime-credential-updates.js";
 import { RuntimeLabCatalog } from "./runtime-lab-catalog.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
@@ -67,9 +68,10 @@ function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: st
 }
 class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.Ready;
+  private readonly reload: RuntimeConfigReload;
   override publicConfig() {
     const { schema_version, data, serial, devices, calibration, actions, vision, media, timeouts, limits, persistence, access, editors } = this.recovery.configuration.config;
-    return { config_revision: 1, schema_version, devices, calibration, actions, timeouts, limits, persistence, access,
+    return { config_revision: this.reload.revision, schema_version, devices, calibration, actions, timeouts, limits, persistence, access,
       data: { simulation_device_id: data.simulation_device_id, format_version: data.format_version },
       serial: { baud_rate: serial.baud_rate, device_configured: serial.device_instance_id !== null },
       vision: { executable_configured: vision.executable !== null, working_directory_configured: vision.working_directory !== null,
@@ -82,13 +84,20 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   private readonly shutdown = new AbortController();
   private enabled = false;
   private maintenance?: ReturnType<typeof setTimeout>;
-  private maintaining: Promise<void> = Promise.resolve();
+  private maintaining: Promise<void> | null = null;
+  private rescheduleMaintenance(): void {
+    clearTimeout(this.maintenance);
+    if (!this.maintaining) this.scheduleMaintenance(this.recovery.configuration.config.persistence.maintenance_interval_ms);
+  }
   private scheduleMaintenance(interval: number, remaining = interval): void {
     if (this.shutdown.signal.aborted) return;
     const delay = Math.min(remaining, 2147483647);
     this.maintenance = setTimeout(() => {
       if (delay < remaining) { this.scheduleMaintenance(interval, remaining - delay); return; }
-      this.maintaining = this.recovery.writer.maintainRetention().then(() => this.scheduleArchives()).finally(() => this.scheduleMaintenance(interval));
+      this.maintaining = this.recovery.writer.maintainRetention().then(() => this.scheduleArchives()).finally(() => {
+        this.maintaining = null;
+        this.rescheduleMaintenance();
+      });
     }, delay);
     this.maintenance.unref();
   }
@@ -97,6 +106,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     private readonly archives: RuntimeJournalArchives) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
+    this.reload = new RuntimeConfigReload(context.files, config, () => this.rescheduleMaintenance());
     const labCatalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog());
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
     this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new VisionSocket({
@@ -132,6 +142,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       lab_exports: new RuntimeLabExports(context.files, writer, context.runtime_identity, config.limits),
+      prepare_config_reload: async expected => this.journalWritable() ? this.reload.prepare(expected)
+        : { code: ApiErrorCode.StorageUnavailable, message: "当前服务无法重载配置。", details: null },
       credential_updates: new RuntimeCredentialUpdates(context.files, this.authority, () => this.journalWritable()),
       lab_change_limit: config.limits.import_records,
       catalog: () => labCatalog.read(),
@@ -149,13 +161,13 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       check_reconciliation: input => writer.checkReconciliation(input), record_reconciliation: writer.recordReconciliation.bind(writer),
       occupied_task_ids: () => writer.unfinishedTaskIds(),
       reconciliation_writable: () => this.journalWritable(),
-      pagination: { page_default: config.limits.page_default, page_max: config.limits.page_max, cursor: new RuntimeLayoutCursorCodec() },
+      pagination: { get page_default() { return config.limits.page_default; }, get page_max() { return config.limits.page_max; }, cursor: new RuntimeLayoutCursorCodec() },
       hasTaskUnitRegistration: task => writer.hasTaskUnitRegistration(task),
       shutdown_signal: this.shutdown.signal,
       shutdown: { check: () => this.checkShutdown(), closeAdmission: () => { this.enabled = false; } },
       ...(titration_factory ? { titration_factory } : {}),
       task_logs: new RuntimeTaskLogs({ service_instance_id: context.service_instance_id, files: context.files,
-        page_default: config.limits.page_default, page_max: config.limits.page_max,
+        get page_default() { return config.limits.page_default; }, get page_max() { return config.limits.page_max; },
         withLogRead: operation => writer.withLogRead(operation), archived: id => writer.archivedLogs(id), pruned: id => writer.readPrunedTask(id) !== null,
         current: () => {
           const generation = writer.activeGeneration() ?? recovery.publication.generation;

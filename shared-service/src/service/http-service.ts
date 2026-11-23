@@ -36,7 +36,7 @@ import { visionCapabilities } from "../../../contracts/src/vision-project.js";
 import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import type { PublicServiceConfig } from "../../../contracts/src/service-config.js";
+import { ConfigReloadHttpSchema, type PublicServiceConfig } from "../../../contracts/src/service-config.js";
 import { ConfigResponseSchema } from "../../../contracts/src/service-http.js";
 import { DiagnosticView, StorageDiagnosticQuerySchema, type StorageDiagnostic, type StorageDiagnosticQuery } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { LabDataSchemaResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
@@ -67,7 +67,7 @@ import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHtt
 import { CredentialTargetSchema, CredentialUpdateHttpSchema } from "../../../contracts/src/credential-update.js";
 const credentialPath = "/v1/credentials/:purpose/:operation";
 const shutdownPath = `/v1${ServiceShutdownPath}`;
-const writePaths = new Set([credentialPath, labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, projectVersionPath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const writePaths = new Set(["/v1/config/reload", credentialPath, labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, projectVersionPath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
@@ -153,6 +153,14 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
         task_submit: current.capabilities.task_submit && options.authority.authorize(actor, Capability.TaskManage) === null,
         request_read: current.capabilities.request_read,
       } } });
+  });
+  app.post<{ Body: Static<typeof ConfigReloadHttpSchema> }>("/v1/config/reload", { onRequest: guard(Capability.ConfigManage), schema: { body: ConfigReloadHttpSchema } }, async (request, reply) => {
+    const { request_id, service_instance_id, expected_config_revision } = request.body;
+    const result = await options.application.reloadConfig?.({ request_id, service_instance_id, principal: principal(request) }, expected_config_revision);
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "配置重载不可用。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
   });
   app.get("/v1/config", { onRequest: guard(Capability.ConfigRead) }, async (request, reply) => {
     const data = options.publicConfig?.();

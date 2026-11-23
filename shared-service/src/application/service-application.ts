@@ -2,6 +2,7 @@ import { publishedEntity } from "../domain/published-entity.js";
 import { pausedForTitrationReadiness, titrationResumeState, TitrationInspectionError } from "./actions/titration/index.js";
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
+import type { ConfigReloadReceipt } from "../../../contracts/src/service-config.js";
 import { CredentialUpdateSchema, type CredentialUpdate, type CredentialReceipt } from "../../../contracts/src/credential-update.js";
 import { ShutdownReasonSchema, type ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 import { QueryStatus, ServiceCapability, ServiceOperation } from "../../../contracts/src/service-requests.js";
@@ -109,7 +110,7 @@ const taskOperationViews = [
 
 export type ServiceApplicationOptions = Readonly<{
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
-  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit | ServiceCapability.CredentialsManage) => ApiError | null;
+  authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit | ServiceCapability.CredentialsManage | ServiceCapability.ConfigManage) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
   lab_writer?: Readonly<{ writable: () => boolean;
@@ -139,6 +140,7 @@ export type ServiceApplicationOptions = Readonly<{
   confirm_residue_reference?: (position: number, profileVersion: number, trace: Correlation, authorized: () => boolean) => Promise<void>;
   titration_factory?: (input: Readonly<{ store: SimulationBusinessPort; snapshot: SimulationSnapshot; serial: SerialCoordinator; control_signal?: AbortSignal; wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>) => Pick<TitrationRunDriver, "execute" | "resume" | "reviseAndResume" | "continueResumed"> & Partial<Pick<TitrationRunDriver, "continueEndpoint">>;
   next_titration_control_signal?: () => AbortSignal;
+  prepare_config_reload?: (expected: number) => Promise<ApiError | (() => ConfigReloadReceipt)>;
   credential_updates?: Readonly<{ check(input: CredentialUpdate): ApiError | null;
     execute(input: CredentialUpdate, authorized: () => boolean): Promise<AdmissionExecution<CredentialReceipt>> }>;
   shutdown_signal?: AbortSignal;
@@ -443,6 +445,24 @@ export class ServiceApplication implements ServiceApplicationPort {
     return this.submitTask(context, input);
   }
   async drain(): Promise<void> { await Promise.all([...this.background]); }
+
+  reloadConfig(context: RequestContext, expected_config_revision: number): Promise<AdmissionResult<ConfigReloadReceipt>> {
+    const prepare = this.options.prepare_config_reload;
+    if (!prepare) return Promise.resolve(rejected(error(ApiErrorCode.StorageUnavailable, "配置重载不可用。")));
+    if (!Number.isSafeInteger(expected_config_revision) || expected_config_revision < 1) return Promise.resolve(rejected(error(ApiErrorCode.InvalidRequest, "预期配置版本无效。")));
+    let publish: () => ConfigReloadReceipt;
+    return this.serial.run(() => this.options.admission.admit<ConfigReloadReceipt>({ context, operation: ServiceCapability.ConfigManage,
+      canonical_content: { expected_config_revision }, control_priority: false }, {
+      validateCurrentIdentity: actor => this.options.authorize(actor, ServiceCapability.ConfigManage),
+      check: async () => {
+        const candidate = await prepare(expected_config_revision);
+        if (typeof candidate !== "function") return candidate;
+        publish = candidate;
+        return null;
+      },
+      execute: async () => ({ status: RequestStatus.Succeeded, result: publish(), task_id: null, error: null }),
+    }));
+  }
 
   changeCredential(context: RequestContext, input: CredentialUpdate): Promise<AdmissionResult<CredentialReceipt>> {
     const store = this.options.credential_updates, checked = validateCredentialUpdate(input);

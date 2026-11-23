@@ -9,12 +9,14 @@ import type { VisionProjectVersionInput, VisionProjectSaved, VisionProjectCreate
 import type { DropwiseResumeInput, TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import type { TaskControlInput, TaskControlOperation, TaskControlView } from "../../../contracts/src/task-control.js";
 
+import type { ConfigReloadReceipt } from "../../../contracts/src/service-config.js";
 import type { CredentialUpdate, CredentialReceipt } from "../../../contracts/src/credential-update.js";
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 
 export type LabExportFile = { receipt: LabExportReceipt; bytes: Uint8Array };
 export type NormalizedWorkbook = { input: LabImportInput; locate(error: ApiError): ApiError };
 export interface ServiceApplicationPort {
+  reloadConfig?(context: RequestContext, expected_config_revision: number): Promise<AdmissionResult<ConfigReloadReceipt>>;
   changeCredential?(context: RequestContext, input: CredentialUpdate): Promise<AdmissionResult<CredentialReceipt>>;
   shutdownService?(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>>;
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;

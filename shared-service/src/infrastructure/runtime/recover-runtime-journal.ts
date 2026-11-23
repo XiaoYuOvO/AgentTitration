@@ -54,7 +54,7 @@ class RuntimeJournalRecovery {
       const published = await publishRecoveryPublication(prepared, this.files, storage_epoch);
       if (published.status !== PublicationStatus.Published) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.PublicationFailed, { publication: published });
       const retention = new RuntimeJournalRetention(this.files, published.reader, this.history, this.archives);
-      const writer = await this.openWriter(prepared.publication, published.reader, configuration.config.persistence.detail_retention_days, retention);
+      const writer = await this.openWriter(prepared.publication, published.reader, configuration.config, retention);
       if (!writer.matchesVisionProjectBaseline(configuration.resources.projects)) {
         throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);
       }
@@ -90,7 +90,7 @@ class RuntimeJournalRecovery {
     if (result.status !== CandidatePreparationStatus.Prepared) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.CandidateFailed, { preparation: result });
     return result;
   }
-  private async openWriter(publication: PublicationView, reader: PublishedJournalReader, days: number, retention: RuntimeJournalRetention): Promise<AuthoritativeJournalStore> {
+  private async openWriter(publication: PublicationView, reader: PublishedJournalReader, config: RuntimeConfiguration["config"], retention: RuntimeJournalRetention): Promise<AuthoritativeJournalStore> {
     this.phase = RuntimeRecoveryPhase.Open;
     const segment = publication.generation.active_segment, opened = await this.files.openExisting(segment.path, FileOpenMode.Append);
     if (opened.status === FileStatus.Fault) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.FileFailed, { platform_fault: opened.error });
@@ -100,7 +100,7 @@ class RuntimeJournalRecovery {
       initial_offset: 0, last_durable_boundary: reader.status().last_verified_boundary, enable_simulation_commits: true,
       recovery_source: reader.recoverySource(), generation: publication.generation, rollover: retention.rollover.bind(retention),
       ...(this.archives && { closedSegmentsPublished: this.archives.schedule.bind(this.archives) }),
-      retention: { days, withLogRead: retention.withLogRead.bind(retention), compact: retention.compact.bind(retention), archived: retention.archived.bind(retention), retryCleanup: retention.retryCleanup.bind(retention) },
+      retention: { get days() { return config.persistence.detail_retention_days; }, withLogRead: retention.withLogRead.bind(retention), compact: retention.compact.bind(retention), archived: retention.archived.bind(retention), retryCleanup: retention.retryCleanup.bind(retention) },
       ...(this.input.recorded_at ? { recorded_at: this.input.recorded_at } : {}) });
   }
   private async commit(writer: AuthoritativeJournalStore, publication: PublicationView): Promise<DurableReceipt> {

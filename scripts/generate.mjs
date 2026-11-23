@@ -33,6 +33,7 @@ import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "
 import { SegmentPublishedRecordSchema } from "../dist/contracts/src/segment-publication.js";
 import { VisionProjectListInputSchema } from "../dist/contracts/src/vision-project-query.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../dist/contracts/src/vision-model-query.js";
+import { ConfigReloadHttpSchema, ConfigReloadReceiptSchema } from "../dist/contracts/src/service-config.js";
 import { CredentialReceiptSchema, CredentialUpdateHttpSchema } from "../dist/contracts/src/credential-update.js";
 import { VisionProjectVersionHttpSchema, VisionProjectCommitRecordSchema, VisionProjectCreateHttpSchema, VisionProjectCreateRecordSchema } from "../dist/contracts/src/vision-project-create.js";
 import { TaskControlHttpSchema, TaskControlViewSchema } from "../dist/contracts/src/task-control.js";
@@ -257,6 +258,8 @@ const schemas = {
   TaskControlHttp: TaskControlHttpSchema,
   TaskControlView: TaskControlViewSchema,
   ConfigResponse: ConfigResponseSchema,
+  ConfigReloadHttp: ConfigReloadHttpSchema,
+  ConfigReloadReceipt: ConfigReloadReceiptSchema,
   ServiceResponse: ServiceResponseSchema,
   SegmentPublishedRecord: SegmentPublishedRecordSchema,
   DeviceListResponse: DeviceListResponseSchema,

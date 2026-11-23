@@ -53,6 +53,9 @@ export const ServiceConfigSchema = Type.Object({
   access: Type.Object({ mcp_native_enabled: disabled, vision_native_allowed: disabled }, { additionalProperties: false }),
   editors: Type.Object({ xlsx_executable: nullablePath, xlsx_args: args }, { additionalProperties: false }),
 }, { additionalProperties: false });
+export const ConfigReloadHttpSchema = Type.Object({ service_instance_id: Uuid, request_id: Uuid, expected_config_revision: PositiveInteger }, { additionalProperties: false });
+export const ConfigReloadReceiptSchema = Type.Object({ config_revision: PositiveInteger, changed: Type.Boolean() }, { additionalProperties: false });
+export type ConfigReloadReceipt = Static<typeof ConfigReloadReceiptSchema>;
 export const PublicServiceConfigSchema = Type.Object({
   ...Type.Pick(ServiceConfigSchema, ["schema_version", "devices", "calibration", "actions", "timeouts", "limits", "persistence", "access"]).properties,
   config_revision: PositiveInteger,

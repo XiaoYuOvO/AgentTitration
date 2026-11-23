@@ -33,21 +33,25 @@ async function loadVisionResources(files: JournalReadPort): Promise<TaskAcceptan
   if (!checked.valid) throw new Error("Invalid runtime vision resources.");
   return checked.value;
 }
-export async function loadRuntimeConfiguration(files: JournalReadPort): Promise<RuntimeConfiguration> {
+export async function loadServiceSettings(files: JournalReadPort): Promise<ServiceConfig> {
   const config = configValidator(await json(files, INITIAL_RUNTIME_PATHS.config));
   if (!config.valid) throw new Error("Invalid runtime configuration.");
-  const layout = layoutValidator(await json(files, config.value.data.layout_path));
-  const catalog = catalogValidator(await json(files, config.value.data.catalog_path));
-  const inventory = inventoryValidator(await json(files, config.value.data.inventory_path));
-  const simulation = validateSimulationSnapshotInput(await json(files, config.value.data.simulation_snapshot_path));
-  if (!layout.valid || !catalog.valid || !inventory.valid || !simulation.valid) throw new Error("Invalid runtime data.");
-  if (!validLayoutPositions(layout.value, cleaningWasteIds(config.value)) || !validRuntimeCatalogReferences(catalog.value, inventory.value, layout.value)) {
-    throw new Error("Invalid runtime data references.");
-  }
   const settings = config.value;
   if (settings.timeouts.vision_heartbeat_timeout_ms <= settings.timeouts.vision_heartbeat_interval_ms
     || settings.timeouts.mcp_wait_timeout_ms > settings.timeouts.max_client_wait_timeout_ms || settings.limits.page_default > settings.limits.page_max) {
     throw new Error("Invalid runtime limits.");
+  }
+  return settings;
+}
+export async function loadRuntimeConfiguration(files: JournalReadPort): Promise<RuntimeConfiguration> {
+  const settings = await loadServiceSettings(files);
+  const layout = layoutValidator(await json(files, settings.data.layout_path));
+  const catalog = catalogValidator(await json(files, settings.data.catalog_path));
+  const inventory = inventoryValidator(await json(files, settings.data.inventory_path));
+  const simulation = validateSimulationSnapshotInput(await json(files, settings.data.simulation_snapshot_path));
+  if (!layout.valid || !catalog.valid || !inventory.valid || !simulation.valid) throw new Error("Invalid runtime data.");
+  if (!validLayoutPositions(layout.value, cleaningWasteIds(settings)) || !validRuntimeCatalogReferences(catalog.value, inventory.value, layout.value)) {
+    throw new Error("Invalid runtime data references.");
   }
   const resources = await loadVisionResources(files);
   const hash = createHash("sha256").update(JSON.stringify(catalog.value)).digest("hex");

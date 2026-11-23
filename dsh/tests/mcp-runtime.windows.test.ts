@@ -782,11 +782,26 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     const view = envelope(diagnostic.body, ConfigResponseSchema);
     expect(view.data).toMatchObject({ config_revision: 1, editors: { xlsx_executable_configured: true }, persistence: config.persistence });
     expect(JSON.stringify(view)).not.toContain("private-editor");
-    const candidate = { ...config, persistence: { ...config.persistence, detail_retention_days: config.persistence.detail_retention_days + 1 } };
+    const candidate = { ...config, limits: { ...config.limits, page_default: 1, page_max: 1 }, persistence: { ...config.persistence, detail_retention_days: config.persistence.detail_retention_days + 1 } };
     await writeFile(path, JSON.stringify(candidate));
     const cli = await env.runCli(["config", "get"]);
     expect(cli.code).toBe(0);
     expect(envelope(JSON.parse(cli.text), ConfigResponseSchema)).toEqual(view);
+    const reload = (revision: number, id = randomUUID()) => env.runCli(["config", "reload", "--expected-config-revision", String(revision),
+      "--service-instance-id", run.found.service_instance_id, "--request-id", id]).then(result => envelope(JSON.parse(result.text), ApiWriteResponseSchema));
+    const request_id = randomUUID(), applied = await reload(1, request_id);
+    expect(applied.data?.result).toEqual({ config_revision: 2, changed: true });
+    expect((await env.runCli(["layout", "get", "--limit", "2"])).code).toBe(1);
+    expect((await reload(2)).data?.result).toEqual({ config_revision: 2, changed: false });
+    expect(await reload(1)).toMatchObject({ request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
+    await writeFile(path, JSON.stringify({ ...candidate, limits: { ...candidate.limits, page_default: 2 } }));
+    expect(await reload(2)).toMatchObject({ request_registered: false, error: { code: ApiErrorCode.InvalidConfiguration } });
+    await writeFile(path, JSON.stringify({ ...candidate, limits: config.limits, serial: { ...candidate.serial, device_instance_id: "pending" } }));
+    expect(await reload(2)).toMatchObject({ request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
+    expect(await reload(1, request_id)).toEqual(applied);
+    const active = await callMcp(client, McpToolName.GetLabDiagnostics, { section: McpDiagnosticSection.Config });
+    expect(envelope(active.body, ConfigResponseSchema).data).toMatchObject({ config_revision: 2, limits: candidate.limits, persistence: candidate.persistence,
+      serial: { device_configured: false } });
     const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
     const denied = await fetch(`http://127.0.0.1:${run.found.port}/v1/config`, { headers: { Authorization: "Bearer " + credentials.entries.vision.token } });
     expect(denied.status).toBe(403);
