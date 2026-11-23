@@ -18,7 +18,7 @@ import { LabDataSchemaResponseSchema } from "../dist/contracts/src/service-http.
 import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/device.js";
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskQueryViewSchema, PrunedTaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
+import { ConfigResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
 import { LabImportFileSchema, LabImportLimitsSchema, LabImportHttpSchema, LabImportReceiptSchema, LabImportInputSchema, LabImportPreviewSchema } from "../dist/contracts/src/lab-data-import.js";
 import { LabExportDocumentSchema, LabExportHttpSchema, LabExportRecordSchema, LabExportReceiptSchema } from "../dist/contracts/src/lab-data-export.js";
 import { LabChangesHttpSchema, LabPartRecordSchema, LabSealRecordSchema, LabCommitRecordSchema } from "../dist/contracts/src/lab-data-commit.js";
@@ -256,6 +256,7 @@ const schemas = {
   TaskSubmitHttp: TaskSubmitHttpSchema,
   TaskControlHttp: TaskControlHttpSchema,
   TaskControlView: TaskControlViewSchema,
+  ConfigResponse: ConfigResponseSchema,
   ServiceResponse: ServiceResponseSchema,
   SegmentPublishedRecord: SegmentPublishedRecordSchema,
   DeviceListResponse: DeviceListResponseSchema,

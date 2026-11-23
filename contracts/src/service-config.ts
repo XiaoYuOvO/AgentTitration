@@ -53,5 +53,16 @@ export const ServiceConfigSchema = Type.Object({
   access: Type.Object({ mcp_native_enabled: disabled, vision_native_allowed: disabled }, { additionalProperties: false }),
   editors: Type.Object({ xlsx_executable: nullablePath, xlsx_args: args }, { additionalProperties: false }),
 }, { additionalProperties: false });
+export const PublicServiceConfigSchema = Type.Object({
+  ...Type.Pick(ServiceConfigSchema, ["schema_version", "devices", "calibration", "actions", "timeouts", "limits", "persistence", "access"]).properties,
+  config_revision: PositiveInteger,
+  data: Type.Pick(ServiceConfigSchema.properties.data, ["simulation_device_id", "format_version"]),
+  serial: Type.Object({ baud_rate: ServiceConfigSchema.properties.serial.properties.baud_rate, device_configured: Type.Boolean() }, { additionalProperties: false }),
+  vision: Type.Object({ executable_configured: Type.Boolean(), working_directory_configured: Type.Boolean(), model_directory_configured: Type.Boolean() }, { additionalProperties: false }),
+  media: Type.Object({ video_encoder_configured: Type.Boolean() }, { additionalProperties: false }),
+  editors: Type.Object({ xlsx_executable_configured: Type.Boolean() }, { additionalProperties: false }),
+}, { additionalProperties: false });
+export type PublicServiceConfig = Static<typeof PublicServiceConfigSchema>;
+
 export type UnverifiedResourceConfiguration = Static<typeof UnverifiedResourceConfigurationSchema>;
 export type ServiceConfig = Static<typeof ServiceConfigSchema>;

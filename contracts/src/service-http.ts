@@ -1,3 +1,4 @@
+import { PublicServiceConfigSchema } from "./service-config.js";
 import { VisionCapabilitiesSchema } from "./vision-project.js";
 import { VisionProjectPageSchema } from "./vision-project-query.js";
 import { Type } from "@sinclair/typebox";
@@ -34,6 +35,7 @@ function response<S extends TSchema>(data: S): ApiResponseSchema<S> {
 export const TaskSubmitHttpSchema = Type.Object({ ...TaskSubmitInputSchema.properties, service_instance_id: Uuid, request_id: Uuid },
   { additionalProperties: false });
 export const ServiceResponseSchema: ApiResponseSchema<typeof ServiceSnapshotSchema> = response(ServiceSnapshotSchema);
+export const ConfigResponseSchema: ApiResponseSchema<typeof PublicServiceConfigSchema> = response(PublicServiceConfigSchema);
 export const StorageDiagnosticResponseSchema: ApiResponseSchema<typeof StorageDiagnosticSchema> = response(StorageDiagnosticSchema);
 export const DeviceListResponseSchema: ApiResponseSchema<typeof DeviceListViewSchema> = response(DeviceListViewSchema);
 export const CatalogResponseSchema: ApiResponseSchema<typeof CatalogPageSchema> = response(CatalogPageSchema);

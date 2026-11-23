@@ -35,7 +35,7 @@ import { exportLabData } from "./infrastructure/client/lab-export.js";
 import { LabChangesInputSchema } from "../../contracts/src/lab-data-changes.js";
 import { LabChangesPreviewResponseSchema } from "../../contracts/src/service-http.js";
 import { LabDataReadSchema, catalogQueryPath, type LabDataRead } from "../../contracts/src/lab-catalog-query.js";
-import { CatalogResponseSchema } from "../../contracts/src/service-http.js";
+import { ConfigResponseSchema, CatalogResponseSchema } from "../../contracts/src/service-http.js";
 import { LayoutGetInputSchema, PageInputSchema } from "../../contracts/src/layout-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../contracts/src/vision-project.js";
 import { VisionProjectCreateInputSchema } from "../../contracts/src/vision-project-create.js";
@@ -72,6 +72,7 @@ const validateManagementResume = createValidator(ManagementResumeInputSchema);
 const validateBudgetRevision = createValidator(TitrationBudgetManagementInputSchema);
 export enum CliCommandKind {
   Init = "init",
+  ConfigGet = "config get",
   ServiceStatus = "service status",
   ServiceRun = "service run",
   ServiceStop = "service stop",
@@ -108,6 +109,7 @@ export enum CliCommandKind {
 const credentialOptions = ["purpose", "expected-credential-version", "service-instance-id", "request-id"] as const;
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
   [CliCommandKind.Init]: ["mock"],
+  [CliCommandKind.ConfigGet]: [],
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.CredentialRotate]: credentialOptions,
@@ -265,6 +267,11 @@ abstract class ConnectedCliCommand<TInput> extends CliCommand<TInput> {
 }
 abstract class UnparameterizedCommand extends ConnectedCliCommand<void> {
   protected override parseInput(): void {}
+}
+class ConfigGetCommand extends UnparameterizedCommand {
+  override request({ client }: CliContext): Promise<ClientResult<unknown>> {
+    return client.request({ method: HttpMethod.Get, path: "/config", response_schema: ConfigResponseSchema, timeout_ms });
+  }
 }
 class ServiceStatusCommand extends UnparameterizedCommand {
   override request({ client }: CliContext): Promise<ClientResult<unknown>> {
@@ -682,6 +689,7 @@ class RequestStatusCommand extends ConnectedCliCommand<RequestStatusOptions> {
 }
 const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>> = Object.freeze({
   [CliCommandKind.Init]: new InitCommand(),
+  [CliCommandKind.ConfigGet]: new ConfigGetCommand(),
   [CliCommandKind.ServiceStatus]: new ServiceStatusCommand(),
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.CredentialRotate]: new CredentialCommand(CredentialOperation.Rotate),

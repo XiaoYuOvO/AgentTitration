@@ -18,7 +18,7 @@ import { StartupLifecycleOperation, StartupLifecycleRecordSchema } from "../../c
 import { TaskStatus } from "../../contracts/src/task-state.js";
 import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
-import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
+import { ConfigResponseSchema, VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
 import { LabFileFormat, LabExportDocumentSchema, LabExportReceiptSchema, LabExportRecordSchema } from "../../contracts/src/lab-data-export.js";
 import { LabCommitRecordSchema } from "../../contracts/src/lab-data-commit.js";
@@ -769,6 +769,27 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     }
     expect((await fetch(endpoint + "?name=count")).status).toBe(401);
     expect((await fetch(endpoint + "?name=count", { headers: { Authorization: "Bearer " + credentials.entries.vision.token } })).status).toBe(403);
+    await env.stop(run);
+  }, 60000);
+  it("CLI 和 MCP 查询已装载的脱敏配置，保留磁盘修改前的版本", async () => {
+    const env = current(), path = join(env.runtime, "config/service.json");
+    const config = JSON.parse(await readFile(path, "utf8"));
+    config.editors = { xlsx_executable: "private-editor-path", xlsx_args: ["private-editor-argument"] };
+    await writeFile(path, JSON.stringify(config));
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const diagnostic = await callMcp(client, McpToolName.GetLabDiagnostics, { section: McpDiagnosticSection.Config });
+    const view = envelope(diagnostic.body, ConfigResponseSchema);
+    expect(view.data).toMatchObject({ config_revision: 1, editors: { xlsx_executable_configured: true }, persistence: config.persistence });
+    expect(JSON.stringify(view)).not.toContain("private-editor");
+    const candidate = { ...config, persistence: { ...config.persistence, detail_retention_days: config.persistence.detail_retention_days + 1 } };
+    await writeFile(path, JSON.stringify(candidate));
+    const cli = await env.runCli(["config", "get"]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), ConfigResponseSchema)).toEqual(view);
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const denied = await fetch(`http://127.0.0.1:${run.found.port}/v1/config`, { headers: { Authorization: "Bearer " + credentials.entries.vision.token } });
+    expect(denied.status).toBe(403);
     await env.stop(run);
   }, 60000);
   it("CLI 和 MCP 读取同一已发布设备状态，视觉用途不能读取完整状态", async () => {

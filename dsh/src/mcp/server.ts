@@ -25,7 +25,7 @@ import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-
 import { catalogQueryPath } from "../../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
 import { LayoutGetInputSchema } from "../../../contracts/src/layout-query.js";
-import { ReconciliationListResponseSchema, ReconciliationResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
+import { ConfigResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
 import { DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
@@ -131,6 +131,7 @@ class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
   readonly name = McpToolName.GetLabDiagnostics;
   readonly description = "查询服务及设备状态、权威存储故障记录或证据缓冲计数。";
   private readonly sections = Object.freeze({
+    [McpDiagnosticSection.Config]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/config", response_schema: ConfigResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Service]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Devices]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Records]: (client: McpConnection["client"]) => this.storageDiagnostics(client, DiagnosticView.Records),

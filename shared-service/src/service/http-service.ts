@@ -36,6 +36,8 @@ import { visionCapabilities } from "../../../contracts/src/vision-project.js";
 import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
   TaskLogsResponseSchema, TaskSubmitHttpSchema, ApiWriteResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
+import type { PublicServiceConfig } from "../../../contracts/src/service-config.js";
+import { ConfigResponseSchema } from "../../../contracts/src/service-http.js";
 import { DiagnosticView, StorageDiagnosticQuerySchema, type StorageDiagnostic, type StorageDiagnosticQuery } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { LabDataSchemaResponseSchema, StorageDiagnosticResponseSchema } from "../../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaQuerySchema } from "../../../contracts/src/lab-data.js";
@@ -69,7 +71,7 @@ const writePaths = new Set([credentialPath, labImportsPath, labExportsPath, labC
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
-  import_bytes?: number; requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: VisionSocket }>;
+  publicConfig?: () => PublicServiceConfig | null; import_bytes?: number; requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: VisionSocket }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -151,6 +153,11 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
         task_submit: current.capabilities.task_submit && options.authority.authorize(actor, Capability.TaskManage) === null,
         request_read: current.capabilities.request_read,
       } } });
+  });
+  app.get("/v1/config", { onRequest: guard(Capability.ConfigRead) }, async (request, reply) => {
+    const data = options.publicConfig?.();
+    return data ? send(ConfigResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data })
+      : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例尚未装载有效配置。"));
   });
   app.get<{ Querystring: StorageDiagnosticQuery }>("/v1/diagnostics", {
     onRequest: guard(Capability.TaskRead), schema: { querystring: StorageDiagnosticQuerySchema },

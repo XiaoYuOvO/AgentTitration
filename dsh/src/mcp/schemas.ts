@@ -108,7 +108,7 @@ export class McpAdapterError extends Error {
   constructor(readonly code: McpAdapterCode) { super(code); }
 }
 export enum McpDetail { Status = "status", Logs = "logs" }
-export enum McpDiagnosticSection { Service = "service", Devices = "devices", Records = "records", Metrics = "metrics" }
+export enum McpDiagnosticSection { Config = "config", Service = "service", Devices = "devices", Records = "records", Metrics = "metrics" }
 function describedUuid(description: string): typeof Uuid { return { ...Uuid, description }; }
 const requestPurpose: typeof Purpose = { ...Purpose, default: ClientPurpose.Mcp };
 export const ExecuteMovesSchema = Type.Object({

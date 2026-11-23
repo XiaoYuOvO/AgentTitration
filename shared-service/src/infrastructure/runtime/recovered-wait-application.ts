@@ -67,6 +67,15 @@ function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: st
 }
 class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.Ready;
+  override publicConfig() {
+    const { schema_version, data, serial, devices, calibration, actions, vision, media, timeouts, limits, persistence, access, editors } = this.recovery.configuration.config;
+    return { config_revision: 1, schema_version, devices, calibration, actions, timeouts, limits, persistence, access,
+      data: { simulation_device_id: data.simulation_device_id, format_version: data.format_version },
+      serial: { baud_rate: serial.baud_rate, device_configured: serial.device_instance_id !== null },
+      vision: { executable_configured: vision.executable !== null, working_directory_configured: vision.working_directory !== null,
+        model_directory_configured: vision.model_directory !== null },
+      media: { video_encoder_configured: media.video_encoder !== null }, editors: { xlsx_executable_configured: editors.xlsx_executable !== null } };
+  }
   override get importBytes(): number { return this.recovery.configuration.config.limits.import_bytes; }
   override readonly application: ServiceApplication;
   private readonly clock = new RuntimeClock();

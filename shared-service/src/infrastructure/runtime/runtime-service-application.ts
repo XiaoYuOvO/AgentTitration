@@ -1,3 +1,4 @@
+import type { PublicServiceConfig } from "../../../../contracts/src/service-config.js";
 import { StartupStatus } from "../../../../contracts/src/runtime.js";
 import type { RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
 import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
@@ -23,6 +24,7 @@ export abstract class RuntimeApplicationHost {
   abstract readonly startup_status: StartupStatus;
   constructor(readonly authority: CredentialAuthority, readonly recovery_error: FailedRuntimeRecovery | null = null) {}
   get importBytes(): number { return 1024 * 1024; }
+  publicConfig(): PublicServiceConfig | null { return null; }
   abstract snapshot(): ServiceSnapshot;
   diagnostics(view: DiagnosticView): StorageDiagnostic { return storageDiagnostics(view); }
   visionSocket(): VisionSocket | undefined { return undefined; }
