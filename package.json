@@ -6,7 +6,14 @@
   "engines": {
     "node": ">=24 <25"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "dsh/skills/at-lab/SKILL.md",
+    "dsh/docs/spec/mcp-tools.md",
+    "docs/spec/lab-data.md",
+    "docs/spec/reconciliation.md",
+    "shared-service/docs/spec/titration-budget-and-resume.md"
+  ],
   "bin": {
     "agent-titration": "dist/shared-service/src/cli.js",
     "agent-titration-mcp": "dist/dsh/src/mcp/stdio.js"

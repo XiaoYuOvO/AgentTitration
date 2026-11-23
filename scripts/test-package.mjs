@@ -63,6 +63,20 @@ async function serviceReady(service) {
   throw new Error("已安装服务未开放任务受理。");
 }
 
+async function readSkillExample() {
+  const path = join(installed, "dsh/skills/at-lab/SKILL.md");
+  const guide = await readFile(path, "utf8");
+  assert.match(guide, /^---\r?\nname: at-lab\r?\ndescription: [^\r\n]+\r?\n---/);
+  for (const [, link] of guide.matchAll(/\]\(([^)]+)\)/g)) {
+    const target = resolve(dirname(path), link);
+    assert.ok(!relative(installed, target).startsWith("..") && !isAbsolute(relative(installed, target)));
+    await access(target);
+  }
+  const example = /```json\s+([^\x60]+)```/.exec(guide);
+  assert.ok(example, "操作指南需要可执行的计划示例");
+  return JSON.parse(example[1]);
+}
+
 async function verifyEntrypoints() {
   assert.equal((await callCli("init")).status, "initialized");
   const control = join(temp, "service-control.mjs");
@@ -78,7 +92,11 @@ async function verifyEntrypoints() {
   try {
     const service_instance_id = await serviceReady(service);
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [mcp, "--runtime", runtime], cwd: temp, stderr: "inherit" }));
-    const reply = await client.callTool({ name: "execute_moves", arguments: { service_instance_id, move_list: [{ action: "wait", seconds: 0.01 }], confirm: true } });
+    const plan = await readSkillExample();
+    const preview = await client.callTool({ name: "execute_moves", arguments: plan });
+    assert.equal(preview.isError, false);
+    assert.equal(JSON.parse(preview.content[0].text).return_reason, "preview");
+    const reply = await client.callTool({ name: "execute_moves", arguments: { ...plan, service_instance_id, confirm: true, mock: true } });
     assert.equal(reply.isError, false);
     const completed = JSON.parse(reply.content[0].text).value.data;
     assert.equal(completed.status, "succeeded");
@@ -99,7 +117,7 @@ try {
   await install();
   await verifyNative();
   await verifyEntrypoints();
-  console.log("M1 离线包验收通过。已安装 CLI、MCP、串口和 Koffi 可用。");
+  console.log("离线包验收通过。已安装 CLI、MCP、串口和 Koffi 可用，at-lab 示例预览及模拟成功。");
 } finally {
   const target = resolve(temp);
   assert.equal(dirname(target), parent);
