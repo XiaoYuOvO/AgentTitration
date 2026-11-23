@@ -156,6 +156,8 @@ WS 只传元数据与有界结果。长概率和时间序列使用分页记录�
 
 产物索引沿用终点结果的分页、权限、任务清理和未知任务响应。每个 artifact_id 只返回最近一次登记，按该登记的权威提交顺序从早到晚排列；状态更新后旧游标失效。每项包含 task_id、action_id、固定项目 ID、版本和哈希、plan_revision、event_id、recorded_at，以及 artifact_id、kind、status、size_bytes、hash、content_type 和动作目录内的 relative_path。索引表示登记时的状态。CLI 使用 `task artifacts --task-id`，MCP 使用 `get_execution_status` 的 `detail=artifacts`。
 
+内容读取按 artifact_id 定位已登记的 complete 文件。服务在发送正文前核对完整文件的字节数和 SHA-256，发送期间继续核实所读字节、凭据和登记状态。文件必须位于对应动作目录内，使用单一硬链接的普通文件。响应提供 Content-Type、Content-Length 和 `Accept-Ranges: bytes`。完整 GET 返回 200；单一字节范围支持 `start-end`、`start-` 和 `-length`，成功返回 206 与 Content-Range。范围无效或无法满足时返回 416 及 `Content-Range: bytes */总长度`。未知、已清理或缺失的文件返回 404，正在写入、未完成或与登记摘要不符的内容返回 409。流式读取随客户端断开释放文件资源。
+
 视觉用途只可上报本次绑定结果及产物状态。MCP 与 management 读取脱敏结果和产物。历史结果按任务详情的 90 天默认策略保留，清理后保留 pruned 标记。
 
 ## 验收与后续对接
