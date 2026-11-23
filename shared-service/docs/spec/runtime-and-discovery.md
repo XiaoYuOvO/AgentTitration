@@ -18,7 +18,7 @@
     inventory.json         实时库存 JSON 视图
     vision-projects/       固定版本的项目 JSON
   artifacts/
-    tasks/                 C# 结果与图像、视频产物
+    tasks/<任务 UUID>/<动作 UUID>/   视觉项目交付时分配的结果与图像、视频目录
     exports/               带编辑基线的 JSON/XLSX 导出
   credentials/
     access.json            各用途凭据与有效状态
