@@ -6,7 +6,7 @@ import type { PanelCommit } from "agent-titration/panel-types";
 import { confirmedRecord, responseBody, type PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
 
-type CatalogChange = Extract<LabChange, { section: LabDataSchemaName.Drugs | LabDataSchemaName.Batches }>;
+type CatalogChange = Extract<LabChange, { section: LabDataSchemaName.Drugs | LabDataSchemaName.Batches | LabDataSchemaName.Sources }>;
 type Candidate = LabChangesPreview["changes"][number];
 type Fields = readonly (readonly [Parameters<Translate>[0], string | number | null])[];
 type Review = { fields: Fields; commit: PanelCommit & { request_id: string } };

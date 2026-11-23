@@ -8,6 +8,10 @@ import type { Translate } from "./locale.js";
 
 const drugPage = CatalogPageSchema.anyOf[0];
 const batchPage = CatalogPageSchema.anyOf[1];
+const sourcePage = CatalogPageSchema.anyOf[2];
+const inventoryPage = CatalogPageSchema.anyOf[3];
+export type SourcePage = Static<typeof sourcePage>;
+export type InventoryRow = Static<typeof inventoryPage>["items"][number];
 export type DrugPage = Static<typeof drugPage>;
 export type BatchPage = Static<typeof batchPage>;
 
@@ -26,4 +30,16 @@ export function readDrugs(lab: LabRemote, cursor: string | undefined, t: Transla
 
 export function readBatches(lab: LabRemote, cursor: string | undefined, t: Translate) {
   return readPage(batchPage, { section: LabQuerySection.Batches, ...paging(cursor) }, lab, t);
+}
+
+export function readSources(lab: LabRemote, cursor: string | undefined, t: Translate) {
+  return readPage(sourcePage, { section: LabQuerySection.Sources, ...paging(cursor) }, lab, t);
+}
+
+export async function readInventory(lab: LabRemote, id: string, instance: string, t: Translate) {
+  const result = await readPage(inventoryPage, { section: LabQuerySection.Inventory, id }, lab, t);
+  if (result.instance !== instance) throw new Error(t("instanceChanged"));
+  const [row] = result.page.items;
+  if (result.page.items.length !== 1 || row?.source_id.toLowerCase() !== id.toLowerCase()) throw new Error(t("invalid"));
+  return row;
 }

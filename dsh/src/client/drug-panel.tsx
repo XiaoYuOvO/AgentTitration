@@ -3,11 +3,14 @@ import type { PanelProps } from "./response.js";
 import { readDrugs, type DrugPage, type BatchPage } from "./catalog-pages.js";
 import { CatalogList, type Baseline } from "./catalog-list.js";
 import { BatchDirectory, blankBatch } from "./batch-directory.js";
+import type { SourceContainer } from "../../../contracts/src/sources.js";
+import { SourceDirectory, blankSource } from "./source-directory.js";
+import { InventoryDetail } from "./inventory-detail.js";
 import { FilesPanel } from "./files-panel.js";
 import { DrugEditor } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
 
-enum View { Drugs = "drugs", Batches = "batches", Files = "files" }
+enum View { Drugs = "drugs", Batches = "batches", Sources = "sources", Files = "files" }
 type Drug = DrugPage["items"][number];
 
 const styles = `
@@ -33,7 +36,9 @@ function DrugRows({ page, filter, edit, addBatch, t }: { page: DrugPage; filter:
 export function DrugPanel({ lab, t }: PanelProps) {
   const [view, setView] = useState(View.Drugs);
   const [batch, setBatch] = useState<Baseline<BatchPage["items"][number]>>();
-  function navigate(next: View) { setBatch(undefined); setView(next); }
+  const [source, setSource] = useState<Baseline<SourceContainer>>();
+  const [inventory, setInventory] = useState<Baseline<SourceContainer>>();
+  function navigate(next: View) { setBatch(undefined); setSource(undefined); setInventory(undefined); setView(next); }
   const navigation = Object.values(View).filter(next => next !== view).map(next =>
     <button type="button" key={next} onClick={() => navigate(next)}>{t(next)}</button>);
   const pages = {
@@ -42,8 +47,11 @@ export function DrugPanel({ lab, t }: PanelProps) {
       rows={(page, filter, instance, edit) => <DrugRows page={page} filter={filter} edit={edit} t={t}
         addBatch={id => { setBatch({ record: blankBatch(id), instance }); setView(View.Batches); }}/>}
       editor={(baseline, close, saved) => <DrugEditor baseline={baseline} lab={lab} t={t} close={close} saved={saved}/>}/>,
-    [View.Batches]: () => <BatchDirectory lab={lab} t={t} initial={batch} navigation={navigation}/>,
+    [View.Batches]: () => <BatchDirectory lab={lab} t={t} initial={batch} navigation={navigation}
+      addSource={(id, instance) => { setSource({ record: blankSource(id), instance }); setView(View.Sources); }}/>,
+    [View.Sources]: () => <SourceDirectory lab={lab} t={t} initial={source} navigation={navigation} inspect={setInventory}/>,
     [View.Files]: () => <FilesPanel lab={lab} t={t} back={() => navigate(View.Drugs)}/>,
   };
-  return <section className="at-lab-panel"><style>{styles}</style>{pages[view]()}</section>;
+  return <section className="at-lab-panel"><style>{styles}</style>{inventory ?
+    <InventoryDetail lab={lab} t={t} source={inventory} back={() => navigate(View.Sources)}/> : pages[view]()}</section>;
 }

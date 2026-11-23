@@ -1,5 +1,9 @@
 const zh = {
   panel: "布局与药品", drugs: "药品目录", name: "药品名称", cas: "CAS 号", description: "说明", version: "版本",
+  addSource: "登记来源", editSource: "编辑来源", sourceId: "来源 ID", kind: "容器类型", grid: "网格容器", fixed: "固定容器",
+  position: "格位", x: "格位 X", y: "格位 Y", capacity: "容量（ml）", active: "启用", yes: "是", no: "否",
+  knowledge: "库存状态", known: "已知", unknown: "未知", remaining: "余额（ml）", reserved: "预留（ml）", basis: "库存依据", evidence: "证据 ID",
+  command_derived: "命令推算", board_reported: "板端上报", operator_declared: "现场声明", measured: "实测", simulation_declared: "模拟声明",
   addBatch: "登记批次", editBatch: "编辑批次", batchId: "批次 ID", drugId: "关联药品 ID", concentration: "浓度", unit: "浓度单位", preparedOn: "配制日期", notes: "备注",
   refresh: "刷新", retry: "重试", previous: "上一页", next: "下一页", loading: "正在读取目录…",
   files: "导入导出", import: "导入", export: "导出", scope: "导出范围", format: "文件格式", file: "JSON 或 XLSX 文件",
@@ -13,6 +17,10 @@ const zh = {
 export type Translate = (key: keyof typeof zh) => string;
 export const dictionaries = { zh, en: {
   panel: "Layout and chemicals", drugs: "Chemical catalog", name: "Chemical name", cas: "CAS number", description: "Description", version: "Version",
+  addSource: "Register source", editSource: "Edit source", sourceId: "Source ID", kind: "Container type", grid: "Grid container", fixed: "Fixed container",
+  position: "Grid position", x: "Grid X", y: "Grid Y", capacity: "Capacity (ml)", active: "Active", yes: "Yes", no: "No",
+  knowledge: "Inventory state", known: "Known", unknown: "Unknown", remaining: "Remaining (ml)", reserved: "Reserved (ml)", basis: "Inventory basis", evidence: "Evidence IDs",
+  command_derived: "Command-derived", board_reported: "Board-reported", operator_declared: "Operator-declared", measured: "Measured", simulation_declared: "Simulated",
   addBatch: "Create batch", editBatch: "Edit batch", batchId: "Batch ID", drugId: "Chemical ID", concentration: "Concentration", unit: "Concentration unit", preparedOn: "Preparation date", notes: "Notes",
   refresh: "Refresh", retry: "Retry", previous: "Previous", next: "Next", loading: "Loading catalog…",
   files: "Import and export", import: "Import", export: "Export", scope: "Export scope", format: "File format", file: "JSON or XLSX file",

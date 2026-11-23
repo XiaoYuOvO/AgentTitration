@@ -46,18 +46,18 @@ function BatchEditor(props: EditorProps<Batch>) {
     </>}/>;
 }
 
-function BatchRows({ page, filter, edit, t }: { page: BatchPage; filter: string; edit(row: Batch): void; t: Translate }) {
+function BatchRows({ page, filter, edit, addSource, t }: { page: BatchPage; filter: string; edit(row: Batch): void; addSource(id: string): void; t: Translate }) {
   const term = filter.trim().toLocaleLowerCase();
   const rows = page.items.filter(row => [row.batch_id, row.drug_id, row.notes].some(text => text?.toLocaleLowerCase().includes(term)));
   if (!rows.length) return <p role="status">{t(page.items.length ? "noMatch" : "empty")}</p>;
-  return <table aria-label={t("batches")}><thead><tr>{(["batchId", "drugId", "concentration", "preparedOn", "notes", "version"] as const).map(key => <th key={key} scope="col">{t(key)}</th>)}</tr></thead>
+  return <table aria-label={t("batches")}><thead><tr>{(["batchId", "drugId", "concentration", "preparedOn", "notes", "version", "sources"] as const).map(key => <th key={key} scope="col">{t(key)}</th>)}</tr></thead>
     <tbody>{rows.map(row => <tr key={row.batch_id}><td><button type="button" onClick={() => edit(row)}>{row.batch_id}</button></td>
-      <td>{row.drug_id}</td><td>{concentrationText(row) ?? "—"}</td><td>{row.prepared_on ?? "—"}</td><td>{row.notes ?? "—"}</td><td>{row.version}</td></tr>)}</tbody></table>;
+      <td>{row.drug_id}</td><td>{concentrationText(row) ?? "—"}</td><td>{row.prepared_on ?? "—"}</td><td>{row.notes ?? "—"}</td><td>{row.version}</td><td><button type="button" aria-label={[t("addSource"), row.batch_id].join(" · ")} onClick={() => addSource(row.batch_id)}>{t("addSource")}</button></td></tr>)}</tbody></table>;
 }
 
-export function BatchDirectory(props: PanelProps & { navigation: ReactNode; initial?: Baseline<Batch> | undefined }) {
+export function BatchDirectory(props: PanelProps & { navigation: ReactNode; initial?: Baseline<Batch> | undefined; addSource(id: string, instance: string): void }) {
   const { lab, t } = props;
   return <CatalogList {...props} title={t("batches")} addLabel={t("addBatch")} load={readBatches} create={blankBatch}
-    rows={(page, filter, _instance, edit) => <BatchRows page={page} filter={filter} edit={edit} t={t}/>}
+    rows={(page, filter, instance, edit) => <BatchRows page={page} filter={filter} edit={edit} addSource={id => props.addSource(id, instance)} t={t}/>}
     editor={(base, close, saved) => <BatchEditor baseline={base} lab={lab} t={t} close={close} saved={saved}/>}/>;
 }
