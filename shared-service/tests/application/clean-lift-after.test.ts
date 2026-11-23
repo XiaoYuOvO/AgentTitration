@@ -12,10 +12,10 @@ import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextPreCleanPosition } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind, parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareCleanPositionAdvance } from "../../src/application/tasks/cleaning/clean-position-advance.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
-import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
+import {
+  prepareCleanPositionAdvance, CleanPositionExecutor, CleanPositionReservation,
+} from "../../src/application/tasks/cleaning/index.js";
+import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createCleanPostLiftContext as fixture, cleanPostLiftRuntime as runtime } from "../fixtures/clean-lift-after.js";

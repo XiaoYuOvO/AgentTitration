@@ -1,4 +1,7 @@
-import { currentReservedTask, resolveDurableReceipt, executeDurableTransaction, TerminalObservations, awaitAndRecordRegistration } from "../primitives/durable-device-transaction.js";
+import {
+  currentReservedTask, resolveDurableReceipt, executeDurableTransaction, TerminalObservations,
+  awaitAndRecordRegistration, WaterPumpExecutionCode as Code, type SavedPumpObservation,
+} from "../primitives/index.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
 import { pauseUnknownTitrationDose } from "./pause-unknown-titration-dose.js";
@@ -22,8 +25,6 @@ import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Statu
 import type { TitrationBrakeControl, TitrationSegmentCode, TitrationSegmentExecutionRequest, TitrationSegmentExecutionResult, TitrationSegmentExecutorOptions } from "./titration-segment-execution.js";
 import { TitrationSegmentReservation } from "./titration-segment-transition.js";
 import { TitrationVisionSession } from "./titration-vision-session.js";
-import { WaterPumpExecutionCode as Code } from "../primitives/water-pump-execution.js";
-import type { SavedPumpObservation } from "../primitives/water-syringe-motion.js";
 
 type Failure = Extract<TitrationSegmentExecutionResult, { code: TitrationSegmentCode }>;
 type PreparedExecution = Readonly<{ input: TitrationSegmentExecutionRequest; transaction: TitrationSegmentReservation;

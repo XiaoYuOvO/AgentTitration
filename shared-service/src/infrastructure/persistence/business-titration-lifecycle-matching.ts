@@ -1,6 +1,6 @@
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { verifiedDispositionProgress } from "../../application/tasks/titration/dispose-titration-residue.js";
-import { DeliveredPostCleanCycleContext } from "../../application/tasks/cleaning/delivered-post-clean-cycle-context.js";
+import { DeliveredPostCleanCycleContext } from "../../application/tasks/cleaning/index.js";
 import { CleanStage } from "../../../../contracts/src/action-subprogress.js";
 import { clearedResidueMatches } from "./cleared-residue-matching.js";
 import { intakeDependencyVersions } from "../../application/actions/transfer/index.js";

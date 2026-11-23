@@ -1,6 +1,6 @@
 import { ManagementError, error, taskView, requireManagement, executionError } from "./service-management-result.js";
 import { prepareResidueConfirmation } from "./service-residue-confirmation.js";
-import { disposeDropwiseResidue, requireDropwiseDispositionRequest } from "./tasks/transfer/dispose-dropwise-residue.js";
+import { disposeDropwiseResidue, requireDropwiseDispositionRequest } from "./tasks/transfer/dropwise/index.js";
 import { DropwiseResumeInputSchema, isDropwiseResume, type DropwiseResumeInput, type ManagementResumeInput } from "../../../contracts/src/titration-management.js";
 import { pausedForTitrationReadiness, titrationResumeState } from "./actions/titration/index.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";

@@ -18,12 +18,19 @@ import { prepareUvTaskControl, uvActiveUnit } from "./tasks/actions/uv-task-cont
 import { cancelPausedTitration } from "./tasks/core/cancel-paused-titration.js";
 import { titrationTransferControl, prepareTitrationSegmentControl, titrationActiveSegment } from "./tasks/titration/titration-segment-control.js";
 import { idleTitrationWindow, prepareTitrationWindowControl } from "./tasks/titration/titration-window-control.js";
-import { prepareWaterBoundaryControl, settledWaterBoundaryPause, waterControlUnit } from "./tasks/transfer/water-intake-cancel.js";
+import {
+  prepareWaterBoundaryControl, settledWaterBoundaryPause, waterControlUnit, type WaterDriver,
+} from "./tasks/transfer/water/index.js";
 import { prepareShakeTaskControl, shakeActiveHalf, shakeIdleDwell, shakePausedHalf } from "./tasks/actions/shake-task-control.js";
-import { cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl } from "./tasks/cleaning/standalone-clean-task-control.js";
-import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl } from "./tasks/transfer/add-clean-task-control.js";
-import { dropwiseDispositionAvailable } from "./tasks/transfer/dispose-dropwise-residue.js";
-import { dropwiseResiduePause, dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl } from "./tasks/transfer/dropwise-clean-task-control.js";
+import {
+  cleanActiveBoundary, cleanPausedBoundary, prepareStandaloneCleanControl, type StandaloneCleanDriver,
+} from "./tasks/cleaning/index.js";
+import { addActiveBoundary, addPausedBoundary, prepareAddBoundaryControl, type AddDriver } from "./tasks/transfer/add/index.js";
+import {
+  dropwiseDispositionAvailable, dropwiseActiveBoundary, dropwisePausedBoundary, prepareDropwiseBoundaryControl,
+  type DropwiseDriver,
+} from "./tasks/transfer/dropwise/index.js";
+import { dropwiseResiduePause, DropwiseIntakeError, DropwiseIntakeErrorCode, DropwiseInspectionError } from "./actions/dropwise/index.js";
 import { boundaryResumeReady } from "./tasks/core/boundary-resume.js";
 import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tasks/actions/startup-task-control.js";
 import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
@@ -63,16 +70,10 @@ import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task
 import { TaskAcceptanceError } from "./tasks/core/task-acceptance.js";
 import type { UvTaskExecutor } from "./tasks/actions/uv-task-executor.js";
 import { UvTransitionError, UvTransitionErrorCode } from "./tasks/actions/uv-task-types.js";
-import type { WaterDriver } from "./tasks/transfer/water-driver.js";
-import { WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/transfer/water-lifecycle-types.js";
-import type { AddDriver } from "./tasks/transfer/add-driver.js";
-import { AddIntakeError, AddIntakeErrorCode } from "./tasks/transfer/add-intake-context.js";
-import type { StandaloneCleanDriver } from "./tasks/cleaning/clean-drivers.js";
+import { WaterLifecycleError, WaterLifecycleErrorCode } from "./actions/water/index.js";
+import { AddIntakeError, AddIntakeErrorCode, AddInspectionError } from "./actions/add/index.js";
 import type { ShakeDriver } from "./tasks/actions/shake-driver.js";
-import { WaterPositionError, WaterPositionErrorCode } from "./tasks/primitives/position-transition-support.js";
-import { AddInspectionError } from "./actions/add/index.js";
-import type { DropwiseDriver } from "./tasks/transfer/dropwise-driver.js";
-import { DropwiseIntakeError, DropwiseIntakeErrorCode, DropwiseInspectionError } from "./actions/dropwise/index.js";
+import { WaterPositionError, WaterPositionErrorCode } from "./tasks/primitives/index.js";
 import type { StartupDriver } from "./tasks/actions/startup-driver.js";
 import { StartupArmError, StartupArmErrorCode } from "./tasks/actions/startup-arm-transition.js";
 import { StartupInspectionError } from "./actions/basic/index.js";

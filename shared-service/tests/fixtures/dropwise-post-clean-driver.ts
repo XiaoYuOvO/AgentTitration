@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { DeliveredPostCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
-import type { DeliveredPostCleanDriverOptions, DeliveredPostCleanDriverRequest } from "../../src/application/tasks/cleaning/delivered-post-clean-driver-execution.js";
+import {
+  DeliveredPostCleanDriver, type CleanDriverOptions as DeliveredPostCleanDriverOptions,
+  type DeliveredPostCleanDriverRequest,
+} from "../../src/application/tasks/cleaning/index.js";
 import { fixtureId } from "./action-context.js";
 import { completionIdentity, dropwiseCompletionRuntime } from "./dropwise-completion.js";
-import { completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise-completion.js";
+import { completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { dropwiseParent } from "./dropwise-next-portion.js";
 
 export async function dropwisePostCleanDriverRuntime(independent = false) {

@@ -13,8 +13,11 @@ import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js"
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { CleanIntakePumpContext } from "./clean-intake-pump-context.js";
 import type { CleanIntakePumpInput } from "./clean-intake-pump-context.js";
-import { intakePumpTransition as transition, nextPumpVersion as next, reservedSyringeDevice, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
-import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
+import {
+  intakePumpTransition as transition, nextPumpVersion as next, reservedSyringeDevice, updatedSyringeTask,
+  type SyringePumpUnit, type SyringeIntakeCurrent, type SyringeIntakeTransition, type PumpDispatchBinding,
+  type SavedPumpObservation,
+} from "../primitives/index.js";
 
 const validId = createValidator(Uuid);
 const resources = Object.freeze([DeviceResource.Syringe] as const);

@@ -1,7 +1,6 @@
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { AddDispenseValveReservation } from "../../src/application/tasks/transfer/add-dispense-valve-transition.js";
-import { AddDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { AddDispenseValveReservation, AddDispenseValveExecutor } from "../../src/application/tasks/transfer/add/index.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createAddDispenseValveContext, addDispenseValveRuntime } from "./add-dispense-valve.js";
 import { createWaterValveObservation, waterValveBinding } from "./water-valve.js";

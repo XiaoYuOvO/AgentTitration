@@ -10,7 +10,7 @@ import { immutableCopy } from "../../../domain/collections.js";
 import { requireDropwiseIntake as check } from "../../actions/dropwise/index.js";
 import { DeliveredPostCleanCycleContext } from "./delivered-post-clean-cycle-context.js";
 import type { DeliveredPostCleanCycleInput } from "./delivered-post-clean-cycle-context.js";
-import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";
+import { updatedSyringeTask } from "../primitives/index.js";
 
 export type DeliveredPostCleanCycleIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; correlation: Correlation }>;
 const validateTitration = createValidator(TitrationCleanCycleDraftSchema);

@@ -1,5 +1,5 @@
 import type { ActionContext } from "../../src/application/actions/core/index.js";
-import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/transfer/dropwise-inspection-commit.js";
+import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { createDropwiseInspectionInput, dropwiseInspectionIdentity } from "./dropwise-inspection.js";
 
 export function createDropwiseIntakeInput(numerator = "0", denominator = "1"): ActionContext {

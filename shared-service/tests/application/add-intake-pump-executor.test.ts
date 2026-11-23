@@ -12,9 +12,9 @@ import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulatio
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { AddIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { CleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { AddIntakePumpExecutor } from "../../src/application/tasks/transfer/add/index.js";
+import { CleanIntakePumpExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

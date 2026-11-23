@@ -9,13 +9,13 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { CleanPositionExecutor, CleanPositionQueryExecutor, CleanValveExecutor } from "../../src/application/tasks/cleaning/index.js";
+import {
+  WaterPositionExecutionStatus as PositionStatus, WaterValveExecutionCode as Code,
+  WaterValveExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
+import { WaterValveExecutor } from "../../src/application/tasks/transfer/water/index.js";
 import { createWaterValveContext } from "../fixtures/water-valve.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";

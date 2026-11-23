@@ -16,10 +16,10 @@ import type { TitrationSourceContext } from "../../actions/titration/index.js";
 import { isAxisAtPosition, PumpContextErrorCode as Code, requirePump as check } from "../../actions/transfer/index.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
-import { requirePumpSettlement, settlePumpInventory } from "../primitives/pump-inventory-settlement.js";
-import type { PumpInventoryCharge } from "../primitives/pump-inventory-settlement.js";
-import { intakePumpTransition } from "../primitives/water-syringe-motion.js";
-import type { SyringeIntakeCurrent, SyringeIntakeTransition, SyringePumpUnit } from "../primitives/water-syringe-motion.js";
+import {
+  requirePumpSettlement, settlePumpInventory, type PumpInventoryCharge, intakePumpTransition,
+  type SyringeIntakeCurrent, type SyringeIntakeTransition, type SyringePumpUnit,
+} from "../primitives/index.js";
 
 export type KnownSourcePath = Extract<LiquidPath, { knowledge: StateCertainty.Known }>;
 export type KnownSourceInventory = SimulationInventoryEntity & Readonly<{ value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> }>;

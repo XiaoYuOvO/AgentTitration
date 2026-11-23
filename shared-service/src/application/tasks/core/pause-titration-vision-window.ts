@@ -12,7 +12,7 @@ import type { TitrationVisionWindowPauseDraft } from "../../../../../contracts/s
 import type { SavedVisionWindow } from "../../../../../contracts/src/vision-window-commit.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
-import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
+import { nextPumpVersion as next } from "../primitives/index.js";
 
 type Identity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
 const validate = createValidator(TitrationVisionWindowPauseDraftSchema);

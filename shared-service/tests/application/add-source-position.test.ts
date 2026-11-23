@@ -13,9 +13,8 @@ import { AddSourcePositionContext, nextAddSourcePosition } from "../../src/appli
 import {
   TransferPositionDecisionKind, TransferPositionErrorCode, intakeDependencyVersions,
 } from "../../src/application/actions/transfer/index.js";
-import { AddSourcePositionReservation } from "../../src/application/tasks/transfer/add-source-position-transition.js";
-import { addSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { AddSourcePositionReservation, addSourcePositionPolicy } from "../../src/application/tasks/transfer/add/index.js";
+import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId, createActionContext } from "../fixtures/action-context.js";
 import { createAddSourcePositionContext as fixture } from "../fixtures/add-source-position.js";
 import { createWaterPositionObservation as saved, waterPositionBinding as binding } from "../fixtures/water-position.js";

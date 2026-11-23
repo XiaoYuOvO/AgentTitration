@@ -4,7 +4,7 @@ import type { SimulationDevice } from "../../../../../contracts/src/simulation-d
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
 import { startupMayResume } from "../../actions/basic/index.js";
-import { dropwiseResiduePause } from "../transfer/dropwise-clean-task-control.js";
+import { dropwiseResiduePause } from "../../actions/dropwise/index.js";
 
 export function boundaryResumeReady(task: SimulationTaskEntity, readDevice: () => SimulationDevice | undefined): boolean {
   if (task.value.progress?.action === ActionType.Start && task.value.pause?.reason === PauseReason.DeviceNotReady) {

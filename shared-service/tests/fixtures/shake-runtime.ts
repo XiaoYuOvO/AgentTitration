@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ShakeStage } from "../../../contracts/src/action-progress.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { ShakePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import { ShakePositionExecutor } from "../../src/application/tasks/actions/position-executors.js";
 import { createDevicePort } from "../../src/infrastructure/device/at1-device-port.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";

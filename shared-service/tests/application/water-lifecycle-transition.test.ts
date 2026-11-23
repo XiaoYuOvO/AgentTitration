@@ -8,13 +8,11 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { positionDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareWaterBatch } from "../../src/application/tasks/transfer/water-batch-transition.js";
-import { completeWaterTask } from "../../src/application/tasks/transfer/water-completion-transition.js";
-import { initialWaterProgress } from "../../src/application/tasks/transfer/water-lifecycle-context.js";
-import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode as Code } from "../../src/application/tasks/transfer/water-lifecycle-types.js";
-import { WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
-import { WaterDispenseDriver } from "../../src/application/tasks/transfer/water-dispense-driver.js";
-import { WaterDispenseExecutionStatus } from "../../src/application/tasks/transfer/water-dispense-execution.js";
+import {
+  prepareWaterBatch, completeWaterTask, WaterBatchDecisionKind, WaterPositionReservation, WaterDispenseDriver,
+} from "../../src/application/tasks/transfer/water/index.js";
+import { initialWaterProgress, WaterLifecycleError, WaterLifecycleErrorCode as Code } from "../../src/application/actions/water/index.js";
+import { DispenseExecutionStatus } from "../../src/application/tasks/transfer/shared/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createWaterPumpContext } from "../fixtures/water-pump.js";
@@ -140,7 +138,7 @@ describe("加水余液批次与完成候选", () => {
     try {
       const driver = new WaterDispenseDriver({ ...env.options, next_id: randomUUID });
       expect((await driver.execute({ task_id: env.input.task.entity_id, expected_task_version: env.input.task.value.task_version,
-        identity: { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(210) }, correlation: {} })).status).toBe(WaterDispenseExecutionStatus.Succeeded);
+        identity: { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(210) }, correlation: {} })).status).toBe(DispenseExecutionStatus.Succeeded);
       const before = env.current(), candidate = completeWaterTask(before, completionId);
       expect(candidate.changes[0].replacement.value.status).toBe(TaskStatus.Succeeded);
       expect(candidate.changes[1].replacement.value.liquid_path.last_completed_action?.event_id).toBe(completionId);

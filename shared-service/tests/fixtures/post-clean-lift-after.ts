@@ -1,7 +1,6 @@
 import { ActionType } from "../../../contracts/src/plan.js";
-import { CleanParallelReservation } from "../../src/application/tasks/cleaning/clean-parallel-transition.js";
-import { PostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { CleanParallelReservation, PostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { cleanParallelBinding, createCleanParallelFacts } from "./clean-parallel-pump.js";
 import { createPostCleanParallelContext, postCleanParallelPumpRuntime } from "./post-clean-parallel-pump.js";

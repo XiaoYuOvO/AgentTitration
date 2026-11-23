@@ -1,6 +1,9 @@
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
-import { stoppedPumpPosition, transferDeviceReady } from "../core/transfer-device-readiness.js";
+import {
+  stoppedPumpPosition, transferDeviceReady, isAxisAtPosition, requirePump as check,
+  PumpContextErrorCode as Code, intakeDependencyVersions,
+} from "../../actions/transfer/index.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
@@ -14,9 +17,6 @@ import { findUnique, immutableCopy, sameValue } from "../../../domain/collection
 import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import {
-  isAxisAtPosition, requirePump as check, PumpContextErrorCode as Code, intakeDependencyVersions,
-} from "../../actions/transfer/index.js";
 
 type Configuration = ValidatedTaskDefinition["snapshot"]["actions"]["post_clean"];
 type KnownPath = Extract<LiquidPath, { knowledge: StateCertainty.Known }>;

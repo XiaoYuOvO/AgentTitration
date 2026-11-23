@@ -1,10 +1,8 @@
 import { type DeliveredCleanProgress, DeliveredPostCleanPositionContext } from "../../actions/cleaning/index.js";
-import { SubprogressPositionReservation } from "../primitives/subprogress-position-reservation.js";
+import { SubprogressPositionReservation, advancePositionFrom, type PositionTransitionInput } from "../primitives/index.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import type { SimulationPositionAdvanceDraft } from "../../../../../contracts/src/simulation-commit.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { advancePositionFrom } from "../primitives/position-effect-draft.js";
-import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
 
 export class DeliveredPostCleanPositionReservation extends SubprogressPositionReservation<DeliveredCleanProgress> {
   static create(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): DeliveredPostCleanPositionReservation {

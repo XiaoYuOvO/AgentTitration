@@ -14,7 +14,7 @@ import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Statu
 import { titrationSegmentEffectDraft } from "../../src/application/tasks/titration/titration-segment-effect-draft.js";
 import { TitrationSegmentExecutor } from "../../src/application/tasks/titration/titration-segment-executor.js";
 import { TitrationVisionSession } from "../../src/application/tasks/titration/titration-vision-session.js";
-import { WaterPumpExecutionCode as Code } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { WaterPumpExecutionCode as Code } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";

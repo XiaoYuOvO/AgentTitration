@@ -1,9 +1,6 @@
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { cleanPausedBoundary } from "./standalone-clean-task-control.js";
-import { addPausedCleanBoundary } from "../transfer/add-clean-task-control.js";
-import { dropwisePausedCleanBoundary } from "../transfer/dropwise-clean-task-control.js";
 import { cleanSettlesControl } from "./clean-boundary-stages.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
@@ -12,10 +9,10 @@ import { CleanDriverStatus as Status, CleanDriverCode as Code, CleanDriverError,
 import type { CleanDriverAction, CleanDriverOptions, CleanDriverRequest, CleanDriverResult, CleanDriverFailure } from "./clean-driver-execution.js";
 import type { CleanDriverContext, CleanDriverExecutors, CleanDriverScope } from "./clean-driver-scope.js";
 import type { CleanDriverStep } from "./clean-driver-stages.js";
-import type { WaterDispensePositionAnchor } from "../transfer/water-dispense-execution.js";
+import type { DispensePositionAnchor } from "../transfer/shared/index.js";
 
 type Session<A extends CleanDriverAction> = Readonly<{ request: CleanDriverRequest<A>; definition: ValidatedTaskDefinition; epoch: number; generation: string;
-  anchor: WaterDispensePositionAnchor | null }>;
+  anchor: DispensePositionAnchor | null }>;
 export class CleanDriver<A extends CleanDriverAction = ActionType.Add> {
   private readonly options: CleanDriverOptions;
   private readonly executors: CleanDriverExecutors<A>;
@@ -68,7 +65,7 @@ export class CleanDriver<A extends CleanDriverAction = ActionType.Add> {
       if (!step.ok) return this.block(step.code);
       const published = this.options.store.readTask(context.task.entity_id);
       if (published?.value.status === TaskStatus.Cancelled) return { status: Status.Cancelled, task: published };
-      if (published && (cleanPausedBoundary(published) || addPausedCleanBoundary(published) || dropwisePausedCleanBoundary(published))) {
+      if (published && this.scope.pausedBoundary(published)) {
         this.continuation = { ...session, anchor: step.anchor };
         return { status: Status.Paused, task: published };
       }

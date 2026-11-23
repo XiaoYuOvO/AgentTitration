@@ -8,7 +8,7 @@ import {
   TransferPositionError, PumpContextError, PumpContextErrorCode as Code, requirePump as check,
   intakeDependencyVersions,
 } from "../../actions/transfer/index.js";
-import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";
+import type { IntakePumpInput } from "../primitives/index.js";
 import { prepareSourceIntakePump } from "../core/source-intake-pump-support.js";
 import type { KnownSourceInventory, KnownSourcePath } from "../core/source-intake-pump-support.js";
 

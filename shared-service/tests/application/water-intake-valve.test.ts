@@ -8,10 +8,10 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { ValveContextError } from "../../src/application/actions/transfer/index.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
-import { WaterValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterValveReservation } from "../../src/application/tasks/transfer/water-valve-transition.js";
+import {
+  WaterPositionExecutionStatus, WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
+import { WaterValveExecutor, WaterValveReservation } from "../../src/application/tasks/transfer/water/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { waterIntakeRuntime } from "../fixtures/water-intake-runtime.js";

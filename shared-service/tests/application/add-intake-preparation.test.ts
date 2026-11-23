@@ -7,8 +7,8 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
-import { AddIntakeContext, AddIntakeError, AddIntakeErrorCode as Code } from "../../src/application/tasks/transfer/add-intake-context.js";
-import { prepareAddIntake, AddIntakeOperation } from "../../src/application/tasks/transfer/add-intake-preparation.js";
+import { AddIntakeContext, prepareAddIntake, AddIntakeOperation } from "../../src/application/tasks/transfer/add/index.js";
+import { AddIntakeError, AddIntakeErrorCode as Code } from "../../src/application/actions/add/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddSourceContext as fixture } from "../fixtures/add-source.js";
 

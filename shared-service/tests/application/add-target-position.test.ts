@@ -11,10 +11,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { AddTargetPositionContext, nextAddTargetPosition } from "../../src/application/actions/add/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareAddTargetPositionAdvance } from "../../src/application/tasks/transfer/add-target-position-advance.js";
-import { AddTargetPositionReservation } from "../../src/application/tasks/transfer/add-target-position-transition.js";
-import { addTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionError } from "../../src/application/tasks/primitives/position-transition-support.js";
+import {
+  prepareAddTargetPositionAdvance, AddTargetPositionReservation, addTargetPositionPolicy,
+} from "../../src/application/tasks/transfer/add/index.js";
+import { WaterPositionError } from "../../src/application/tasks/primitives/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddTargetPositionContext as fixture, createAddTargetPositionObservation as saved } from "../fixtures/add-target-position.js";
 import { waterPositionBinding as binding } from "../fixtures/water-position.js";

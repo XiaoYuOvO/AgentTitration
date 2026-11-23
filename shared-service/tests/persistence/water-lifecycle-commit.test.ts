@@ -9,10 +9,10 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation, TaskCommitPhase } from "../../../contracts/src/task-commit.js";
 import { EntityKind } from "../../../contracts/src/common.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { WaterBatchDecisionKind } from "../../src/application/tasks/transfer/water-lifecycle-types.js";
-import { prepareWaterBatchCommit, completeWaterTaskCommit } from "../../src/application/tasks/transfer/water-lifecycle-draft.js";
-import { WaterDispenseDriver } from "../../src/application/tasks/transfer/water-dispense-driver.js";
-import { WaterDispenseExecutionStatus } from "../../src/application/tasks/transfer/water-dispense-execution.js";
+import {
+  WaterBatchDecisionKind, prepareWaterBatchCommit, completeWaterTaskCommit, WaterDispenseDriver,
+} from "../../src/application/tasks/transfer/water/index.js";
+import { DispenseExecutionStatus } from "../../src/application/tasks/transfer/shared/index.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
@@ -37,7 +37,7 @@ async function finished(zero = false) {
     const driver = new WaterDispenseDriver({ ...env.options, next_id: randomUUID });
     const outcome = await driver.execute({ task_id: env.input.task.entity_id, expected_task_version: env.current().task.value.task_version,
       identity: { action_id: fixtureId(201), action_index: 0, node_id: fixtureId(210) }, correlation: {} });
-    if (outcome.status !== WaterDispenseExecutionStatus.Succeeded) throw new Error(`Water drive failed: ${JSON.stringify({ outcome, driver: driver.status() })}`);
+    if (outcome.status !== DispenseExecutionStatus.Succeeded) throw new Error(`Water drive failed: ${JSON.stringify({ outcome, driver: driver.status() })}`);
     return env;
   } catch (error) { await env.port.close(); throw error; }
 }

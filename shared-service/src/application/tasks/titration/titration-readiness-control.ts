@@ -7,7 +7,7 @@ import type { TaskBusinessDraft } from "../../../../../contracts/src/task-commit
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "../actions/local-task-context.js";
-import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
+import { nextPumpVersion as next } from "../primitives/index.js";
 
 type Reason = PauseReason.VisionUnavailable | PauseReason.VisionTimeout;
 type Failure = Readonly<{ pause_id: string; reason: Reason }>;

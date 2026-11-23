@@ -13,11 +13,11 @@ import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { DeliveredPostCleanContext, DeliveredPostCleanPostLiftContext } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind, parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { DropwiseCompletionContext } from "../../src/application/tasks/transfer/dropwise-completion-context.js";
-import { completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise-completion.js";
-import { DeliveredPostCleanPostLiftReservation, prepareDeliveredPostCleanLiftAdvance } from "../../src/application/tasks/cleaning/delivered-post-clean-lift-after-transition.js";
-import { DeliveredPostCleanPositionReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-position-transition.js";
-import { deliveredPostCleanPostLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { DropwiseCompletionContext, completeDropwiseTaskCommit } from "../../src/application/tasks/transfer/dropwise/index.js";
+import {
+  DeliveredPostCleanPostLiftReservation, prepareDeliveredPostCleanLiftAdvance,
+  DeliveredPostCleanPositionReservation, deliveredPostCleanPostLiftPolicy,
+} from "../../src/application/tasks/cleaning/index.js";
 import { fixtureId, createActionContext } from "../fixtures/action-context.js";
 import { completionIdentity } from "../fixtures/dropwise-completion.js";
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";

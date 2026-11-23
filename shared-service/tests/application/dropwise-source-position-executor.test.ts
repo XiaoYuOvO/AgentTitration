@@ -11,12 +11,12 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { DropwiseSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
-import { dropwiseSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { AddSourcePositionExecutor } from "../../src/application/tasks/transfer/add/index.js";
+import { DropwiseSourcePositionExecutor, dropwiseSourcePositionPolicy } from "../../src/application/tasks/transfer/dropwise/index.js";
+import {
+  positionEffectDraft, WaterPositionErrorCode, WaterPositionExecutionCode as Code,
+  WaterPositionExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

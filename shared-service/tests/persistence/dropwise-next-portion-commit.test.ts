@@ -11,12 +11,11 @@ import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulatio
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";
-import { DropwiseDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
-import { DropwiseNextPortionContext } from "../../src/application/tasks/transfer/dropwise-next-portion-context.js";
-import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
-import { pumpEffectDraft } from "../../src/application/tasks/primitives/pump-effect-draft.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import {
+  DropwiseDispensePumpContext, DropwiseIntervalDecisionKind, DropwiseDispensePumpExecutor,
+  DropwiseNextPortionContext, dropwiseDispensePumpPolicy,
+} from "../../src/application/tasks/transfer/dropwise/index.js";
+import { pumpEffectDraft, WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwiseNextPortionRuntime as setup, dropwiseParent as parent, nextPortionCandidate as candidate } from "../fixtures/dropwise-next-portion.js";

@@ -2,7 +2,7 @@ import { TransferLocationKind, TransferStage } from "../../../contracts/src/acti
 import { ActionType } from "../../../contracts/src/plan.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { prepareTitrationIntake } from "../../src/application/tasks/titration/titration-intake-preparation.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createTitrationIntakeInput } from "./titration-intake.js";

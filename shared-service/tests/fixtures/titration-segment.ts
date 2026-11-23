@@ -5,7 +5,7 @@ import type { TitrationSegmentRequest } from "../../../contracts/src/titration-s
 import { prepareVisionWindowCommit } from "../../src/application/tasks/core/prepare-vision-window.js";
 import type { TitrationSegmentInput } from "../../src/application/tasks/titration/titration-segment-context.js";
 import type { TitrationSegmentReservation } from "../../src/application/tasks/titration/titration-segment-transition.js";
-import type { PumpDispatchBinding, SavedPumpObservation } from "../../src/application/tasks/transfer/water-pump-transition.js";
+import type { PumpDispatchBinding, SavedPumpObservation } from "../../src/application/tasks/primitives/index.js";
 import { pureVisionWindowFixture } from "./vision-window.js";
 import { createWaterPumpObservation, waterPumpBinding } from "./water-pump.js";
 

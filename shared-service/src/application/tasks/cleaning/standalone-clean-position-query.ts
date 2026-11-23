@@ -4,10 +4,10 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import { sameValue } from "../../../domain/collections.js";
 import { StandaloneCleanPositionContext } from "../../actions/cleaning/index.js";
 import { intakeDependencyVersions } from "../../actions/transfer/index.js";
-import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "../primitives/position-query-support.js";
-import type { PositionQuerySelector } from "../primitives/position-query-support.js";
-import { requirePosition, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
-import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
+import {
+  PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady,
+  type PositionQuerySelector, requirePosition, WaterPositionErrorCode, type PositionTransitionInput,
+} from "../primitives/index.js";
 
 type QueryStage = CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
 type Progress = StandaloneCleanPositionContext["progress"];

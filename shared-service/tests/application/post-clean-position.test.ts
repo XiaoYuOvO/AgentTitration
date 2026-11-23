@@ -7,10 +7,9 @@ import { ExecutionUnitKind } from "../../../contracts/src/execution-unit.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { AddCleanPositionContext, CleanPositionError, PostCleanPositionContext } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
-import { CleanPositionQueryContext } from "../../src/application/tasks/cleaning/clean-position-query.js";
-import { preparePostCleanPositionAdvance } from "../../src/application/tasks/cleaning/post-clean-position-advance.js";
-import { postCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import {
+  CleanPositionReservation, CleanPositionQueryContext, preparePostCleanPositionAdvance, postCleanPositionPolicy,
+} from "../../src/application/tasks/cleaning/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanPositionContext as fixture } from "../fixtures/post-clean-position.js";
 import { createAddTargetPositionObservation } from "../fixtures/add-target-position.js";

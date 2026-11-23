@@ -6,7 +6,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import type { ServiceApplicationOptions } from "../../src/application/service-application.js";
-import { AddDriver } from "../../src/application/tasks/transfer/add-driver.js";
+import { AddDriver } from "../../src/application/tasks/transfer/add/index.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
 import { RequestAdmission } from "../../src/service/request-admission.js";

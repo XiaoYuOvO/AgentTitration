@@ -46,7 +46,14 @@ export function positionAdvanceDraft(input: PositionTransitionInput, progress: A
   return immutableCopy(checked.value);
 }
 
-export function advancePositionFrom(context: Pick<PositionTransitionInput, "task" | "device"> & { decide(): PositionMotionDecision & { next_progress: ActionProgress } },
+type PositionAdvanceContext = Pick<PositionTransitionInput, "task" | "device"> & { decide(): PositionMotionDecision & { next_progress: ActionProgress } };
+
+export function positionAdvanceFor(context: { create(input: PositionTransitionInput): PositionAdvanceContext }) {
+  return (input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft =>
+    advancePositionFrom(context.create(input), input.now_ms, commit_id, correlation);
+}
+
+export function advancePositionFrom(context: PositionAdvanceContext,
   now_ms: number, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
   const decision = context.decide();
   requirePosition(decision.kind === TransferPositionDecisionKind.Advance, WaterPositionErrorCode.PreconditionFailed);

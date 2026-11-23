@@ -2,10 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { CleanStage, TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareDropwiseBatchFinish } from "../../src/application/tasks/transfer/dropwise-batch-finish.js";
-import { DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import type { DeliveredPostCleanPositionAdvanceRequest, DeliveredPostCleanPositionExecutionRequest, DeliveredPostCleanPositionQueryRequest } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { prepareDropwiseBatchFinish } from "../../src/application/tasks/transfer/dropwise/index.js";
+import {
+  DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor,
+  type DeliveredPostCleanPositionAdvanceRequest, type DeliveredPostCleanPositionExecutionRequest,
+  type DeliveredPostCleanPositionQueryRequest,
+} from "../../src/application/tasks/cleaning/index.js";
+import { WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";

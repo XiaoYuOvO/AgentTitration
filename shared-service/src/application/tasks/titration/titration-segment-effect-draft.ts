@@ -6,7 +6,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { VisionBinding } from "../../../../../contracts/src/vision-session.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { requirePump } from "../../actions/transfer/index.js";
-import type { PumpTransition } from "../primitives/pump-transition-support.js";
+import type { PumpTransition } from "../primitives/index.js";
 
 export type TitrationSegmentDraftInput = Readonly<{ commit_id: string; window_commit_id: string; binding: VisionBinding; request: TitrationSegmentRequest;
   execution_identity: TitrationSegmentIdentity; communication_generation: string; pico_request_id?: number; now_ms: number }>;

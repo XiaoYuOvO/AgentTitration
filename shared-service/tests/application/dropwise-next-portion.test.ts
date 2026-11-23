@@ -10,14 +10,11 @@ import {
   DropwiseIntakeErrorCode,
 } from "../../src/application/actions/dropwise/index.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { DropwiseDispensePumpContext, DropwiseIntervalDecisionKind } from "../../src/application/tasks/transfer/dropwise-dispense-pump-context.js";
-import { DropwiseDispensePumpReservation } from "../../src/application/tasks/transfer/dropwise-dispense-pump-transition.js";
-import { DropwiseIntakePumpReservation } from "../../src/application/tasks/transfer/dropwise-intake-pump-transition.js";
-import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise-intake-preparation.js";
-import { DropwiseNextPortionContext } from "../../src/application/tasks/transfer/dropwise-next-portion-context.js";
-import { prepareDropwiseNextPortion } from "../../src/application/tasks/transfer/dropwise-next-portion.js";
-import { prepareDropwiseTarget } from "../../src/application/tasks/transfer/dropwise-target-preparation.js";
-import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
+import {
+  DropwiseDispensePumpContext, DropwiseIntervalDecisionKind, DropwiseDispensePumpReservation,
+  DropwiseIntakePumpReservation, prepareDropwiseIntake, DropwiseNextPortionContext, prepareDropwiseNextPortion,
+  prepareDropwiseTarget, dropwiseDispensePumpPolicy,
+} from "../../src/application/tasks/transfer/dropwise/index.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseDispensePumpInput } from "../fixtures/dropwise-dispense-pump.js";
 import { createDropwiseIntakePumpInput } from "../fixtures/dropwise-intake-pump.js";

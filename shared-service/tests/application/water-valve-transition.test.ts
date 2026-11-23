@@ -19,9 +19,9 @@ import {
   positionDependencyVersions, ValveContextErrorCode as Code, valveDependencyVersions,
 } from "../../src/application/actions/transfer/index.js";
 import { WaterValveContext } from "../../src/application/actions/water/index.js";
-import { prepareWaterPositionAdvance } from "../../src/application/tasks/transfer/water-position-advance.js";
-import { WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
-import { WaterValveReservation } from "../../src/application/tasks/transfer/water-valve-transition.js";
+import {
+  prepareWaterPositionAdvance, WaterPositionReservation, WaterValveReservation,
+} from "../../src/application/tasks/transfer/water/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createWaterPositionObservation, waterPositionBinding } from "../fixtures/water-position.js";

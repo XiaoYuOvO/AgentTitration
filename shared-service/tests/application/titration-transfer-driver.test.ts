@@ -6,7 +6,7 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titration-progress.js";
 import { prepareTitrationTargetCommit } from "../../src/application/tasks/titration/titration-target-commit.js";
 import { TitrationTransferDriver } from "../../src/application/tasks/titration/titration-transfer-driver.js";
-import { WaterDispenseExecutionStatus as Status } from "../../src/application/tasks/transfer/water-dispense-execution.js";
+import { DispenseExecutionStatus as Status } from "../../src/application/tasks/transfer/shared/index.js";
 import { titrationTargetPositionRuntime } from "../fixtures/titration-target-position.js";
 import { refillWriteInput, titrationRefillRuntime } from "../fixtures/titration-refill-runtime.js";
 import { refillTargetCursor } from "../fixtures/titration-refill-target.js";

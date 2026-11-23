@@ -4,7 +4,7 @@ import { API } from "typescript/unstable/sync";
 import * as ts from "typescript/unstable/ast";
 import { inspectEnums } from "./enum-lint.mjs";
 import { inspectErrorBoundaries } from "./error-boundary-lint.mjs";
-import { actionImportCycles, actionImportViolation } from "./action-package-lint.mjs";
+import { packageImportCycles, packageImportViolation } from "./application-package-lint.mjs";
 
 const normalize = (value) => value.replaceAll("\\", "/");
 function permittedPrefixes(path) {
@@ -53,8 +53,8 @@ try {
             if (permitted && !permitted.some((prefix) => target.startsWith(prefix))) {
               violations.push(`${path}: dependency boundary -> ${imported}`);
             }
-            const actionViolation = actionImportViolation(path, target);
-            if (actionViolation) violations.push(actionViolation);
+            const packageViolation = packageImportViolation(path, target);
+            if (packageViolation) violations.push(packageViolation);
             if ((ts.isImportDeclaration(node) && node.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword)
               || (ts.isExportDeclaration(node) && !node.isTypeOnly)) dependencies.add(target);
             if (!/\.(?:js|mjs|json)$/.test(imported)) violations.push(`${path}: explicit ESM extension required -> ${imported}`);
@@ -79,7 +79,7 @@ try {
 } finally {
   api.close();
 }
-violations.push(...actionImportCycles(runtimeImports));
+violations.push(...packageImportCycles(runtimeImports));
 if (violations.length) {
   for (const violation of violations) console.error(violation);
   process.exitCode = 1;

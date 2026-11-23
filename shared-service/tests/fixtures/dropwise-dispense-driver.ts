@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { DropwiseDispenseDriver } from "../../src/application/tasks/transfer/dropwise-dispense-driver.js";
-import type { DropwiseDispenseExecutionRequest } from "../../src/application/tasks/transfer/dropwise-dispense-execution.js";
-import { DropwiseIntakeDriver } from "../../src/application/tasks/transfer/dropwise-intake-driver.js";
-import { prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
-import { WaterDispenseExecutionStatus } from "../../src/application/tasks/transfer/water-dispense-execution.js";
+import {
+  DropwiseDispenseDriver, type DropwiseDispenseExecutionRequest, DropwiseIntakeDriver,
+  prepareDropwiseIntakeCommit, prepareDropwiseTargetCommit,
+} from "../../src/application/tasks/transfer/dropwise/index.js";
+import { DispenseExecutionStatus } from "../../src/application/tasks/transfer/shared/index.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
 import { dropwiseNextPortionRuntime, dropwiseParent, nextPortionCandidate } from "./dropwise-next-portion.js";
 import { dropwiseTargetPositionRuntime } from "./dropwise-target-position-runtime.js";
@@ -61,7 +61,7 @@ function attach(env: Environment) {
     await commit(prepareDropwiseIntakeCommit({ ...input, inventories: inventories() }, { commit_id: randomUUID(), operation_id: randomUUID(),
       parent_node_id: dropwiseParent(input).node_id, transfer_node_id: randomUUID(), correlation: {} }));
     const result = await new DropwiseIntakeDriver(options).execute(request());
-    if (result.status !== WaterDispenseExecutionStatus.Succeeded) throw new Error(`Intake driver failed: ${JSON.stringify(result)}`);
+    if (result.status !== DispenseExecutionStatus.Succeeded) throw new Error(`Intake driver failed: ${JSON.stringify(result)}`);
     return result;
   }
   resumeHeartbeat();

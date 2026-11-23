@@ -2,8 +2,9 @@ import type { DurableReceipt } from "../../../../../contracts/src/journal.js";
 import type { ShakeCompletionErrorCode } from "./shake-completion.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import type { PositionExecutionRequest } from "../primitives/position-execution.js";
-import type { WaterPositionExecutorOptions, WaterPositionBlockedCode, WaterPositionRejectedCode } from "../primitives/water-position-execution.js";
+import type {
+  PositionExecutionRequest, WaterPositionExecutorOptions, WaterPositionBlockedCode, WaterPositionRejectedCode,
+} from "../primitives/index.js";
 
 export enum ShakeDriverStatus { Succeeded = "succeeded", Waiting = "waiting", Paused = "paused", Cancelled = "cancelled", Rejected = "rejected", Blocked = "blocked" }
 export enum ShakeDriverCode {

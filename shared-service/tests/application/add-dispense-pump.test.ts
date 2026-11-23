@@ -9,9 +9,9 @@ import { EffectDestinationKind, MemberEffectKind } from "../../../contracts/src/
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
-import { AddDispensePumpReservation } from "../../src/application/tasks/transfer/add-dispense-pump-transition.js";
-import { AddDispensePumpContext } from "../../src/application/tasks/transfer/add-dispense-pump-context.js";
-import { addDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
+import {
+  AddDispensePumpReservation, AddDispensePumpContext, addDispensePumpPolicy,
+} from "../../src/application/tasks/transfer/add/index.js";
 import { PumpContextErrorCode as Code, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";

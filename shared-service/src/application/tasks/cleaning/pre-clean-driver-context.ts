@@ -7,7 +7,7 @@ import { CleanDriverError, CleanDriverCode as Code, requireCleanDriver as check 
 import type { CleanDriverOptions, CleanDriverRequest } from "./clean-driver-execution.js";
 import type { CleanDriverContext } from "./clean-driver-scope.js";
 import { CleanPositionQueryContext } from "./clean-position-query.js";
-import { WaterPositionError } from "../primitives/position-transition-support.js";
+import { WaterPositionError } from "../primitives/index.js";
 
 type Captured = Pick<AddPreCleanContext, "definition" | "task" | "device" | "progress" | "clean">;
 class Reader {

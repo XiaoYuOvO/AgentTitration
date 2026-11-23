@@ -12,13 +12,13 @@ import { EffectCommitPhase, SimulationValveEffectDraftSchema } from "../../../co
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions, ValveContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { AddDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DropwiseDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { TitrationDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { TitrationIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { titrationDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
-import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { AddDispenseValveExecutor } from "../../src/application/tasks/transfer/add/index.js";
+import { DropwiseDispenseValveExecutor } from "../../src/application/tasks/transfer/dropwise/index.js";
+import { TitrationDispenseValveExecutor, TitrationIntakeValveExecutor } from "../../src/application/tasks/titration/valve-executors.js";
+import { titrationDispenseValvePolicy } from "../../src/application/tasks/titration/valve-execution-policy.js";
+import {
+  valveEffectDraft, WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

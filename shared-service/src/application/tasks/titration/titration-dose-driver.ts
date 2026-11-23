@@ -18,8 +18,9 @@ import { TitrationSegmentExecutor } from "./titration-segment-executor.js";
 import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
 import { TitrationTransferDriver, TitrationTransferInterrupted } from "./titration-transfer-driver.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
-import { WaterDispenseExecutionStatus } from "../transfer/water-dispense-execution.js";
-import type { WaterDispenseFailureCode, WaterDispensePositionAnchor } from "../transfer/water-dispense-execution.js";
+import {
+  DispenseExecutionStatus, type DispenseFailureCode, type DispensePositionAnchor,
+} from "../transfer/shared/index.js";
 import type { TitrationTransferOptions } from "./titration-transfer-driver.js";
 
 export interface TitrationDoseStore extends TitrationSegmentStore {
@@ -38,12 +39,12 @@ export type TitrationDoseResult =
   | Readonly<{ status: TitrationDoseStatus.Historical; receipt: DurableReceipt; segment_accepted: boolean }>
   | Readonly<{ status: TitrationDoseStatus.Boundary }>
   | Readonly<{ status: TitrationDoseStatus.RefillRequired; receipt: DurableReceipt }>
-  | Readonly<{ status: TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked; code: TitrationDoseCode | TitrationSegmentCode | WaterDispenseFailureCode }>;
+  | Readonly<{ status: TitrationDoseStatus.Rejected | TitrationDoseStatus.Blocked; code: TitrationDoseCode | TitrationSegmentCode | DispenseFailureCode }>;
 type Binding = Readonly<{ session: TitrationVisionSession; binding_id: string }>;
 type Boundary = Readonly<{ received(): boolean; completed(): boolean }>;
 const boundary = { status: TitrationDoseStatus.Boundary } as const;
 class DoseError extends Error {
-  constructor(readonly code: TitrationDoseCode | WaterDispenseFailureCode) { super(code); }
+  constructor(readonly code: TitrationDoseCode | DispenseFailureCode) { super(code); }
 }
 function requireDose(condition: boolean, code = TitrationDoseCode.InvalidState): asserts condition {
   if (!condition) throw new DoseError(code);
@@ -130,7 +131,7 @@ export class TitrationDoseDriver {
     const opened = await store.openNextVisionWindow(session, binding_id, request.request_id, identity);
     return { status: TitrationDoseStatus.Segment, receipt, window: this.window(request.task_id, opened) };
   }
-  private async driveTransfer(task_id: string, direction: TransferDirection, anchor: WaterDispensePositionAnchor, mayResume: () => boolean, control?: Boundary) {
+  private async driveTransfer(task_id: string, direction: TransferDirection, anchor: DispensePositionAnchor, mayResume: () => boolean, control?: Boundary) {
     const { task } = this.current(task_id), actionProgress = task.value.progress;
     requireDose(actionProgress?.action === ActionType.Titrate && actionProgress.transfer_progress !== null);
     const result = await this.transfer.execute({ task_id, expected_task_version: task.value.task_version, direction, position_anchor: anchor,
@@ -149,7 +150,7 @@ export class TitrationDoseDriver {
     const intake = await this.driveTransfer(request.task_id, TransferDirection.Aspirate,
       { position_operation_id: identity.operation_id, position_commit_id: identity.commit_id },
       () => session.connectedBinding(binding_id) !== null, control);
-    if (intake.status !== WaterDispenseExecutionStatus.Succeeded) {
+    if (intake.status !== DispenseExecutionStatus.Succeeded) {
       const task_status = intake.task.value.status;
       requireDose(task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled);
       return { status: TitrationDoseStatus.Controlled, task_status, receipt: intake.receipt };
@@ -163,7 +164,7 @@ export class TitrationDoseDriver {
     const transferred = await this.driveTransfer(request.task_id, TransferDirection.Dispense,
       { position_operation_id: target.correlation.operation_id, position_commit_id: target.commit_id },
       () => session.connectedBinding(binding_id) !== null, control);
-    if (transferred.status !== WaterDispenseExecutionStatus.Succeeded) {
+    if (transferred.status !== DispenseExecutionStatus.Succeeded) {
       const task_status = transferred.task.value.status;
       requireDose(task_status === TaskStatus.Paused || task_status === TaskStatus.Cancelled);
       return { status: TitrationDoseStatus.Controlled, task_status, receipt: transferred.receipt };

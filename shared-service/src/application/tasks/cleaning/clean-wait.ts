@@ -14,7 +14,7 @@ import {
 } from "../../actions/cleaning/index.js";
 import type { ActionContext } from "../../actions/core/index.js";
 import { intakeDependencyVersions } from "../../actions/transfer/index.js";
-import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";
+import { updatedSyringeTask } from "../primitives/index.js";
 
 export enum CleanWaitDecisionKind { Waiting = "waiting", Advance = "advance" }
 export type CleanWaitInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms">;

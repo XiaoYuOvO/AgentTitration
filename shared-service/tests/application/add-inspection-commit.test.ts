@@ -8,7 +8,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { AddInspectionError, initialAddProgress } from "../../src/application/actions/add/index.js";
-import { prepareAddInspectionCommit } from "../../src/application/tasks/transfer/add-inspection-commit.js";
+import { prepareAddInspectionCommit } from "../../src/application/tasks/transfer/add/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { addInspectionIdentity, createAddInspectionInput, nonemptyInspection } from "../fixtures/add-inspection.js";
 import { createActionContext } from "../fixtures/action-context.js";

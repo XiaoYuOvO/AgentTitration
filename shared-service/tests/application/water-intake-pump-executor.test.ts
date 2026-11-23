@@ -9,11 +9,11 @@ import { ObservationKind, SavedObservationStatus, WriteOutcome, WriteStatus } fr
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
-import { WaterIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { WaterIntakePumpExecutor, WaterValveExecutor } from "../../src/application/tasks/transfer/water/index.js";
+import {
+  WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status, WaterPositionExecutionStatus,
+  WaterValveExecutionStatus,
+} from "../../src/application/tasks/primitives/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
 import type { DevicePort } from "../../src/ports/device.js";

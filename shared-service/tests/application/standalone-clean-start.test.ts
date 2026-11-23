@@ -6,12 +6,12 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { StandaloneCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
-import { StandaloneCleanDriverStatus as Status, StandaloneCleanDriverCode as Code } from "../../src/application/tasks/cleaning/standalone-clean-driver-execution.js";
-import { completeStandaloneCleanTaskCommit } from "../../src/application/tasks/cleaning/standalone-clean-completion.js";
-import { standaloneCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { StandaloneCleanPositionExecutor, StandaloneCleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionCode, WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import {
+  StandaloneCleanDriver, CleanDriverStatus as Status, CleanDriverCode as Code,
+  completeStandaloneCleanTaskCommit, standaloneCleanPositionPolicy, StandaloneCleanPositionExecutor,
+  StandaloneCleanPositionQueryExecutor,
+} from "../../src/application/tasks/cleaning/index.js";
+import { WaterPositionExecutionCode, WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";

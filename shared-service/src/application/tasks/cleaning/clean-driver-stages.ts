@@ -6,10 +6,8 @@ import { PauseReason } from "../../../../../contracts/src/task-state.js";
 import { TransferPositionDecisionKind } from "../../actions/transfer/index.js";
 import { CleanWaitStatus } from "./clean-wait-executor.js";
 import type { CleanWaitResult } from "./clean-wait-executor.js";
-import type { WaterPositionExecutionResult } from "../primitives/water-position-execution.js";
-import type { WaterValveExecutionResult } from "../primitives/water-valve-execution.js";
-import type { WaterPumpExecutionResult } from "../primitives/water-pump-execution.js";
-import type { WaterDispensePositionAnchor } from "../transfer/water-dispense-execution.js";
+import type { WaterPositionExecutionResult, WaterValveExecutionResult, WaterPumpExecutionResult } from "../primitives/index.js";
+import type { DispensePositionAnchor } from "../transfer/shared/index.js";
 import type { CleanDriverContext, CleanDriverExecutors, CleanPositionStage } from "./clean-driver-scope.js";
 import { requireCleanDriver as check } from "./clean-driver-execution.js";
 import type { CleanDriverAction, CleanDriverOptions, CleanDriverRequest, CleanDriverFailure } from "./clean-driver-execution.js";
@@ -17,11 +15,11 @@ import type { CleanDriverAction, CleanDriverOptions, CleanDriverRequest, CleanDr
 export type CleanDriverStep = Readonly<{ done: true }>
   | Readonly<{ done: false; waiting: true; deadline_at: string; remaining_ms: number }>
   | Readonly<{ done: false; waiting: false; ok: false; code: CleanDriverFailure }>
-  | Readonly<{ done: false; waiting: false; ok: true; task_delta: 1 | 2; device_delta: 0 | 1 | 2; anchor: WaterDispensePositionAnchor | null }>;
-export type CleanDriverServices<A extends CleanDriverAction = ActionType.Add> = CleanDriverExecutors<A> & Readonly<{ options: CleanDriverOptions; request: CleanDriverRequest<A>; storage_epoch: number; anchor: WaterDispensePositionAnchor | null }>;
+  | Readonly<{ done: false; waiting: false; ok: true; task_delta: 1 | 2; device_delta: 0 | 1 | 2; anchor: DispensePositionAnchor | null }>;
+export type CleanDriverServices<A extends CleanDriverAction = ActionType.Add> = CleanDriverExecutors<A> & Readonly<{ options: CleanDriverOptions; request: CleanDriverRequest<A>; storage_epoch: number; anchor: DispensePositionAnchor | null }>;
 type Result = WaterPositionExecutionResult | WaterValveExecutionResult | WaterPumpExecutionResult | Exclude<CleanWaitResult, { status: CleanWaitStatus.Waiting }>;
 function failed(code: CleanDriverFailure): CleanDriverStep { return { done: false, waiting: false, ok: false, code }; }
-function published(result: Result, task_delta: 1 | 2, device_delta: 0 | 1 | 2, anchor: WaterDispensePositionAnchor | null): CleanDriverStep {
+function published(result: Result, task_delta: 1 | 2, device_delta: 0 | 1 | 2, anchor: DispensePositionAnchor | null): CleanDriverStep {
   return "code" in result ? failed(result.code) : { done: false, waiting: false, ok: true, task_delta, device_delta, anchor };
 }
 function base<A extends CleanDriverAction>(context: CleanDriverContext<A>, services: CleanDriverServices<A>) { return { ...services.request, expected_task_version: context.task.value.task_version }; }

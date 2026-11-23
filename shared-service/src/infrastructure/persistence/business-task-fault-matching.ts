@@ -4,7 +4,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import { positionFaultUnit } from "../../application/tasks/primitives/position-fault-pause.js";
+import { positionFaultUnit } from "../../application/tasks/primitives/index.js";
 import { uvFaultUnit } from "../../application/tasks/actions/uv-fault-pause.js";
 import { faultPauseReason } from "../../application/tasks/core/task-fault-pause.js";
 import { sameValue } from "../../domain/collections.js";

@@ -2,14 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import { CleanStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { CleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { CleanWaitExecutor, CleanWaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
-import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { WaterValveExecutionStatus as ValveStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import {
+  CleanIntakePumpExecutor, CleanPositionExecutor, CleanPositionQueryExecutor, CleanValveExecutor,
+  CleanWaitExecutor, CleanWaitStatus,
+} from "../../src/application/tasks/cleaning/index.js";
+import {
+  WaterPositionExecutionStatus as PositionStatus, WaterPumpExecutionStatus as Status,
+  WaterValveExecutionStatus as ValveStatus,
+} from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "./action-context.js";

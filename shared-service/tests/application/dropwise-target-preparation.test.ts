@@ -9,8 +9,7 @@ import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-ta
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { DropwiseIntakeErrorCode as Code } from "../../src/application/actions/dropwise/index.js";
-import { DropwiseTargetContext } from "../../src/application/tasks/transfer/dropwise-target-context.js";
-import { prepareDropwiseTarget } from "../../src/application/tasks/transfer/dropwise-target-preparation.js";
+import { DropwiseTargetContext, prepareDropwiseTarget } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseDirectTargetInput as direct, createDropwiseTargetInput as intake } from "../fixtures/dropwise-target.js";

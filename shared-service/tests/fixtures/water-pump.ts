@@ -3,9 +3,8 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
-import type { PumpDispatchBinding, SavedPumpObservation } from "../../src/application/tasks/transfer/water-pump-transition.js";
-import type { SyringePumpUnit } from "../../src/application/tasks/primitives/water-syringe-motion.js";
-import { WaterValveReservation } from "../../src/application/tasks/transfer/water-valve-transition.js";
+import type { PumpDispatchBinding, SavedPumpObservation, SyringePumpUnit } from "../../src/application/tasks/primitives/index.js";
+import { WaterValveReservation } from "../../src/application/tasks/transfer/water/index.js";
 import { fixtureId } from "./action-context.js";
 import { createWaterValveContext, createWaterValveObservation, waterValveBinding } from "./water-valve.js";
 

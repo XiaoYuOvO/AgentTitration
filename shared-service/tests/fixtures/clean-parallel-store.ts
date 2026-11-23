@@ -3,14 +3,11 @@ import { expect } from "vitest";
 import type { EffectReservation } from "../../src/infrastructure/persistence/reserved-effect-facts.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { cleanParallelEffectDraft } from "../../src/application/tasks/cleaning/clean-parallel-effect-draft.js";
-import { CleanParallelReservation } from "../../src/application/tasks/cleaning/clean-parallel-transition.js";
-import { intakePumpEffectDraft } from "../../src/application/tasks/primitives/intake-pump-effect-draft.js";
-import { preCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
-import { CleanWaitDecisionKind, prepareCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
-import { preCleanValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
-import type { SavedPumpObservation } from "../../src/application/tasks/primitives/water-syringe-motion.js";
+import {
+  cleanParallelEffectDraft, CleanParallelReservation, preCleanIntakePumpPolicy, CleanWaitDecisionKind,
+  prepareCleanWait, preCleanValvePolicy,
+} from "../../src/application/tasks/cleaning/index.js";
+import { intakePumpEffectDraft, valveEffectDraft, type SavedPumpObservation } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";

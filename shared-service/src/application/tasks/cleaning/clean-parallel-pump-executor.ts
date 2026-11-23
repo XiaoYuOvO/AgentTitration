@@ -1,7 +1,10 @@
-import { checkReservationRequest, isInventoryReservationCurrent } from "../primitives/device-reservation-checks.js";
-import { resolveDurableReceipt, executeDurableTransaction, awaitAndRecordRegistration } from "../primitives/durable-device-transaction.js";
+import {
+  checkReservationRequest, isInventoryReservationCurrent, resolveDurableReceipt, executeDurableTransaction,
+  awaitAndRecordRegistration, type IntakePumpExecutionRequest, type SyringeIntakeCurrent,
+  WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status, type WaterPumpBlockedCode,
+  type WaterPumpExecutionResult, type WaterPumpExecutorOptions,
+} from "../primitives/index.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
-import type { IntakePumpExecutionRequest } from "../primitives/intake-pump-execution.js";
 import type { CommitResult, DurableReceipt } from "../../../../../contracts/src/journal.js";
 import type { SimulationCleanParallelDraft } from "../../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
@@ -16,9 +19,6 @@ import { cleanParallelEffectDraft } from "./clean-parallel-effect-draft.js";
 import { CleanParallelObservations } from "./clean-parallel-observations.js";
 import { CleanParallelReservation } from "./clean-parallel-transition.js";
 import type { CleanParallelInput, CleanParallelFacts } from "./clean-parallel-support.js";
-import type { SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../primitives/water-pump-execution.js";
-import type { WaterPumpBlockedCode, WaterPumpExecutionResult, WaterPumpExecutorOptions } from "../primitives/water-pump-execution.js";
 
 export type CleanParallelReservationLike = CleanParallelReservation | StandaloneCleanParallelReservation | DeliveredPostCleanParallelReservation;
 export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> = IntakePumpExecutionRequest<A>;

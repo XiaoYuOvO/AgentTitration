@@ -8,7 +8,7 @@ import { DropwiseTargetPositionContext, nextDropwiseTargetPosition } from "../..
 import {
   TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
 } from "../../src/application/actions/transfer/index.js";
-import { dropwiseTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { dropwiseTargetPositionPolicy } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseTargetPositionInput as fixture } from "../fixtures/dropwise-target-position.js";
 

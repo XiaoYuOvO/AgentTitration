@@ -14,27 +14,30 @@ import type { UvExecutionFailureCode } from "./tasks/actions/uv-task-executor.js
 import { buildResourceTaskAcceptance } from "./tasks/core/task-acceptance.js";
 import { reserveUvTask } from "./tasks/actions/uv-task-reserve.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
-import type { WaterExecutionFailureCode } from "./tasks/transfer/water-execution.js";
-import { prepareWaterBatchCommit, prepareWaterIntakeCommit } from "./tasks/transfer/water-lifecycle-draft.js";
-import { WaterBatchDecisionKind, WaterLifecycleError, WaterLifecycleErrorCode } from "./tasks/transfer/water-lifecycle-types.js";
-import { AddExecutionCode, AddExecutionStatus } from "./tasks/transfer/add-execution.js";
-import type { AddExecutionFailure } from "./tasks/transfer/add-execution.js";
-import { AddIntakeError, AddIntakeErrorCode } from "./tasks/transfer/add-intake-context.js";
+import {
+  type WaterExecutionFailureCode, prepareWaterBatchCommit, prepareWaterIntakeCommit, WaterBatchDecisionKind,
+} from "./tasks/transfer/water/index.js";
+import { WaterLifecycleError, WaterLifecycleErrorCode } from "./actions/water/index.js";
+import {
+  AddExecutionCode, AddExecutionStatus, type AddExecutionFailure, prepareAddInspectionCommit,
+} from "./tasks/transfer/add/index.js";
+import { AddIntakeError, AddIntakeErrorCode } from "./actions/add/index.js";
 import { ShakeDriverCode, ShakeDriverStatus } from "./tasks/actions/shake-driver-execution.js";
 import type { ShakeDriverFailure } from "./tasks/actions/shake-driver-execution.js";
 import { sameValue } from "../domain/collections.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { StandaloneCleanError } from "./actions/cleaning/index.js";
-import { CleanDriverStatus, CleanDriverCode } from "./tasks/cleaning/clean-driver-execution.js";
-import type { CleanDriverFailure } from "./tasks/cleaning/clean-driver-execution.js";
-import { completeStandaloneCleanTaskCommit } from "./tasks/cleaning/standalone-clean-completion.js";
-import { shakePositionPolicy, standaloneCleanPositionPolicy } from "./tasks/primitives/position-execution-policy.js";
-import { WaterPositionError, WaterPositionErrorCode } from "./tasks/primitives/position-transition-support.js";
-import { prepareAddInspectionCommit } from "./tasks/transfer/add-inspection-commit.js";
-import { DropwiseExecutionCode, DropwiseExecutionStatus } from "./tasks/transfer/dropwise-execution.js";
-import type { DropwiseExecutionFailure } from "./tasks/transfer/dropwise-execution.js";
+import {
+  CleanDriverStatus, CleanDriverCode, type CleanDriverFailure, completeStandaloneCleanTaskCommit,
+  standaloneCleanPositionPolicy,
+} from "./tasks/cleaning/index.js";
+import { shakePositionPolicy } from "./tasks/actions/position-execution-policy.js";
+import { WaterPositionError, WaterPositionErrorCode } from "./tasks/primitives/index.js";
+import {
+  DropwiseExecutionCode, DropwiseExecutionStatus, type DropwiseExecutionFailure,
+  prepareDropwiseInspectionCommit,
+} from "./tasks/transfer/dropwise/index.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode } from "./actions/dropwise/index.js";
-import { prepareDropwiseInspectionCommit } from "./tasks/transfer/dropwise-inspection-commit.js";
 import { StartupDriverCode, StartupDriverStatus } from "./tasks/actions/startup-driver-execution.js";
 import type { StartupDriverFailure } from "./tasks/actions/startup-driver-execution.js";
 import { StartupArmError, StartupArmErrorCode } from "./tasks/actions/startup-arm-transition.js";

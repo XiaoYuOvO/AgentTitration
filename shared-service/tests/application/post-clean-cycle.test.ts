@@ -6,9 +6,9 @@ import { DeviceResource } from "../../../contracts/src/device.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PostCleanPositionContext, PostCleanPostLiftContext } from "../../src/application/actions/cleaning/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { preparePostCleanCycleCommit } from "../../src/application/tasks/cleaning/post-clean-cycle.js";
-import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
-import { CleanIntakePumpContext } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
+import {
+  preparePostCleanCycleCommit, CleanValveReservation, CleanIntakePumpContext,
+} from "../../src/application/tasks/cleaning/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanCycleCandidate as fixture, postCleanCycleIdentity } from "../fixtures/post-clean-cycle.js";
 import { createPostCleanPostLiftContext } from "../fixtures/post-clean-lift-after.js";

@@ -7,7 +7,7 @@ import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { TaskPositionQueryResource, TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
-import { PlatformQuerySelector, ZQuerySelector, type PositionQuerySelector } from "../../application/tasks/primitives/position-query-support.js";
+import { PlatformQuerySelector, ZQuerySelector, type PositionQuerySelector } from "../../application/tasks/primitives/index.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import type { PositionAnchor } from "./business-position-anchor.js";

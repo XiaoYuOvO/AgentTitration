@@ -17,11 +17,11 @@ import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../core/index.js";
-import { WaterLifecycleContext } from "../../tasks/transfer/water-lifecycle-context.js";
-import { WaterLifecycleError, WaterLifecycleErrorCode } from "../../tasks/transfer/water-lifecycle-types.js";
+import type { DeviceTransitionInput } from "../core/index.js";
+import { WaterLifecycleContext } from "./water-lifecycle-context.js";
+import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water-lifecycle-state.js";
 
-export type WaterValveInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
+export type WaterValveInput = DeviceTransitionInput;
 const validateDevice = createValidator(SimulationDeviceEntitySchema);
 function actionProgressState(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): Readonly<{ actionProgress: ActiveWaterProgress; transfer: TransferProgress }> {
   const { actionProgress } = runningWaterProgress(task, definition, requireValve);

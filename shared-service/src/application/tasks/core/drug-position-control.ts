@@ -5,7 +5,7 @@ import { DeviceResource, NativeOperation } from "../../../../../contracts/src/de
 import { ExecutionUnitKind, type DeviceUnit } from "../../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { isManualBoundaryPause } from "./device-boundary-task-control.js";
+import { isManualBoundaryPause } from "../primitives/index.js";
 
 export function activeDrugPosition(operation: NativeOperation, stage: TransferStage, positioning: boolean, liftingAfter: boolean): boolean {
   if (operation === NativeOperation.MoveXy) return positioning && stage === TransferStage.Move;

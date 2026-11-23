@@ -8,9 +8,10 @@ import { PauseReason } from "../../../contracts/src/task-state.js";
 import { DeliveredPostCleanPositionContext, PostCleanPositionContext } from "../../src/application/actions/cleaning/index.js";
 import { DropwiseTargetPositionContext } from "../../src/application/actions/dropwise/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { DeliveredPostCleanPositionReservation, prepareDeliveredPostCleanPositionAdvance } from "../../src/application/tasks/cleaning/delivered-post-clean-position-transition.js";
-import { DeliveredPostCleanPositionQueryContext } from "../../src/application/tasks/cleaning/delivered-post-clean-position-query.js";
-import { deliveredPostCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import {
+  DeliveredPostCleanPositionReservation, prepareDeliveredPostCleanPositionAdvance,
+  DeliveredPostCleanPositionQueryContext, deliveredPostCleanPositionPolicy,
+} from "../../src/application/tasks/cleaning/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddTargetPositionObservation } from "../fixtures/add-target-position.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";

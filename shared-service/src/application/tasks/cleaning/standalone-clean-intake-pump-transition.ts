@@ -11,9 +11,11 @@ import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { StandaloneCleanIntakePumpContext } from "./standalone-clean-intake-pump-context.js";
-import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";
-import { intakePumpTransition as transition, nextPumpVersion as next, reservedSyringeDevice, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
-import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
+import {
+  type IntakePumpInput, intakePumpTransition as transition, nextPumpVersion as next, reservedSyringeDevice,
+  updatedSyringeTask, type SyringePumpUnit, type SyringeIntakeCurrent, type SyringeIntakeTransition,
+  type PumpDispatchBinding, type SavedPumpObservation,
+} from "../primitives/index.js";
 
 type Progress = StandaloneCleanIntakePumpContext["before"]["progress"];
 const validId = createValidator(Uuid);

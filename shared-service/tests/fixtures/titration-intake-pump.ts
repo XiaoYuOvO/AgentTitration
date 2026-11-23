@@ -1,7 +1,7 @@
 import { NativeOperation } from "../../../contracts/src/device.js";
-import { TitrationIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { TitrationIntakeValveExecutor } from "../../src/application/tasks/titration/valve-executors.js";
 import { TitrationIntakeValveReservation } from "../../src/application/tasks/titration/titration-intake-valve-transition.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createTitrationIntakeValveInput, titrationIntakeValveRuntime } from "./titration-intake-valve.js";
 import { waterPumpBinding } from "./water-pump.js";

@@ -4,12 +4,14 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { prepareTitrationInspectionCommit } from "../../src/application/tasks/titration/titration-inspection-commit.js";
-import { TitrationIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import {
+  TitrationIntakeLiftExecutor, TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor,
+  type TitrationTargetPositionExecutionRequest, type TitrationTargetPositionAdvanceRequest,
+  type TitrationTargetPositionQueryRequest,
+} from "../../src/application/tasks/titration/position-executors.js";
 import { prepareTitrationTargetCommit } from "../../src/application/tasks/titration/titration-target-commit.js";
 import { prepareTitrationTarget } from "../../src/application/tasks/titration/titration-target-preparation.js";
-import { TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import type { TitrationTargetPositionExecutionRequest, TitrationTargetPositionAdvanceRequest, TitrationTargetPositionQueryRequest } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createTitrationInspectionInput } from "./titration-inspection.js";

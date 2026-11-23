@@ -23,7 +23,7 @@ import { prepareTitrationIntakeCommit } from "./titration-intake-commit.js";
 import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
 import { TitrationTransferDriver } from "./titration-transfer-driver.js";
 import { TitrationVisionSession } from "./titration-vision-session.js";
-import { WaterDispenseExecutionStatus } from "../transfer/water-dispense-execution.js";
+import { DispenseExecutionStatus } from "../transfer/shared/index.js";
 import type { TitrationTransferOptions } from "./titration-transfer-driver.js";
 
 export interface TitrationStartStore extends SimulationBusinessPort {
@@ -130,13 +130,13 @@ export class TitrationStartDriver {
     connected();
     if (actionProgress.stage === TitrationStage.Source) {
       const intake = await this.intake(request, checked);
-      if (intake.status !== WaterDispenseExecutionStatus.Succeeded) {
+      if (intake.status !== DispenseExecutionStatus.Succeeded) {
         return { task: intake.task, status: intake.task.value.status === TaskStatus.Cancelled ? TitrationStartStatus.Cancelled : TitrationStartStatus.Paused } as const;
       }
     }
     connected();
     const target = await this.target(request, this.read(request.task_id));
-    if (target.status !== WaterDispenseExecutionStatus.Succeeded) {
+    if (target.status !== DispenseExecutionStatus.Succeeded) {
       return { task: target.task, status: target.task.value.status === TaskStatus.Cancelled ? TitrationStartStatus.Cancelled : TitrationStartStatus.Paused } as const;
     }
     connected();

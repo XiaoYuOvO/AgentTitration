@@ -1,17 +1,18 @@
+import { addPausedCleanBoundary } from "./add-clean-boundary.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { CleanDriverScope } from "./clean-driver-scope.js";
 import type { CleanDriverOptions, CleanDriverRequest } from "./clean-driver-execution.js";
 import { preCleanStages } from "./pre-clean-driver-stages.js";
 import { PreCleanDriverContext } from "./pre-clean-driver-context.js";
-import { CleanPositionExecutor } from "../primitives/position-executors.js";
-import { CleanPositionQueryExecutor } from "../primitives/position-executors.js";
-import { CleanValveExecutor } from "../primitives/valve-executors.js";
-import { CleanIntakePumpExecutor } from "../primitives/intake-pump-executors.js";
+import { CleanPositionExecutor, CleanPositionQueryExecutor } from "./position-executors.js";
+import { CleanValveExecutor } from "./valve-executors.js";
+import { CleanIntakePumpExecutor } from "./intake-pump-executors.js";
 import { CleanParallelPumpExecutor } from "./clean-parallel-pump-executor.js";
 import { CleanWaitExecutor } from "./clean-wait-executor.js";
 
 export class PreCleanDriverScope extends CleanDriverScope {
+  override readonly pausedBoundary = addPausedCleanBoundary;
   override readonly stages = preCleanStages;
   override initial(options: CleanDriverOptions, request: CleanDriverRequest, fixed?: ValidatedTaskDefinition) { return PreCleanDriverContext.initial(options, request, fixed); }
   override read(options: CleanDriverOptions, request: CleanDriverRequest, fixed: ValidatedTaskDefinition) { return PreCleanDriverContext.read(options, request, fixed); }

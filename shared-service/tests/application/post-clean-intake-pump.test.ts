@@ -6,9 +6,10 @@ import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddPostCleanContext } from "../../src/application/actions/cleaning/index.js";
-import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
-import { postCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
-import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
+import {
+  CleanIntakePumpReservation, postCleanIntakePumpPolicy, CleanWaitDecisionKind as Kind, prepareCleanWait,
+  preparePostCleanWait,
+} from "../../src/application/tasks/cleaning/index.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createPostCleanIntakePumpContext as fixture } from "../fixtures/post-clean-intake-pump.js";
 import { createWaterPumpObservation as saved, waterPumpBinding as binding } from "../fixtures/water-pump.js";

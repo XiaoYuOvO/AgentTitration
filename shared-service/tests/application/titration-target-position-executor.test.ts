@@ -12,13 +12,15 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TitrationLifecycleOperation } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { TitrationSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { TitrationIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
+import {
+  TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor, TitrationSourcePositionExecutor,
+  TitrationIntakeLiftExecutor,
+} from "../../src/application/tasks/titration/position-executors.js";
+import { AddTargetPositionExecutor } from "../../src/application/tasks/transfer/add/index.js";
+import { DropwiseTargetPositionExecutor } from "../../src/application/tasks/transfer/dropwise/index.js";
+import {
+  WaterPositionErrorCode, WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

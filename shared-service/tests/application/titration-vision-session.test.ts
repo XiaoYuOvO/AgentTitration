@@ -5,9 +5,9 @@ import type { VisionBinding, VisionReady } from "../../../contracts/src/vision-s
 import {
   TitrationVisionError, TitrationVisionErrorCode as Code, type TitrationVisionInput,
 } from "../../src/application/actions/titration/index.js";
-import { TitrationDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { TitrationDispenseValveExecutor } from "../../src/application/tasks/titration/valve-executors.js";
 import { TitrationVisionSession, VisionSessionPhase as Phase } from "../../src/application/tasks/titration/titration-vision-session.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { SimulatedVisionPort } from "../../src/infrastructure/simulation/simulated-vision-port.js";
 import type { SimulatedVisionOptions } from "../../src/infrastructure/simulation/simulated-vision-port.js";
 import { VisionConnectionState } from "../../src/ports/vision.js";

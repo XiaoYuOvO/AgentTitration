@@ -1,0 +1,75 @@
+import { publicationCodes, TransferLifecyclePublisher, TransferExecutionStatus, settledPumpControl } from "../shared/index.js";
+import { matchesPublishedEntity } from "../../../../domain/published-entity.js";
+import type { AddLifecycleDraft } from "../../../../../../contracts/src/add-lifecycle-commit.js";
+import type { SimulationTaskEntity } from "../../../../../../contracts/src/simulation-task.js";
+import type { ValidatedTaskDefinition } from "../../../../domain/validated-task.js";
+import { AddDriverContext } from "./add-driver-context.js";
+import { AddExecutionError, AddExecutionStatus, AddExecutionCode as Code, requireAddExecution as check } from "./add-execution.js";
+import type { AddExecutionRequest, AddExecutorOptions } from "./add-execution.js";
+import { CleanDriverStatus, type CleanDriver, PreCleanDriver, PostCleanDriver, CleanPositionExecutor } from "../../cleaning/index.js";
+import { AddIntakeDriver } from "./add-intake-driver.js";
+import { AddDispenseDriver } from "./add-dispense-driver.js";
+
+export type AddDriverSession = Readonly<{ request: AddExecutionRequest; definition: ValidatedTaskDefinition; epoch: number; generation: string;
+  wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>;
+export type AddChildResult = Readonly<{ waiting: true; task: SimulationTaskEntity; deadline_at: string; remaining_ms: number }>
+  | Readonly<{ waiting: false; context: AddDriverContext }>
+  | Readonly<{ control: { status: AddExecutionStatus.BoundaryPaused | AddExecutionStatus.Cancelled; task: SimulationTaskEntity } }>;
+type Child = Pick<CleanDriver, "execute"> | Pick<AddIntakeDriver, "execute">;
+const failures = publicationCodes(Code);
+
+export class AddDriverRuntime extends TransferLifecyclePublisher<AddLifecycleDraft, AddDriverSession, AddDriverContext> {
+  readonly pre: PreCleanDriver;
+  readonly post: PostCleanDriver;
+  readonly intake: AddIntakeDriver;
+  readonly dispense: AddDispenseDriver;
+  private readonly position: CleanPositionExecutor;
+  constructor(options: AddExecutorOptions) {
+    super(options, (condition, failure) => check(condition, failures[failure]));
+    this.pre = new PreCleanDriver(this.options); this.post = new PostCleanDriver(this.options); this.intake = new AddIntakeDriver(this.options);
+    this.dispense = new AddDispenseDriver(this.options); this.position = new CleanPositionExecutor(this.options);
+  }
+  read(session: AddDriverSession): AddDriverContext {
+    this.ready(session); const context = AddDriverContext.read(this.options, session.request, session.definition);
+    check(context.device.value.communication_generation === session.generation, Code.CommunicationGenerationChanged); return context;
+  }
+  identity(session: AddDriverSession) { return { commit_id: this.options.next_id(), operation_id: this.options.next_id(), parent_node_id: session.request.identity.node_id, correlation: session.request.correlation }; }
+  input(context: AddDriverContext) {
+    const inventories = context.definition.snapshot.sources.flatMap(source => { const value = this.options.store.readInventory(source.source_id); return value === null ? [] : [value]; });
+    return { task: context.task, device: context.device, now_ms: this.options.now(), inventories };
+  }
+  async child(context: AddDriverContext, session: AddDriverSession, actor: Child): Promise<AddChildResult> {
+    this.ready(session); const result = await actor.execute(context.childRequest(session.request));
+    if ("code" in result) throw new AddExecutionError(result.code);
+    if (result.status === CleanDriverStatus.Paused || result.status === CleanDriverStatus.Cancelled) {
+      check(matchesPublishedEntity(this.options.store.readTask(context.task.entity_id), result.task), Code.StateChanged);
+      const status = result.status === CleanDriverStatus.Paused ? AddExecutionStatus.BoundaryPaused : AddExecutionStatus.Cancelled;
+      return { control: { status, task: result.task } };
+    }
+    const current = this.read(session); check(matchesPublishedEntity(current.task, result.task), Code.StateChanged);
+    if (result.status === CleanDriverStatus.Waiting) return { waiting: true, task: current.task, deadline_at: result.deadline_at, remaining_ms: result.remaining_ms };
+    check(current.task.version > context.task.version, Code.StateChanged); return { waiting: false, context: current };
+  }
+  async pumpChild(context: AddDriverContext, session: AddDriverSession, actor: AddIntakeDriver | AddDispenseDriver): Promise<AddChildResult> {
+    this.ready(session);
+    const request = context.childRequest(session.request);
+    const result = session.wait_for_control
+      ? await actor.execute(request, settledPumpControl(id => this.options.store.readTask(id), () => this.ready(session), session.wait_for_control))
+      : await actor.execute(request);
+    if ("code" in result) throw new AddExecutionError(result.code);
+    if (!("position_anchor" in result)) {
+      const status = result.status === TransferExecutionStatus.Paused ? AddExecutionStatus.BoundaryPaused : AddExecutionStatus.Cancelled;
+      return { control: { status, task: result.task } };
+    }
+    const current = this.read(session);
+    check(matchesPublishedEntity(current.task, result.task) && current.task.version > context.task.version, Code.StateChanged);
+    return { waiting: false, context: current };
+  }
+  async advance(context: AddDriverContext, session: AddDriverSession): Promise<AddDriverContext> {
+    this.ready(session); const result = await this.position.advance({ ...context.childRequest(session.request), operation_id: this.options.next_id(), commit_id: this.options.next_id() });
+    if ("code" in result) throw new AddExecutionError(result.code);
+    this.ready(session); check(result.receipt.storage_epoch === session.epoch, Code.StorageEpochChanged); const current = this.read(session);
+    check(current.task.version === context.task.version + 1 && current.task.value.task_version === context.task.value.task_version + 1 && current.device.version === context.device.version + 1
+      && current.device.value.liquid_path.invalidated_by === null, Code.StateChanged); return current;
+  }
+}

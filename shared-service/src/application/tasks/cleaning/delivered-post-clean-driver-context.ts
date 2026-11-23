@@ -6,12 +6,15 @@ import { isCleanBoundaryStage } from "./clean-boundary-stages.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { TransferPositionError, type PositionMotionDecision } from "../../actions/transfer/index.js";
-import type { DropwiseCompletionInput } from "../transfer/dropwise-completion-context.js";
+import type { DropwiseCompletionInput } from "../transfer/dropwise/index.js";
 import { DropwiseIntakeError } from "../../actions/dropwise/index.js";
 import { DeliveredPostCleanPositionQueryContext } from "./delivered-post-clean-position-query.js";
-import { WaterPositionError } from "../primitives/position-transition-support.js";
-import { CleanDriverError, requireCleanDriver as check, CleanDriverCode as Code } from "./clean-driver-execution.js";
-import type { DeliveredPostCleanDriverRequest, DeliveredPostCleanDriverOptions } from "./delivered-post-clean-driver-execution.js";
+import { WaterPositionError } from "../primitives/index.js";
+import {
+  CleanDriverError, requireCleanDriver as check, CleanDriverCode as Code,
+  type CleanDriverOptions as DeliveredPostCleanDriverOptions,
+} from "./clean-driver-execution.js";
+import type { DeliveredPostCleanDriverRequest } from "./delivered-post-clean-driver-execution.js";
 
 type Captured = Pick<DeliveredPostCleanContext, "definition" | "task" | "device" | "progress" | "clean">;
 abstract class Reader {

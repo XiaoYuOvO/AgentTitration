@@ -7,10 +7,11 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { WaterValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
-import type { WaterValveExecutionRequest, WaterValveExecutorOptions } from "../../src/application/tasks/primitives/water-valve-execution.js";
-import { WaterValveReservation } from "../../src/application/tasks/transfer/water-valve-transition.js";
+import { WaterValveExecutor, WaterValveReservation } from "../../src/application/tasks/transfer/water/index.js";
+import {
+  WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status, type WaterValveExecutionRequest,
+  type WaterValveExecutorOptions,
+} from "../../src/application/tasks/primitives/index.js";
 import { encodeFrame } from "../../src/infrastructure/device/framing.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../../src/infrastructure/device/parallel-command.js";

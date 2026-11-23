@@ -10,7 +10,7 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { prepareDropwiseIntakeCommit } from "../../src/application/tasks/transfer/dropwise-lifecycle-draft.js";
+import { prepareDropwiseIntakeCommit } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { DropwiseIntakeErrorCode } from "../../src/application/actions/dropwise/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { fixtureId } from "../fixtures/action-context.js";

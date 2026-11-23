@@ -1,5 +1,5 @@
 import { WriteStatus } from "../../../contracts/src/journal.js";
-import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/transfer/dropwise-inspection-commit.js";
+import { prepareDropwiseInspectionCommit } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createAddInspectionStore } from "./add-inspection.js";
 import { createDropwiseInspectionInput, dropwiseInspectionIdentity } from "./dropwise-inspection.js";

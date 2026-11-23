@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import { prepareAddIntakeCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
-import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddSourcePositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import {
+  prepareAddIntakeCommit, AddSourcePositionExecutor, AddSourcePositionQueryExecutor,
+} from "../../src/application/tasks/transfer/add/index.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { cleanDoneRuntime } from "./clean-done.js";
 
 export async function addSourcePositionRuntime() {

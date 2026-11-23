@@ -18,8 +18,9 @@ import type { SimulationEntityChange } from "../../../../../contracts/src/simula
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
-import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
-import type { PumpDispatchBinding, SavedPumpObservation, SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
+import {
+  nextPumpVersion as next, type PumpDispatchBinding, type SavedPumpObservation, type SyringeIntakeCurrent,
+} from "../primitives/index.js";
 
 export type CleanPump = DeviceResource.Syringe | DeviceResource.Water;
 export type CleanPumpCommand<P extends CleanPump> = NativeCommandOf<NativeOperation.PumpMove> & Readonly<{ params: NativeCommandOf<NativeOperation.PumpMove>["params"] & { pump: P } }>;

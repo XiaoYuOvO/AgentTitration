@@ -8,8 +8,8 @@ import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path
 import { StateCertainty, PhysicalUnknownReason } from "../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { PumpContextError } from "../../src/application/actions/transfer/index.js";
-import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
-import type { SyringeIntakeCurrent } from "../../src/application/tasks/primitives/water-syringe-motion.js";
+import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/index.js";
+import type { SyringeIntakeCurrent } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { createCleanIntakePumpContext as fixture } from "../fixtures/clean-intake-pump.js";

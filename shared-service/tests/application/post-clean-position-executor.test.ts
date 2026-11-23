@@ -12,11 +12,12 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { PostCleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
+import {
+  CleanPositionExecutor, CleanPositionQueryExecutor, PostCleanPositionExecutor,
+} from "../../src/application/tasks/cleaning/index.js";
+import {
+  WaterPositionErrorCode, WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

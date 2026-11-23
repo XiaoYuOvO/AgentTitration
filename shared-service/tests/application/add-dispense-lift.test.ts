@@ -11,10 +11,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextAddDispenseLift, AddDispenseLiftContext } from "../../src/application/actions/add/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareAddDispenseLiftAdvance } from "../../src/application/tasks/transfer/add-dispense-lift-advance.js";
-import { AddDispenseLiftReservation } from "../../src/application/tasks/transfer/add-dispense-lift-transition.js";
-import { addDispenseLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionError } from "../../src/application/tasks/primitives/position-transition-support.js";
+import {
+  prepareAddDispenseLiftAdvance, AddDispenseLiftReservation, addDispenseLiftPolicy,
+} from "../../src/application/tasks/transfer/add/index.js";
+import { WaterPositionError } from "../../src/application/tasks/primitives/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddDispenseLiftContext as fixture } from "../fixtures/add-dispense-lift.js";
 import { createAddTargetPositionObservation as saved } from "../fixtures/add-target-position.js";

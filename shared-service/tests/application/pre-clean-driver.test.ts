@@ -10,15 +10,15 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { AddIntakeDriver } from "../../src/application/tasks/transfer/add-intake-driver.js";
-import { prepareAddIntakeCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { PreCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
-import { PreCleanDriverCode as Code, PreCleanDriverStatus as Status } from "../../src/application/tasks/cleaning/pre-clean-driver-execution.js";
-import type { PreCleanDriverOptions, PreCleanDriverRequest } from "../../src/application/tasks/cleaning/pre-clean-driver-execution.js";
-import { WaterDispenseExecutionStatus } from "../../src/application/tasks/transfer/water-dispense-execution.js";
-import { WaterPositionExecutionCode, WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { AddIntakeDriver, prepareAddIntakeCommit } from "../../src/application/tasks/transfer/add/index.js";
+import {
+  CleanPositionExecutor, PreCleanDriver, CleanDriverCode as Code, CleanDriverStatus as Status,
+  type CleanDriverOptions as PreCleanDriverOptions, type CleanDriverRequest as PreCleanDriverRequest,
+} from "../../src/application/tasks/cleaning/index.js";
+import { DispenseExecutionStatus } from "../../src/application/tasks/transfer/shared/index.js";
+import {
+  WaterPositionExecutionCode, WaterPositionExecutionStatus, WaterPumpExecutionCode,
+} from "../../src/application/tasks/primitives/index.js";
 import { cleanPumpRuntime, replayCleanPump } from "../fixtures/clean-pump-runtime.js";
 import { fixtureId } from "../fixtures/action-context.js";
 
@@ -74,7 +74,7 @@ describe("添加前置清洗连续驱动", () => {
         { commit_id: randomUUID(), operation_id: randomUUID(), parent_node_id: parent.node_id, transfer_node_id, correlation: {} });
       expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable); await env.command({ operation: NativeOperation.Ping, params: {} });
       expect(await new AddIntakeDriver(env.options).execute({ ...cursor, expected_task_version: env.current().task.value.task_version,
-        identity: { ...cursor.identity, node_id: transfer_node_id } })).toMatchObject({ status: WaterDispenseExecutionStatus.Succeeded });
+        identity: { ...cursor.identity, node_id: transfer_node_id } })).toMatchObject({ status: DispenseExecutionStatus.Succeeded });
       expect(env.current().task.value.progress).toMatchObject({ stage: AddStage.Aspirate, completed: false, delivered_steps: "0", transfer_progress: { stage: TransferStage.Done, confirmed_steps: "100" } });
       expect(env.current().device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "2500", denominator: "1" });
       expect(env.current().task.value.budgets).toEqual(before.task.value.budgets); replayCleanPump(env);

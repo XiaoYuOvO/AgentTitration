@@ -2,11 +2,11 @@ import { OperationPhase, Effect, EvidenceBasis, TerminalCode } from "../../../co
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
-import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
-import { CleanWaitDecisionKind, prepareCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
-import type { CleanParallelUnit, CleanParallelFacts } from "../../src/application/tasks/cleaning/clean-parallel-support.js";
-import type { PumpDispatchBinding, SavedPumpObservation } from "../../src/application/tasks/primitives/water-syringe-motion.js";
+import {
+  CleanIntakePumpReservation, CleanWaitDecisionKind, prepareCleanWait, CleanValveReservation,
+  type CleanParallelUnit, type CleanParallelFacts,
+} from "../../src/application/tasks/cleaning/index.js";
+import type { PumpDispatchBinding, SavedPumpObservation } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createCleanIntakePumpContext } from "./clean-intake-pump.js";
 import { createWaterPumpObservation, waterPumpBinding } from "./water-pump.js";

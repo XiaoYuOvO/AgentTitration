@@ -1,8 +1,8 @@
 import { TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise-intake-preparation.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise/index.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createDropwiseIntakeInput } from "./dropwise-intake.js";

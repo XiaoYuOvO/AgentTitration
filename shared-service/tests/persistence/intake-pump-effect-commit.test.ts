@@ -9,9 +9,8 @@ import { EffectCommitPhase, SimulationIntakePumpDraftSchema } from "../../../con
 import type { SimulationIntakePumpDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { intakePumpEffectDraft } from "../../src/application/tasks/primitives/intake-pump-effect-draft.js";
-import { WaterIntakePumpReservation } from "../../src/application/tasks/transfer/water-intake-pump-transition.js";
-import type { SavedPumpObservation } from "../../src/application/tasks/primitives/water-syringe-motion.js";
+import { intakePumpEffectDraft, type SavedPumpObservation } from "../../src/application/tasks/primitives/index.js";
+import { WaterIntakePumpReservation } from "../../src/application/tasks/transfer/water/index.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

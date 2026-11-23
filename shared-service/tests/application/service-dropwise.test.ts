@@ -22,9 +22,9 @@ import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import { ServiceDropwiseTaskCode } from "../../src/application/service-task-drivers.js";
-import { DropwiseDriver } from "../../src/application/tasks/transfer/dropwise-driver.js";
-import { prepareDropwiseBoundaryControl } from "../../src/application/tasks/transfer/dropwise-clean-task-control.js";
-import { DropwiseExecutionCode } from "../../src/application/tasks/transfer/dropwise-execution.js";
+import {
+  DropwiseDriver, prepareDropwiseBoundaryControl, DropwiseExecutionCode,
+} from "../../src/application/tasks/transfer/dropwise/index.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

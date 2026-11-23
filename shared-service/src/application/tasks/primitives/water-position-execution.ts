@@ -3,7 +3,7 @@ import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { Correlation, DurableReceipt, SendIntentPayload } from "../../../../../contracts/src/journal.js";
 import type { DeviceFactRecorder, DevicePort, DeviceSendPolicy } from "../../../ports/device.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
-import type { WaterPositionErrorCode, WaterPositionInput } from "../transfer/water-position-transition.js";
+import type { WaterPositionErrorCode, PositionTransitionInput } from "./position-transition-support.js";
 
 export enum WaterPositionExecutionStatus { Succeeded = "succeeded", Rejected = "rejected", Blocked = "blocked" }
 export enum WaterPositionExecutionCode {
@@ -17,7 +17,7 @@ export enum WaterPositionExecutionCode {
 }
 export type WaterPositionExecutionRequest = Readonly<{
   task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Water>;
-  execution_identity: NonNullable<WaterPositionInput["execution_identity"]>;
+  execution_identity: NonNullable<PositionTransitionInput["execution_identity"]>;
   reserve_commit_id: string; settle_commit_id: string; correlation: Correlation;
 }>;
 export type WaterPositionAdvanceRequest = Pick<WaterPositionExecutionRequest, "task_id" | "expected_task_version" | "identity" | "correlation">

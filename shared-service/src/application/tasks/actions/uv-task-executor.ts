@@ -1,4 +1,4 @@
-import { executeDurableTransaction, matchesRegisteredObservation, resolveDurableReceipt, settleTerminalTicket, TerminalObservations } from "../primitives/durable-device-transaction.js";
+import { executeDurableTransaction, matchesRegisteredObservation, resolveDurableReceipt, settleTerminalTicket, TerminalObservations } from "../primitives/index.js";
 import { TaskCommitOperation } from "../../../../../contracts/src/task-commit.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
 import { prepareUvFaultPause } from "./uv-fault-pause.js";

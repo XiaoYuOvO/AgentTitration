@@ -13,7 +13,7 @@ import {
   StandaloneCleanError, nextStandaloneCleanPosition, StandaloneCleanPositionContext,
 } from "../../src/application/actions/cleaning/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
-import { createPositionUnit } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { createPositionUnit } from "../../src/application/tasks/primitives/index.js";
 import { waterPositionExecution } from "../fixtures/water-position.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createStandaloneCleanPositionContext as fixture } from "../fixtures/standalone-clean-position.js";

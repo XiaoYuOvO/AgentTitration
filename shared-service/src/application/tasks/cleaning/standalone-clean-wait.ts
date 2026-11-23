@@ -12,7 +12,7 @@ import { requireCleanContents, StandaloneCleanContext, requireStandaloneClean as
 import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { CleanWaitDecisionKind } from "./clean-wait.js";
 import type { CleanWaitInput, CleanWaitDecision } from "./clean-wait.js";
-import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";
+import { updatedSyringeTask } from "../primitives/index.js";
 
 const validInventory = createValidator(SimulationInventoryEntitySchema), validDraft = createValidator(SimulationCleanWaitDraftSchema);
 export function prepareStandaloneCleanWait(input: CleanWaitInput, commit_id: string, correlation: Correlation): CleanWaitDecision {

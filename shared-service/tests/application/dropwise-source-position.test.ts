@@ -10,7 +10,7 @@ import { nextDropwiseSourcePosition, DropwiseSourcePositionContext } from "../..
 import {
   TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
 } from "../../src/application/actions/transfer/index.js";
-import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise-intake-preparation.js";
+import { prepareDropwiseIntake } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseIntakeInput } from "../fixtures/dropwise-intake.js";
 

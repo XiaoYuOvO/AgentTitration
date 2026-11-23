@@ -4,7 +4,7 @@ import { NativeOperation } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
+import { deviceBoundaryControl, isManualBoundaryPause } from "../primitives/index.js";
 
 export function startupActiveArm(task: SimulationTaskEntity) {
   const { inflight_unit, progress } = task.value;

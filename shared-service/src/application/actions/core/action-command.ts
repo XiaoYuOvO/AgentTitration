@@ -26,6 +26,8 @@ export type ActionContext = DeepReadonly<{
   facts: readonly SavedActionFact[];
   execution_identity?: { unit_id: string; operation_id: string; pause_id: string };
 }>;
+export type DeviceTransitionInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
+
 export function immutableActionContext(input: ActionContext, task: SimulationTaskEntity): ActionContext {
   const { task: _task, ...dynamic } = input;
   return Object.freeze({ ...immutableCopy(dynamic), task });

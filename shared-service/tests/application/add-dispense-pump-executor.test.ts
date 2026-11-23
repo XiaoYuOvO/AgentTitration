@@ -11,10 +11,10 @@ import { EffectCommitPhase, SimulationPumpEffectDraftSchema } from "../../../con
 import type { SimulationPumpEffectDraft } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { AddDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
-import { WaterPumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
+import { AddDispensePumpExecutor } from "../../src/application/tasks/transfer/add/index.js";
+import { WaterPumpExecutor } from "../../src/application/tasks/transfer/water/index.js";
 import { intakeDependencyVersions, PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";

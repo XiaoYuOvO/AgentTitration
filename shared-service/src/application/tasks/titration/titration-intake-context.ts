@@ -2,7 +2,7 @@ import {
   runningTitrationProgress, initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError,
 } from "../../actions/titration/index.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
-import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
+import { transferDeviceReady, transferPumpPosition, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { initialIntakeContents, knownIntakeInventory } from "../core/intake-source-state.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../domain/numeric.js";
@@ -24,7 +24,6 @@ import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { ActionContext } from "../../actions/core/index.js";
-import { intakeDependencyVersions } from "../../actions/transfer/index.js";
 
 export enum TitrationIntakeErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed" }
 export class TitrationIntakeError extends Error {

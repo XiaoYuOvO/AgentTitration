@@ -5,14 +5,12 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteStatus } from "../../../contracts/src/journal.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareAddBatchFinish } from "../../src/application/tasks/transfer/add-batch-finish.js";
-import { prepareAddBatchFinishCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
-import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
-import { PostCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { AddDispensePumpExecutor } from "../../src/application/tasks/primitives/pump-executors.js";
-import { AddDispenseLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import {
+  prepareAddBatchFinish, prepareAddBatchFinishCommit, AddDispenseValveExecutor, AddDispensePumpExecutor,
+  AddDispenseLiftExecutor,
+} from "../../src/application/tasks/transfer/add/index.js";
+import { CleanPositionReservation, PostCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/index.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createAddBatchFinishContext } from "./add-batch-finish.js";
 import { createPostCleanPostLiftContext } from "./post-clean-lift-after.js";

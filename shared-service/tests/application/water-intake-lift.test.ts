@@ -6,8 +6,10 @@ import { WriteOutcome } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPositionError, WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
+import {
+  WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status, WaterPositionError,
+} from "../../src/application/tasks/primitives/index.js";
+import { WaterPositionReservation } from "../../src/application/tasks/transfer/water/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { waterIntakeRuntime as setup } from "../fixtures/water-intake-runtime.js";

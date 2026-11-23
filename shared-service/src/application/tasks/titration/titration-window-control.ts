@@ -9,7 +9,7 @@ import type { LocalTaskOperation } from "../../../../../contracts/src/task-runti
 import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "../actions/local-task-context.js";
-import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
+import { nextPumpVersion as next } from "../primitives/index.js";
 
 type Operation = Extract<LocalTaskOperation, { kind: TaskCommitOperation.Pause | TaskCommitOperation.Cancel }>;
 type Identity = Readonly<{ commit_id: string; correlation: Correlation & { operation_id: string }; now_ms: number }>;

@@ -13,9 +13,10 @@ import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { StandaloneCleanPostLiftContext } from "../../src/application/actions/cleaning/index.js";
 import { parallelPumpDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { StandaloneCleanPostLiftExecutor } from "../../src/application/tasks/cleaning/index.js";
+import {
+  WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status, WaterPositionErrorCode,
+} from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

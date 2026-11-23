@@ -6,7 +6,7 @@ import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { requirePreClean as check } from "../../actions/cleaning/index.js";
 import type { PreCleanCycleContext } from "./pre-clean-cycle-context.js";
 import type { PostCleanCycleContext } from "./post-clean-cycle-context.js";
-import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";
+import { updatedSyringeTask } from "../primitives/index.js";
 
 export type AddCleanCycleIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; correlation: Correlation }>;
 export function addCleanCycleDraft(context: PreCleanCycleContext | PostCleanCycleContext, now_ms: number, identity: AddCleanCycleIdentity,

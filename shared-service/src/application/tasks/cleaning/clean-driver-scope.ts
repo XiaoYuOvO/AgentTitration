@@ -5,10 +5,7 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import type { PositionMotionDecision } from "../../actions/transfer/index.js";
-import type { PositionExecutor } from "../primitives/position-executor.js";
-import type { PositionQueryExecutor } from "../primitives/position-query-executor.js";
-import type { ValveExecutor } from "../primitives/valve-executor.js";
-import type { IntakePumpExecutor } from "../primitives/intake-pump-executor.js";
+import type { PositionExecutor, PositionQueryExecutor, ValveExecutor, IntakePumpExecutor } from "../primitives/index.js";
 import type { CleanParallelPumpExecutor } from "./clean-parallel-pump-executor.js";
 import type { CleanWaitExecutor } from "./clean-wait-executor.js";
 import type { CleanDriverAction, CleanDriverOptions, CleanDriverRequest } from "./clean-driver-execution.js";
@@ -34,6 +31,7 @@ export type CleanDriverExecutors<A extends CleanDriverAction = ActionType.Add> =
   wait: Pick<CleanWaitExecutor<A>, "execute">;
 }>;
 export abstract class CleanDriverScope<A extends CleanDriverAction = ActionType.Add> {
+  abstract readonly pausedBoundary: (task: SimulationTaskEntity) => boolean;
   abstract readonly stages: Readonly<Record<CleanStage, CleanStageHandler<A>>>;
   abstract initial(options: CleanDriverOptions, request: CleanDriverRequest<A>, fixed?: ValidatedTaskDefinition): CleanDriverContext<A>;
   abstract read(options: CleanDriverOptions, request: CleanDriverRequest<A>, fixed: ValidatedTaskDefinition): CleanDriverContext<A>;

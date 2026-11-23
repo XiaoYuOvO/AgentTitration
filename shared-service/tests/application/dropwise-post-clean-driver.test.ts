@@ -8,8 +8,9 @@ import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/s
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { DeliveredPostCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
-import { DeliveredPostCleanDriverCode as Code, DeliveredPostCleanDriverStatus as Status } from "../../src/application/tasks/cleaning/delivered-post-clean-driver-execution.js";
+import {
+  DeliveredPostCleanDriver, CleanDriverCode as Code, CleanDriverStatus as Status,
+} from "../../src/application/tasks/cleaning/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { dropwisePostCleanDriverRuntime as setup } from "../fixtures/dropwise-post-clean-driver.js";
 import { dropwiseParent as parent } from "../fixtures/dropwise-next-portion.js";

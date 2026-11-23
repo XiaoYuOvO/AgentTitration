@@ -1,5 +1,4 @@
-import { DeliveredPostCleanDriver } from "../cleaning/clean-drivers.js";
-import { CleanDriverStatus, type CleanDriverFailure } from "../cleaning/clean-driver-execution.js";
+import { DeliveredPostCleanDriver, CleanDriverStatus, type CleanDriverFailure } from "../cleaning/index.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
@@ -10,7 +9,7 @@ import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { FinalReviewOutcome } from "../../../../../contracts/src/titration-lifecycle-commit.js";
 import type { Clock } from "../../../ports/clock.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
-import { settledPumpControl } from "../core/dispense-driver.js";
+import { settledPumpControl, type DispenseExecutorOptions } from "../transfer/shared/index.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
 import { isAxisAtPosition } from "../../actions/transfer/index.js";
 import type { TitrationCompletionIdentity } from "../core/complete-titration.js";
@@ -18,11 +17,9 @@ import type { TitrationResidueIdentity } from "./prepare-titration-residue.js";
 import type { FinalReviewResolutionInput } from "../core/resolve-titration-final-review.js";
 import type { TitrationDoseResult } from "./titration-dose-driver.js";
 import { TitrationDoseStatus } from "./titration-dose-driver.js";
-import { TitrationEndpointLiftExecutor } from "../primitives/position-executors.js";
+import { TitrationEndpointLiftExecutor } from "./position-executors.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
-import type { WaterDispenseExecutorOptions } from "../transfer/water-dispense-execution.js";
-import { WaterPositionExecutionStatus } from "../primitives/water-position-execution.js";
-import type { WaterPositionBlockedCode, WaterPositionRejectedCode } from "../primitives/water-position-execution.js";
+import { WaterPositionExecutionStatus, type WaterPositionBlockedCode, type WaterPositionRejectedCode } from "../primitives/index.js";
 
 type Review = Extract<TitrationDoseResult, { status: TitrationDoseStatus.FinalReview }>;
 type Reply = Readonly<{ final_review_id: string; outcome: FinalReviewOutcome.Completed | FinalReviewOutcome.NeedsMore }>;
@@ -35,7 +32,7 @@ export interface TitrationFinishStore extends SimulationBusinessPort {
   checkTitrationResidue(event_id: string, identity: TitrationResidueIdentity): Promise<CommitResult>;
   completeTitration(event_id: string, identity: TitrationCompletionIdentity): Promise<CommitResult>;
 }
-export type TitrationFinishOptions = WaterDispenseExecutorOptions & Readonly<{ store: TitrationFinishStore; clock: Clock; reviewer: TitrationReviewPort;
+export type TitrationFinishOptions = DispenseExecutorOptions & Readonly<{ store: TitrationFinishStore; clock: Clock; reviewer: TitrationReviewPort;
   wait_for_control?: (task: SimulationTaskEntity) => Promise<void> }>;
 export enum TitrationFinishStatus { Completed = "completed", Paused = "paused", Cancelled = "cancelled", Blocked = "blocked" }
 export enum TitrationFinishCode { InvalidState = "invalid_state", InvalidReply = "invalid_reply", VisionUnavailable = "vision_unavailable", WriteRejected = "write_rejected", ExecutionFailed = "execution_failed", Cancelled = "cancelled" }

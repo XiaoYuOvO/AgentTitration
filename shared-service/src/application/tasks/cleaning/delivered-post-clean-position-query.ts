@@ -2,10 +2,10 @@ import { type DeliveredCleanProgress, DeliveredPostCleanPositionContext } from "
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { intakeDependencyVersions } from "../../actions/transfer/index.js";
-import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "../primitives/position-query-support.js";
-import type { PositionQuerySelector } from "../primitives/position-query-support.js";
-import { requirePosition, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
-import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
+import {
+  PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady,
+  type PositionQuerySelector, requirePosition, WaterPositionErrorCode, type PositionTransitionInput,
+} from "../primitives/index.js";
 
 type Stage = CleanStage.Lift | CleanStage.Waste | CleanStage.Lower;
 const selectors: Readonly<Record<Stage, PositionQuerySelector>> = Object.freeze({

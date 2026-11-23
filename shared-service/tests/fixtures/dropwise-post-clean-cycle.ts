@@ -1,18 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { DeliveredPostCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DeliveredPostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-valve-transition.js";
-import { DeliveredPostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { DeliveredPostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-pump-transition.js";
-import { DeliveredPostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
-import { DeliveredPostCleanDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DeliveredPostCleanDispenseValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-dispense-valve-transition.js";
-import { DeliveredPostCleanParallelPumpExecutor } from "../../src/application/tasks/cleaning/clean-parallel-executors.js";
-import { DeliveredPostCleanParallelReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-parallel-transition.js";
-import { prepareDeliveredPostCleanCycleCommit } from "../../src/application/tasks/cleaning/delivered-post-clean-cycle.js";
-import { CleanWaitDecisionKind, prepareDeliveredPostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { CleanWaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import {
+  DeliveredPostCleanIntakeValveExecutor, DeliveredPostCleanIntakeValveReservation,
+  DeliveredPostCleanIntakePumpExecutor, DeliveredPostCleanIntakePumpReservation, DeliveredPostCleanWaitExecutor,
+  DeliveredPostCleanDispenseValveExecutor, DeliveredPostCleanDispenseValveReservation,
+  DeliveredPostCleanParallelPumpExecutor, DeliveredPostCleanParallelReservation,
+  prepareDeliveredPostCleanCycleCommit, CleanWaitDecisionKind, prepareDeliveredPostCleanWait, CleanWaitStatus,
+} from "../../src/application/tasks/cleaning/index.js";
+import { WaterPumpExecutionStatus, WaterValveExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { cleanParallelBinding } from "./clean-parallel-pump.js";
 import { dropwiseParent } from "./dropwise-next-portion.js";

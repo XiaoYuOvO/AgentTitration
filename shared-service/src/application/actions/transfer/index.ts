@@ -19,3 +19,6 @@ export {
 } from "./transfer-source-dependency.js";
 export { TransferValveContextBase } from "./transfer-valve-context-base.js";
 export { isAxisAtPosition, requireValve, ValveContextError, ValveContextErrorCode, valveReady } from "./valve-context-support.js";
+export {
+  armedAndIdle, pumpMotionReady, stoppedPumpPosition, transferDeviceReady, transferPumpPosition,
+} from "./transfer-device-readiness.js";

@@ -8,7 +8,7 @@ import { TransferPositionError, type PositionMotionDecision } from "../../action
 import { initialStandaloneCleanTask } from "./standalone-clean-start.js";
 import { StandaloneCleanCompletionContext } from "./standalone-clean-completion-context.js";
 import { StandaloneCleanPositionQueryContext } from "./standalone-clean-position-query.js";
-import { WaterPositionError } from "../primitives/position-transition-support.js";
+import { WaterPositionError } from "../primitives/index.js";
 import { CleanDriverError, CleanDriverCode as Code, requireCleanDriver as check } from "./clean-driver-execution.js";
 import type { CleanDriverOptions } from "./clean-driver-execution.js";
 import type { StandaloneCleanDriverRequest } from "./standalone-clean-driver-execution.js";

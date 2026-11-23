@@ -4,10 +4,10 @@ import type { SimulationPumpEffectDraft } from "../../../../../contracts/src/sim
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { PumpContextError, PumpContextErrorCode } from "../../actions/transfer/index.js";
-import type { WaterPumpTransition } from "../transfer/water-pump-transition.js";
+import type { PumpTransition } from "./pump-transition-support.js";
 
 const validate = createValidator(SimulationPumpEffectDraftSchema);
-export function pumpEffectDraft(transition: WaterPumpTransition, commit_id: string,
+export function pumpEffectDraft(transition: PumpTransition, commit_id: string,
   correlation: SimulationPumpEffectDraft["correlation"], now_ms: number): SimulationPumpEffectDraft {
   const checked = validate({ event_type: JournalEventType.EffectCommitted, commit_id, correlation,
     changes: transition.changes, settlement_keys: transition.settlement_keys, input_event_ids: [...transition.input_event_ids],

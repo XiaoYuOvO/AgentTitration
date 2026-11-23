@@ -10,7 +10,7 @@ import { TitrationTargetPositionContext, nextTitrationTargetPosition } from "../
 import {
   TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
 } from "../../src/application/actions/transfer/index.js";
-import { titrationTargetPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { titrationTargetPositionPolicy } from "../../src/application/tasks/titration/position-execution-policy.js";
 import { prepareTitrationTargetPositionAdvance } from "../../src/application/tasks/titration/titration-target-position-transition.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

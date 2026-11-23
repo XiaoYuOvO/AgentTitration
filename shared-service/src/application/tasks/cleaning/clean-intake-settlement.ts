@@ -1,10 +1,11 @@
-import { chargedPumpInventory, requirePumpSettlement } from "../primitives/pump-inventory-settlement.js";
+import {
+  chargedPumpInventory, requirePumpSettlement, projectSyringeSuccess, type SyringePumpUnit,
+  type SyringeIntakeCurrent, type SyringeIntakeTransition, type PumpDispatchBinding, type SavedPumpObservation,
+} from "../primitives/index.js";
 import { LiquidPathInvalidationReason } from "../../../../../contracts/src/liquid-path.js";
 import { PhysicalBasis } from "../../../../../contracts/src/physical-state.js";
 import { requirePump as check } from "../../actions/transfer/index.js";
 import type { CleanIntakePumpContext } from "./clean-intake-pump-context.js";
-import { projectSyringeSuccess } from "../primitives/water-syringe-motion.js";
-import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
 
 type IntakeFacts = Pick<CleanIntakePumpContext, "path" | "source" | "inventory" | "amount" | "remaining_after">;
 type IntakeContext = Pick<CleanIntakePumpContext, "configuration"> & { before: Pick<CleanIntakePumpContext["before"], "device" | "definition"> };

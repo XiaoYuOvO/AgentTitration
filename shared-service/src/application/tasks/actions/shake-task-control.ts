@@ -2,7 +2,7 @@ import { NativeOperation } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
-import { deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
+import { deviceBoundaryControl, isManualBoundaryPause } from "../primitives/index.js";
 import { ShakeStage } from "../../../../../contracts/src/action-progress.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { sameValue } from "../../../domain/collections.js";

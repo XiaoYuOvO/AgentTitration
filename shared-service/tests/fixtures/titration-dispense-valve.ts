@@ -4,7 +4,7 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TitrationTargetPositionReservation } from "../../src/application/tasks/titration/titration-target-position-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createTitrationTargetPositionInput, titrationTargetPositionRuntime } from "./titration-target-position.js";
 import { createWaterPositionObservation, waterPositionBinding } from "./water-position.js";

@@ -6,13 +6,11 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
-import { intakePumpEffectDraft } from "../../src/application/tasks/primitives/intake-pump-effect-draft.js";
-import { preCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
-import type { IntakePumpReservation } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
-import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
-import { preCleanValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
-import type { ValveReservation } from "../../src/application/tasks/primitives/valve-execution-policy.js";
-import type { SavedPumpObservation } from "../../src/application/tasks/primitives/water-syringe-motion.js";
+import {
+  intakePumpEffectDraft, type IntakePumpReservation, valveEffectDraft, type ValveReservation,
+  type SavedPumpObservation,
+} from "../../src/application/tasks/primitives/index.js";
+import { preCleanIntakePumpPolicy, preCleanValvePolicy } from "../../src/application/tasks/cleaning/index.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";

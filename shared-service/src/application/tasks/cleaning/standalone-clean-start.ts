@@ -1,4 +1,4 @@
-import { needsPositionActionStart, positionActionStart } from "../primitives/position-action-start.js";
+import { needsPositionActionStart, positionActionStart, requirePosition as check } from "../primitives/index.js";
 import type { CleanActionProgress } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -7,7 +7,6 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { intakeDependencyVersions } from "../../actions/transfer/index.js";
-import { requirePosition as check } from "../primitives/position-transition-support.js";
 
 export function initialStandaloneCleanTask(task: SimulationTaskEntity, device: SimulationDeviceEntity, parent_node_id: string | undefined, now_ms: number): SimulationTaskEntity {
   const value = task.value;

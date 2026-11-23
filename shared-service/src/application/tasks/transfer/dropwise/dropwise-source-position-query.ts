@@ -1,0 +1,24 @@
+import type { ActiveDropwiseProgress } from "../../../../domain/active-action-progress.js";
+import { TransferStage } from "../../../../../../contracts/src/action-subprogress.js";
+import type { SimulationDeviceEntity } from "../../../../../../contracts/src/simulation-device.js";
+import { DropwiseSourcePositionContext } from "../../../actions/dropwise/index.js";
+import { intakeDependencyVersions } from "../../../actions/transfer/index.js";
+import {
+  PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady,
+  type PositionQuerySelector, requirePosition, WaterPositionErrorCode, type PositionTransitionInput,
+} from "../../primitives/index.js";
+
+type Stage = TransferStage.Lift | TransferStage.Move | TransferStage.Lower;
+const selectors: Readonly<Record<Stage, PositionQuerySelector>> = Object.freeze({
+  [TransferStage.Lift]: new ZQuerySelector(), [TransferStage.Move]: new PlatformQuerySelector(), [TransferStage.Lower]: new ZQuerySelector(),
+});
+function queryStage(stage: TransferStage): stage is Stage { return Object.hasOwn(selectors, stage); }
+export class DropwiseSourcePositionQueryContext extends PositionQueryContext<ActiveDropwiseProgress> {
+  private constructor(input: PositionTransitionInput, actionProgress: ActiveDropwiseProgress, selector: PositionQuerySelector) { super(input, actionProgress, selector); }
+  protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.actionProgress.dependency_versions.sources); }
+  static create(input: PositionTransitionInput): DropwiseSourcePositionQueryContext {
+    const context = DropwiseSourcePositionContext.create(input), copied = positionQueryInput({ ...input, task: context.task, device: context.device });
+    requirePositionQueryReady(copied); requirePosition(context.preconditionFailure() === null, WaterPositionErrorCode.PreconditionFailed);
+    requirePosition(queryStage(context.transfer.stage)); return new DropwiseSourcePositionQueryContext(copied, context.progress, selectors[context.transfer.stage]);
+  }
+}

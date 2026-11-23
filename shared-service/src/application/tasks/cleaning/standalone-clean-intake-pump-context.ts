@@ -7,7 +7,7 @@ import { StandaloneCleanContext } from "../../actions/cleaning/index.js";
 import { requirePump as check, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { prepareCleanIntake } from "./clean-intake-preparation.js";
 import type { CleanIntakePrepared } from "./clean-intake-preparation.js";
-import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";
+import type { IntakePumpInput } from "../primitives/index.js";
 
 export class StandaloneCleanIntakePumpContext {
   private constructor(readonly before: StandaloneCleanContext, readonly prepared: CleanIntakePrepared) { Object.freeze(this); }

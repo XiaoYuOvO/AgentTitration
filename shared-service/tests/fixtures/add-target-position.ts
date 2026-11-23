@@ -7,12 +7,10 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { AddTargetPositionContext } from "../../src/application/actions/add/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareAddTarget } from "../../src/application/tasks/transfer/add-target-preparation.js";
-import { prepareAddTargetCommit } from "../../src/application/tasks/transfer/add-lifecycle-draft.js";
-import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import type { PositionUnit } from "../../src/application/tasks/primitives/position-transition-support.js";
+import {
+  prepareAddTarget, prepareAddTargetCommit, AddTargetPositionExecutor, AddTargetPositionQueryExecutor,
+} from "../../src/application/tasks/transfer/add/index.js";
+import { WaterPositionExecutionStatus, type PositionUnit } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createAddTargetContext, addTargetRuntime } from "./add-target.js";
 import { createWaterPositionObservation } from "./water-position.js";

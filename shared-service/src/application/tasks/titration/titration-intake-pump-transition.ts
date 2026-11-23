@@ -16,9 +16,11 @@ import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js"
 import { requirePump as check, PumpContextErrorCode as Code } from "../../actions/transfer/index.js";
 import { TitrationIntakePumpContext } from "./titration-intake-pump-context.js";
 import { settleSourceIntake } from "../core/source-intake-pump-support.js";
-import type { IntakePumpInput } from "../primitives/intake-pump-execution-policy.js";
-import { intakePumpTransition as transition, nextPumpVersion as next, projectSyringeSuccess, reservedSyringeDevice, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
-import type { SyringePumpUnit, SyringeIntakeCurrent, SyringeIntakeTransition, PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
+import {
+  type IntakePumpInput, intakePumpTransition as transition, nextPumpVersion as next, projectSyringeSuccess,
+  reservedSyringeDevice, updatedSyringeTask, type SyringePumpUnit, type SyringeIntakeCurrent,
+  type SyringeIntakeTransition, type PumpDispatchBinding, type SavedPumpObservation,
+} from "../primitives/index.js";
 
 const validId = createValidator(Uuid);
 function settledDevice(context: TitrationIntakePumpContext, current: SimulationDeviceEntity, unit: SyringePumpUnit<ActiveTitrationProgress>,

@@ -1,11 +1,10 @@
-import { needsPositionActionStart, positionActionStart } from "../primitives/position-action-start.js";
+import { needsPositionActionStart, positionActionStart, requirePosition as check } from "../primitives/index.js";
 import type { ActiveShakeProgress } from "../../../domain/active-action-progress.js";
 import { ShakeStage } from "../../../../../contracts/src/action-progress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { requirePosition as check } from "../primitives/position-transition-support.js";
 
 export function initialShakeTask(task: SimulationTaskEntity, parent_node_id: string | undefined, now_ms: number): SimulationTaskEntity {
   const value = task.value;

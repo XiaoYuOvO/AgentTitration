@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import type { DeliveredPostCleanDispenseValveExecutionRequest } from "../../src/application/tasks/primitives/valve-executors.js";
-import { DeliveredPostCleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { DeliveredPostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-pump-transition.js";
-import { DeliveredPostCleanWaitExecutor } from "../../src/application/tasks/cleaning/clean-wait-executors.js";
-import { CleanWaitStatus } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
-import { CleanWaitDecisionKind, prepareDeliveredPostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import {
+  type DeliveredPostCleanDispenseValveExecutionRequest, DeliveredPostCleanIntakePumpExecutor,
+  DeliveredPostCleanIntakePumpReservation, DeliveredPostCleanWaitExecutor, CleanWaitStatus,
+  CleanWaitDecisionKind, prepareDeliveredPostCleanWait,
+} from "../../src/application/tasks/cleaning/index.js";
+import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "./action-context.js";
 import type { DropwiseCompletionInitial } from "./dropwise-completion.js";

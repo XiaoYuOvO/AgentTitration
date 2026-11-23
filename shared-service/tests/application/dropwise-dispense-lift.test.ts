@@ -13,10 +13,10 @@ import { DropwiseDispenseLiftContext, nextDropwiseDispenseLift } from "../../src
 import {
   TransferPositionDecisionKind, TransferPositionError, intakeDependencyVersions,
 } from "../../src/application/actions/transfer/index.js";
-import { prepareDropwiseDispenseLiftAdvance } from "../../src/application/tasks/transfer/dropwise-dispense-lift-advance.js";
-import { DropwiseDispenseLiftReservation } from "../../src/application/tasks/transfer/dropwise-dispense-lift-transition.js";
-import { dropwiseDispenseLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionError } from "../../src/application/tasks/primitives/position-transition-support.js";
+import {
+  prepareDropwiseDispenseLiftAdvance, DropwiseDispenseLiftReservation, dropwiseDispenseLiftPolicy,
+} from "../../src/application/tasks/transfer/dropwise/index.js";
+import { WaterPositionError } from "../../src/application/tasks/primitives/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createDropwiseDispenseLiftInput as fixture } from "../fixtures/dropwise-dispense-lift.js";
 import { createWaterPositionObservation, waterPositionBinding as binding } from "../fixtures/water-position.js";

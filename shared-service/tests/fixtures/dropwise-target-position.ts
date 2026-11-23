@@ -1,7 +1,7 @@
 import { TransferLocationKind, TransferStage } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareDropwiseTarget } from "../../src/application/tasks/transfer/dropwise-target-preparation.js";
+import { prepareDropwiseTarget } from "../../src/application/tasks/transfer/dropwise/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { fixtureId } from "./action-context.js";
 import { createDropwiseDirectTargetInput, createDropwiseTargetInput } from "./dropwise-target.js";

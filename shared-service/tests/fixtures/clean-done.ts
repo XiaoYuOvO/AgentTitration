@@ -1,6 +1,5 @@
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { CleanPositionExecutor, CleanPositionReservation } from "../../src/application/tasks/cleaning/index.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createCleanPostLiftContext, cleanPostLiftRuntime } from "./clean-lift-after.js";
 import { createWaterPositionObservation, waterPositionBinding } from "./water-position.js";

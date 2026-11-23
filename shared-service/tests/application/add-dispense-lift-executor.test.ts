@@ -12,11 +12,12 @@ import type { SimulationPositionEffectDraft } from "../../../contracts/src/simul
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { AddDispenseLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddTargetPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
+import {
+  AddDispenseLiftExecutor, AddIntakeLiftExecutor, AddTargetPositionExecutor,
+} from "../../src/application/tasks/transfer/add/index.js";
+import {
+  WaterPositionErrorCode, WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";

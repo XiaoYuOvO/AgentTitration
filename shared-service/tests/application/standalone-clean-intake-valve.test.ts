@@ -8,10 +8,10 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { intakeDependencyVersions, ValveContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { StandaloneCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/standalone-clean-intake-valve-transition.js";
-import { StandaloneCleanIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { standaloneCleanIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
-import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import {
+  StandaloneCleanIntakeValveReservation, StandaloneCleanIntakeValveExecutor, standaloneCleanIntakeValvePolicy,
+} from "../../src/application/tasks/cleaning/index.js";
+import { WaterValveExecutionCode as Code, WaterValveExecutionStatus as Status } from "../../src/application/tasks/primitives/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import { fixtureId } from "../fixtures/action-context.js";

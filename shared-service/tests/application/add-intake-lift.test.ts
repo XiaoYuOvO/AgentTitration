@@ -11,10 +11,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { nextAddIntakeLift } from "../../src/application/actions/add/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { prepareAddIntakeLiftAdvance } from "../../src/application/tasks/transfer/add-intake-lift-advance.js";
-import { AddIntakeLiftReservation } from "../../src/application/tasks/transfer/add-intake-lift-transition.js";
-import { addIntakeLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionError } from "../../src/application/tasks/primitives/position-transition-support.js";
+import {
+  prepareAddIntakeLiftAdvance, AddIntakeLiftReservation, addIntakeLiftPolicy,
+} from "../../src/application/tasks/transfer/add/index.js";
+import { WaterPositionError } from "../../src/application/tasks/primitives/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createAddIntakeLiftContext as fixture } from "../fixtures/add-intake-lift.js";
 import { createWaterPositionObservation, waterPositionBinding as binding } from "../fixtures/water-position.js";

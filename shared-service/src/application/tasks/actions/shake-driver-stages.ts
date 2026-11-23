@@ -2,8 +2,8 @@ import { ShakeStage } from "../../../../../contracts/src/action-progress.js";
 import { requireShakeDriver as check } from "./shake-driver-execution.js";
 import type { ShakeDriverOptions, ShakeDriverRequest, ShakeDriverFailure } from "./shake-driver-execution.js";
 import type { ShakeDriverContext } from "./shake-driver-context.js";
-import type { ShakePositionExecutor } from "../primitives/position-executors.js";
-import type { WaterPositionExecutionResult } from "../primitives/water-position-execution.js";
+import type { ShakePositionExecutor } from "./position-executors.js";
+import type { WaterPositionExecutionResult } from "../primitives/index.js";
 
 export type ShakeDriverStep = Readonly<{ done: true }>
   | Readonly<{ done: false; waiting: true; deadline_at: string; remaining_ms: number }>

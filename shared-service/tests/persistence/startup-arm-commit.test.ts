@@ -13,8 +13,8 @@ import { StartupArmReserveDraftSchema, StartupArmSettleDraftSchema, StartupLifec
 import type { StartupArmDraft } from "../../../contracts/src/startup-lifecycle-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
-import { waterPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
+import { positionEffectDraft } from "../../src/application/tasks/primitives/index.js";
+import { waterPositionPolicy } from "../../src/application/tasks/transfer/water/index.js";
 import { startupArmCommit } from "../../src/application/tasks/actions/startup-arm-commit.js";
 import { StartupArmError, StartupArmErrorCode, StartupArmReservation } from "../../src/application/tasks/actions/startup-arm-transition.js";
 import { prepareStartupInspectionCommit } from "../../src/application/tasks/actions/startup-inspection-commit.js";

@@ -4,9 +4,7 @@ import { StandaloneCleanPositionContext } from "../../actions/cleaning/index.js"
 import { TransferPositionDecisionKind } from "../../actions/transfer/index.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { initialStandaloneCleanTask } from "./standalone-clean-start.js";
-import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";
-import { requirePosition, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
-import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
+import { positionAdvanceDraft, requirePosition, WaterPositionErrorCode, type PositionTransitionInput } from "../primitives/index.js";
 
 export function prepareStandaloneCleanPositionAdvance(input: PositionTransitionInput, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
   const definition = ValidatedTaskDefinition.create(input.task); requirePosition(definition !== undefined);

@@ -16,15 +16,17 @@ import {
   TitrationIntakeLiftContext, TitrationIntakeValveContext, TitrationSourcePositionContext,
 } from "../../src/application/actions/titration/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { TitrationIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import {
+  TitrationIntakeLiftExecutor, TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor,
+} from "../../src/application/tasks/titration/position-executors.js";
 import { TitrationIntakePumpContext } from "../../src/application/tasks/titration/titration-intake-pump-context.js";
-import { TitrationIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { titrationIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
-import { TitrationIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPumpExecutionStatus as PumpStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { WaterValveExecutionStatus as ValveStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { TitrationIntakePumpExecutor } from "../../src/application/tasks/titration/intake-pump-executors.js";
+import { titrationIntakePumpPolicy } from "../../src/application/tasks/titration/intake-pump-execution-policy.js";
+import { TitrationIntakeValveExecutor } from "../../src/application/tasks/titration/valve-executors.js";
+import {
+  WaterPositionExecutionStatus as PositionStatus, WaterPumpExecutionStatus as PumpStatus,
+  WaterValveExecutionStatus as ValveStatus,
+} from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";

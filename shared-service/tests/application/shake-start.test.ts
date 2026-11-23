@@ -6,7 +6,7 @@ import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { ShakeDriver } from "../../src/application/tasks/actions/shake-driver.js";
 import { ShakeDriverCode, ShakeDriverStatus } from "../../src/application/tasks/actions/shake-driver-execution.js";
-import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { shakeRuntime, shakeSegment } from "../fixtures/shake-runtime.js";

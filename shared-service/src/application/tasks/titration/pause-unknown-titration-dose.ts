@@ -12,8 +12,7 @@ import type { TitrationUnknownDoseDraft } from "../../../../../contracts/src/tit
 import type { SavedTitrationSegment } from "../../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
-import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
-import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
+import { deviceBoundarySettlement, nextPumpVersion as next } from "../primitives/index.js";
 
 type Identity = Readonly<{ commit_id: string; operation_id: string; pause_id: string; now_ms: number }>;
 const validate = createValidator(TitrationUnknownDoseDraftSchema);

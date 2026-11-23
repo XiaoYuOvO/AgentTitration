@@ -1,0 +1,31 @@
+import type { ActiveDropwiseProgress } from "../../../../domain/active-action-progress.js";
+import { DropwiseStage } from "../../../../../../contracts/src/action-progress.js";
+import { TransferStage } from "../../../../../../contracts/src/action-subprogress.js";
+import { DeviceResource } from "../../../../../../contracts/src/device.js";
+import { EffectCommitPhase } from "../../../../../../contracts/src/simulation-commit.js";
+import type { ValidatedTaskDefinition } from "../../../../domain/validated-task.js";
+import { DropwiseIntakeValveContext } from "../../../actions/dropwise/index.js";
+import {
+  createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition,
+  settleControlledValve, type ValveInput, type ValveUnit, type ValveTransition, type ValveDispatchBinding,
+  type SavedValveObservation,
+} from "../../primitives/index.js";
+
+const resources = Object.freeze([DeviceResource.Valve] as const);
+
+export class DropwiseIntakeValveReservation {
+  private constructor(private readonly before: DropwiseIntakeValveContext, readonly unit: ValveUnit<ActiveDropwiseProgress>, readonly reservation: ValveTransition) { Object.freeze(this); }
+  readonly resources = resources;
+  static create(input: ValveInput, fixed?: ValidatedTaskDefinition): DropwiseIntakeValveReservation {
+    const context = DropwiseIntakeValveContext.create(input, fixed), { task, device } = context, { progress: actionProgress, transfer } = context.source, dependencies = context.dependencies();
+    const next: ActiveDropwiseProgress = { ...actionProgress, stage: DropwiseStage.Aspirate, node_index: nextValveVersion(actionProgress.node_index), pending_unit_id: null,
+      transfer_progress: { ...transfer, stage: TransferStage.Pump }, dependency_versions: dependencies };
+    const unit = createValveUnit({ task, node_id: transfer.node_id, command: context.command, next_progress: next, dependency_versions: dependencies }, input.execution_identity);
+    const pending: ActiveDropwiseProgress = { ...actionProgress, pending_unit_id: unit.unit_id, dependency_versions: dependencies, transfer_progress: { ...transfer, pending_unit_id: unit.unit_id } };
+    return new DropwiseIntakeValveReservation(context, unit, valveTransition(EffectCommitPhase.Reserve, unit, context,
+      updatedValveTask(task, pending, unit, input.now_ms), reserveValveDevice(device), []));
+  }
+  settle(current: Pick<ValveInput, "task" | "device" | "now_ms">, binding: ValveDispatchBinding, saved: SavedValveObservation, commit_id: string): ValveTransition {
+    return settleControlledValve(this, this.before, current, binding, saved, commit_id);
+  }
+}

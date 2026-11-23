@@ -15,8 +15,8 @@ import {
 } from "../../src/application/actions/transfer/index.js";
 import { prepareTitrationIntakeLiftAdvance } from "../../src/application/tasks/titration/titration-intake-lift-advance.js";
 import { TitrationIntakeLiftReservation } from "../../src/application/tasks/titration/titration-intake-lift-transition.js";
-import { titrationIntakeLiftPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionError, WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { titrationIntakeLiftPolicy } from "../../src/application/tasks/titration/position-execution-policy.js";
+import { WaterPositionError, WaterPositionErrorCode } from "../../src/application/tasks/primitives/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createTitrationIntakeLiftInput as fixture } from "../fixtures/titration-intake-lift.js";
 import { createWaterPositionObservation, waterPositionBinding as binding } from "../fixtures/water-position.js";

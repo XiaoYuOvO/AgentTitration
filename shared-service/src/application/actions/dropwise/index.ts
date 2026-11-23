@@ -14,3 +14,4 @@ export { DropwiseTargetContext, type DropwiseTargetInput } from "./dropwise-targ
 export { DropwiseTargetPositionContext, nextDropwiseTargetPosition } from "./dropwise-target-position.js";
 export { DropwiseDeliveredContext } from "./dropwise-delivered-context.js";
 export { DropwiseIntakeError, DropwiseIntakeErrorCode, requireDropwiseIntake } from "./dropwise-intake-error.js";
+export { dropwiseResiduePause } from "./dropwise-residue-pause.js";

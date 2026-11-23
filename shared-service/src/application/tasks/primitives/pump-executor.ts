@@ -7,7 +7,7 @@ import { immutableCopy } from "../../../domain/collections.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import type { Registered } from "../../../ports/device.js";
 import { PumpContextError } from "../../actions/transfer/index.js";
-import type { WaterPumpInput } from "../../actions/water/index.js";
+import type { DeviceTransitionInput } from "../../actions/core/index.js";
 import { pumpEffectDraft } from "./pump-effect-draft.js";
 import type { PumpReservation } from "./pump-execution-policy.js";
 import type { PumpAction, PumpExecutionRequest } from "./pump-execution.js";
@@ -31,7 +31,7 @@ export abstract class PumpExecutor<A extends PumpAction> {
     try { return await this.run(request); }
     finally { this.active = false; }
   }
-  private context(request: PumpExecutionRequest<A>): WaterPumpInput | null {
+  private context(request: PumpExecutionRequest<A>): DeviceTransitionInput | null {
     const task = this.options.store.readTask(request.task_id), device = this.options.store.readDevice(this.options.device_id);
     return task && device ? { task, device, now_ms: this.options.now(), execution_identity: request.execution_identity } : null;
   }

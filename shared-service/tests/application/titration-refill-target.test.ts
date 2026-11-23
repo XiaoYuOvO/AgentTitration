@@ -15,15 +15,16 @@ import { RefillRequestPhase, RefillStage } from "../../../contracts/src/titratio
 import { createValidator } from "../../../contracts/src/validation.js";
 import { TitrationDispenseValveContext, TitrationTargetPositionContext } from "../../src/application/actions/titration/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { TitrationDispenseValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
+import { TitrationDispenseValveExecutor, TitrationIntakeValveExecutor } from "../../src/application/tasks/titration/valve-executors.js";
 import { TitrationIntakePumpContext } from "../../src/application/tasks/titration/titration-intake-pump-context.js";
-import { TitrationIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { TitrationSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import {
+  TitrationSourcePositionExecutor, TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor,
+} from "../../src/application/tasks/titration/position-executors.js";
 import { prepareTitrationTargetCommit } from "../../src/application/tasks/titration/titration-target-commit.js";
 import { TitrationTargetContext } from "../../src/application/tasks/titration/titration-target-context.js";
-import { TitrationTargetPositionExecutor, TitrationTargetPositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterValveExecutionStatus as ValveStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import {
+  WaterPositionExecutionStatus as PositionStatus, WaterValveExecutionStatus as ValveStatus,
+} from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";

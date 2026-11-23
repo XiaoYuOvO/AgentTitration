@@ -17,10 +17,10 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../../domain/numeric.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import type { ActionContext } from "../core/index.js";
+import type { DeviceTransitionInput } from "../core/index.js";
 import { valveDependencyVersions, PumpContextErrorCode, requirePump, atDispenseTarget, syringeDispenseCommand } from "../transfer/index.js";
 
-export type WaterPumpInput = Pick<ActionContext, "task" | "device" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
+export type WaterPumpInput = DeviceTransitionInput;
 const validateDevice = createValidator(SimulationDeviceEntitySchema);
 type TargetTransfer = TransferProgress & Readonly<{ location: Extract<TransferProgress["location"], { kind: TransferLocationKind.Target }> }>;
 function actionProgressState(task: SimulationTaskEntity, fixed: ValidatedTaskDefinition) {

@@ -15,11 +15,12 @@ import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { nextShakeMotion } from "../../actions/basic/index.js";
 import { initialShakeTask } from "./shake-start.js";
-import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
-import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";
-import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition, projectPositionDevice,
-  requirePosition as check, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
-import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";
+import {
+  deviceBoundarySettlement, positionAdvanceDraft, createPositionUnit, nextPositionVersion, positionIdentity,
+  positionResources, positionTransition, projectPositionDevice, requirePosition as check, reservePositionDevice,
+  updatedPositionTask, WaterPositionErrorCode, type PositionDispatchBinding, type PositionTransition,
+  type PositionTransitionInput, type PositionUnit, type SavedPositionObservation,
+} from "../primitives/index.js";
 
 export function shakeDependencyVersions(device: SimulationDeviceEntity): DependencyVersions {
   const version = device.value.resources.RACK.resource_version; check(version !== null);

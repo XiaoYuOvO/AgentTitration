@@ -5,13 +5,14 @@ import { WriteStatus } from "../../../contracts/src/journal.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/transfer/index.js";
 import { TitrationSourcePositionContext } from "../../src/application/actions/titration/index.js";
-import { TitrationIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { TitrationIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { TitrationIntakeValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPumpExecutionStatus } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import {
+  TitrationIntakeLiftExecutor, TitrationSourcePositionExecutor, TitrationSourcePositionQueryExecutor,
+} from "../../src/application/tasks/titration/position-executors.js";
+import { TitrationIntakePumpExecutor } from "../../src/application/tasks/titration/intake-pump-executors.js";
+import { TitrationIntakeValveExecutor } from "../../src/application/tasks/titration/valve-executors.js";
+import {
+  WaterPositionExecutionStatus, WaterPumpExecutionStatus, WaterValveExecutionStatus,
+} from "../../src/application/tasks/primitives/index.js";
 import { refillWriteInput, titrationRefillRuntime } from "./titration-refill-runtime.js";
 import { visionObservationViews } from "./vision-ready-observation.js";
 import type { VisionObservationJournal } from "./vision-ready-observation.js";

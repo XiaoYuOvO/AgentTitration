@@ -9,7 +9,7 @@ import { immutableCopy } from "../../../domain/collections.js";
 import { requireStandaloneClean as check } from "../../actions/cleaning/index.js";
 import type { CleanCycleInput } from "./clean-cycle-context.js";
 import { StandaloneCleanCycleContext } from "./standalone-clean-cycle-context.js";
-import { updatedSyringeTask } from "../primitives/water-syringe-motion.js";
+import { updatedSyringeTask } from "../primitives/index.js";
 
 const validate = createValidator(SimulationCleanCycleDraftSchema);
 export function prepareStandaloneCleanCycle(input: CleanCycleInput, commit_id: string, correlation: Correlation): SimulationCleanCycleDraft {

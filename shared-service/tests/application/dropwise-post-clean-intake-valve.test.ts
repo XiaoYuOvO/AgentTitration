@@ -11,8 +11,9 @@ import {
   AddCleanValveContext, DeliveredPostCleanContext, DeliveredPostCleanIntakeValveContext,
 } from "../../src/application/actions/cleaning/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { DeliveredPostCleanIntakeValveReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-valve-transition.js";
-import { deliveredPostCleanIntakeValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import {
+  DeliveredPostCleanIntakeValveReservation, deliveredPostCleanIntakeValvePolicy,
+} from "../../src/application/tasks/cleaning/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakeValveInput as fixture } from "../fixtures/dropwise-post-clean-intake-valve.js";

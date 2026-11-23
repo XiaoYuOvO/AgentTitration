@@ -3,10 +3,10 @@ import { TransferStage } from "../../../../../contracts/src/action-subprogress.j
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { TitrationSourcePositionContext } from "../../actions/titration/index.js";
 import { intakeDependencyVersions } from "../../actions/transfer/index.js";
-import { PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady } from "../primitives/position-query-support.js";
-import type { PositionQuerySelector } from "../primitives/position-query-support.js";
-import { requirePosition, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
-import type { PositionTransitionInput } from "../primitives/position-transition-support.js";
+import {
+  PlatformQuerySelector, ZQuerySelector, PositionQueryContext, positionQueryInput, requirePositionQueryReady,
+  type PositionQuerySelector, requirePosition, WaterPositionErrorCode, type PositionTransitionInput,
+} from "../primitives/index.js";
 
 type Stage = TransferStage.Lift | TransferStage.Move | TransferStage.Lower;
 const selectors: Readonly<Record<Stage, PositionQuerySelector>> = Object.freeze({

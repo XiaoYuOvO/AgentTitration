@@ -7,12 +7,12 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import type { ServiceApplicationOptions } from "../service-application.js";
 import { actionDrivers, prepareTask, ServiceSequenceCode } from "../service-task-drivers.js";
 import type { PreparedAction, PreparedServiceTask, PreparedTaskData, SequenceStep, ServiceTaskFailureCode } from "../service-task-drivers.js";
-import { WaterLifecycleError, WaterLifecycleErrorCode } from "../tasks/transfer/water-lifecycle-types.js";
-import { AddIntakeError } from "../tasks/transfer/add-intake-context.js";
+import { WaterLifecycleError, WaterLifecycleErrorCode } from "./water/index.js";
+import { AddIntakeError } from "./add/index.js";
 import { DropwiseIntakeError } from "./dropwise/index.js";
 import { UvTransitionError } from "../tasks/actions/uv-task-types.js";
 import { StartupArmError } from "../tasks/actions/startup-arm-transition.js";
-import { WaterPositionError } from "../tasks/primitives/position-transition-support.js";
+import { WaterPositionError } from "../tasks/primitives/index.js";
 
 export function supportedServiceActions(options: ServiceApplicationOptions): readonly ActionType[] {
   return Object.freeze(Object.values(ActionType).filter(action => actionDrivers[action].available(options)));

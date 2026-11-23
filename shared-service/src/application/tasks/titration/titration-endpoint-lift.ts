@@ -14,11 +14,12 @@ import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import {
   PositionMotionContext, TransferPositionDecisionKind, isAxisAtPosition, intakeDependencyVersions,
 } from "../../actions/transfer/index.js";
-import { positionAdvanceDraft } from "../primitives/position-effect-draft.js";
-import { settleControlledPosition } from "../core/controlled-position-settlement.js";
-import { createPositionUnit, nextPositionVersion, positionIdentity, positionResources, positionTransition,
-  requirePosition as check, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode as Code } from "../primitives/position-transition-support.js";
-import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";
+import {
+  positionAdvanceDraft, settleControlledPosition, createPositionUnit, nextPositionVersion, positionIdentity,
+  positionResources, positionTransition, requirePosition as check, reservePositionDevice, updatedPositionTask,
+  WaterPositionErrorCode as Code, type PositionDispatchBinding, type PositionTransition,
+  type PositionTransitionInput, type PositionUnit, type SavedPositionObservation,
+} from "../primitives/index.js";
 
 function actionProgressFor(input: PositionTransitionInput) {
   const { status, progress, pause, inflight_unit, cancel_intent, action_index, plan_revision } = input.task.value;

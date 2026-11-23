@@ -9,10 +9,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
-import { StandaloneCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
-import { StandaloneCleanDriverStatus as Status, StandaloneCleanDriverCode as Code } from "../../src/application/tasks/cleaning/standalone-clean-driver-execution.js";
-import type { StandaloneCleanDriverOptions, StandaloneCleanDriverRequest } from "../../src/application/tasks/cleaning/standalone-clean-driver-execution.js";
-import { completeStandaloneCleanTaskCommit } from "../../src/application/tasks/cleaning/standalone-clean-completion.js";
+import {
+  StandaloneCleanDriver, CleanDriverStatus as Status, CleanDriverCode as Code,
+  type StandaloneCleanDriverOptions, type StandaloneCleanDriverRequest, completeStandaloneCleanTaskCommit,
+} from "../../src/application/tasks/cleaning/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

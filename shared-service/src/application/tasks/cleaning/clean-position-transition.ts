@@ -1,12 +1,14 @@
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
-import { settleControlledPosition } from "../core/controlled-position-settlement.js";
+import {
+  settleControlledPosition, createPositionUnit, positionIdentity, positionResources, positionTransition,
+  requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode,
+  type PositionDispatchBinding, type PositionTransition, type PositionTransitionInput, type PositionUnit,
+  type SavedPositionObservation,
+} from "../primitives/index.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { AddCleanPositionContext, PostCleanPositionContext, PostCleanPostLiftContext } from "../../actions/cleaning/index.js";
-import { createPositionUnit, positionIdentity, positionResources, positionTransition,
-  requirePosition, reservePositionDevice, updatedPositionTask, WaterPositionErrorCode } from "../primitives/position-transition-support.js";
-import type { PositionDispatchBinding, PositionTransition, PositionTransitionInput, PositionUnit, SavedPositionObservation } from "../primitives/position-transition-support.js";
 
 export class CleanPositionReservation {
   private constructor(private readonly before: AddCleanPositionContext, readonly unit: PositionUnit<ActiveAddProgress>, readonly reservation: PositionTransition) { Object.freeze(this); }

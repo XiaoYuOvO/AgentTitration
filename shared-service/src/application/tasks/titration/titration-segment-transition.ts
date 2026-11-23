@@ -8,18 +8,18 @@ import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commi
 import { ActiveSegmentPhase } from "../../../../../contracts/src/titration-progress.js";
 import { TaskRequirementKind, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
-import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
+import {
+  deviceBoundarySettlement, pumpTransition, settledDispenseDevice, type PumpTransition, nextPumpVersion,
+  reservedSyringeDevice, updatedSyringeTask, type PumpDispatchBinding, type SavedPumpObservation,
+  type SyringePumpUnit,
+} from "../primitives/index.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { requirePump, PumpContextErrorCode } from "../../actions/transfer/index.js";
-import { pumpTransition, settledDispenseDevice } from "../primitives/pump-transition-support.js";
-import type { PumpTransition } from "../primitives/pump-transition-support.js";
 import { projectTitrationAbort } from "./titration-abort-settlement.js";
 import type { TitrationAbortFacts } from "./titration-abort-settlement.js";
 import { TitrationSegmentContext } from "./titration-segment-context.js";
 import type { TitrationSegmentInput } from "./titration-segment-context.js";
-import { nextPumpVersion, reservedSyringeDevice, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
-import type { PumpDispatchBinding, SavedPumpObservation, SyringePumpUnit } from "../primitives/water-syringe-motion.js";
 
 type SegmentCurrent = Pick<TitrationSegmentInput, "task" | "device" | "now_ms">;
 const validId = createValidator(Uuid), validTime = createValidator(UnixMilliseconds);

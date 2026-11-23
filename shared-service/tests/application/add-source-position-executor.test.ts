@@ -10,18 +10,19 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
-import { AddSourcePositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddSourcePositionQueryExecutor } from "../../src/application/tasks/primitives/position-executors.js";
+import {
+  AddSourcePositionExecutor, AddSourcePositionQueryExecutor, addSourcePositionPolicy,
+} from "../../src/application/tasks/transfer/add/index.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
-import { addSourcePositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { CleanPositionExecutor } from "../../src/application/tasks/cleaning/index.js";
+import {
+  positionEffectDraft, WaterPositionErrorCode, WaterPositionExecutionCode as Code,
+  WaterPositionExecutionStatus as Status,
+} from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

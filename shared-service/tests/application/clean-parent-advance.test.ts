@@ -8,10 +8,10 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
 import { nextPreCleanPosition } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { WaterPositionErrorCode } from "../../src/application/tasks/primitives/position-transition-support.js";
-import { WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { CleanPositionExecutor, preCleanPositionPolicy } from "../../src/application/tasks/cleaning/index.js";
+import {
+  WaterPositionErrorCode, WaterPositionExecutionStatus as Status, WaterPositionExecutionCode as Code,
+} from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";

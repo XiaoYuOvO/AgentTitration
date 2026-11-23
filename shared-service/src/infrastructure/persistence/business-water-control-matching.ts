@@ -4,7 +4,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { SimulationBusinessDraft, SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import { TaskCommitOperation } from "../../../../contracts/src/task-commit.js";
-import { settledWaterBoundaryPause, waterControlUnit } from "../../application/tasks/transfer/water-intake-cancel.js";
+import { settledWaterBoundaryPause, waterControlUnit } from "../../application/tasks/transfer/water/index.js";
 import { TaskAllowedOperation, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { controlTask } from "./business-task-control-fields.js";
 import { controlOutcome } from "./business-shake-control-matching.js";

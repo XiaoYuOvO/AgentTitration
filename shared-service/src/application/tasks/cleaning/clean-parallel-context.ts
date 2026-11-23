@@ -1,6 +1,9 @@
 import { CleanStage, TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
-import { stoppedPumpPosition } from "../core/transfer-device-readiness.js";
+import {
+  stoppedPumpPosition, isAxisAtPosition, valveReady, requirePump as check, PumpContextErrorCode as Code,
+  intakeDependencyVersions, parallelPumpDependencyVersions,
+} from "../../actions/transfer/index.js";
 import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import { SimulationInventoryEntitySchema } from "../../../../../contracts/src/inventory.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
@@ -16,18 +19,13 @@ import {
   StandaloneCleanParallelContext,
 } from "../../actions/cleaning/index.js";
 import type { CleanStrategyConfiguration } from "../../../../../contracts/src/simulation-snapshot.js";
-import {
-  isAxisAtPosition, valveReady, requirePump as check, PumpContextErrorCode as Code, intakeDependencyVersions,
-  parallelPumpDependencyVersions,
-} from "../../actions/transfer/index.js";
-import { cleanIntakeVolume } from "./clean-intake-pump-context.js";
+import { cleanIntakeVolume } from "./clean-intake-preparation.js";
 import { checkedParallelFacts, cleanParallelTransition, projectCleanParallel } from "./clean-parallel-support.js";
 import type { CleanParallelFacts, CleanParallelInput, CleanParallelCommand, CleanParallelTransition, CleanParallelUnit, CleanPump, CleanPumpCommand } from "./clean-parallel-support.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
-import { requirePumpSettlement, settlePumpInventory } from "../primitives/pump-inventory-settlement.js";
-import type { PumpDispatchBinding, SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
+import { requirePumpSettlement, settlePumpInventory, type PumpDispatchBinding, type SyringeIntakeCurrent } from "../primitives/index.js";
 
 type AddCleanContext = AddPreCleanContext | AddPostCleanContext;
 type CleanContext = AddCleanContext | StandaloneCleanParallelContext | DeliveredPostCleanContext;

@@ -1,19 +1,23 @@
+import { dropwisePausedCleanBoundary } from "./dropwise-clean-boundary.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { CleanDriverScope } from "./clean-driver-scope.js";
-import type { DeliveredPostCleanDriverOptions, DeliveredPostCleanDriverRequest } from "./delivered-post-clean-driver-execution.js";
+import type { CleanDriverOptions as DeliveredPostCleanDriverOptions } from "./clean-driver-execution.js";
+import type { DeliveredPostCleanDriverRequest } from "./delivered-post-clean-driver-execution.js";
 import { DeliveredPostCleanDriverContext } from "./delivered-post-clean-driver-context.js";
 import { deliveredPostCleanStages } from "./delivered-post-clean-driver-stages.js";
-import { DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor } from "../primitives/position-executors.js";
-import { DeliveredPostCleanPostLiftExecutor } from "../primitives/position-executors.js";
-import { DeliveredPostCleanIntakeValveExecutor } from "../primitives/valve-executors.js";
-import { DeliveredPostCleanDispenseValveExecutor } from "../primitives/valve-executors.js";
-import { DeliveredPostCleanIntakePumpExecutor } from "../primitives/intake-pump-executors.js";
+import {
+  DeliveredPostCleanPositionExecutor, DeliveredPostCleanPositionQueryExecutor,
+  DeliveredPostCleanPostLiftExecutor,
+} from "./position-executors.js";
+import { DeliveredPostCleanIntakeValveExecutor, DeliveredPostCleanDispenseValveExecutor } from "./valve-executors.js";
+import { DeliveredPostCleanIntakePumpExecutor } from "./intake-pump-executors.js";
 import { DeliveredPostCleanParallelPumpExecutor } from "./clean-parallel-executors.js";
 import { DeliveredPostCleanWaitExecutor } from "./clean-wait-executors.js";
 
 export class DeliveredPostCleanDriverScope extends CleanDriverScope<ActionType.Dropwise | ActionType.Titrate> {
+  override readonly pausedBoundary = dropwisePausedCleanBoundary;
   override readonly stages = deliveredPostCleanStages;
   override initial(options: DeliveredPostCleanDriverOptions, request: DeliveredPostCleanDriverRequest, fixed?: ValidatedTaskDefinition) { return DeliveredPostCleanDriverContext.initial(options, request, fixed); }
   override read(options: DeliveredPostCleanDriverOptions, request: DeliveredPostCleanDriverRequest, fixed: ValidatedTaskDefinition) { return DeliveredPostCleanDriverContext.read(options, request, fixed); }

@@ -11,7 +11,7 @@ import { PumpContextError } from "../../actions/transfer/index.js";
 import type { ActionIdentity } from "../../actions/core/index.js";
 import { CleanWaitDecisionKind, prepareCleanWait } from "./clean-wait.js";
 import type { CleanWaitInput, CleanWaitDecision } from "./clean-wait.js";
-import type { WaterPumpExecutorOptions } from "../primitives/water-pump-execution.js";
+import type { WaterPumpExecutorOptions } from "../primitives/index.js";
 
 export enum CleanWaitStatus { Waiting = "waiting", Succeeded = "succeeded", Rejected = "rejected", Blocked = "blocked" }
 export enum CleanWaitCode { InvalidState = "invalid_state", ExecutorBusy = "executor_busy", ExecutorBlocked = "executor_blocked",

@@ -3,7 +3,9 @@ import {
   TitrationInspectionError, type TitrationSourceInput, requireTitrationRefillSourceState,
 } from "../../actions/titration/index.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
-import { transferDeviceReady, transferPumpPosition } from "../core/transfer-device-readiness.js";
+import {
+  transferDeviceReady, transferPumpPosition, TransferPositionError, isAxisAtPosition, intakeDependencyVersions,
+} from "../../actions/transfer/index.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
@@ -20,7 +22,6 @@ import { nominalVolumeNl } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { TransferPositionError, isAxisAtPosition, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { TitrationIntakeError, TitrationIntakeErrorCode as Code, requireTitrationIntake as check } from "./titration-intake-context.js";
 
 export type TitrationTargetInput = TitrationSourceInput & Readonly<{ now_ms: number }>;

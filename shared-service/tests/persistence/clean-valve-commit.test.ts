@@ -10,13 +10,11 @@ import { EffectCommitPhase } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { preCleanPositionPolicy } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import type { PositionReservation } from "../../src/application/tasks/primitives/position-execution-policy.js";
-import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
-import { valveEffectDraft } from "../../src/application/tasks/primitives/valve-effect-draft.js";
-import { preCleanValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
-import type { ValveReservation } from "../../src/application/tasks/primitives/valve-execution-policy.js";
-import type { SavedValveObservation } from "../../src/application/tasks/primitives/valve-transition-support.js";
+import { preCleanPositionPolicy, preCleanValvePolicy } from "../../src/application/tasks/cleaning/index.js";
+import {
+  type PositionReservation, positionEffectDraft, valveEffectDraft, type ValveReservation,
+  type SavedValveObservation,
+} from "../../src/application/tasks/primitives/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { BusinessCommitPreparationStatus, snapshotBusinessCommit } from "../../src/infrastructure/persistence/business-commit-state.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";

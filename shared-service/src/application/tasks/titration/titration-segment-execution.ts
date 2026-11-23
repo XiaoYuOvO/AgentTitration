@@ -6,7 +6,7 @@ import type { SimulationBusinessPort } from "../../../ports/storage.js";
 import type { PumpContextErrorCode } from "../../actions/transfer/index.js";
 import type { TitrationSegmentErrorCode } from "./titration-segment-context.js";
 import type { TitrationVisionSession } from "./titration-vision-session.js";
-import type { WaterPumpExecutionCode, WaterPumpExecutorOptions } from "../primitives/water-pump-execution.js";
+import type { WaterPumpExecutionCode, WaterPumpExecutorOptions } from "../primitives/index.js";
 
 export interface TitrationSegmentStore extends Pick<SimulationBusinessPort, "readTask" | "readDevice" | "commit" | "commitFromCurrent"> {
   status(): Readonly<{ storage_epoch: number; fault: StorageFault | null }>;

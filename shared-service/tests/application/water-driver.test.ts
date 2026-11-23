@@ -6,14 +6,14 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
-import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/index.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { WaterLifecycleOperation } from "../../../contracts/src/water-lifecycle-commit.js";
-import { WaterDispenseDriver } from "../../src/application/tasks/transfer/water-dispense-driver.js";
-import { WaterDriver } from "../../src/application/tasks/transfer/water-driver.js";
-import { WaterExecutionCode as Code, WaterExecutionStatus as Status } from "../../src/application/tasks/transfer/water-execution.js";
-import { prepareWaterBatchCommit } from "../../src/application/tasks/transfer/water-lifecycle-draft.js";
+import {
+  WaterDispenseDriver, WaterDriver, WaterExecutionCode as Code, prepareWaterBatchCommit,
+} from "../../src/application/tasks/transfer/water/index.js";
+import { TransferExecutionStatus as Status } from "../../src/application/tasks/transfer/shared/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import type { SimulationBusinessPort } from "../../src/ports/storage.js";
 import { fixtureId } from "../fixtures/action-context.js";

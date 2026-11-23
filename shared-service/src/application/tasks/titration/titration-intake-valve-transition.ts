@@ -5,8 +5,11 @@ import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { refillSourceStage, TitrationIntakeValveContext } from "../../actions/titration/index.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition, settleControlledValve } from "../primitives/valve-transition-support.js";
-import type { ValveInput, ValveUnit, ValveTransition, ValveDispatchBinding, SavedValveObservation } from "../primitives/valve-transition-support.js";
+import {
+  createValveUnit, nextValveVersion, updatedValveTask, reserveValveDevice, valveTransition,
+  settleControlledValve, type ValveInput, type ValveUnit, type ValveTransition, type ValveDispatchBinding,
+  type SavedValveObservation,
+} from "../primitives/index.js";
 
 const resources = Object.freeze([DeviceResource.Valve] as const);
 

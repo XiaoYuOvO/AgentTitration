@@ -4,13 +4,13 @@ import { ActionType } from "../../../../../contracts/src/plan.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { AddPostCleanContext, PostCleanPositionContext, PostCleanPostLiftContext, CleanPositionError } from "../../actions/cleaning/index.js";
 import { TransferPositionError, type PositionMotionDecision } from "../../actions/transfer/index.js";
-import { AddCompletionContext } from "../transfer/add-completion-context.js";
-import type { AddCompletionInput } from "../transfer/add-completion-context.js";
-import { AddIntakeError } from "../transfer/add-intake-context.js";
+import { AddCompletionContext, type AddCompletionInput, AddIntakeError } from "../../actions/add/index.js";
 import { CleanPositionQueryContext } from "./clean-position-query.js";
-import { WaterPositionError } from "../primitives/position-transition-support.js";
-import { PostCleanDriverError, requirePostCleanDriver as check, PostCleanDriverCode as Code } from "./post-clean-driver-execution.js";
-import type { PostCleanDriverRequest, PostCleanDriverOptions } from "./post-clean-driver-execution.js";
+import { WaterPositionError } from "../primitives/index.js";
+import {
+  CleanDriverError as PostCleanDriverError, requireCleanDriver as check, CleanDriverCode as Code,
+  type CleanDriverRequest as PostCleanDriverRequest, type CleanDriverOptions as PostCleanDriverOptions,
+} from "./clean-driver-execution.js";
 
 type Captured = Pick<AddPostCleanContext, "definition" | "task" | "device" | "progress" | "clean">;
 abstract class Reader {

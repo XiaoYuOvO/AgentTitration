@@ -1,9 +1,8 @@
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { ObservationKind } from "../../../contracts/src/journal.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
-import { AddIntakeLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { AddIntakeLiftReservation } from "../../src/application/tasks/transfer/add-intake-lift-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { AddIntakeLiftExecutor, AddIntakeLiftReservation } from "../../src/application/tasks/transfer/add/index.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { fixtureId } from "./action-context.js";
 import { createAddIntakeLiftContext, addIntakeLiftRuntime } from "./add-intake-lift.js";
 import { createWaterPositionObservation, waterPositionBinding } from "./water-position.js";

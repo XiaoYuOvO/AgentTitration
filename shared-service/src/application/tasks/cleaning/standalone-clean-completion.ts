@@ -9,7 +9,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import { requireStandaloneClean as check } from "../../actions/cleaning/index.js";
 import { parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
-import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
+import { nextPumpVersion as next } from "../primitives/index.js";
 import { StandaloneCleanCompletionContext } from "./standalone-clean-completion-context.js";
 import type { StandaloneCleanCompletionInput } from "./standalone-clean-completion-context.js";
 

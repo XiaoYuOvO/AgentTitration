@@ -3,7 +3,7 @@ import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { CleanPositionError } from "../../actions/cleaning/index.js";
 import { PumpContextError, PumpContextErrorCode } from "../../actions/transfer/index.js";
-import type { IntakePumpExecutionRequest, IntakePumpIdentityRequest } from "../primitives/intake-pump-execution.js";
+import type { IntakePumpExecutionRequest, IntakePumpIdentityRequest } from "../primitives/index.js";
 
 export type CleanPumpExecutionRequest = IntakePumpExecutionRequest<ActionType.Add>;
 export function cleanPumpRequestMatches(task: SimulationTaskEntity, request: IntakePumpIdentityRequest<ActionType.Add>): boolean {

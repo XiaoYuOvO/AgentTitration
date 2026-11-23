@@ -1,4 +1,4 @@
-import { currentReservedTask, resolveDurableReceipt, executeDurableTransaction, TerminalObservations, settleTerminalTicket } from "../primitives/durable-device-transaction.js";
+import { currentReservedTask, resolveDurableReceipt, executeDurableTransaction, TerminalObservations, settleTerminalTicket } from "../primitives/index.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
 import { SavedObservationStatus } from "../../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../../contracts/src/journal.js";

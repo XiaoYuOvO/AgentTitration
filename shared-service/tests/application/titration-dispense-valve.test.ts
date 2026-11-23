@@ -10,7 +10,7 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { TitrationDispenseValveContext } from "../../src/application/actions/titration/index.js";
 import { ValveContextErrorCode as Code } from "../../src/application/actions/transfer/index.js";
 import { TitrationDispenseValveReservation } from "../../src/application/tasks/titration/titration-dispense-valve-transition.js";
-import { titrationDispenseValvePolicy } from "../../src/application/tasks/primitives/valve-execution-policy.js";
+import { titrationDispenseValvePolicy } from "../../src/application/tasks/titration/valve-execution-policy.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { fixtureId } from "../fixtures/action-context.js";

@@ -8,12 +8,11 @@ import { LiquidPathInvalidationReason } from "../../../contracts/src/liquid-path
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { DeliveredPostCleanContext } from "../../src/application/actions/cleaning/index.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
-import { CleanIntakePumpReservation } from "../../src/application/tasks/cleaning/clean-intake-pump-transition.js";
-import { cleanIntakeVolume } from "../../src/application/tasks/cleaning/clean-intake-pump-context.js";
-import { CleanWaitDecisionKind as Kind, prepareCleanWait, preparePostCleanWait, prepareDeliveredPostCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { DeliveredPostCleanIntakePumpContext } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-pump-context.js";
-import { DeliveredPostCleanIntakePumpReservation } from "../../src/application/tasks/cleaning/delivered-post-clean-intake-pump-transition.js";
-import { deliveredPostCleanIntakePumpPolicy } from "../../src/application/tasks/primitives/intake-pump-execution-policy.js";
+import {
+  CleanIntakePumpReservation, cleanIntakeVolume, CleanWaitDecisionKind as Kind, prepareCleanWait,
+  preparePostCleanWait, prepareDeliveredPostCleanWait, DeliveredPostCleanIntakePumpContext,
+  DeliveredPostCleanIntakePumpReservation, deliveredPostCleanIntakePumpPolicy,
+} from "../../src/application/tasks/cleaning/index.js";
 import { fixtureId } from "../fixtures/action-context.js";
 import { dropwiseParent } from "../fixtures/dropwise-next-portion.js";
 import { createDropwisePostCleanIntakePumpInput as fixture } from "../fixtures/dropwise-post-clean-intake-pump.js";

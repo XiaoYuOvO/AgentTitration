@@ -1,7 +1,7 @@
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { cleanControlledUnit, isCleanBoundaryStage } from "./clean-boundary-stages.js";
-import { deviceBoundaryControl, isManualBoundaryPause } from "../core/device-boundary-task-control.js";
+import { deviceBoundaryControl, isManualBoundaryPause } from "../primitives/index.js";
 
 export function cleanActiveBoundary(task: SimulationTaskEntity) {
   const { inflight_unit, progress } = task.value;

@@ -17,8 +17,8 @@ import { FinalReviewOutcome, TitrationCompletionRecordSchema, TitrationFinalRevi
 import type { SavedFinalReviewResolution } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { prepareTitrationResidue } from "../../src/application/tasks/titration/prepare-titration-residue.js";
 import { prepareTitrationEndpointLiftAdvance } from "../../src/application/tasks/titration/titration-endpoint-lift.js";
-import { TitrationEndpointLiftExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
+import { TitrationEndpointLiftExecutor } from "../../src/application/tasks/titration/position-executors.js";
+import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/index.js";
 import { TitrationConclusion } from "../../../contracts/src/titration-progress.js";
 import type { SavedTitrationSegment } from "../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../contracts/src/validation.js";

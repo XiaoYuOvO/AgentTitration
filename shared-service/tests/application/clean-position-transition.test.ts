@@ -9,9 +9,8 @@ import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { nextPreCleanPosition } from "../../src/application/actions/cleaning/index.js";
 import { TransferPositionDecisionKind, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { CleanPositionReservation } from "../../src/application/tasks/cleaning/clean-position-transition.js";
-import { positionEffectDraft } from "../../src/application/tasks/primitives/position-effect-draft.js";
-import { WaterPositionErrorCode as Code } from "../../src/application/tasks/primitives/position-transition-support.js";
+import { CleanPositionReservation } from "../../src/application/tasks/cleaning/index.js";
+import { positionEffectDraft, WaterPositionErrorCode as Code } from "../../src/application/tasks/primitives/index.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 import { createCleanPositionContext as fixture } from "../fixtures/clean-position.js";
 import { createWaterPositionObservation as saved, waterPositionBinding as binding, waterPositionExecution as identity } from "../fixtures/water-position.js";

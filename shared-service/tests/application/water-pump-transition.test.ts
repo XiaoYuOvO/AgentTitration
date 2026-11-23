@@ -17,12 +17,10 @@ import { createValidator } from "../../../contracts/src/validation.js";
 import type { ActionContext } from "../../src/application/actions/core/index.js";
 import { WaterPumpContext } from "../../src/application/actions/water/index.js";
 import { PumpContextError } from "../../src/application/actions/transfer/index.js";
-import { WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
-import { WaterPositionExecutionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPumpReservation } from "../../src/application/tasks/transfer/water-pump-transition.js";
-import type { SavedPumpObservation } from "../../src/application/tasks/transfer/water-pump-transition.js";
-import { WaterValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterValveExecutionStatus } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { WaterPositionReservation, WaterPumpReservation, WaterValveExecutor } from "../../src/application/tasks/transfer/water/index.js";
+import {
+  WaterPositionExecutionStatus, type SavedPumpObservation, WaterValveExecutionStatus,
+} from "../../src/application/tasks/primitives/index.js";
 import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { DeviceTicketStatus } from "../../src/ports/device.js";
 import type { DeviceEvidence } from "../../src/ports/device.js";

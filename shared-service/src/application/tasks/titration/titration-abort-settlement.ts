@@ -8,8 +8,7 @@ import { sameValue } from "../../../domain/collections.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import { requirePump, PumpContextErrorCode } from "../../actions/transfer/index.js";
 import type { TitrationSegmentContext } from "./titration-segment-context.js";
-import { nextPumpVersion as next } from "../primitives/water-syringe-motion.js";
-import type { PumpDispatchBinding, SavedPumpObservation } from "../primitives/water-syringe-motion.js";
+import { nextPumpVersion as next, type PumpDispatchBinding, type SavedPumpObservation } from "../primitives/index.js";
 
 export type TitrationAbortFacts = Readonly<{ original: SavedPumpObservation; control: SavedPumpObservation }>;
 

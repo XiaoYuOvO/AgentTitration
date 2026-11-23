@@ -12,13 +12,15 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { PumpContextErrorCode, intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
-import { completeAddTaskCommit } from "../../src/application/tasks/transfer/add-completion.js";
-import { PostCleanDriver } from "../../src/application/tasks/cleaning/clean-drivers.js";
-import { PostCleanDriverCode as Code, PostCleanDriverStatus as Status } from "../../src/application/tasks/cleaning/post-clean-driver-execution.js";
-import type { PostCleanDriverFailure, PostCleanDriverOptions, PostCleanDriverRequest } from "../../src/application/tasks/cleaning/post-clean-driver-execution.js";
-import { WaterPositionExecutionCode } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterValveExecutionCode } from "../../src/application/tasks/primitives/water-valve-execution.js";
-import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { completeAddTaskCommit } from "../../src/application/tasks/transfer/add/index.js";
+import {
+  PostCleanDriver, CleanDriverCode as Code, CleanDriverStatus as Status,
+  type CleanDriverFailure as PostCleanDriverFailure, type CleanDriverOptions as PostCleanDriverOptions,
+  type CleanDriverRequest as PostCleanDriverRequest,
+} from "../../src/application/tasks/cleaning/index.js";
+import {
+  WaterPositionExecutionCode, WaterValveExecutionCode, WaterPumpExecutionCode,
+} from "../../src/application/tasks/primitives/index.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
 import { configuredPostCleanSeed } from "../fixtures/post-clean-intake-pump.js";
 import { postCleanPositionRuntime } from "../fixtures/post-clean-position.js";

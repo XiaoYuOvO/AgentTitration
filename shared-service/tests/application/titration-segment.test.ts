@@ -16,8 +16,8 @@ import { intakeDependencyVersions, PumpContextErrorCode } from "../../src/applic
 import { TitrationSegmentContext, TitrationSegmentError, TitrationSegmentErrorCode as Code } from "../../src/application/tasks/titration/titration-segment-context.js";
 import type { TitrationSegmentInput } from "../../src/application/tasks/titration/titration-segment-context.js";
 import { TitrationSegmentReservation } from "../../src/application/tasks/titration/titration-segment-transition.js";
-import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/primitives/pump-execution-policy.js";
-import type { SavedPumpObservation } from "../../src/application/tasks/transfer/water-pump-transition.js";
+import { dropwiseDispensePumpPolicy } from "../../src/application/tasks/transfer/dropwise/index.js";
+import type { SavedPumpObservation } from "../../src/application/tasks/primitives/index.js";
 import { minimumRequestNl, nominalVolumeNl, quantizeVolumeNl, volumeMlToNl } from "../../src/domain/numeric.js";
 import { createTitrationSegmentFixture as fixture, matchSegmentWindowTask, segmentCurrent, segmentParent, segmentPumpObservation } from "../fixtures/titration-segment.js";
 

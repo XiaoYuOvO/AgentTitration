@@ -14,9 +14,9 @@ import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createEmptyTaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { ServiceApplication } from "../../src/application/service-application.js";
 import type { ServiceApplicationOptions } from "../../src/application/service-application.js";
-import { WaterDriver } from "../../src/application/tasks/transfer/water-driver.js";
-import { WaterExecutionCode, WaterExecutionStatus } from "../../src/application/tasks/transfer/water-execution.js";
-import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/water-pump-execution.js";
+import { WaterDriver, WaterExecutionCode } from "../../src/application/tasks/transfer/water/index.js";
+import { TransferExecutionStatus } from "../../src/application/tasks/transfer/shared/index.js";
+import { WaterPumpExecutionCode } from "../../src/application/tasks/primitives/index.js";
 import { AdmissionStatus } from "../../src/ports/admission.js";
 import { SendAuthorizationMode } from "../../src/ports/device.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
@@ -124,7 +124,7 @@ describe("单加水服务受理", { timeout: 60000 }, () => {
     } finally { await env.close(); }
   });
   it("后台阻塞保留实验名额，原工厂不重发", async () => {
-    const env = await setup(), execute = vi.fn(async () => ({ status: WaterExecutionStatus.Blocked, code: WaterExecutionCode.ExecutionFailed } as const));
+    const env = await setup(), execute = vi.fn(async () => ({ status: TransferExecutionStatus.Blocked, code: WaterExecutionCode.ExecutionFailed } as const));
     const app = new ServiceApplication({ ...env.options, water_factory: () => ({ execute }) });
     try {
       const request = env.request(), id = taskId(await app.submit(ServiceOperation.TaskSubmit, request, input)); await app.drain();

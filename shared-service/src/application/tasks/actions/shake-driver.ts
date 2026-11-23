@@ -6,14 +6,13 @@ import { completeShakeTaskCommit, ShakeCompletionError } from "./shake-completio
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
-import { WaterPositionError } from "../primitives/position-transition-support.js";
+import { WaterPositionError, WaterPositionExecutionCode } from "../primitives/index.js";
 import { ShakeDriverContext } from "./shake-driver-context.js";
 import { ShakeDriverStatus as Status, ShakeDriverCode as Code, ShakeDriverError, requireShakeDriver as check } from "./shake-driver-execution.js";
 import type { ShakeDriverOptions, ShakeDriverRequest, ShakeDriverResult, ShakeDriverFailure } from "./shake-driver-execution.js";
 import { shakeDriverStages } from "./shake-driver-stages.js";
-import { ShakePositionExecutor } from "../primitives/position-executors.js";
+import { ShakePositionExecutor } from "./position-executors.js";
 import { shakeDwellControlChanged } from "./shake-task-control.js";
-import { WaterPositionExecutionCode } from "../primitives/water-position-execution.js";
 
 type Session = Readonly<{ request: ShakeDriverRequest; definition: ValidatedTaskDefinition; epoch: number; generation: string }>;
 export class ShakeDriver {

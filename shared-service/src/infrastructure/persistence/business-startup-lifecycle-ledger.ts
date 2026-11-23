@@ -12,7 +12,7 @@ import { TaskStatus } from "../../../../contracts/src/task-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import { NativeOperation } from "../../../../contracts/src/device.js";
 import { matchesPublishedEntity } from "../../domain/published-entity.js";
-import { deviceBoundarySettlement } from "../../application/tasks/core/device-boundary-task-control.js";
+import { deviceBoundarySettlement } from "../../application/tasks/primitives/index.js";
 import { startupTaskTimestamp } from "../../application/tasks/actions/startup-task-context.js";
 import { startupArmIntent, reservedStartupDeviceChanges, settledStartupDeviceChanges, startupArmResources, type ArmUnit } from "../../application/tasks/actions/startup-arm-transition.js";
 import { immutableCopy, matchesFieldChanges } from "../../domain/collections.js";

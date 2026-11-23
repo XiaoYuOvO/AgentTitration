@@ -1,10 +1,8 @@
 import { TaskStatus, TaskRequirementKind } from "../../../../contracts/src/task-state.js";
 import { ActiveSegmentPhase } from "../../../../contracts/src/titration-progress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
-import { deviceBoundarySettlement } from "../../application/tasks/core/device-boundary-task-control.js";
+import { deviceBoundarySettlement, reservedSyringeDevice, settledDispenseDevice } from "../../application/tasks/primitives/index.js";
 import { matchesPublishedEntity } from "../../domain/published-entity.js";
-import { reservedSyringeDevice } from "../../application/tasks/primitives/water-syringe-motion.js";
-import { settledDispenseDevice } from "../../application/tasks/primitives/pump-transition-support.js";
 import { projectTitrationAbort } from "../../application/tasks/titration/titration-abort-settlement.js";
 import { TitrationSegmentContext, TitrationSegmentError, TitrationSegmentErrorCode } from "../../application/tasks/titration/titration-segment-context.js";
 import { EntityKind } from "../../../../contracts/src/common.js";

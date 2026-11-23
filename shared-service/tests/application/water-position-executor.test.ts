@@ -7,14 +7,16 @@ import { Effect, EvidenceBasis, TerminalCode } from "../../../contracts/src/devi
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { PauseReason, TaskStatus } from "../../../contracts/src/task-state.js";
-import { prepareWaterBoundaryControl } from "../../src/application/tasks/transfer/water-intake-cancel.js";
+import {
+  prepareWaterBoundaryControl, WaterPositionExecutor, WaterPositionReservation,
+} from "../../src/application/tasks/transfer/water/index.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
-import { WaterPositionExecutor } from "../../src/application/tasks/primitives/position-executors.js";
-import { WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status } from "../../src/application/tasks/primitives/water-position-execution.js";
-import type { WaterPositionExecutionRequest, WaterPositionExecutorOptions } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPositionReservation } from "../../src/application/tasks/transfer/water-position-transition.js";
+import {
+  WaterPositionExecutionCode as Code, WaterPositionExecutionStatus as Status,
+  type WaterPositionExecutionRequest, type WaterPositionExecutorOptions,
+} from "../../src/application/tasks/primitives/index.js";
 import { createDevicePort } from "../../src/infrastructure/device/at1-device-port.js";
 import { encodeFrame } from "../../src/infrastructure/device/framing.js";
 import { JournalDevicePolicy } from "../../src/infrastructure/device/journal-device-policy.js";

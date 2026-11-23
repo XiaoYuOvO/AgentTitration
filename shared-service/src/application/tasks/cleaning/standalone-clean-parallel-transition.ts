@@ -9,8 +9,10 @@ import { requirePump as check, PumpContextErrorCode as Code } from "../../action
 import { CleanParallelContext } from "./clean-parallel-context.js";
 import { cleanParallelTransition as transition } from "./clean-parallel-support.js";
 import type { CleanParallelInput, CleanParallelUnit, CleanParallelTransition, CleanParallelFacts } from "./clean-parallel-support.js";
-import { nextPumpVersion as next, reservedSyringeDevice, reservedPumpResource, updatedSyringeTask } from "../primitives/water-syringe-motion.js";
-import type { PumpDispatchBinding, SyringeIntakeCurrent } from "../primitives/water-syringe-motion.js";
+import {
+  nextPumpVersion as next, reservedSyringeDevice, reservedPumpResource, updatedSyringeTask,
+  type PumpDispatchBinding, type SyringeIntakeCurrent,
+} from "../primitives/index.js";
 
 type Progress = StandaloneCleanParallelContext["progress"];
 const validId = createValidator(Uuid);

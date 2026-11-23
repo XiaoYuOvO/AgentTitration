@@ -8,21 +8,21 @@ import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { EffectCommitPhase, SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
-import { CleanWaitDecisionKind, prepareCleanWait } from "../../src/application/tasks/cleaning/clean-wait.js";
-import { CleanWaitExecutor, CleanWaitStatus, CleanWaitCode } from "../../src/application/tasks/cleaning/clean-wait-executor.js";
+import {
+  CleanWaitDecisionKind, prepareCleanWait, CleanWaitExecutor, CleanWaitStatus, CleanWaitCode,
+  CleanValveReservation, CleanIntakePumpExecutor, CleanValveExecutor,
+} from "../../src/application/tasks/cleaning/index.js";
 import { WriteStatus, WriteRejectionCode } from "../../../contracts/src/journal.js";
 import type { SimulationValveEffectDraft } from "../../../contracts/src/simulation-commit.js";
-import { CleanValveReservation } from "../../src/application/tasks/cleaning/clean-valve-transition.js";
 import { intakeDependencyVersions } from "../../src/application/actions/transfer/index.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
-import { CleanIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { CleanValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterIntakePumpExecutor } from "../../src/application/tasks/primitives/intake-pump-executors.js";
-import { WaterValveExecutor } from "../../src/application/tasks/primitives/valve-executors.js";
-import { WaterPositionExecutionStatus as PositionStatus } from "../../src/application/tasks/primitives/water-position-execution.js";
-import { WaterPumpExecutionCode as Code, WaterPumpExecutionStatus as Status } from "../../src/application/tasks/primitives/water-pump-execution.js";
-import { WaterValveExecutionStatus as ValveStatus, WaterValveExecutionCode as ValveCode } from "../../src/application/tasks/primitives/water-valve-execution.js";
+import { WaterIntakePumpExecutor, WaterValveExecutor } from "../../src/application/tasks/transfer/water/index.js";
+import {
+  WaterPositionExecutionStatus as PositionStatus, WaterPumpExecutionCode as Code,
+  WaterPumpExecutionStatus as Status, WaterValveExecutionStatus as ValveStatus,
+  WaterValveExecutionCode as ValveCode,
+} from "../../src/application/tasks/primitives/index.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { SimulationValveEffectDraftSchema } from "../../../contracts/src/simulation-commit.js";
 import { SimulationJournalReplay } from "../../src/infrastructure/persistence/simulation-journal-replay.js";

@@ -1,4 +1,4 @@
-import { reservePhysical } from "../primitives/position-transition-support.js";
+import { reservePhysical, deviceBoundarySettlement } from "../primitives/index.js";
 import { startupNextCommand, type StartupPreparationCommand, type StartupInspectionInput } from "../../actions/basic/index.js";
 import { ObservationKind } from "../../../../../contracts/src/journal.js";
 import { TerminalCode } from "../../../../../contracts/src/device-results.js";
@@ -22,7 +22,6 @@ import { SimulationTaskEntitySchema } from "../../../../../contracts/src/simulat
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { TaskStatus } from "../../../../../contracts/src/task-state.js";
-import { deviceBoundarySettlement } from "../core/device-boundary-task-control.js";
 import { immutableCopy } from "../../../domain/collections.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { deviceStateCommandMatches, observedDeviceState } from "../../device/prepare-device-state.js";

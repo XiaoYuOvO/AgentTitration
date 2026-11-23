@@ -10,3 +10,5 @@ export { AddSourceContext, type AddSourceInput } from "./add-source-context.js";
 export { AddSourcePositionContext, nextAddSourcePosition } from "./add-source-position.js";
 export { AddTargetContext, type AddTargetInput } from "./add-target-context.js";
 export { AddTargetPositionContext, nextAddTargetPosition } from "./add-target-position.js";
+export { AddCompletionContext, type AddCompletionInput } from "./add-completion-context.js";
+export { AddIntakeError, AddIntakeErrorCode, nextAddIntakeVersion, requireAddIntake } from "./add-intake-error.js";

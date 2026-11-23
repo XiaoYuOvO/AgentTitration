@@ -6,9 +6,8 @@ import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-
 import { clearedResidueMatches } from "./cleared-residue-matching.js";
 import { intakeDependencyVersions } from "../../application/actions/transfer/index.js";
 import { TaskStatus } from "../../../../contracts/src/task-state.js";
-import { confirmDropwiseDisposition } from "../../application/tasks/transfer/dispose-dropwise-residue.js";
+import { confirmDropwiseDisposition, nextDropwiseIntakeVersion as next } from "../../application/tasks/transfer/dropwise/index.js";
 import { DropwiseIntakeError } from "../../application/actions/dropwise/index.js";
-import { nextDropwiseIntakeVersion as next } from "../../application/tasks/transfer/dropwise-intake-context.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import { residuePositionMatches } from "./residue-position-matching.js";
