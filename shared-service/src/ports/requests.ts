@@ -11,11 +11,12 @@ import type { TaskControlInput, TaskControlOperation, TaskControlView } from "..
 
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 
+export type LabExportFile = { receipt: LabExportReceipt; bytes: Uint8Array };
 export interface ServiceApplicationPort {
   shutdownService?(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>>;
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;
   createLabExport?(context: RequestContext, input: LabExportInput): Promise<AdmissionResult<LabExportReceipt>>;
-  readLabExport?(principal: Principal, id: string): Promise<QueryResult<Uint8Array>>;
+  readLabExport?(principal: Principal, id: string): Promise<QueryResult<LabExportFile>>;
   commitLabImport?(context: RequestContext, input: LabImportInput): Promise<AdmissionResult<LabImportReceipt>>;
   commitLabChanges?(context: RequestContext, input: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>>;
   createVisionProject?(context: RequestContext, input: VisionProjectCreateInput): Promise<AdmissionResult<VisionProjectCreated>>;

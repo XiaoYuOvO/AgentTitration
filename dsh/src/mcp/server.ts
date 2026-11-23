@@ -265,7 +265,7 @@ class ImportLabDataTool extends ToolHandler<typeof LabImportFileSchema> {
 }
 class ExportLabDataTool extends ToolHandler<typeof ExportLabDataSchema> {
   readonly name = McpToolName.ExportLabData;
-  readonly description = "将指定分区的现场数据导出为 JSON 文件，返回保存路径及基线回执。";
+  readonly description = "将指定分区的现场数据导出为 JSON 或 XLSX 文件，返回保存路径及基线回执。";
   constructor(connect: Connect) { super(ExportLabDataSchema, connect); }
   override async execute({ format, scope, service_instance_id, output_path, request_id = randomUUID() }: Static<typeof ExportLabDataSchema>, signal: AbortSignal) {
     try {

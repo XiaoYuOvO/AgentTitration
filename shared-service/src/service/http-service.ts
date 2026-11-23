@@ -8,7 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
-import { LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
+import { LabFileFormat, LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
 import { LabImportHttpSchema, type LabImportInput, type LabImportHttp } from "../../../contracts/src/lab-data-import.js";
 import { LabImportLimitsResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { LabChangesHttpSchema, type LabChangesHttp } from "../../../contracts/src/lab-data-commit.js";
@@ -51,6 +51,8 @@ import type { TaskControlView } from "../../../contracts/src/task-control.js";
 const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as const;
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
+const exportMedia = { [LabFileFormat.Json]: "application/json",
+  [LabFileFormat.Xlsx]: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } satisfies Record<LabFileFormat, string>;
 const labExportsPath = "/v1/lab-data/exports";
 const labImportsPath = "/v1/lab-data/imports";
 const labChangesPath = "/v1/lab-data/changes";
@@ -201,8 +203,9 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     const result = await options.application.readLabExport?.(principal(request), request.params.export_id);
     if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "现场数据导出不可用。"));
     if (result.status === QueryStatus.Rejected) return sendError(request, reply, result.error);
-    return reply.type("application/json").header("content-disposition", `attachment; filename="${request.params.export_id.toLowerCase()}.json"`)
-      .send(Buffer.from(result.data));
+    const { receipt, bytes } = result.data;
+    return reply.type(exportMedia[receipt.format]).header("content-disposition", `attachment; filename="${receipt.export_id}.${receipt.format}"`)
+      .send(Buffer.from(bytes));
   });
   const import_bytes = options.import_bytes ?? 1024 * 1024;
   app.get(labImportsPath + "/limits", { onRequest: guard(Capability.DataEdit) }, (_request, reply) =>

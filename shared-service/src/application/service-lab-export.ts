@@ -9,11 +9,13 @@ import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from ".
 import type { ServiceApplicationOptions } from "./service-application.js";
 import type { PublishedLabRecords } from "./service-catalog-query.js";
 
-export type PreparedLabExport = { receipt: LabExportReceipt; bytes: Uint8Array };
+import type { LabExportFile } from "../ports/requests.js";
+export type PreparedLabExport = LabExportFile & { baseline: Uint8Array };
 export interface LabExportStore {
-  prepare(id: string, input: LabExportInput, catalog: PublishedLabRecords): QueryResult<PreparedLabExport>;
+  prepare(id: string, input: LabExportInput, catalog: PublishedLabRecords): Promise<QueryResult<PreparedLabExport>>;
   save(file: PreparedLabExport, correlation: LabExportDraft["correlation"], authorized: () => boolean): Promise<WriteResult | null>;
-  read(id: string): Promise<QueryResult<Uint8Array>>;
+  read(id: string): Promise<QueryResult<LabExportFile>>;
+  readBaseline(id: string): Promise<QueryResult<Uint8Array>>;
 }
 const validate = createValidator(LabExportInputSchema);
 const unavailable = (): ApiError => ({ code: ApiErrorCode.StorageUnavailable, message: "实验数据导出存储不可用。", details: null });
@@ -35,12 +37,12 @@ export class ServiceLabExport {
       let candidate: PreparedLabExport, view: PublishedLabRecords;
       return this.options.admission.admit<LabExportReceipt>({ context, operation: LabDataWriteOperation.Export, canonical_content: normalized, control_priority: false }, {
         validateCurrentIdentity: this.options.validateCurrentIdentity,
-        check: () => {
+        check: async () => {
           const denied = ready();
           if (denied) return denied;
           const current = this.options.catalog?.();
           if (!current) return unavailable();
-          const result = store.prepare(this.options.uuid(), normalized, current);
+          const result = await store.prepare(this.options.uuid(), normalized, current);
           if (result.status === QueryStatus.Rejected) return result.error;
           view = current; candidate = result.data;
           return null;
@@ -54,7 +56,7 @@ export class ServiceLabExport {
       });
     });
   }
-  async read(principal: Principal, id: string): Promise<QueryResult<Uint8Array>> {
+  async read(principal: Principal, id: string): Promise<QueryResult<LabExportFile>> {
     const denied = this.authorize(principal);
     if (denied) return { status: QueryStatus.Rejected, error: denied };
     if (!this.options.lab_exports) return { status: QueryStatus.Rejected, error: unavailable() };

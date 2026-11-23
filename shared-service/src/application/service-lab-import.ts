@@ -15,7 +15,7 @@ const unavailable = (): QueryResult<never> => ({ status: QueryStatus.Rejected, e
 async function readBase(options: ServiceApplicationOptions, edited?: LabExportDocument): Promise<QueryResult<LabExportDocument | undefined>> {
   if (!edited) return { status: QueryStatus.Ok, data: undefined };
   if (!options.lab_exports) return unavailable();
-  const result = await options.lab_exports.read(edited.export_id);
+  const result = await options.lab_exports.readBaseline(edited.export_id);
   if (result.status === QueryStatus.Rejected) return result;
   try {
     const checked = validateBase(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(result.data)));

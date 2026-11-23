@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { activeJournalRecords } from "../../shared-service/tests/fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -19,7 +20,7 @@ import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
-import { LabExportDocumentSchema, LabExportReceiptSchema, LabExportRecordSchema } from "../../contracts/src/lab-data-export.js";
+import { LabFileFormat, LabExportDocumentSchema, LabExportReceiptSchema, LabExportRecordSchema } from "../../contracts/src/lab-data-export.js";
 import { LabCommitRecordSchema } from "../../contracts/src/lab-data-commit.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
@@ -283,6 +284,47 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     const saved = envelope((await callMcp(after, McpToolName.QueryLabData, { section: McpLabDataSection.Drugs, id: document.data.drugs[259].drug_id })).body, CatalogResponseSchema);
     expect(saved.data?.items).toMatchObject([{ name: "批量更新", version: 2 }]);
     await env.stop(restart);
+  }, 60000);
+  it("管理端与 MCP 导出 XLSX 并绑定独立 JSON 基线，重启后按登记校验下载", async () => {
+    const env = current(), run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const output = join(env.runtime, "现场.xlsx"), scope = ["sources", "layout", "inventory"];
+    const args = { format: "xlsx", scope, output_path: output, service_instance_id: run.found.service_instance_id, request_id: randomUUID() };
+    const first = await callMcp(client, McpToolName.ExportLabData, args);
+    expect(first.result.isError).toBe(false);
+    const checked = createValidator(LabExportReceiptSchema)(envelope(first.body, ApiWriteResponseSchema).data?.result);
+    if (!checked.valid || checked.value.format !== LabFileFormat.Xlsx) throw new Error("工作簿回执无效。");
+    const ref = checked.value, path = join(env.runtime, "artifacts/exports", ref.export_id);
+    const baseline = await readFile(path + ".json"), document = JSON.parse(baseline.toString("utf8"));
+    expect(ref.baseline).toEqual({ byte_length: baseline.length, sha256: createHash("sha256").update(baseline).digest("hex") });
+    const book = new ExcelJS.Workbook(); await book.xlsx.readFile(output);
+    expect(book.worksheets.map(sheet => sheet.name)).toEqual(["meta", "drugs", "batches", "sources", "inventory", "targets", "camera_positions", "waste_positions", "bindings"]);
+    expect(book.getWorksheet("drugs")!.rowCount).toBe(1);
+    expect(book.getWorksheet("targets")!.getCell("A2").value).toBe(document.data.layout.targets[0].tube_id);
+    expect(book.getWorksheet("sources")!.getCell("H2").value).toBe(document.data.sources[0].active);
+    expect(book.getWorksheet("inventory")!.getCell("F2").value).toBe("keep");
+    expect((await callMcp(client, McpToolName.ExportLabData, args)).body).toEqual(first.body);
+    const cli = await env.runCli(["data", "export", "--format", "xlsx", "--scope", "drugs", "--output", join(env.runtime, "模板.xlsx"),
+      "--service-instance-id", run.found.service_instance_id]);
+    expect(cli.code).toBe(0);
+    await env.stop(run);
+    const next = await env.start(run.found.service_instance_id, { delayed_motion: false });
+    const tokens = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const headers = { authorization: "Bearer " + tokens.entries.management.token, "content-type": "application/json" };
+    const url = "http://127.0.0.1:" + next.found.port + "/v1/lab-data";
+    const download = () => fetch(url + "/exports/" + ref.export_id, { headers });
+    const response = await download();
+    expect(response.headers.get("content-type")).toContain("officedocument.spreadsheetml.sheet");
+    expect(response.headers.get("content-disposition")).toContain(ref.export_id + ".xlsx");
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(await readFile(output));
+    const preview = () => fetch(url + "/imports/preview", { method: "POST", headers, body: JSON.stringify({ format: "json", document,
+      reason: "核对基线", authorization_source: "测试" }) });
+    expect((await preview()).status).toBe(200);
+    await writeFile(path + ".json", "损坏");
+    expect((await preview()).status).toBe(503);
+    await writeFile(path + ".xlsx", "损坏");
+    expect((await download()).status).toBe(503);
+    await env.stop(next);
   }, 60000);
   it("按范围导出现场 JSON，核对持久化登记、权限及重启后的原件摘要", async () => {
     const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
