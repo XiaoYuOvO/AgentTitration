@@ -18,7 +18,7 @@ C# 加载并确认项目后才允许视觉控制。实验结束或服务退出�
 
 ## 模型与策略发现
 
-服务从配置的模型目录只读加载 ONNX 和对应的 JSON 元数据，形成模型目录。
+服务启动时从配置的本机绝对目录只读发现同名的 ONNX 与 JSON 文件。扫描仅覆盖该目录的普通文件，按 Windows 文件名顺序生成目录快照。JSON 的 `name`、`type`、`infer_size: [宽, 高]` 和 `classes` 转为公开模型快照。类别键是连续的十进制索引，标签取 `id`、`name` 和 `color`。发现过程只读取配套元数据，不运行推理。模型 UUID 由服务在运行目录登记；已有 UUID 通过[文件映射](../../shared-service/docs/spec/runtime-and-discovery.md#视觉模型文件映射)沿用。
 
 管理端与 MCP 使用 `GET /v1/vision/capabilities` 查询项目输入契约。project_schema_versions 给出支持的版本，speed_provider_types 给出调速类型，recording_codecs 和 recording_presets 列出项目接受的录制参数，recording_defaults 与项目预览展开的默认录制设置一致。调用方可在视觉程序连接前读取这些字段，编码器的实际可用性由录制端确认。CLI 入口为 `vision capabilities`，MCP 使用 query_lab_data 的 vision_capabilities 分区。`GET /v1/vision/models` 按目录顺序分页，`items` 返回模型 ID、名称、类型、输入尺寸及 `label_count`，`next_cursor` 为 `null` 时读完。`GET /v1/vision/models/{model_id}` 返回完整模型快照及标签，模型不存在时返回 `NOT_FOUND`。
 
