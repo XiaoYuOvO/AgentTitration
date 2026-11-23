@@ -8,6 +8,11 @@
   },
   "files": [
     "dist",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map",
     "dsh/cordis.patch.yml",
     "dsh/presets/agent-titration.yml",
     "locale/*.json",
@@ -25,6 +30,10 @@
       "types": "./dist/dsh/bundle/index.d.ts",
       "default": "./dist/dsh/bundle/index.js"
     },
+    "./typert": { "types": "./lib/typert.host.d.ts", "default": "./lib/typert.host.js" },
+    "./remote": { "types": "./lib/typert.remote-client.d.ts", "default": "./lib/typert.remote-client.js" },
+    "./panel-types": { "types": "./dist/dsh/src/remote/types.d.ts", "default": "./dist/dsh/src/remote/types.js" },
+    "./host-remote": { "types": "./dist/dsh/src/remote/host.d.ts", "default": "./dist/dsh/src/remote/host.js" },
     "./preset": "./dist/dsh/bundle/preset.js",
     "./dsh/presets/agent-titration.yml": "./dsh/presets/agent-titration.yml",
     "./locale/*.json": "./locale/*.json",
@@ -59,7 +68,7 @@
     "test": "vitest run",
     "test:lint": "node --test tooling/lint/complexity.test.mjs",
     "test:package": "node scripts/test-package.mjs",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json && node scripts/build-remote.mjs"
   },
   "dependencies": {
     "@fastify/websocket": "^11.2.0",
@@ -72,9 +81,15 @@
     "jszip": "3.10.2",
     "koffi": "^2.14.1",
     "saxes": "5.0.1",
+    "zod": "4.6.7",
     "serialport": "13.0.0"
   },
+  "peerDependencies": { "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2" },
+  "peerDependenciesMeta": { "@deepseek-ai/dsh-typert-protocol": { "optional": true } },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.0.4",
+    "@deepseek-ai/dsh-typert-generator": "0.2.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2",
     "@types/node": "^24.0.0",
     "@types/ws": "^8.18.1",
     "typescript": "7.0.2",

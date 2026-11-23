@@ -3,3 +3,5 @@
       name: agent-titration
       config:
         runtime_directory: !!js process.env.AGENT_TITRATION_RUNTIME_DIRECTORY || ''
+    - id: at-lab-panel-remote
+      name: agent-titration/host-remote

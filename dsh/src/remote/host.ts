@@ -1,0 +1,52 @@
+import { bindTypertRemote, Remote } from "@deepseek-ai/dsh-typert-protocol";
+import type { Static, TSchema } from "@sinclair/typebox";
+import { LabChangesInputSchema } from "../../../contracts/src/lab-data-changes.js";
+import { createValidator } from "../../../contracts/src/validation.js";
+import type { LabDataApplication } from "../lab-data/application.js";
+import { QueryLabDataSchema } from "../lab-data/inputs.js";
+import { DshClientCode } from "../service-client-error.js";
+import { PanelCommitImportSchema, PanelCommitSchema, PanelExportSchema, PanelImportSchema } from "./inputs.js";
+import type { PanelChanges, PanelCommit, PanelCommitImport, PanelExport, PanelExportResult,
+  PanelImport, PanelQuery, PanelResult } from "./types.js";
+
+async function checked<S extends TSchema, T>(schema: S, input: Static<S>, run: (valid: Static<S>) => Promise<T>) {
+  const result = createValidator(schema)(input);
+  if (!result.valid) return { ok: false, value: { error: { code: DshClientCode.InvalidArguments, issues: result.issues } } } as const;
+  return run(result.value);
+}
+
+class LabPanelRemote {
+  readonly typertRemote = bindTypertRemote(this, "atLabPanel", { namespace: "labData" });
+
+  constructor(private readonly lab: LabDataApplication) {}
+
+  @Remote
+  query(input: PanelQuery): Promise<PanelResult> {
+    return checked(QueryLabDataSchema, input, value => this.lab.query(value));
+  }
+  @Remote
+  previewChanges(input: PanelChanges): Promise<PanelResult> {
+    return checked(LabChangesInputSchema, input, value => this.lab.previewChanges(value));
+  }
+  @Remote
+  commitChanges(input: PanelCommit, signal: AbortSignal): Promise<PanelResult> {
+    return checked(PanelCommitSchema, input, value => this.lab.commitChanges(value, signal));
+  }
+  @Remote
+  previewImport(input: PanelImport, signal: AbortSignal): Promise<PanelResult> {
+    return checked(PanelImportSchema, input, value => this.lab.previewImport(value, signal));
+  }
+  @Remote
+  commitImport(input: PanelCommitImport, signal: AbortSignal): Promise<PanelResult> {
+    return checked(PanelCommitImportSchema, input, value => this.lab.commitImport(value, signal));
+  }
+  @Remote
+  exportData(input: PanelExport, signal: AbortSignal): Promise<PanelExportResult> {
+    return checked(PanelExportSchema, input, value => this.lab.exportData(value, signal));
+  }
+}
+
+export const inject = ["labData"];
+export function apply(ctx: { labData: LabDataApplication; provide(key: "atLabPanel", value: LabPanelRemote): unknown }): void {
+  ctx.provide("atLabPanel", new LabPanelRemote(ctx.labData));
+}

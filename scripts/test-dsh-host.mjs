@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,6 +10,47 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const [sdkManifest, temp, runtime, service_instance_id] = process.argv.slice(2);
 const installedRequire = createRequire(join(temp, "package.json"));
+
+async function mountPanel(ctx, sdk, row) {
+  const peer = "@deepseek-ai/dsh-typert-protocol";
+  const destination = join(temp, "node_modules", peer);
+  await mkdir(dirname(destination), { recursive: true });
+  await symlink(dirname(sdk.resolve(peer + "/package.json")), destination, "junction");
+  const installed = async name => import(pathToFileURL(installedRequire.resolve(name)));
+  const registry = await import(pathToFileURL(sdk.resolve("@deepseek-ai/dsh-typert-registry")));
+  const gateway = await import(pathToFileURL(sdk.resolve("@deepseek-ai/dsh-api-gateway")));
+  const { TYPERT } = await installed("agent-titration/typert");
+  const { TYPERT_REMOTE } = await installed("agent-titration/remote");
+  const registryFiber = ctx.plugin(registry.default);
+  await registryFiber.await();
+  const gatewayFiber = ctx.plugin(gateway.default, {});
+  await gatewayFiber.await();
+  const contribution = ctx.plugin({ inject: ["typert"], apply(owner) { owner.typert.register(TYPERT); } });
+  await contribution.await();
+  const service = ctx.plugin(await installed(row.name));
+  await service.await();
+  const invoke = async (method, input) => {
+    const original = await ctx.get("typertGateway", true).invoke({ namespace: "labData", method, args: { input } });
+    const descriptor = TYPERT_REMOTE.descriptors.find(entry => entry.method === method);
+    const decoded = descriptor.result.decode ? descriptor.result.decode(original) : descriptor.result.create().parse(original);
+    assert.deepEqual(decoded, original);
+    if (decoded.value.bytes) {
+      const attachments = [];
+      const envelope = descriptor.result.encode(decoded, (bytes, path) => { attachments.push({ bytes, path }); return null; });
+      assert.equal(envelope.value.bytes, null);
+      assert.deepEqual(attachments, [{ bytes: decoded.value.bytes, path: ["value", "bytes"] }]);
+    }
+    return decoded;
+  };
+  return { invoke, async close() {
+    try {
+      await service.dispose();
+      await assert.rejects(invoke("query", { section: "drugs" }), { code: "gateway/service-unavailable" });
+    } finally {
+      for (const fiber of [contribution, gatewayFiber, registryFiber]) await fiber.dispose();
+    }
+  } };
+}
 
 async function verifyDshHost(client) {
   const sdk = createRequire(sdkManifest);
@@ -32,6 +73,7 @@ async function verifyDshHost(client) {
   const hostRow = entries.find(row => row.name === manifest.name);
   const fiber = ctx.plugin(host, interpolate(loaderContext, hostRow.config));
   await fiber.await();
+  const panel = await mountPanel(ctx, sdk, entries.find(row => row.name === "agent-titration/host-remote"));
   try {
     const lab = ctx.get("labData", true);
     const tool = async (name, args) => {
@@ -42,18 +84,18 @@ async function verifyDshHost(client) {
     const change = { section: "drugs", id, expected_version: 0, value: { name: "Host 验收", cas_number: null, description: null } };
     const audit = { reason: "包验收", authorization_source: "测试" };
     const edit = { ...audit, changes: [change] };
-    const preview = await lab.previewChanges(edit);
+    const preview = await panel.invoke("previewChanges", edit);
     assert.equal(preview.ok, true);
     assert.deepEqual((await tool("edit_lab_data", edit)).value.value.data, preview.value.value.data);
-    const committed = await lab.commitChanges({ ...edit, service_instance_id });
+    const committed = await panel.invoke("commitChanges", { ...edit, service_instance_id });
     assert.equal(committed.value.value.data.status, "succeeded");
-    const conflict = await lab.previewChanges(edit);
+    const conflict = await panel.invoke("previewChanges", edit);
     assert.equal(conflict.value.status, 409);
     assert.deepEqual((await tool("edit_lab_data", edit)).value.value.error, conflict.value.value.error);
     const batch = { section: "batches", expected_version: 0, id: randomUUID(),
       value: { drug_id: randomUUID(), concentration: null, prepared_on: null, notes: null } };
     const invalid = { ...edit, changes: [batch] };
-    const rejected = await lab.previewChanges(invalid);
+    const rejected = await panel.invoke("previewChanges", invalid);
     assert.equal(rejected.value.status, 422);
     assert.deepEqual((await tool("edit_lab_data", invalid)).value.value.error, rejected.value.value.error);
     const output = join(temp, "host-catalog.json");
@@ -65,7 +107,7 @@ async function verifyDshHost(client) {
     assert.equal((await lab.previewImport(file)).ok, true);
     assert.equal((await lab.commitImport({ ...file, service_instance_id })).ok, true);
     for (const format of ["json", "xlsx"]) {
-      const exported = await lab.exportData({ service_instance_id, format, scope: ["drugs"] });
+      const exported = await panel.invoke("exportData", { service_instance_id, format, scope: ["drugs"] });
       assert.equal(exported.ok, true);
       assert.ok(exported.value.bytes instanceof Uint8Array);
       const bytes = Buffer.from(exported.value.bytes);
@@ -84,22 +126,25 @@ async function verifyDshHost(client) {
         edited = Buffer.from(await book.xlsx.writeBuffer());
       }
       const input = { ...audit, content_base64: edited.toString("base64"), format };
-      assert.equal((await lab.previewImport(input)).ok, true);
-      assert.equal((await lab.commitImport({ ...input, service_instance_id })).ok, true);
-      const after = await lab.query({ section: "drugs", id });
+      assert.equal((await panel.invoke("previewImport", input)).ok, true);
+      assert.equal((await panel.invoke("commitImport", { ...input, service_instance_id })).ok, true);
+      const after = await panel.invoke("query", { section: "drugs", id });
       assert.equal(after.value.value.data.items[0].name, format === "json" ? "JSON 字节导入" : "XLSX 字节导入");
     }
     const malformed = await lab.previewImport({ ...audit, content_base64: "eA=!", format: "json" });
     assert.equal(malformed.value.code, "INVALID_IMPORT_FILE");
     const query = { section: "drugs", id };
-    const current = await lab.query(query);
+    const current = await panel.invoke("query", query);
+    const extraPath = await panel.invoke("exportData", { service_instance_id, format: "json", scope: ["drugs"], output_path: output });
+    assert.ok(extraPath.value.error.issues.some(issue => issue.path === "/output_path"));
+    assert.equal((await panel.invoke("query", { section: "drugs", id: 12 })).ok, false);
     assert.equal(current.value.value.data.items[0].name, "XLSX 字节导入");
     assert.deepEqual((await tool("query_lab_data", query)).value.value.data, current.value.value.data);
   } finally {
-    await fiber.dispose();
+    try { await panel.close(); } finally { await fiber.dispose(); }
   }
   assert.equal(ctx.get("labData"), undefined);
-  console.log("已安装 Host 通过 Cordis 挂载与卸载，六项操作及 MCP 结果核对通过。");
+  console.log("已安装 Host 和 Gateway 完成六项 Remote 调用，结果、字节附件、字段错误和卸载均已核对。");
   const preset = entries.find(row => row.name === "@deepseek-ai/dsh-agent-preset");
   assert.equal(preset.config.id, "agent-titration");
   await verifyPreset({ ctx, sdk, loaderContext, interpolate, rows: preset.config.plugins, client });

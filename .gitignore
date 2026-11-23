@@ -5,6 +5,7 @@
 /logging/
 node_modules/
 dist/
+/lib/typert.*
 artifacts/
 coverage/
 .vitest/
