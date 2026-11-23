@@ -230,6 +230,16 @@ inventory 以 source_id、version 定位库存，knowledge、remaining_ml、rese
 
 服务在提交时重新读取当前目录，依照预览规则比较字段，并复核库存、布局、版本及权限。字段冲突的错误包括文件路径，整组保持原状态。全部通过后按[现场目录提交](../../shared-service/docs/spec/persistence-and-recovery.md#现场目录提交)保存变化。成功回执包含 export_id（无基线时为 null）和 changed_count，按实际发布的实体行计数。原样导入登记成功回执，changed_count 为零。
 
+## XLSX 导入预览与提交
+
+XLSX 与 JSON 共用导入预览和提交路由。工作簿请求使用媒体类型 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`，正文为 XLSX 原始字节。X-AT-Import 头使用 UTF-8 JSON 的 Base64URL 编码传入 reason、authorization_source。提交还需 service_instance_id、request_id。服务按 import_bytes 接收文件，按[解压上限](../../shared-service/docs/spec/runtime-and-discovery.md#资源默认值)检查工作簿。
+
+服务按表名和首行列名读取九张固定表，允许调整数据行及列的顺序。空行跳过。文本、数值和布尔按字段类型读取；prepared_on 接受 ISO 日期文本或电子表格的日期单元格。单元格错误、公式、外部链接及重复表头均使整组无效。可定位的错误返回 sheet、row、column 和 path，行号从 1 开始，column 使用电子表格列标。预览返回与 JSON 相同的候选记录和字段路径。
+
+有 export_id 时，服务核对登记的格式、目录身份和范围，按登记 JSON 基线还原文件的业务字段。已有目录行保留导出版本。库存的只读列按原件核对，keep 保留现场余额，其他操作按[库存修改契约](#库存修改与液源约束)转换。布局按稳定位置身份和绑定名合并。已有行缺失时保留现场记录。空 ID 的新药品、批次及来源在规范化时分配稳定 ID，同一基线和相同新增内容在预览、提交、重试中得到同一 ID。新行也可以显式给出 ID 和初始预期版本 0，以便同组其他行引用。
+
+无 export_id 的工作簿以目录行明确表达创建和更新，更新需提供 ID 及当前预期版本。布局与库存依赖已登记的基线或带预期版本的显式操作。服务将工作簿转为与 JSON 共用的业务变更，提交前重新检查现场状态。错误发生时整组保持原状态。相同请求的去重依据是规范业务内容，另存或重新压缩工作簿后可沿用请求 ID。
+
 ## 管理端与 MCP 导入文件
 
 管理 CLI 使用 `data import --input <文件> --format json --reason <原因> --authorization-source <授权来源>`。MCP 使用 import_lab_data，参数为 input_path、format、reason、authorization_source。两者默认预览；提交使用 mode=commit（CLI 为 `--mode commit`），并提供 service_instance_id，可指定 request_id。预览或冲突返回字段路径，提交返回请求标识及实际变更数。
@@ -245,7 +255,7 @@ inventory 以 source_id、version 定位库存，knowledge、remaining_ml、rese
 | POST /v1/lab-data/changes/preview | 校验类型化修改与影响，返回错误或可提交变更 |
 | POST /v1/lab-data/changes | 明确提交通过检查的修改 |
 | POST /v1/lab-data/imports/preview | 解析 JSON/XLSX 并返回编辑差异、冲突与运行影响 |
-| POST /v1/lab-data/imports | 校验并原子提交导入差异 |
+| POST /v1/lab-data/imports | 校验并原子提交 JSON 或 XLSX 导入差异 |
 | POST /v1/lab-data/exports | 生成包含编辑基线的 JSON 或 XLSX 导出 |
 
 预览不更改领域数据。写入包含公共请求字段、changes、reason、authorization_source，以及受影响实体的预期版本。布局修改另需 expected_layout_version。有依赖任务时需对应 expected_task_version。
