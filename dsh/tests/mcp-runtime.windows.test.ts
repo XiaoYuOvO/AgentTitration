@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { activeJournalRecords } from "../../shared-service/tests/fixtures/journal-records.js";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Static, TObject } from "@sinclair/typebox";
@@ -1167,8 +1167,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
   it("CLI 和 MCP 分页读取模型目录与完整标签", async () => {
     const env = current(), { resources } = await stageTitrationRuntime(env.runtime);
     const model = resources.models[0]!;
-    const second = { ...model, model_id: randomUUID(), name: "第二个模型" };
-    await writeFile(join(env.runtime, "data/vision-resources.json"), JSON.stringify({ ...resources, models: [model, second] }));
+    const directory = join(env.runtime, "models"), configPath = join(env.runtime, "config/service.json");
+    await mkdir(directory);
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    config.vision.model_directory = directory;
+    await writeFile(configPath, JSON.stringify(config));
+    for (const [file, name] of [["first", model.name], ["second", "第二个模型"]]) {
+      await writeFile(join(directory, file + ".onnx"), "fixture");
+      await writeFile(join(directory, file + ".json"), JSON.stringify({ name, type: model.model_type,
+        infer_size: [model.input_size.width, model.input_size.height],
+        classes: Object.fromEntries(model.labels.map(label => [label.class_index, { id: label.label_id, name: label.name, color: label.color }])) }));
+    }
+    await writeFile(join(env.runtime, "data/vision-model-map.json"), JSON.stringify({ schema_version: 1,
+      bindings: [{ file: "first.onnx", model_id: model.model_id }] }));
     const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);
     const capability = await callMcp(client, McpToolName.QueryLabData, { section: McpLabDataSection.VisionCapabilities });
@@ -1184,7 +1195,8 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(first.items).toEqual([{ model_id: model.model_id, name: model.name, model_type: model.model_type,
       input_size: model.input_size, label_count: model.labels.length }]);
     const page = envelope((await callMcp(client, McpToolName.QueryLabData, { section, cursor: first.next_cursor })).body, VisionModelListResponseSchema).data;
-    expect(page).toMatchObject({ items: [{ model_id: second.model_id }], next_cursor: null });
+    expect(page).toMatchObject({ items: [{ name: "第二个模型", model_id: expect.any(String) }], next_cursor: null });
+    expect(page!.items[0]!.model_id).not.toBe(model.model_id);
     const rejected = await env.runCli(["vision", "model", "list", "--cursor", first.next_cursor]);
     expect(rejected.code).toBe(1);
     const cli = await env.runCli(["vision", "model", "get", "--model-id", model.model_id]);

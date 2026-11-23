@@ -18,6 +18,7 @@ import { publishRecoveryPublication } from "../persistence/tail-publication.js";
 import type { PreparedRecoveryPublication } from "../persistence/tail-publication-types.js";
 import { verifyRuntimeCredentials } from "./initial-credentials.js";
 import { publishedLabCatalog } from "./runtime-lab-catalog.js";
+import { loadRegisteredVisionModels } from "./runtime-model-registration.js";
 import { loadRuntimeConfiguration } from "./runtime-configuration.js";
 import type { RuntimeConfiguration } from "./runtime-configuration.js";
 import { prepareRuntimeRecoverySource } from "./runtime-recovery-source.js";
@@ -49,7 +50,8 @@ class RuntimeJournalRecovery {
       this.phase = RuntimeRecoveryPhase.Credentials;
       const authority = this.input.authority ?? await verifyRuntimeCredentials(this.files);
       this.phase = RuntimeRecoveryPhase.Configuration;
-      const configuration = await loadRuntimeConfiguration(this.files);
+      const base = await loadRuntimeConfiguration(this.files), path = base.config.vision.model_directory;
+      const configuration = path === null ? base : { ...base, resources: { ...base.resources, models: await loadRegisteredVisionModels(this.files, path) } };
       const prepared = await this.prepare(configuration);
       this.phase = RuntimeRecoveryPhase.Publish;
       const published = await publishRecoveryPublication(prepared, this.files, storage_epoch);

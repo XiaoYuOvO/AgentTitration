@@ -402,6 +402,54 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect((await readdir(path)).filter(name => !name.startsWith("."))).toHaveLength(1);
     value(await session.close(recovered.handle));
   }, 30000);
+  it("从模型目录沿用指定 UUID 并登记新模型，重启复用登记且拒绝冲突", async () => {
+    const catalog = join(root, "models"), mapPath = join(runtime, "data/vision-model-map.json");
+    const configPath = join(runtime, "config/service.json"), config = JSON.parse(await readFile(configPath, "utf8"));
+    config.vision.model_directory = catalog;
+    await writeFile(configPath, JSON.stringify(config));
+    const baseline = createAcceptanceResourcesFixture(), old = baseline.models[0]!;
+    await writeFile(join(runtime, RUNTIME_VISION_RESOURCES_PATH), JSON.stringify(baseline));
+    const mapping = { schema_version: 1, bindings: [{ file: "ENDPOINT.onnx", model_id: old.model_id }] };
+    await writeFile(mapPath, JSON.stringify(mapping));
+    expect(await recoverRuntimeJournal(session, input())).toMatchObject({ phase: RuntimeRecoveryPhase.Configuration });
+    await expect(readdir(catalog)).rejects.toMatchObject({ code: "ENOENT" });
+    await mkdir(catalog);
+    const metadata = { name: old.name, type: old.model_type, infer_size: [old.input_size.width, old.input_size.height],
+      classes: Object.fromEntries(old.labels.map(label => [label.class_index, { id: label.label_id, name: label.name, color: label.color }])) };
+    for (const name of ["endpoint", "another", "unpaired"]) await writeFile(join(catalog, name + ".onnx"), "model");
+    await writeFile(join(catalog, "endpoint.JSON"), JSON.stringify(metadata));
+    await writeFile(join(catalog, "another.json"), JSON.stringify({ ...metadata, classes: { 2: metadata.classes[0] } }));
+    expect(await recoverRuntimeJournal(session, input())).toMatchObject({ phase: RuntimeRecoveryPhase.Configuration });
+    const ids = join(runtime, "data/vision-model-ids");
+    await expect(readdir(ids)).rejects.toMatchObject({ code: "ENOENT" });
+    await writeFile(join(catalog, "another.json"), JSON.stringify({ ...metadata, name: "新模型" }));
+    let published = 0;
+    const interrupted = files({ publishCreateOnly: async request => {
+      if (request.target_path.startsWith("data/vision-model-ids/") && ++published === 2) return { status: PublicationStatus.Uncertain, error: injected };
+      return session.publishCreateOnly(request);
+    } });
+    expect(await recoverRuntimeJournal(interrupted, input())).toMatchObject({ phase: RuntimeRecoveryPhase.Configuration });
+    const registrations = () => readdir(ids).then(names => names.filter(name => !name.startsWith(".")));
+    const beforeRetry = await registrations();
+    expect(beforeRetry).toHaveLength(1);
+    const firstId = JSON.parse(await readFile(join(ids, beforeRetry[0]!), "utf8")).model_id;
+    const first = ready(await recoverRuntimeJournal(session, input())), resources = first.configuration.resources;
+    expect(resources.models).toHaveLength(2);
+    expect(resources.models[1]).toEqual(old);
+    expect(resources.projects).toEqual(baseline.projects);
+    const added = resources.models[0]!;
+    expect(added).toMatchObject({ name: "新模型", model_id: firstId });
+    expect(added.model_id).not.toBe(old.model_id);
+    value(await session.close(first.handle));
+    expect(await registrations()).toHaveLength(2);
+    const second = ready(await recoverRuntimeJournal(session, input()));
+    expect(second.configuration.resources).toEqual(resources);
+    value(await session.close(second.handle));
+    await writeFile(mapPath, JSON.stringify({ ...mapping, bindings: [{ file: "endpoint.onnx", model_id: added.model_id }] }));
+    expect(await recoverRuntimeJournal(session, input())).toMatchObject({ phase: RuntimeRecoveryPhase.Configuration });
+    expect(await registrations()).toHaveLength(2);
+  }, 60000);
+
   it("加载固定视觉资源，拒绝项目哈希错误的清单", async () => {
     const path = join(runtime, RUNTIME_VISION_RESOURCES_PATH), resources = createAcceptanceResourcesFixture();
     await writeFile(path, JSON.stringify(resources));
