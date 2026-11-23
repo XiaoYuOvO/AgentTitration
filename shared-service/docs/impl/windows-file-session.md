@@ -26,6 +26,10 @@
 
 `ensureDirectory` 要求父目录已存在且通过路径检查。后端以 `mkdirSync` 创建最后一级，并检查目标是普通目录。已有普通目录可以继续使用，已有文件与重解析条目返回故障。
 
+## 凭据文件替换
+
+文件 Worker 从候选 UUID 生成路径，以旧、新两份字节摘要校验当前入口与候选。关闭校验描述符后，通过 `ReplaceFileW` 替换现有凭据，保留目标的访问控制，不生成备份。Worker 重开固定入口，核对候选身份和摘要后返回发布回执。替换及候选准备均在服务独占的运行目录内执行。[Windows 文件替换语义](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)
+
 ## 同目录发布
 
 `publishCreateOnly` 校验源和目标共享同一规范父目录，且名称不同。源文件必须已写完、刷盘和关闭创建描述符。提供 `expected_source` 时，后端通过本次打开的源描述符核对长度和分块计算的 SHA-256。接着核对源对象，并调用 `linkSync` 原子建立目标。冲突时返回 `unchanged`，保留原目标。确认源和目标对象身份后删除源，成功返回 `published`。
