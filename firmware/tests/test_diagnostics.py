@@ -43,12 +43,26 @@ class SessionTests(unittest.TestCase):
         ping = ("Q", 1, "PING", "-")
         receipt = session.handle(ping, 50)
         self.assertEqual(receipt, session.handle(ping, 250))
-        self.assertEqual(session.tick(3049, int.__sub__), ())
-        self.assertIn("HEARTBEAT_TIMEOUT", session.tick(3050, int.__sub__)[0][3])
+        self.assertEqual(session.tick(3049), ())
+        self.assertIn("HEARTBEAT_TIMEOUT", session.tick(3050)[0][3])
         self.assertIn("NEED_SYNC", session.handle(ping, 3051)[0][3])
         session.handle(sync, 3052)
         self.assertEqual(session.handle(ping, 3053), receipt)
         self.assertIn("ID_CONFLICT", session.handle(("Q", 1, "PING", "x"), 3054)[0][3])
+
+    def test_query_pages_and_unverified_states(self):
+        session = DiagnosticSession(512, 3000)
+        session.handle(("Q", 0, "SYNC", "0" * 32), 0)
+        reply = session.handle(("Q", 1, "CAPS", "00"), 45)
+        self.assertEqual(session.handle(("Q", 1, "CAPS", "0"), 50), reply)
+        self.assertEqual(reply[1][3], "NONE,N,SW,0,1,PLATFORM,NONE,0,0,0,0,0,0,?,?,?,?,?,0")
+        for page in range(1, 12):
+            result = session.handle(("Q", page + 1, "CAPS", str(page)), 55)[1]
+            self.assertEqual(result[3].split(",")[4], str(page + 1 if page < 11 else -1))
+            self.assertTrue(result[3].endswith(",0"))
+        self.assertEqual(session.handle(("Q", 13, "STATE", "SYSTEM"), 100)[1][3],
+                         "NONE,N,SW,2,UNARMED,0,SYNCED,13,0,NONE,0,0,0,NONE,2900,NONE")
+        self.assertEqual(session.handle(("Q", 14, "CAPS", "12"), 110)[1][2], "REJECTED")
 
     def test_unsupported_operation_keeps_motion_closed(self):
         session = DiagnosticSession(512, 3000)

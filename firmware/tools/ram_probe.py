@@ -7,28 +7,15 @@ import time
 from device_files import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("protocol/framing.py", "app/session.py")
+FILES = ("protocol/framing.py", "app/session.py", "drivers/host_transport.py")
 RUN = """
-import select, sys, time
-decoder = FrameDecoder(512)
-session = DiagnosticSession(512, 3000)
-poll = select.poll()
-poll.register(sys.stdin, select.POLLIN)
-def send(frames):
-    for frame in frames:
-        sys.stdout.buffer.write(encode_frame(frame, 512))
+session = DiagnosticSession(512, 3000, time.ticks_diff)
+link = UsbLink(FrameDecoder(512), session, encode_frame)
 print("AT-BENCH-READY")
 start = time.ticks_ms()
 count = 0
-while count < 10 and time.ticks_diff(time.ticks_ms(), start) < 15000:
-    send(session.tick(time.ticks_ms(), time.ticks_diff))
-    if poll.poll(10):
-        for frame in decoder.push(sys.stdin.read(1).encode()):
-            if isinstance(frame, FrameError):
-                send(session.lose_sync(frame.reason, frame.received))
-            else:
-                send(session.handle(frame, time.ticks_ms()))
-            count += 1
+while count < 14 and time.ticks_diff(time.ticks_ms(), start) < 15000:
+    count += link.step()
 """
 def wire(body):
     value = body.encode("ascii")
@@ -70,7 +57,7 @@ def run_probe(board):
         def sync(last_id, version):
             challenge = secrets.token_hex(16)
             packet = wire("AT1|Q|0|SYNC|" + challenge)
-            exchange(packet, ["AT1|R|0|OK|NONE,N,SW,%s,at-bench.1,1,%d,SYNCED,UNARMED,%d,"
+            exchange(packet, ["AT1|R|0|OK|NONE,N,SW,%s,at-diag.1,1,%d,SYNCED,UNARMED,%d,"
                               "0,NONE,0,0,0,NONE,512,2,3000,60000" % (challenge, last_id, version)], split=True)
 
         ping = wire("AT1|Q|1|PING|-")
@@ -84,6 +71,13 @@ def run_probe(board):
         exchange(wire("AT1|Q|2|PING|-"), ["AT1|A|2|REGISTERED|-", "AT1|R|2|OK|NONE,N,SW,4,3000"])
         exchange(wire("AT1|Q|4|PING|-"), error("SEQUENCE_GAP", 4, 3, 5))
         sync(2, 6)
+        checks = [(3, "CAPS|00", "0,1,PLATFORM,NONE,0,0,0,0,0,0,?,?,?,?,?,0"),
+                  (4, "CAPS|11", "11,-1,PAR_SYRINGE_WATER,NONE,0,0,0,0,0,0,?,?,?,?,?,0"),
+                  (5, "STATE|PLATFORM", "6,1,NONE,?,NONE,?,NONE,?,0"),
+                  (6, "STATE|VALVE", "6,1,NONE,?,?,UNKNOWN,?,0,0,NONE")]
+        for number, query, data in checks:
+            exchange(wire("AT1|Q|%d|%s" % (number, query)),
+                     ["AT1|A|%d|REGISTERED|-" % number, "AT1|R|%d|OK|NONE,N,SW,%s" % (number, data)])
         out, errors = board.follow(timeout=3)
         if out or errors:
             raise RuntimeError("RAM 测试退出异常: %r" % (out + errors))
