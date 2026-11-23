@@ -3,9 +3,13 @@ from contextlib import contextmanager
 import json
 
 from mpremote.transport_serial import SerialTransport
+import time
+
+from boot_check import verify_running
+from install_image import BoardFiles, Images, InstallTransaction, package_files, verify_files
 from backup import backup_board, verify_backup
 from ram_probe import run_probe
-from windows_device import connected_ports, device_lock, verify_binding
+from windows_device import canonical_id, connected_ports, device_lock, verify_binding
 
 
 INSPECT = """
@@ -31,21 +35,20 @@ _at_inspect()
 
 
 @contextmanager
-def maintenance(port, instance):
+def raw_repl(port, instance):
     verify_binding(port, instance)
-    with device_lock(instance):
+    board = SerialTransport(port.upper(), wait=0, exclusive=True)
+    try:
+        board.serial.timeout = board.serial.write_timeout = 5
         verify_binding(port, instance)
-        board = SerialTransport(port.upper(), wait=0, exclusive=True)
+        board.enter_raw_repl(soft_reset=False)
         try:
-            board.serial.timeout = board.serial.write_timeout = 5
-            verify_binding(port, instance)
-            board.enter_raw_repl(soft_reset=False)
-            try:
-                yield board
-            finally:
-                board.exit_raw_repl()
+            yield board
         finally:
-            board.close()
+            if board.in_raw_repl:
+                board.exit_raw_repl()
+    finally:
+        board.close()
 
 
 def inspect_board(board):
@@ -59,16 +62,60 @@ def inspect_board(board):
     return identity
 
 
+def operate(args):
+    instance = canonical_id(args.instance_id)
+    verify_binding(args.port, instance)
+    with device_lock(instance):
+        if args.action == "status":
+            return verify_running(instance, "at-diag.1")
+        with raw_repl(args.port, instance) as board:
+            result = inspect_board(board)
+            result.update(port=args.port.upper(), instance_id=instance)
+            if args.action == "inspect":
+                return result
+            if args.action == "backup":
+                return backup_board(board, result, args.destination)
+            if not result["target_runtime"]:
+                raise ValueError("需要 RP2040 Pico 和 MicroPython 1.24.1。")
+            if args.action == "ram-test":
+                result.update(run_probe(board))
+                return result
+            fs = BoardFiles(board)
+            if args.action == "verify-device":
+                manifest, files = package_files(args.package)
+                verify_files(fs, files)
+            else:
+                images = Images(args.package, args.backup, result)
+                InstallTransaction(fs, images, rollback=args.action == "rollback").apply()
+                manifest = images.manifest
+            evidence = {"instance_id": instance, "port": args.port, "action": args.action, "files_verified": True,
+                        "package_commit": manifest["git_commit"], "restart_pending": True}
+            if args.action == "rollback" or not args.reset:
+                return evidence
+            board.exec_raw_no_follow("import machine, time; time.sleep_ms(200); machine.reset()")
+            board.in_raw_repl = False
+        time.sleep(0.4)
+        evidence["startup"] = verify_running(instance, manifest["firmware_version"], fresh=True)
+        evidence["restart_pending"] = False
+        return evidence
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "backup"):
+    for name in ("inspect", "ram-test", "backup", "deploy", "rollback", "status", "verify-device"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)
+        if name in ("deploy", "rollback", "verify-device"):
+            operation.add_argument("--package", required=True)
+        if name in ("deploy", "rollback"):
+            operation.add_argument("--backup", required=True)
+        if name in ("deploy", "verify-device"):
+            operation.add_argument("--reset", action="store_true", required=name == "verify-device")
         if name == "backup":
             operation.add_argument("--destination", required=True)
     args = parser.parse_args()
@@ -77,13 +124,5 @@ if __name__ == "__main__":
     elif args.action == "verify-backup":
         result = verify_backup(args.path)
     else:
-        with maintenance(args.port, args.instance_id) as board:
-            result = inspect_board(board)
-            result.update(port=args.port.upper(), instance_id=args.instance_id)
-            if args.action == "ram-test":
-                if not result["target_runtime"]:
-                    raise ValueError("裸板验收需要 RP2040 Pico 和 MicroPython 1.24.1。")
-                result.update(run_probe(board))
-            elif args.action == "backup":
-                result = backup_board(board, result, args.destination)
+        result = operate(args)
     print(json.dumps(result, indent=2, ensure_ascii=False))
