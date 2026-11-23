@@ -116,7 +116,7 @@ export type ServiceApplicationOptions = Readonly<{
   lab_writer?: Readonly<{ writable: () => boolean;
     commit: (payload: Omit<LabCommitDraft["payload"], "base_hash">, correlation: LabCommitDraft["correlation"], authorized: () => boolean) => Promise<WriteResult> }>;
   lab_exports?: LabExportStore;
-  lab_change_limit?: number;
+  lab_change_limit?: () => number;
   catalog?: () => PublishedLabRecords;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;

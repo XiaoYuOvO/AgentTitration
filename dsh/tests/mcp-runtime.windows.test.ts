@@ -771,6 +771,48 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect((await fetch(endpoint + "?name=count", { headers: { Authorization: "Bearer " + credentials.entries.vision.token } })).status).toBe(403);
     await env.stop(run);
   }, 60000);
+  it("现场数据重载调整导入字节与记录上限，既有导出仍可下载", async () => {
+    const env = current(), path = join(env.runtime, "config/service.json"), config = JSON.parse(await readFile(path, "utf8"));
+    config.limits.import_bytes = 4096;
+    await writeFile(path, JSON.stringify(config));
+    const run = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
+    const base = "http://127.0.0.1:" + run.found.port + "/v1/lab-data";
+    const headers = { authorization: "Bearer " + credentials.entries.management.token, "content-type": "application/json" };
+    const post = (route: string, input: object) => fetch(base + route, { method: "POST", headers, body: JSON.stringify(input) });
+    const exportRows = (scope: string[]) => post("/exports", { scope, format: "json", request_id: randomUUID(), service_instance_id: run.found.service_instance_id });
+    const response = await exportRows(["inventory"]);
+    const entry = envelope({ value: await response.json() }, ApiWriteResponseSchema);
+    const receipt = createValidator(LabExportReceiptSchema)(entry.data?.result);
+    if (!receipt.valid) throw new Error("导出回执无效。");
+    const download = () => fetch(base + "/exports/" + receipt.value.export_id, { headers });
+    const bytes = await (await download()).text();
+    const update = async (revision: number, import_bytes: number, import_records: number) => {
+      Object.assign(config.limits, { import_bytes, import_records });
+      await writeFile(path, JSON.stringify(config));
+      expect((await env.runCli(["config", "reload", "--expected-config-revision", String(revision), "--service-instance-id", run.found.service_instance_id])).code).toBe(0);
+      const limits = await fetch(base + "/imports/limits", { headers });
+      expect(await limits.json()).toMatchObject({ data: { import_bytes } });
+    };
+    const change = () => ({ section: "drugs", id: randomUUID(), expected_version: 0, value: { name: "药品", cas_number: null, description: null } });
+    const input = { format: "json", reason: "检查导入", authorization_source: "测试", changes: [change(), change()] };
+    await update(1, 128, 1);
+    expect((await post("/imports/preview", input)).status).toBe(413);
+    const stream = new ReadableStream<Uint8Array>({ start(controller) {
+      controller.enqueue(Buffer.alloc(100, 32)); controller.enqueue(Buffer.alloc(100, 32)); controller.close();
+    } });
+    const upload = { method: "POST", headers, body: stream, duplex: "half" } as const;
+    expect((await fetch(base + "/imports/preview", upload)).status).toBe(413);
+    expect((await exportRows(["inventory"])).status).toBe(422);
+    expect(await (await download()).text()).toBe(bytes);
+    await update(2, 8192, 1);
+    expect((await post("/imports/preview", input)).status).toBe(422);
+    expect((await post("/changes/preview", { reason: input.reason, authorization_source: input.authorization_source, changes: input.changes })).status).toBe(422);
+    await update(3, 8192, 2);
+    expect((await fetch(base + "/imports/preview", { method: "POST", headers, body: JSON.stringify(input).padEnd(5000) })).status).toBe(200);
+    await env.stop(run);
+  }, 60000);
   it("CLI 和 MCP 查询已装载的脱敏配置，保留磁盘修改前的版本", async () => {
     const env = current(), path = join(env.runtime, "config/service.json");
     const config = JSON.parse(await readFile(path, "utf8"));

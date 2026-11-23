@@ -45,7 +45,7 @@ function mergeInput(input: LabImportInput, base: LabExportDocument | undefined, 
   }
 }
 function evaluate(options: ServiceApplicationOptions, input: LabImportInput, base?: LabExportDocument): QueryResult<LabImportPreview> {
-  const view = options.catalog?.(), limit = options.lab_change_limit;
+  const view = options.catalog?.(), limit = options.lab_change_limit?.();
   if (!view || limit === undefined) return unavailable();
   const merged = mergeInput(input, base, { drugs: view.drugs.rows, batches: view.batches.rows,
     sources: view.sources.rows, inventory: view.inventory.rows, layout: view.layout.record }, limit);
@@ -68,7 +68,7 @@ export async function prepareLabImport(options: ServiceApplicationOptions, princ
   return { status: QueryStatus.Ok, data: {
     export_id: base.data?.export_id.toLowerCase() ?? null,
     preview: () => evaluate(options, input, base.data),
-    original: () => mergeInput(input, base.data, undefined, options.lab_change_limit ?? 0),
+    original: () => mergeInput(input, base.data, undefined, options.lab_change_limit?.() ?? 0),
   } } as const;
 }
 

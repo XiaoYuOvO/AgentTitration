@@ -15,9 +15,9 @@ export class RuntimeConfigReload {
     catch (cause) { return { code: cause instanceof JournalReadFailure ? ApiErrorCode.StorageUnavailable : ApiErrorCode.InvalidConfiguration,
       message: "候选配置读取或校验失败。", details: null }; }
     if (isDeepStrictEqual(candidate, this.current)) return () => ({ config_revision: this.revision, changed: false });
-    const { page_default, page_max, request_records, emergency_records } = candidate.limits;
+    const { page_default, page_max, request_records, emergency_records, import_bytes, import_records } = candidate.limits;
     const { detail_retention_days, maintenance_interval_ms } = candidate.persistence;
-    const limits = { ...this.current.limits, page_default, page_max, request_records, emergency_records };
+    const limits = { ...this.current.limits, page_default, page_max, request_records, emergency_records, import_bytes, import_records };
     const persistence = { ...this.current.persistence, detail_retention_days, maintenance_interval_ms };
     if (!isDeepStrictEqual({ ...this.current, limits, persistence }, candidate)) {
       return { code: ApiErrorCode.PreconditionFailed, message: "候选配置包含当前无法热重载的设置。", details: null };

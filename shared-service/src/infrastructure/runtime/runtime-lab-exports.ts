@@ -65,23 +65,24 @@ function chunkedFiles(files: RuntimeWritableFileSession): CandidatePreparationFi
 export class RuntimeLabExports implements LabExportStore {
   private readonly identity: LabExportReceipt["data_identity"];
   constructor(private readonly files: RuntimeWritableFileSession, private readonly writer: AuthoritativeJournalStore, identity: RuntimeDirectoryIdentity,
-    private readonly limits: { import_bytes: number; import_records: number }) {
+    private readonly limits: () => { import_bytes: number; import_records: number }) {
     this.identity = { volume_id: identity.volume_id, directory_file_id: identity.directory_file_id };
   }
   async prepare(export_id: string, { scope, format }: LabExportInput, view: PublishedLabRecords): Promise<QueryResult<PreparedLabExport>> {
     const data: LabExportDocument["data"] = {}, meta = { schema_version: 1 as const, export_id, data_identity: this.identity, scope };
+    const { import_records, import_bytes } = this.limits();
     const count = scope.reduce((sum, section) => sum + sections[section](view, data), 0);
-    if (count > this.limits.import_records) return rejected(ApiErrorCode.ValidationFailed, "导出记录数超过配置上限。");
+    if (count > import_records) return rejected(ApiErrorCode.ValidationFailed, "导出记录数超过配置上限。");
     try {
-      const baseline = Buffer.from(canonicalJson({ ...meta, data }, { max_bytes: this.limits.import_bytes, max_depth: 64 }));
+      const baseline = Buffer.from(canonicalJson({ ...meta, data }, { max_bytes: import_bytes, max_depth: 64 }));
       const file = await encoders[format](meta, data, baseline);
-      if (file.bytes.length > this.limits.import_bytes) return rejected(ApiErrorCode.ValidationFailed, "导出文件超过配置的字节上限。");
+      if (file.bytes.length > import_bytes) return rejected(ApiErrorCode.ValidationFailed, "导出文件超过配置的字节上限。");
       return { status: QueryStatus.Ok, data: file };
     } catch { return rejected(ApiErrorCode.ValidationFailed, "现场数据无法在配置的字节上限内导出。"); }
   }
   async save({ receipt, bytes, baseline }: PreparedLabExport, correlation: LabExportDraft["correlation"], authorized: () => boolean) {
     if (!authorized()) return null;
-    const publisher = new AtomicFilePublisher(chunkedFiles(this.files), { read_chunk_bytes: 65_536, max_file_bytes: this.limits.import_bytes });
+    const publisher = new AtomicFilePublisher(chunkedFiles(this.files), { read_chunk_bytes: 65_536, max_file_bytes: this.limits().import_bytes });
     const parts = [{ path: pathOf(receipt.export_id, receipt.format), bytes }];
     if (receipt.format === LabFileFormat.Xlsx) parts.push({ path: pathOf(receipt.export_id, LabFileFormat.Json), bytes: baseline });
     const saved: FileReference[] = [];
@@ -112,7 +113,7 @@ export class RuntimeLabExports implements LabExportStore {
     return result.status === QueryStatus.Rejected ? result : { status: QueryStatus.Ok, data: { bytes: result.data, receipt } };
   }
   decodeWorkbook(bytes: Uint8Array, audit: LabWorkbookAudit) {
-    return decodeLabWorkbook(bytes, audit, this.limits.import_records, id => this.readBaseline(id, LabFileFormat.Xlsx));
+    return decodeLabWorkbook(bytes, audit, this.limits().import_records, id => this.readBaseline(id, LabFileFormat.Xlsx));
   }
   async readBaseline(id: string, format?: LabFileFormat): Promise<QueryResult<Uint8Array>> {
     const entry = this.registered(id);

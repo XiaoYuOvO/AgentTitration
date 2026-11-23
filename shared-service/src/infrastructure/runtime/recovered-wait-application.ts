@@ -146,11 +146,11 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission, store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
-      lab_exports: new RuntimeLabExports(context.files, writer, context.runtime_identity, config.limits),
+      lab_exports: new RuntimeLabExports(context.files, writer, context.runtime_identity, () => config.limits),
       prepare_config_reload: async expected => this.journalWritable() ? this.reload.prepare(expected)
         : { code: ApiErrorCode.StorageUnavailable, message: "当前服务无法重载配置。", details: null },
       credential_updates: new RuntimeCredentialUpdates(context.files, this.authority, () => this.journalWritable()),
-      lab_change_limit: config.limits.import_records,
+      lab_change_limit: () => config.limits.import_records,
       catalog: () => labCatalog.read(),
       lab_writer: { writable: () => this.journalWritable(), commit: (payload, correlation, authorized) => {
         const before = labCatalog.read();

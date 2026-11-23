@@ -2,6 +2,7 @@ import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { AuthenticationStatus } from "./credentials.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { AdmissionStatus } from "../ports/admission.js";
+import { Readable } from "node:stream";
 import Fastify from "fastify";
 import { HttpWorkbookImport } from "./http-workbook-import.js";
 import websocket from "@fastify/websocket";
@@ -89,6 +90,16 @@ const statusFor = (error: ApiError) => statuses[error.code] ?? 500;
 type ResponseValue<T> = Static<typeof JsonValueSchema> extends T ? JsonValue
   : T extends object ? { readonly [K in keyof T]: ResponseValue<T[K]> } : T;
 function object(input: unknown): input is Record<string, unknown> { return input !== null && typeof input === "object" && !Array.isArray(input); }
+
+const importTooLarge = () => Object.assign(new Error("导入正文超过字节上限。"), { statusCode: 413 });
+async function* boundedImport(stream: Readable, limit: number) {
+  let received = 0;
+  for await (const chunk of stream.iterator({ destroyOnReturn: false })) {
+    received += Buffer.byteLength(chunk);
+    if (received > limit) throw importTooLarge();
+    yield chunk;
+  }
+}
 
 export async function createHttpService(options: HttpServiceOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, ajv: { customOptions: {
@@ -238,13 +249,20 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     return reply.type(exportMedia[receipt.format]).header("content-disposition", `attachment; filename="${receipt.export_id}.${receipt.format}"`)
       .send(Buffer.from(bytes));
   });
-  const import_bytes = options.import_bytes ?? 1024 * 1024;
+  const importBytes = () => options.import_bytes ?? 1024 * 1024;
   app.get(labImportsPath + "/limits", { onRequest: guard(Capability.DataEdit) }, (_request, reply) =>
-    send(LabImportLimitsResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: { import_bytes } }));
+    send(LabImportLimitsResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: { import_bytes: importBytes() } }));
   app.register(async imports => {
     imports.addContentTypeParser(workbookMedia, { parseAs: "buffer" }, (_request, body, done) => done(null, body));
     const onImport = (commit: boolean) => ({ onRequest: [guard(Capability.DataEdit), workbooks.header(commit)],
-      bodyLimit: import_bytes, preValidation: workbooks.normalize.bind(workbooks) });
+      bodyLimit: Number.MAX_SAFE_INTEGER, preParsing: async (request: FastifyRequest, reply: FastifyReply, payload: Readable) => {
+        const limit = importBytes();
+        if (Number(request.headers["content-length"]) > limit) {
+          reply.header("connection", "close");
+          throw importTooLarge();
+        }
+        return Readable.from(boundedImport(payload, limit), { objectMode: false });
+      }, preValidation: workbooks.normalize.bind(workbooks) });
     imports.post<{ Body: LabImportHttp }>(labImportsPath, { ...onImport(true), schema: { body: LabImportHttpSchema } }, async (request, reply) => {
       const { service_instance_id, request_id, ...input } = request.body;
       const result = await options.application.commitLabImport?.({ service_instance_id, request_id, principal: principal(request) }, input);
