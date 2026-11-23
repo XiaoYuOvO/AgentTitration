@@ -12,7 +12,7 @@ import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 
 export enum VisionFrameType { Snapshot = "snapshot", Heartbeat = "heartbeat", Event = "event", Request = "request", Error = "error" }
 export enum VisionSocketEvent {
-  Context = "context", MechanicalReady = "mechanical_ready", FinalReviewRequired = "final_review_required",
+  ResultRecorded = "vision_result_recorded", Context = "context", MechanicalReady = "mechanical_ready", FinalReviewRequired = "final_review_required",
   SegmentRegistered = "segment_registered", BrakeCompleted = "brake_completed", VisionControlRecorded = "vision_control_recorded",
 }
 export type VisionSocketLimits = Readonly<{ message_bytes: number; ws_frames: number; ws_bytes: number; heartbeat_timeout_ms: number }>;

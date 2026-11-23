@@ -15,6 +15,7 @@ import type { VisionReadyObservationDraft } from "../../../../contracts/src/visi
 import type { LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { LabCommitParts } from "./lab-commit-parts.js";
 import type { LabPartRecord, LabSealRecord, LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
+import type { VisionResultPayload } from "../../../../contracts/src/vision-result.js";
 import type { VisionProjectCommitDraft } from "../../../../contracts/src/vision-project-create.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 
@@ -30,7 +31,7 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type ReplayEvent = JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
+type ReplayEvent = JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
   | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted | JournalEventType.SegmentPublished;
 type ReplayContext = Readonly<{ labParts: LabCommitParts; business: BusinessCommitState; isolation: TailQuarantineJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
@@ -85,6 +86,17 @@ class LabCatalogReplayHandler extends ReplayHandler<JournalEventType.LabDataComm
   override apply(record: RecordData, { business }: ReplayContext): void {
     try { business.labCatalog = business.labCatalog.apply(record.payload as LabCommitDraft["payload"]); }
     catch { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid catalog edit history."); }
+  }
+}
+class VisionResultReplayHandler extends ReplayHandler<JournalEventType.VisionResultCommitted> {
+  override readonly event_type = JournalEventType.VisionResultCommitted;
+  override apply(record: RecordData, { business }: ReplayContext): void {
+    const payload = record.payload as VisionResultPayload, { binding, progress_seq, result } = payload;
+    const { request_id, task_id, action_id, vision_session_id } = record.correlation;
+    if (!request_id || record.service_instance_id !== binding.service_instance_id || binding.task_id !== task_id || binding.action_id !== action_id
+      || binding.vision_session_id !== vision_session_id || !sameValue(business.prepareVisionResult(binding, progress_seq, result), payload)
+      || business.visionResults.find(record.service_instance_id, request_id)) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "视觉结果与任务计量或请求身份不符。");
+    business.visionResults.publish({ ...payload, request_id, event_id: record.event_id, recorded_at: record.recorded_at });
   }
 }
 class VisionProjectReplayHandler extends ReplayHandler<JournalEventType.VisionProjectCommitted> {
@@ -157,6 +169,7 @@ const handlers = Object.freeze({
   [JournalEventType.LabDataSealed]: new LabSealReplayHandler(),
   [JournalEventType.LabDataCommitted]: new LabCatalogReplayHandler(),
   [JournalEventType.VisionProjectCommitted]: new VisionProjectReplayHandler(),
+  [JournalEventType.VisionResultCommitted]: new VisionResultReplayHandler(),
   [JournalEventType.ReconciliationCommitted]: new ReconciliationReplayHandler(),
   [JournalEventType.VisionContextCommitted]: new VisionWindowReplayHandler(),
   [JournalEventType.BudgetRevisionCommitted]: new BudgetRevisionReplayHandler(),

@@ -53,6 +53,10 @@ import type { ReconciliationScope } from "../../../../contracts/src/reconciliati
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import { LabExportReceiptSchema, type LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { LabCatalogLedger } from "./lab-catalog-ledger.js";
+import { VisionResultLedger } from "./vision-result-ledger.js";
+import type { VisionResultPayload } from "../../../../contracts/src/vision-result.js";
+import { prepareVisionResult } from "../../domain/vision-result.js";
+import { sameVisionScope } from "../../domain/vision-binding.js";
 import { VisionProjectLedger } from "./vision-project-ledger.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
@@ -160,6 +164,12 @@ function isDeviceEffect(draft: SimulationBusinessDraft): draft is SimulationEffe
 const validStoredEntity = createValidator(SimulationBusinessEntitySchema), validPrunedTask = createValidator(PrunedTaskViewSchema);
 
 export class BusinessCommitState {
+  visionResults = new VisionResultLedger();
+  prepareVisionResult(binding: VisionBinding, progress_seq: number, result: VisionResultPayload["result"]) {
+    const task = this.peekTask(binding.task_id), ready = this.readLatestVisionReady(binding.task_id);
+    if (!task || !sameVisionScope(ready?.ready.binding ?? null, binding)) return;
+    return prepareVisionResult(task.value, binding, progress_seq, result, this.visionResults.previous(binding.task_id, binding.action_id));
+  }
   labCatalog = LabCatalogLedger.empty();
   private labExports = new Map<string, LabExportReceipt>();
   readLabExport(id: string): LabExportReceipt | undefined { return structuredClone(this.labExports.get(id.toLowerCase())); }
@@ -216,7 +226,7 @@ export class BusinessCommitState {
     const facts = [...this.facts.values()].filter(f => !ids.has(f.draft.correlation.task_id ?? "") || requiredOperations.has(f.draft.payload.operation_id));
     return { entities, facts, settlements, commits: [...this.commits], retiredSettlements: [...retired],
       prunedTasks: [...this.prunedTasks.values(), ...expired], positionAnchors: [...this.positionAnchors].filter(([id]) => !ids.has(id)),
-      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
+      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), visionResults: this.visionResults.checkpoint(ids), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
       startup: this.startupLedger.checkpoint(ids), vision: this.visionLedger.checkpoint(ids),
       segments: this.segmentLedger.checkpoint(ids), refills: this.refillLedger.checkpoint(ids), reconciliation: this.reconciliation.checkpoint(ids) };
   }
@@ -237,6 +247,7 @@ export class BusinessCommitState {
     this.commits = new Map(saved.commits); this.settlements = new Map(saved.settlements);
     this.retiredSettlements = new Set(saved.retiredSettlements); this.positionAnchors = new Map(saved.positionAnchors);
     this.simulationLiquidGenerations = new Set(saved.simulationLiquidGenerations); this.visionProjects = VisionProjectLedger.restore(saved.visionProjects);
+    this.visionResults.restore(saved.visionResults);
     this.labCatalog = LabCatalogLedger.restore(saved.labCatalog);
     const validateExport = createValidator(LabExportReceiptSchema);
     for (const receipt of saved.labExports) {
@@ -356,6 +367,7 @@ export class BusinessCommitState {
     copy.labCatalog = this.labCatalog;
     copy.labExports = new Map(this.labExports);
     copy.visionProjects = this.visionProjects.copy();
+    copy.visionResults = this.visionResults.copy();
     copy.segmentLedger = this.segmentLedger.fork();
     copy.refillLedger = this.refillLedger.fork();
     return copy;

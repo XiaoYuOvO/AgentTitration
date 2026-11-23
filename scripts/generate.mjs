@@ -62,6 +62,7 @@ import { TitrationSegmentRequestSchema } from "../dist/contracts/src/titration-s
 import { InitialVisionWindowDraftSchema, InitialVisionWindowRecordSchema, NextVisionWindowDraftSchema, NextVisionWindowRecordSchema, RefillVisionWindowDraftSchema, RefillVisionWindowRecordSchema, VisionWindowDraftSchema, VisionWindowRecordSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { ResumeVisionWindowDraftSchema, ResumeVisionWindowRecordSchema, TitrationResumeInputSchema } from "../dist/contracts/src/vision-window-commit.js";
 import { VisionReadyObservationDraftSchema, VisionReadyObservationRecordSchema } from "../dist/contracts/src/vision-ready-observation.js";
+import { VisionResultReportSchema, VisionResultRecordSchema, SavedVisionResultSchema } from "../dist/contracts/src/vision-result.js";
 import { VisionBindingSchema, VisionReadySchema } from "../dist/contracts/src/vision-session.js";
 import { BatchConcentrationSnapshotSchema, TaskAcceptanceResourcesSchema } from "../dist/contracts/src/task-acceptance-resources.js";
 
@@ -125,6 +126,9 @@ const schemas = {
   VisionReadyObservationRecord: VisionReadyObservationRecordSchema,
   VisionBinding: VisionBindingSchema,
   VisionReady: VisionReadySchema,
+  VisionResultReport: VisionResultReportSchema,
+  VisionResultRecord: VisionResultRecordSchema,
+  SavedVisionResult: SavedVisionResultSchema,
   TitrationTargetDraft: TitrationTargetDraftSchema,
   TitrationTargetRecord: TitrationTargetRecordSchema,
   TitrationIntakeDraft: TitrationIntakeDraftSchema,

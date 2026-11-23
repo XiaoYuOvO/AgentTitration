@@ -31,6 +31,7 @@ function request(operation, binding, fields) {
   send({ type: "request", request_id, operation, payload: { vision_session_id, plan_revision, ...fields } });
   return request_id;
 }
+let reported = 0, resultFrame, resultWindow, firstReceipt;
 const events = Object.freeze({
   context({ binding, project }) {
     const { vision_project_id, vision_project_version, project_hash } = binding;
@@ -41,7 +42,8 @@ const events = Object.freeze({
     }
     request("vision_ready", binding, { vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true });
   },
-  mechanical_ready({ binding, dose_epoch, used_steps, budget_nl, reserved_steps }) {
+  mechanical_ready(window) {
+    const { binding, dose_epoch, used_steps, budget_nl, reserved_steps } = window;
     if (scenario === "disconnect-before-dose") {
       completed = true;
       socket.close();
@@ -65,6 +67,18 @@ const events = Object.freeze({
     if (scenario === "multiple-endpoints") {
       if (used_steps !== String(40000 * confirmedStrategies) || budget_nl !== "5000000" || reserved_steps !== "0") {
         throw new Error("Expected both endpoint strategies to use one action budget.");
+      }
+      if (confirmedStrategies > reported) {
+        const endpoint = endpointStrategies[reported], time = new Date().toISOString();
+        const { binding_id, vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash } = binding;
+        resultFrame = { type: "request", operation: "vision_result", request_id: randomUUID(),
+          payload: { binding_id, vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash, progress_seq: window.progress_seq,
+            result: { endpoint_index: reported, model_id: endpoint.model_id, label_id: endpoint.end_point_label_id, started_at: time, ended_at: time,
+              outcome: "completed", error_message: null, target_flow_ml_min: 0, concentration_mol_l: null,
+              samples: [{ label_id: endpoint.end_point_label_id, probability: 0.99, observed_at: time }] } } };
+        resultWindow = window;
+        send(resultFrame);
+        return;
       }
       if (confirmedStrategies === endpointStrategies.length) {
         controlRequest = request("vision_completed", binding, { reason: "all_endpoints_completed" });
@@ -108,6 +122,14 @@ const events = Object.freeze({
     if (scenario !== "brake-and-continue" || brakeTarget) return;
     brakeTarget = request_id;
     request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
+  },
+  vision_result_recorded({ request_id, progress_seq, event_id }) {
+    if (request_id !== resultFrame.request_id || progress_seq !== resultWindow.progress_seq || !event_id) throw new Error("Invalid result receipt.");
+    if (!firstReceipt) { firstReceipt = event_id; send(resultFrame); return; }
+    if (firstReceipt !== event_id) throw new Error("Result retry created a second event.");
+    firstReceipt = undefined;
+    reported++;
+    events.mechanical_ready(resultWindow);
   },
   vision_control_recorded({ request_id, progress_seq, event_id }) {
     if (request_id !== controlRequest || !event_id || !Number.isInteger(progress_seq)) throw new Error("Invalid vision control acknowledgment.");

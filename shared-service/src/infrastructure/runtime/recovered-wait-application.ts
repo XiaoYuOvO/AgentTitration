@@ -118,7 +118,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
       heartbeat_timeout_ms: config.timeouts.vision_heartbeat_timeout_ms,
     }) : undefined;
-    const visionPort = this.vision ? new SocketVisionPort(this.vision, new ExternalVisionProcess(config.vision, context.runtime_identity.canonical_path)) : undefined;
+    const visionPort = this.vision ? new SocketVisionPort(this.vision, new ExternalVisionProcess(config.vision, context.runtime_identity.canonical_path), writer.recordVisionResult.bind(writer)) : undefined;
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
       store: { ...input.store, status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),

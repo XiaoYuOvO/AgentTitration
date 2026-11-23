@@ -39,6 +39,7 @@ export * from "./snapshot-validation.js";
 export * from "./plan-analysis.js";
 export * from "./vision-project.js";
 export * from "./vision-session.js";
+export * from "./vision-result.js";
 export * from "./vision-ready-observation.js";
 export * from "./vision-window-commit.js";
 export * from "./titration-segment.js";

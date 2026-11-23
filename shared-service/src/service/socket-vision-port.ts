@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { VisionResultReportSchema, type VisionResultReport } from "../../../contracts/src/vision-result.js";
 import { VisionBindingSchema } from "../../../contracts/src/vision-session.js";
 import type { VisionBinding, VisionReady } from "../../../contracts/src/vision-session.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -17,8 +18,10 @@ import { VisionSocketEvent } from "./vision-socket.js";
 import type { VisionSocket, VisionSocketPeer, VisionSocketRequest } from "./vision-socket.js";
 import type { ExternalVisionProcess } from "./external-vision-process.js";
 
-export enum VisionSocketOperation { Ready = "vision_ready", Segment = "titration_segment", Brake = "brake_segment", Stop = "stop_titration_run", NeedsMore = "vision_needs_more" }
+export enum VisionSocketOperation { Result = "vision_result", Ready = "vision_ready", Segment = "titration_segment", Brake = "brake_segment", Stop = "stop_titration_run", NeedsMore = "vision_needs_more" }
 const { vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash } = VisionBindingSchema.properties;
+const resultPayload = createValidator(VisionResultReportSchema);
+type RecordResult = (binding: VisionBinding, request_id: string, report: VisionResultReport, current: () => boolean) => Promise<{ event_id: string; progress_seq: number } | undefined>;
 const readyPayload = createValidator(Type.Object({ vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash,
   camera_ready: Type.Boolean(), model_ready: Type.Boolean() }, { additionalProperties: false }));
 const { dose_epoch, logical_operation_id, volume_ml } = TitrationSegmentRequestSchema.properties;
@@ -155,7 +158,7 @@ type Occupant = {
 export class SocketVisionPort implements VisionPort, TitrationRunVision {
   private occupant: Occupant | null = null;
 
-  constructor(private readonly socket: VisionSocket, private readonly process?: ExternalVisionProcess) {}
+  constructor(private readonly socket: VisionSocket, private readonly process?: ExternalVisionProcess, private readonly recordResult?: RecordResult) {}
 
   connections(): readonly VisionConnection[] {
     const connection_id = this.socket.peer()?.stream_id;
@@ -189,11 +192,30 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
     const control = new AbortController();
     this.occupant = { binding, control, connection_loss: peer.connection_loss, closedOperations: new Set(), active: null };
     try {
-      return await peer.exchange(VisionSocketEvent.Context, delivery, request => matchReady(binding, request), AbortSignal.any([signal, control.signal]));
+      const ready = await peer.exchange(VisionSocketEvent.Context, delivery, request => matchReady(binding, request), AbortSignal.any([signal, control.signal]));
+      if (this.recordResult) this.watchResults(peer, binding, control.signal, this.recordResult);
+      return ready;
     } catch (cause) {
       this.release(binding);
       throw cause;
     }
+  }
+
+  private watchResults(peer: VisionSocketPeer, binding: VisionBinding, release: AbortSignal, record: RecordResult) {
+    const current = () => !release.aborted && this.socket.peer() === peer;
+    let busy = false;
+    const stop = peer.watch(request => {
+      if (request.operation !== VisionSocketOperation.Result || busy) return false;
+      const report = resultPayload(request.payload);
+      if (!report.valid) return false;
+      busy = true;
+      void record(binding, request.request_id, report.value, current).then(receipt => {
+        if (receipt) peer.publish(VisionSocketEvent.ResultRecorded, { request_id: request.request_id, ...receipt });
+        else peer.fail(request.request_id, false);
+      }, () => peer.fail(request.request_id, false)).finally(() => { busy = false; });
+      return true;
+    });
+    release.addEventListener("abort", stop, { once: true });
   }
 
   nextDose(window: TitrationRunWindow, signal: AbortSignal): ReturnType<TitrationRunVision["nextDose"]> {

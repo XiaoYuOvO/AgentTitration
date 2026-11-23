@@ -17,6 +17,7 @@ import type { PrunedTaskView } from "../../../../contracts/src/service-requests.
 import type { TaskLogEntry } from "../../../../contracts/src/task-log.js";
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
+import { matchesResultScope, type VisionResultReport } from "../../../../contracts/src/vision-result.js";
 import { VisionProjectCommitDraftSchema } from "../../../../contracts/src/vision-project-create.js";
 import { LabExportDraftSchema, type LabExportDraft } from "../../../../contracts/src/lab-data-export.js";
 import { LabCommitDraftSchema, type LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
@@ -598,6 +599,26 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       const result = await this.append(prepared.draft, null, undefined, remainsReady);
       if (result.status === WriteStatus.Durable) prepared.publish(result.receipt);
       return result;
+    });
+  }
+
+  readVisionResults(task_id: string) { return structuredClone(this.business.visionResults.read(task_id)); }
+  async recordVisionResult(binding: VisionBinding, request_id: string, report: VisionResultReport, current: () => boolean) {
+    if (this.admissionError() || binding.service_instance_id !== this.options.service_instance_id || !matchesResultScope(binding, report)) return;
+    return this.enqueue(async () => {
+      if (this.fault || this.recoveryPending || !current()) return;
+      const saved = this.business.visionResults.find(binding.service_instance_id, request_id);
+      if (saved) return sameVisionScope(saved.binding, binding) && saved.progress_seq === report.progress_seq && sameValue(saved.result, report.result)
+        ? { event_id: saved.event_id, progress_seq: saved.progress_seq } : undefined;
+      const payload = this.business.prepareVisionResult(binding, report.progress_seq, report.result);
+      if (!payload) return;
+      const { task_id, action_id, vision_session_id } = binding, recorded_at = this.recordedAt();
+      const result = await this.append({ event_type: JournalEventType.VisionResultCommitted, correlation: { request_id, task_id, action_id, vision_session_id }, payload },
+        null, recorded_at, current);
+      if (result.status !== WriteStatus.Durable) return;
+      const { event_id } = result.receipt;
+      this.business.visionResults.publish({ ...payload, request_id, recorded_at, event_id });
+      return { event_id, progress_seq: payload.progress_seq };
     });
   }
 
