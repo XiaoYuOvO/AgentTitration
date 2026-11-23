@@ -16,7 +16,7 @@
 
 ## 完整前缀与尾部隔离
 
-活动段完整时，将原活动段的已验证记录纳入闭段目录，保留原文件。活动段在 EOF 出现缺少 LF 的尾部时，读取器保存最后有效偏移。隔离过程重新打开原文件，逐块复制有效前缀和尾部，分别计算长度和 SHA-256。前缀为空时只创建尾部文件。同步并关闭后重读输出，核对原文件、前缀及尾部；有前缀时其最后一字节须为 LF，尾部须完全不含 LF。活动段中间损坏、完整行无效或闭段尾不完整均使恢复失败。[尾部隔离](<../../src/infrastructure/persistence/tail-quarantine.ts>)、[原文件与尾部证据](<../../src/infrastructure/persistence/source-evidence-reader.ts>)
+活动段完整时，将原活动段的已验证记录纳入闭段目录，原文件供查询和[后台压缩](<journal-storage.md#闭段的物理表示>)使用。活动段在 EOF 出现缺少 LF 的尾部时，读取器保存最后有效偏移。隔离过程重新打开原文件，逐块复制有效前缀和尾部，分别计算长度和 SHA-256。前缀为空时只创建尾部文件。同步并关闭后重读输出，核对原文件、前缀及尾部；有前缀时其最后一字节须为 LF，尾部须完全不含 LF。活动段中间损坏、完整行无效或闭段尾不完整均使恢复失败。[尾部隔离](<../../src/infrastructure/persistence/tail-quarantine.ts>)、[原文件与尾部证据](<../../src/infrastructure/persistence/source-evidence-reader.ts>)
 
 两条路径都准备新的空活动段、世代描述和下一条发布记录。尾部隔离将原段、有效字节数、替代闭段和尾部文件关联到同一证据 ID。发布成功后重读新增发布记录、世代文件、活动段及本次隔离生成的文件，直接交接先前验证的发布链和业务状态。发布结果待确认时，保留临时文件及其引用的文件，供下次持锁恢复核对。[发布准备与核验](<../../src/infrastructure/persistence/tail-publication.ts>)、[世代布局](<../../src/infrastructure/persistence/tail-publication-plan.ts>)
 

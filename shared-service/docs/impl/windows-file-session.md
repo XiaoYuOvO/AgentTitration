@@ -1,6 +1,6 @@
 # Windows 目录锁与文件 Worker
 
-实现遵循[Windows 平台规格](<../spec/windows-platform.md>)。目录独占权由主线程持有，文件读写、同步与发布由专用 Worker 串行执行。
+实现遵循[Windows 平台规格](<../spec/windows-platform.md>)。目录独占权由主线程持有，业务文件读写、同步与发布由专用 Worker 串行执行。闭段压缩在持锁宿主管理的后台 Worker 中执行，文件操作复用同一后端；调度和压缩格式见[权威日志存储](<journal-storage.md#闭段的物理表示>)。
 
 ## 运行目录独占
 
