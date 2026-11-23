@@ -20,7 +20,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | edit_lab_data | 预览或提交药品、批次、来源、现场布局以及现场库存盘点、补充和换批 | POST /lab-data/changes/preview、POST /lab-data/changes |
 | import_lab_data | 预览或提交现场 JSON 或 XLSX 文件 | GET /lab-data/imports/limits、POST /lab-data/imports/preview、POST /lab-data/imports |
 | export_lab_data | 按范围导出现场 JSON 或 XLSX 并核对文件摘要 | POST /lab-data/exports、GET /lab-data/exports/:export_id |
-| query_lab_data | drugs、batches、sources 查询[来源目录](../../../docs/spec/lab-data.md#来源目录查询)，inventory 查询[现场库存](../../../docs/spec/lab-data.md#来源库存查询)，layout 查询[现场布局](../../../docs/spec/lab-data.md#现场布局查询)，schemas 读取字段契约，vision_projects 与 vision_models 查询视觉项目和模型 | GET /lab-data/{section}、GET /lab-data/schema、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
+| query_lab_data | drugs、batches、sources 查询[来源目录](../../../docs/spec/lab-data.md#来源目录查询)，inventory 查询[现场库存](../../../docs/spec/lab-data.md#来源库存查询)，layout 查询[现场布局](../../../docs/spec/lab-data.md#现场布局查询)，schemas 读取字段契约，vision_projects 与 vision_models 查询视觉项目和模型 | GET /lab-data/{section}、GET /lab-data/schema、GET /vision/projects、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
 | save_vision_project | `preview` 模式校验项目配置，`create` 模式创建版本 1 | POST /vision/projects/preview、POST /vision/projects |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |
@@ -163,7 +163,7 @@ submit_device_reconciliation 需要 reconciliation_id、service_instance_id、ex
 
 ## 数据与视觉项目工具
 
-`query_lab_data` 的 section 为 drugs、batches、sources、inventory、layout、vision_models、vision_projects 或 schemas。详情查询使用该分区的实体标识，列表使用 `limit` 和 `cursor`。`schemas` 返回指定资源或操作的 Schema。M1 固定项目版本查询使用 `section=vision_projects`、`vision_project_id` 和 `vision_project_version`，返回完整的固定项目内容。模型目录查询使用 `section=vision_models`，列表可传 `limit` 和 `cursor`，详情只传 `model_id`。[视觉项目与模型契约](<../../../docs/spec/vision-projects.md>)
+`query_lab_data` 的 section 为 drugs、batches、sources、inventory、layout、vision_models、vision_projects 或 schemas。详情查询使用该分区的实体标识，列表使用 `limit` 和 `cursor`。`schemas` 返回指定资源或操作的 Schema。`section=vision_projects` 的列表可按 `limit` 和 `cursor` 查询每个项目的最新版本摘要。详情提供 `vision_project_id` 和 `vision_project_version`，返回完整的固定项目内容。模型目录查询使用 `section=vision_models`，列表可传 `limit` 和 `cursor`，详情只传 `model_id`。[视觉项目与模型契约](<../../../docs/spec/vision-projects.md>)
 
 edit_lab_data 接收 mode=preview 或 commit，默认 preview，以及 changes、reason、authorization_source。commit 需公共写请求字段和受影响实体的预期版本。库存使用 replenish、count、replace_batch 操作，语义见[数据契约](<../../../docs/spec/lab-data.md>)。
 

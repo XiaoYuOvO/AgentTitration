@@ -110,6 +110,8 @@ codec 可选值为 libx264、h264_nvenc、h264_qsv、h264_amf、libx265、hevc_n
 
 MCP 与 management 可读写项目，vision 通过视觉协作接口取得当前绑定版本。固定版本查询按项目 UUID 和正整数版本精确匹配，返回 `VisionProjectSnapshot` 中的固定内容和 `content_hash`，未找到时返回 `NOT_FOUND`。
 
+项目目录 `GET /v1/vision/projects` 接受 limit、cursor，遵守[公共分页约定](client-api.md)。每个项目返回最新固定版本的 vision_project_id、vision_project_version、content_hash、name、end_point_count。顺序按项目首次出现在已发布资源中的位置。游标绑定实例、用途、凭据版本和该目录的项目身份、版本与内容摘要，目录变化后需重新开始分页。管理 CLI 使用 `vision project list`，可传 --limit、--cursor。MCP 使用 query_lab_data 的 vision_projects 分区，详情查询指定项目和版本，列表查询使用分页参数。
+
 项目预览接收 `VisionProjectInput`，展开 `notes`、`concentration_basis` 和录制默认值，并返回 `content` 与按首次引用排序的去重 `model_ids`。字段或模型引用无效时返回 `VALIDATION_FAILED` 和字段位置。预览不登记写请求。
 
 写入使用公共实例、请求字段并保存 reason 和 authorization_source。创建和修改均有界校验，不登记设备运动。
