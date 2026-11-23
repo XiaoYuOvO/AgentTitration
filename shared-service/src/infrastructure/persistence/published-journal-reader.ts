@@ -124,6 +124,7 @@ export class PublishedJournalReader {
     this.#completeClaimed = false;
     this.complete = true;
   }
+  readLabCatalog() { return this.journal.readLabCatalog(); }
   readTask(task_id: string) { return this.journal.readTask(task_id); }
   readDevice(device_id: string) { return this.journal.readDevice(device_id); }
   readInventory(source_id: string) { return this.journal.readInventory(source_id); }

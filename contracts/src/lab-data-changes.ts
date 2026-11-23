@@ -14,11 +14,11 @@ export const LabChangesInputSchema = Type.Object({
   changes: Type.Array(entry, { minItems: 1 }), reason: Type.String({ minLength: 1, maxLength: 512 }),
   authorization_source: Type.String({ minLength: 1, maxLength: 256 }),
 }, strict);
-const result = Type.Union([
+export const LabChangeResultSchema = Type.Union([
   Type.Object({ ...Type.Omit(drug, ["value"]).properties, record: DrugSchema }, strict),
   Type.Object({ ...Type.Omit(batch, ["value"]).properties, record: BatchSchema }, strict),
 ]);
-export const LabChangesPreviewSchema = Type.Object({ changes: Type.Array(result, { minItems: 1 }) }, strict);
+export const LabChangesPreviewSchema = Type.Object({ changes: Type.Array(LabChangeResultSchema, { minItems: 1 }) }, strict);
 export type LabChangesInput = Static<typeof LabChangesInputSchema>;
 export type LabChange = LabChangesInput["changes"][number];
 export type LabChangesPreview = Static<typeof LabChangesPreviewSchema>;

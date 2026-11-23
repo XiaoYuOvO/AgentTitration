@@ -19,6 +19,7 @@ import { NativeCommandSchema, SyncCommandSchema } from "../dist/contracts/src/de
 import { ApiErrorSchema, JsonValueSchema, CredentialsSchema, DiscoverySchema, PrincipalSchema } from "../dist/contracts/src/runtime.js";
 import { TaskSubmitInputSchema, TaskGetInputSchema, RequestGetInputSchema, TaskAcceptedViewSchema, TaskQueryViewSchema, PrunedTaskViewSchema, RequestRecordSchema, ServiceSnapshotSchema } from "../dist/contracts/src/service-requests.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelResponseSchema, VisionModelListResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, TaskSubmitHttpSchema, ServiceResponseSchema, PlanPreviewResponseSchema, TaskResponseSchema, TaskLogsResponseSchema, RequestResponseSchema, ApiWriteResponseSchema } from "../dist/contracts/src/service-http.js";
+import { LabChangesHttpSchema, LabCommitRecordSchema } from "../dist/contracts/src/lab-data-commit.js";
 import { LabChangesInputSchema, LabChangesPreviewSchema } from "../dist/contracts/src/lab-data-changes.js";
 import { LabChangesPreviewResponseSchema } from "../dist/contracts/src/service-http.js";
 import { CatalogQuerySchema, CatalogPageSchema, LabDataReadSchema } from "../dist/contracts/src/lab-catalog-query.js";
@@ -254,6 +255,8 @@ const schemas = {
   ServiceResponse: ServiceResponseSchema,
   SegmentPublishedRecord: SegmentPublishedRecordSchema,
   DeviceListResponse: DeviceListResponseSchema,
+  LabChangesHttp: LabChangesHttpSchema,
+  LabCommitRecord: LabCommitRecordSchema,
   LabChangesInput: LabChangesInputSchema,
   LabChangesPreview: LabChangesPreviewSchema,
   LabChangesPreviewResponse: LabChangesPreviewResponseSchema,

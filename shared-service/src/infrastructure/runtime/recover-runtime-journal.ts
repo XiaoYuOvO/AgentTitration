@@ -17,6 +17,7 @@ import { createSimulationJournalCodec } from "../persistence/simulation-journal-
 import { publishRecoveryPublication } from "../persistence/tail-publication.js";
 import type { PreparedRecoveryPublication } from "../persistence/tail-publication-types.js";
 import { verifyRuntimeCredentials } from "./initial-credentials.js";
+import { publishedLabCatalog } from "./runtime-lab-catalog.js";
 import { loadRuntimeConfiguration } from "./runtime-configuration.js";
 import type { RuntimeConfiguration } from "./runtime-configuration.js";
 import { prepareRuntimeRecoverySource } from "./runtime-recovery-source.js";
@@ -71,6 +72,8 @@ class RuntimeJournalRecovery {
     this.phase = RuntimeRecoveryPhase.Read;
     const reader = new PublishedJournalReader(this.files, this.input.storage_epoch, this.history), loaded = await reader.read();
     if (loaded.status === PublicationReadStatus.Rejected) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ReadFailed, { read_error: loaded.error });
+    try { publishedLabCatalog(configuration.catalog, reader.readLabCatalog()); }
+    catch { throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed); }
     if (!reader.readDevice(configuration.config.data.simulation_device_id)
       || !configuration.snapshot.sources.every(source => reader.readInventory(source.source_id)?.value.batch_id === source.batch_id)) {
       throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);

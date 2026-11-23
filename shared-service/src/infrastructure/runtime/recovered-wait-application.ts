@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { createHash, randomUUID } from "node:crypto";
 import { ApiErrorCode, StartupStatus, type ApiError } from "../../../../contracts/src/runtime.js";
 import { RuntimeStartupBlockReason } from "../../../../contracts/src/runtime-service.js";
 import { StorageStatus } from "../../../../contracts/src/service-requests.js";
@@ -30,6 +31,7 @@ import { RuntimeClock } from "./runtime-wait-clock.js";
 import { RuntimeTaskLogs } from "./runtime-task-logs.js";
 import { RuntimeJournalArchives } from "./runtime-journal-archives.js";
 import { RuntimeLayoutCursorCodec } from "./runtime-layout-cursor.js";
+import { RuntimeLabCatalog } from "./runtime-lab-catalog.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
@@ -82,6 +84,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     private readonly archives: RuntimeJournalArchives) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
+    const labCatalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog());
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
     this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new VisionSocket({
       message_bytes: config.limits.message_bytes, ws_frames: config.limits.ws_frames, ws_bytes: config.limits.ws_bytes,
@@ -116,7 +119,14 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       lab_change_limit: config.limits.import_records,
-      lab_layout: () => configuration.lab_layout, catalog: () => configuration.catalog,
+      catalog: () => labCatalog.read(),
+      lab_layout: () => ({ ...configuration.lab_layout, content_hash: createHash("sha256")
+        .update(configuration.lab_layout.content_hash).update(labCatalog.read().sources.hash).digest("hex") }),
+      lab_writer: { writable: () => this.journalWritable(), commit: (payload, correlation, authorized) => {
+        const before = labCatalog.read().drugs.hash;
+        return writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted, correlation,
+          payload: { ...payload, base_hash: configuration.catalog.drugs.hash } }, () => authorized() && labCatalog.read().drugs.hash === before);
+      } },
       resources: () => ({ snapshot, resources: visionProjects.resources() }),
       vision_projects: visionProjects,
       reconciliation: id => writer.readReconciliation(id), list_reconciliations: scope => writer.listReconciliations(scope),

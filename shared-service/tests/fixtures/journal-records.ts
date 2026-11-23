@@ -29,7 +29,7 @@ export class JournalTestProjection {
   read(line: string) {
     const raw = JSON.parse(line);
     const row = isCompact(raw) ? expandCompact(raw, this) : raw;
-    for (const change of row.payload.changes ?? []) this.remember(change.replacement);
+    for (const change of row.payload.changes ?? []) if (change.replacement) this.remember(change.replacement);
     return row;
   }
 }

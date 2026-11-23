@@ -9,6 +9,7 @@ import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
+import { LabChangesHttpSchema, type LabChangesHttp } from "../../../contracts/src/lab-data-commit.js";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
 import { catalogSections } from "../../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
@@ -48,12 +49,13 @@ import type { TaskControlView } from "../../../contracts/src/task-control.js";
 const waitControls = [TaskCommitOperation.Pause, TaskCommitOperation.Cancel] as const;
 const waitControlPath = (operation: typeof waitControls[number]) => `/v1/tasks/:task_id/${operation}`;
 const resumePath = "/v1/tasks/:task_id/resume", budgetPath = "/v1/tasks/:task_id/budget-revisions";
+const labChangesPath = "/v1/lab-data/changes";
 const projectCreatePath = "/v1/vision/projects";
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
 import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
 
 const shutdownPath = `/v1${ServiceShutdownPath}`;
-const writePaths = new Set([shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const writePaths = new Set([labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
@@ -180,6 +182,15 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       const { limit, ...input } = request.query;
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LabLayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
+    });
+  app.post<{ Body: LabChangesHttp }>(labChangesPath, { onRequest: guard(Capability.DataEdit), schema: { body: LabChangesHttpSchema } },
+    async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const result = await options.application.commitLabChanges?.({ service_instance_id, request_id, principal: principal(request) }, input);
+      if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "现场目录不可写。"));
+      if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+      return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+        request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
     });
   app.post<{ Body: LabChangesInput }>("/v1/lab-data/changes/preview", { onRequest: guard(Capability.DataEdit) },
     async (request, reply) => query(request, reply, LabChangesPreviewResponseSchema,

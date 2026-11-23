@@ -15,7 +15,8 @@ import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { TaskControlOperation } from "../../../contracts/src/task-control.js";
 import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
-import { EditLabDataSchema } from "./schemas.js";
+import type { JsonObject } from "../../../contracts/src/runtime.js";
+import { EditLabDataSchema, McpLabEditMode } from "./schemas.js";
 import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import { catalogQueryPath } from "../../../contracts/src/lab-catalog-query.js";
 import { CatalogResponseSchema } from "../../../contracts/src/service-http.js";
@@ -232,15 +233,34 @@ class FieldSchemaQueryHandler extends LabDataQueryHandler<McpLabDataSection.Sche
       response_schema: LabDataSchemaResponseSchema, timeout_ms: 10000 }));
   }
 }
+abstract class McpModeHandler<T> {
+  constructor(protected readonly connect: Connect) {}
+  abstract execute(input: T, signal: AbortSignal): Promise<CallToolResult>;
+}
+type EditInput = Static<typeof EditLabDataSchema>;
+type CommitEdit = Extract<EditInput, { mode: McpLabEditMode.Commit }>;
+class LabEditPreviewHandler extends McpModeHandler<Exclude<EditInput, CommitEdit>> {
+  override async execute({ changes, reason, authorization_source }: Exclude<EditInput, CommitEdit>): Promise<CallToolResult> {
+    const { client } = await this.connect();
+    return response(await client.request({ method: HttpMethod.Post, path: "/lab-data/changes/preview", body: { changes, reason, authorization_source },
+      response_schema: LabChangesPreviewResponseSchema, timeout_ms: 10000 }));
+  }
+}
+class LabEditCommitHandler extends McpModeHandler<CommitEdit> {
+  override execute({ changes, reason, authorization_source, ...input }: CommitEdit, signal: AbortSignal): Promise<CallToolResult> {
+    return confirmedPost(this.connect, "/lab-data/changes", { changes, reason, authorization_source }, input, signal);
+  }
+}
 class EditLabDataTool extends ToolHandler<typeof EditLabDataSchema> {
   readonly name = McpToolName.EditLabData;
-  readonly description = "预览同组药品与批次编辑，核对实体版本和药品引用。";
-  constructor(connect: Connect) { super(EditLabDataSchema, connect); }
-  override async execute(input: Static<typeof EditLabDataSchema>): Promise<CallToolResult> {
-    const { client } = await this.connect();
-    const { changes, reason, authorization_source } = input;
-    return response(await client.request({ method: HttpMethod.Post, path: "/lab-data/changes/preview",
-      body: { changes, reason, authorization_source }, response_schema: LabChangesPreviewResponseSchema, timeout_ms: 10000 }));
+  readonly description = "预览药品与批次编辑，明确授权后可提交整组修改。";
+  private readonly modes;
+  constructor(connect: Connect) {
+    super(EditLabDataSchema, connect);
+    this.modes = Object.freeze({ [McpLabEditMode.Preview]: new LabEditPreviewHandler(connect), [McpLabEditMode.Commit]: new LabEditCommitHandler(connect) });
+  }
+  override execute(input: EditInput, signal: AbortSignal): Promise<CallToolResult> {
+    return input.mode === McpLabEditMode.Commit ? this.modes[input.mode].execute(input, signal) : this.modes[input.mode ?? McpLabEditMode.Preview].execute(input);
   }
 }
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
@@ -260,29 +280,28 @@ class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
     return this.sections[section].execute(client, input);
   }
 }
-abstract class VisionProjectModeHandler<T> {
-  constructor(protected readonly connect: Connect) {}
-  abstract execute(input: T, signal: AbortSignal): Promise<CallToolResult>;
-}
-class VisionProjectPreviewHandler extends VisionProjectModeHandler<Static<typeof PreviewVisionProjectSchema>> {
+class VisionProjectPreviewHandler extends McpModeHandler<Static<typeof PreviewVisionProjectSchema>> {
   override async execute(input: Static<typeof PreviewVisionProjectSchema>): Promise<CallToolResult> {
     const { client } = await this.connect();
     return response(await client.request({ method: HttpMethod.Post, path: "/vision/projects/preview", body: input.project,
       response_schema: VisionProjectPreviewResponseSchema, timeout_ms: 10000 }));
   }
 }
-class VisionProjectCreateHandler extends VisionProjectModeHandler<Static<typeof CreateVisionProjectSchema>> {
+class VisionProjectCreateHandler extends McpModeHandler<Static<typeof CreateVisionProjectSchema>> {
   override async execute(input: Static<typeof CreateVisionProjectSchema>, signal: AbortSignal): Promise<CallToolResult> {
-    const { request_id: provided, service_instance_id: expected, project, reason, authorization_source } = input;
-    const request_id = (provided ?? randomUUID()).toLowerCase();
-    try {
-      const { client, service_instance_id } = await this.connect();
-      if (expected.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
-      if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
-      return response({ ...await client.request({ method: HttpMethod.Post, path: "/vision/projects", request_id,
-        body: { project, reason, authorization_source }, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 }), request_id });
-    } catch (error) { return failure(error, request_id); }
+    const { project, reason, authorization_source } = input;
+    return confirmedPost(this.connect, "/vision/projects", { project, reason, authorization_source }, input, signal);
   }
+}
+async function confirmedPost(connect: Connect, path: string, body: JsonObject, input: { service_instance_id: string; request_id?: string },
+  signal: AbortSignal): Promise<CallToolResult> {
+  const request_id = (input.request_id ?? randomUUID()).toLowerCase();
+  try {
+    const { client, service_instance_id } = await connect();
+    if (input.service_instance_id.toLowerCase() !== service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
+    if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+    return response({ ...await client.request({ method: HttpMethod.Post, path, request_id, body, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 }), request_id });
+  } catch (error) { return failure(error, request_id); }
 }
 class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> {
   readonly name = McpToolName.SaveVisionProject;

@@ -40,9 +40,14 @@ export const GetDeviceReconciliationSchema = Object.assign(Type.Union([Reconcili
 export enum McpLabDataSection {
   VisionProjects = "vision_projects", VisionModels = "vision_models", Schemas = "schemas", Drugs = "drugs", Batches = "batches", Sources = "sources", Inventory = "inventory", Layout = "layout",
 }
-export enum McpLabEditMode { Preview = "preview" }
-export const EditLabDataSchema = Type.Object({ mode: Type.Optional(Type.Literal(McpLabEditMode.Preview)),
+export enum McpLabEditMode { Preview = "preview", Commit = "commit" }
+const editPreview = Type.Object({ mode: Type.Optional(Type.Literal(McpLabEditMode.Preview)),
   ...LabChangesInputSchema.properties }, { additionalProperties: false });
+const editCommit = Type.Object({ mode: Type.Literal(McpLabEditMode.Commit), service_instance_id: Uuid, request_id: Type.Optional(Uuid),
+  ...LabChangesInputSchema.properties }, { additionalProperties: false });
+export const EditLabDataSchema = Object.assign(Type.Union([editPreview, editCommit], { additionalProperties: false,
+  properties: { ...LabChangesInputSchema.properties, mode: Type.Optional(Type.Enum(McpLabEditMode)),
+    service_instance_id: Type.Optional(Uuid), request_id: Type.Optional(Uuid) } }), { type: editPreview.type });
 
 export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
 export const PreviewVisionProjectSchema = Type.Object({

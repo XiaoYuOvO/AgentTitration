@@ -74,6 +74,7 @@ export class SimulationJournalReader {
     if (this.reading || this.failure || !this.activeComplete) throw new Error("Journal segments are not complete for recovery.");
     return this.replay.finalizeForRecovery();
   }
+  readLabCatalog() { return this.replay.readLabCatalog(); }
   readTask(task_id: string) { return this.replay.readTask(task_id); }
   readDevice(device_id: string) { return this.replay.readDevice(device_id); }
   readInventory(source_id: string) { return this.replay.readInventory(source_id); }

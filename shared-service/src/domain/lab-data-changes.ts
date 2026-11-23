@@ -38,13 +38,17 @@ class CatalogChanges {
     return { status: QueryStatus.Ok, data: { section, id, expected_version, record } };
   }
 
+  private drugReference(id: string, current?: string): string {
+    return current?.toLowerCase() === id ? current : this.drugs.get(id)?.drug_id ?? id;
+  }
+
   private batch(change: Inputs[LabDataSchemaName.Batches], index: number): QueryResult<Candidate> {
     const { section, expected_version, value } = change, id = change.id.toLowerCase();
     const current = this.batches.get(id), version = current?.version ?? 0;
     if (version !== expected_version) return reject(ApiErrorCode.PreconditionFailed, "批次版本已变化。", index, version);
     const drugId = value.drug_id.toLowerCase();
     if (!this.drugIds.has(drugId)) return reject(ApiErrorCode.ValidationFailed, "批次引用的药品不存在。", index);
-    const drug_id = this.drugs.get(drugId)?.drug_id ?? drugId;
+    const drug_id = this.drugReference(drugId, current?.drug_id);
     const record = candidate(current, { ...value, drug_id, batch_id: current?.batch_id ?? id, version });
     return { status: QueryStatus.Ok, data: { section, id, expected_version, record } };
   }

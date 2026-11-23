@@ -12,6 +12,7 @@ import type { TailQuarantineEvidence } from "../../../../contracts/src/tail-quar
 import { TailQuarantineJournalState } from "./tail-isolation-journal.js";
 import type { DurableFactDraft } from "./business-commit-state.js";
 import type { VisionReadyObservationDraft } from "../../../../contracts/src/vision-ready-observation.js";
+import type { LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
 import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 
@@ -27,7 +28,7 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type ReplayEvent = JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
+type ReplayEvent = JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
   | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted | JournalEventType.SegmentPublished;
 type ReplayContext = Readonly<{ business: BusinessCommitState; isolation: TailQuarantineJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
@@ -58,6 +59,13 @@ class VisionReadyReplayHandler extends ReplayHandler<JournalEventType.VisionRead
     const draft = { event_type: this.event_type, correlation: record.correlation, payload: record.payload } as VisionReadyObservationDraft;
     try { business.replayVisionReady(draft, receipt, record.service_instance_id); }
     catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, error instanceof Error ? error.message : "Invalid vision readiness prefix."); }
+  }
+}
+class LabCatalogReplayHandler extends ReplayHandler<JournalEventType.LabDataCommitted> {
+  override readonly event_type = JournalEventType.LabDataCommitted;
+  override apply(record: RecordData, { business }: ReplayContext): void {
+    try { business.labCatalog = business.labCatalog.apply(record.payload as LabCommitDraft["payload"]); }
+    catch { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid catalog edit history."); }
   }
 }
 class VisionProjectReplayHandler extends ReplayHandler<JournalEventType.VisionProjectCommitted> {
@@ -127,6 +135,7 @@ const handlers = Object.freeze({
   [JournalEventType.HeartbeatFailure]: { event_type: JournalEventType.HeartbeatFailure, apply() {} },
   [JournalEventType.SegmentPublished]: new SegmentPublicationReplayHandler(),
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
+  [JournalEventType.LabDataCommitted]: new LabCatalogReplayHandler(),
   [JournalEventType.VisionProjectCommitted]: new VisionProjectReplayHandler(),
   [JournalEventType.ReconciliationCommitted]: new ReconciliationReplayHandler(),
   [JournalEventType.VisionContextCommitted]: new VisionWindowReplayHandler(),
@@ -227,6 +236,7 @@ export class SimulationJournalReplay {
   readVisionWindow(commit_id: string) { return this.#business.readVisionWindow(commit_id); }
   readLatestVisionWindow(task_id: string) { return this.#business.readLatestVisionWindow(task_id); }
   readLatestVisionReady(task_id: string) { return this.#business.readLatestVisionReady(task_id); }
+  readLabCatalog() { return this.#business.labCatalog; }
   readTask(task_id: string) { return this.#business.readTask(task_id); }
   readDevice(device_id: string) { return this.#business.readDevice(device_id); }
   readInventory(source_id: string) { return this.#business.readInventory(source_id); }

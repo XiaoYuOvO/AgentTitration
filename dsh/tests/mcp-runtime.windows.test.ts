@@ -18,6 +18,7 @@ import { CleanStage } from "../../contracts/src/action-subprogress.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema } from "../../contracts/src/service-http.js";
 import { LabChangesPreviewResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema } from "../../contracts/src/service-http.js";
 import { labDataSchemas, LabDataSchemaName } from "../../contracts/src/lab-data.js";
+import { LabCommitRecordSchema } from "../../contracts/src/lab-data-commit.js";
 import { HistoricalEffectDisposition, ReconciliationBasis, ReconciliationItemKind, ReconciliationStatus } from "../../contracts/src/reconciliation-query.js";
 import { JournalEventType, SendIntentRecordSchema } from "../../contracts/src/journal-schema.js";
 import { createValidator } from "../../contracts/src/validation.js";
@@ -61,7 +62,8 @@ async function persisted(runtime: string, task_id?: string) {
     const reset_records = records.flatMap(record => { const checked = createValidator(SimulationLiquidResetRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const intents = records.flatMap(record => { const checked = createValidator(SendIntentRecordSchema)(record); return checked.valid ? [checked.value] : []; });
     const startup_records = records.flatMap(record => { const checked = createValidator(StartupLifecycleRecordSchema)(record); return checked.valid ? [checked.value] : []; });
-    return { task: task_id ? reader.readTask(task_id) : null, device: reader.readDevice(config.value.data.simulation_device_id), reset_records, intents, startup_records,
+    const lab_records = records.flatMap(record => { const checked = createValidator(LabCommitRecordSchema)(record); return checked.valid ? [checked.value] : []; });
+    return { lab_records, task: task_id ? reader.readTask(task_id) : null, device: reader.readDevice(config.value.data.simulation_device_id), reset_records, intents, startup_records,
       inventories: snapshot.value.sources.map(source => reader.readInventory(source.source_id)),
       inventory: reader.readInventory(snapshot.value.bindings.uv_pump), water_inventory: reader.readInventory(snapshot.value.bindings.valve_water),
       clean_inventory: reader.readInventory(snapshot.value.bindings.syringe_clean),
@@ -127,6 +129,39 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("提交药品批次后可查，重复请求及版本冲突不重复写入，重启后可继续编辑", async () => {
+    const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const drug = { section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value: { name: "试剂", cas_number: null, description: null } };
+    const batch = { section: LabDataSchemaName.Batches, id: randomUUID(), expected_version: 0,
+      value: { drug_id: drug.id, notes: null, concentration: null, prepared_on: null } };
+    const body = { changes: [batch, drug], reason: "建立目录", authorization_source: "测试" };
+    const args = { mode: "commit", service_instance_id: first.found.service_instance_id, request_id: randomUUID(), ...body };
+    const commit = (input: Record<string, unknown>) => callMcp(client, McpToolName.EditLabData, input);
+    const result = envelope((await commit(args)).body, ApiWriteResponseSchema);
+    expect(result.data).toMatchObject({ status: "succeeded", result: { changes: [{ record: { version: 1 } }, { record: { version: 1 } }] } });
+    expect(envelope((await commit(args)).body, ApiWriteResponseSchema)).toEqual(result);
+    expect((await commit({ ...args, request_id: randomUUID(), changes: [{ ...drug, id: randomUUID() }, batch] })).body)
+      .toMatchObject({ status: 409, value: { request_registered: false } });
+    const read = async (connection: Client, section: McpLabDataSection) =>
+      envelope((await callMcp(connection, McpToolName.QueryLabData, { section })).body, CatalogResponseSchema).data?.items;
+    expect(await read(client, McpLabDataSection.Drugs)).toEqual([{ drug_id: drug.id, version: 1, ...drug.value }]);
+    const same = { ...args, request_id: randomUUID(), changes: [{ ...drug, expected_version: 1 }] };
+    expect(envelope((await commit(same)).body, ApiWriteResponseSchema).data).toMatchObject({ status: "succeeded" });
+    await env.stop(first);
+    const saved = await persisted(env.runtime);
+    expect(saved.lab_records.map(record => record.payload.changes.length)).toEqual([2]);
+    expect(saved.lab_records[0]?.correlation.request_id).toBe(args.request_id);
+    const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), fresh = await env.connect();
+    await ready(fresh);
+    expect(await read(fresh, McpLabDataSection.Batches)).toEqual([{ batch_id: batch.id, version: 1, ...batch.value }]);
+    const file = join(env.runtime, "edit.json");
+    await writeFile(file, JSON.stringify({ ...body, changes: [{ ...drug, expected_version: 1, value: { ...drug.value, name: "更名" } }] }));
+    const cli = await env.runCli(["data", "commit", "--changes", file, "--service-instance-id", second.found.service_instance_id]);
+    expect(cli.code).toBe(0);
+    expect(await read(fresh, McpLabDataSection.Drugs)).toEqual([{ ...drug.value, drug_id: drug.id, version: 2, name: "更名" }]);
+    await env.stop(second);
+  }, 60000);
   it("CLI 与 MCP 预览同组药品和批次编辑，版本冲突及无效引用保持目录原值", async () => {
     const env = current(), path = join(env.runtime, "data/catalog.json");
     const catalog = JSON.parse(await readFile(path, "utf8"));

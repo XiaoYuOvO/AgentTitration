@@ -2,6 +2,8 @@ import { ActionDecisionRegistry } from "../../src/application/actions/decision/i
 import { LocalTaskRunner, LocalTaskRunStatus } from "../../src/application/tasks/actions/local-task-runner.js";
 import { buildTaskAcceptance } from "../../src/application/tasks/core/task-acceptance.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
+import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
@@ -132,11 +134,34 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     }
   }, 30000);
 
+  it("目录编辑刷盘失败时维持已发布视图，恢复按日志核对实际落盘的整组", async () => {
+    let failSync = false;
+    const wrapped = files({ sync: async handle => failSync ? { status: FileStatus.Fault, error: injected } : session.sync(handle) });
+    const first = ready(await recoverRuntimeJournal(wrapped, input()));
+    const changes = [randomUUID(), randomUUID()].map(id => ({ section: LabDataSchemaName.Drugs as const, id, expected_version: 0,
+      record: { drug_id: id, version: 1, name: "试剂", cas_number: null, description: null } }));
+    failSync = true;
+    const write = await first.writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted,
+      correlation: { purpose: ClientPurpose.Management, request_id: randomUUID() },
+      payload: { base_hash: first.configuration.catalog.drugs.hash, changes, reason: "录入", authorization_source: "测试" } }, () => true);
+    expect(write.status).toBe(WriteStatus.StorageFault);
+    expect(first.writer.readLabCatalog().checkpoint()).toEqual([]);
+    value(await session.close(first.writer.activeHandle()));
+    const recovered = ready(await recoverRuntimeJournal(session, input()));
+    expect(recovered.writer.readLabCatalog().checkpoint().map(row => row.change)).toEqual(changes);
+    value(await session.close(recovered.writer.activeHandle()));
+  }, 60000);
+
   it("交错到期任务按结束时间清理，非零基线恢复后可写且保护未结任务", async () => {
     const now = Date.now(), day = 86400000;
     const first = ready(await recoverRuntimeJournal(session, input()));
     const retained = await seed(first, now - day), old = await seed(first, now - 100 * day);
     const active = await seed(first, now - 110 * day, false), old2 = await seed(first, now - 92 * day);
+    const id = randomUUID(), record = { drug_id: id, version: 1, name: "保留药品", cas_number: null, description: null };
+    expect((await first.writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted,
+      correlation: { purpose: ClientPurpose.Management, request_id: randomUUID() }, payload: { base_hash: first.configuration.catalog.drugs.hash,
+        changes: [{ section: LabDataSchemaName.Drugs, id, expected_version: 0, record }], reason: "录入", authorization_source: "测试" } }, () => true)).status)
+      .toBe(WriteStatus.Durable);
     const last = first.writer.status().last_durable_boundary!;
     await first.writer.maintainRetention(now);
     expect(first.writer.status().fault).toBeNull();
@@ -154,11 +179,19 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     const added = await seed(first, now);
     value(await session.close(first.writer.activeHandle()));
     const second = ready(await recoverRuntimeJournal(session, { ...input(), storage_epoch: 3 }));
+    expect(second.writer.readLabCatalog().checkpoint()).toMatchObject([{ initial_version: 0, change: { record } }]);
     expect(second.writer.readTask(added.task_id)?.value.status).toBe(TaskStatus.Cancelled);
     expect(second.writer.readTask(active.task_id)?.value.status).toBe(TaskStatus.Interrupted);
     expect(second.writer.readPrunedTask(old.task_id)?.pruned).toBe(true);
     expect(await second.writer.commit(old.draft)).toMatchObject({ status: WriteStatus.AlreadyCommitted, receipt: { storage_epoch: 3 } });
     await seed(second, now); value(await session.close(second.writer.activeHandle()));
+    const manifest = join(runtime, "journal/manifest.json"), before = await readFile(manifest);
+    const catalogPath = join(runtime, first.configuration.config.data.catalog_path);
+    const altered = JSON.parse(await readFile(catalogPath, "utf8"));
+    altered.drugs.push({ ...record, drug_id: randomUUID() });
+    await writeFile(catalogPath, JSON.stringify(altered));
+    expect(await recoverRuntimeJournal(session, input())).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Read });
+    expect(await readFile(manifest)).toEqual(before);
   }, 60000);
 
   it.each([false, true])("发布中断后从固定入口恢复，发布记录已创建=%s", async published => {

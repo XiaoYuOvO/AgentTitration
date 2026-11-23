@@ -54,6 +54,10 @@ import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/core/index.js";
 import { ActionRegistry } from "./actions/index.js";
 import { ServiceCatalogQuery, type PublishedLabRecords } from "./service-catalog-query.js";
+import type { WriteResult } from "../../../contracts/src/journal.js";
+import type { LabCommitDraft } from "../../../contracts/src/lab-data-commit.js";
+import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
+import { ServiceLabChanges } from "./service-lab-changes.js";
 import { LabChangesPreviewQuery } from "./service-lab-changes-preview.js";
 import { LabLayoutQuery, ServiceLayoutQuery, type LayoutQueryOptions, type LayoutReadSnapshot } from "./service-layout-query.js";
 import { VisionModelGetQuery, VisionModelsListQuery } from "./service-vision-model-query.js";
@@ -103,6 +107,8 @@ export type ServiceApplicationOptions = Readonly<{
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
   storage: () => Readonly<{ writable: boolean; storage_epoch: number }>;
+  lab_writer?: Readonly<{ writable: () => boolean;
+    commit: (payload: Omit<LabCommitDraft["payload"], "base_hash">, correlation: LabCommitDraft["correlation"], authorized: () => boolean) => Promise<WriteResult> }>;
   lab_change_limit?: number;
   lab_layout?: () => LayoutReadSnapshot;
   catalog?: () => PublishedLabRecords;
@@ -322,6 +328,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly background = new Set<Promise<void>>();
   private readonly queries: Queries;
   private readonly titrationManagement: ServiceTitrationManagement;
+  private readonly labChanges: ServiceLabChanges;
   private readonly visionProjectCreation: ServiceVisionProjectCreation;
   private readonly reconciliationSubmission: ServiceReconciliationSubmission;
 
@@ -358,6 +365,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       commitFromCurrent: build => this.serial.run(() => this.options.store.commit(build())),
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
+    this.labChanges = new ServiceLabChanges(this.options, this.serial);
     this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
     this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial, resolved => {
       for (const { task_id } of resolved.tasks) this.blocked.delete(task_id);
@@ -401,6 +409,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     return this.reconciliationSubmission.execute(context, input);
   }
 
+  commitLabChanges(context: RequestContext, input: LabChangesInput) { return this.labChanges.commit(context, input); }
   createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {
     return this.visionProjectCreation.execute(context, input);
   }

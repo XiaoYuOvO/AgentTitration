@@ -70,6 +70,7 @@ export enum CliCommandKind {
   ServiceRun = "service run",
   ServiceStop = "service stop",
   DeviceStatus = "device status",
+  DataCommit = "data commit",
   DataPreview = "data preview",
   DataGet = "data get",
   LayoutGet = "layout get",
@@ -96,6 +97,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceRun]: ["mock"],
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
   [CliCommandKind.DeviceStatus]: [],
+  [CliCommandKind.DataCommit]: ["changes", "service-instance-id", "request-id"],
   [CliCommandKind.DataPreview]: ["changes"],
   [CliCommandKind.DataGet]: ["section", "id", "limit", "cursor"],
   [CliCommandKind.LayoutGet]: ["task-id", "limit", "cursor"],
@@ -287,11 +289,24 @@ class DeviceStatusCommand extends UnparameterizedCommand {
   }
 }
 const validateLabChanges = createValidator(LabChangesInputSchema);
+async function readLabChanges(path: string) {
+  const raw = await readJsonInput(path, CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
+  return validInput(validateLabChanges(raw));
+}
+class LabDataCommitCommand extends ConnectedCliCommand<{ path: string; instance: string; request_id: string }> {
+  protected override parseInput(options: ReadonlyMap<string, string>) {
+    return { path: required(options, "changes"), instance: uuid(required(options, "service-instance-id")), request_id: requestId(options.get("request-id")) };
+  }
+  override async request({ client, service_instance_id }: CliContext, input: { path: string; instance: string; request_id: string }): Promise<ClientResult<unknown>> {
+    requireInstance(input.instance, service_instance_id);
+    return client.request({ method: HttpMethod.Post, path: "/lab-data/changes", body: await readLabChanges(input.path),
+      request_id: input.request_id, response_schema: ApiWriteResponseSchema, timeout_ms });
+  }
+}
 class LabDataPreviewCommand extends ConnectedCliCommand<string> {
   protected override parseInput(options: ReadonlyMap<string, string>): string { return required(options, "changes"); }
   override async request({ client }: CliContext, path: string): Promise<ClientResult<unknown>> {
-    const raw = await readJsonInput(path, CliErrorCode.InvalidArguments, CliErrorCode.InvalidArguments);
-    return client.request({ method: HttpMethod.Post, path: "/lab-data/changes/preview", body: validInput(validateLabChanges(raw)),
+    return client.request({ method: HttpMethod.Post, path: "/lab-data/changes/preview", body: await readLabChanges(path),
       response_schema: LabChangesPreviewResponseSchema, timeout_ms });
   }
 }
@@ -568,6 +583,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.ServiceRun]: new ServiceRunCommand(),
   [CliCommandKind.ServiceStop]: new ServiceStopCommand(),
   [CliCommandKind.DeviceStatus]: new DeviceStatusCommand(),
+  [CliCommandKind.DataCommit]: new LabDataCommitCommand(),
   [CliCommandKind.DataPreview]: new LabDataPreviewCommand(),
   [CliCommandKind.DataGet]: new LabDataGetCommand(),
   [CliCommandKind.LayoutGet]: new LayoutGetCommand(),
