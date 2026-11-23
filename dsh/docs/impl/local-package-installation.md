@@ -1,6 +1,6 @@
 # 本地安装与验证
 
-适用环境为 Windows x64、Node.js 24 和 DSH 0.2.0-rc.2。发布目录同时包含上位机 tgz 和 `manifest.json`。构建者从仓库运行[发布验收命令](../../../docs/spec/engineering-delivery.md#发布与版本)，安装方直接使用其中的 tgz。
+适用环境为 Windows x64、Node.js 24 和 DSH 0.2.0-rc.2。使用发布目录中的上位机 tgz 和 `manifest.json` 核对安装文件。
 
 ## 核对交付文件
 
@@ -18,11 +18,11 @@ dsh plugin --profile web add $package.FullName
 
 ## 运行与检查
 
-将 `AGENT_TITRATION_RUNTIME_DIRECTORY` 设为本机运行目录的绝对路径。已有运行目录沿用现场配置。首次部署先用发布包的 `agent-titration init --runtime <运行目录>` 初始化，再用 `agent-titration service run --runtime <运行目录>` 启动服务。需要独立管理命令的用户，可在单独的 npm 工程安装同一 tgz，通过该工程的 `node_modules\.bin\agent-titration.cmd` 运行。服务及用途凭据的管理见[运行与发现](../../../shared-service/docs/spec/runtime-and-discovery.md)。
+将 `AGENT_TITRATION_RUNTIME_DIRECTORY` 设为本机运行目录的绝对路径。已有运行目录沿用现场配置。首次部署先用发布包的 `agent-titration init --runtime <运行目录>` 初始化，再用 `agent-titration service run --runtime <运行目录>` 启动服务。需要独立管理命令的用户，可在单独的 npm 工程安装同一 tgz，通过该工程的 `node_modules\.bin\agent-titration.cmd` 运行。使用 `agent-titration service status --runtime <运行目录>` 检查实例状态和执行模式。
 
-在同一环境启动 `dsh web`，通过启动时显示的本机地址打开页面。侧栏的“布局与药品”可直接打开药品目录。按 Tab 切换控件，按 Enter 打开条目或预览草稿。确认保存后，在目录核对名称和新版本。主题在 DSH 的“设置 → 通用设置 → 外观”切换。需要实验工具时选择 `agent-titration` 预设，操作指南见[实验 skill](../../skills/at-lab/SKILL.md)。
+在同一环境启动 `dsh web`，通过启动时显示的本机地址打开页面。侧栏的“布局与药品”可直接打开药品目录。按 Tab 切换控件，按 Enter 打开条目或预览草稿。确认保存后，在目录核对名称和新版本。主题在 DSH 的“设置 → 通用设置 → 外观”切换。需要实验工具时选择 `agent-titration` 预设，在该预设中加载 `at-lab` 操作指南。
 
-退出该 DSH 实例后执行 `dsh plugin --profile web remove agent-titration`。再次启动 DSH 后，插件面板和预设随该配置释放。共享服务有独立的任务生命周期。升级前按[停机与回退](../../../docs/spec/engineering-delivery.md#升级与回退)处置任务。
+退出该 DSH 实例后执行 `dsh plugin --profile web remove agent-titration`。再次启动 DSH 后，插件面板和预设随该配置释放。共享服务有独立的任务生命周期。升级前先结束任务、结算在途操作，关闭服务并备份运行目录和当前发布清单，再替换安装包。
 
 ## 验证范围
 

@@ -15,5 +15,5 @@
 | 编写实验计划 | [计划格式](spec/plan-contract.md)、[实验数据与布局](spec/lab-data.md)、[体积与脉冲](spec/numeric-contract.md)、[任务与动作生命周期](../shared-service/docs/spec/command-and-task-lifecycle.md) |
 | 视觉滴定与人工核对 | [项目与模型](spec/vision-projects.md)、[视觉消息](spec/vision-collaboration.md)、[C# 泵适配](spec/csharp-pump-compatibility.md)、[人工核对](spec/reconciliation.md) |
 | 连接 Pico 与控制板 | [AT1 词汇表](spec/at1-glossary.md)、[传输协议](spec/pico-protocol.md)、[停止与运动许可](spec/at1-control.md)、[工程边界](spec/at1-engineering.md)、[执行时序](spec/pico-execution-sequences.md)、[外围硬件](../firmware/docs/spec/peripheral-hardware.md) |
-| 构建、安装与验收 | [交付要求](spec/engineering-delivery.md)、[验收依赖](spec/implementation-plan.md)、[CLI 与 MCP 集成验证](impl/m1-g1-acceptance.md)、[插件打包](../dsh/docs/spec/build-delivery.md)、[本地安装](../dsh/docs/impl/local-package-installation.md) |
+| 构建、安装与验收 | [交付要求](spec/engineering-delivery.md)、[验收依赖](spec/implementation-plan.md)、[软件分发验收](impl/software-distribution-acceptance.md)、[CLI 与 MCP 集成验证](impl/m1-g1-acceptance.md)、[插件打包](../dsh/docs/spec/build-delivery.md)、[本地安装](../dsh/docs/impl/local-package-installation.md) |
 | 修改类型或行为 | [领域类型约定](spec/typescript-domain-model.md)、[枚举与分派目标](intent/typescript-enums-and-dispatch.md)、[固定任务与执行上下文](../shared-service/docs/spec/domain-objects-and-contexts.md)、[构建质量检查](impl/code-quality.md) |

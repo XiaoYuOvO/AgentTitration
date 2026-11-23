@@ -32,6 +32,6 @@ get_execution_status 指定 detail=logs，并提供 task_id；可传 limit 和 c
 
 `query_lab_data` 的 `schemas` 分区把 `name` 送至共享服务的只读字段契约接口。工具沿用服务返回的定义，调用方可据此构造资源记录和库存变更项。[字段契约查询](<../../../docs/spec/lab-data.md#字段契约查询>)。
 
-## 后续接入
+## 软件分发
 
-原生命令工具及完整数据编辑随服务接口接入。文件发布和恢复见[共享服务实现状态](<../../../shared-service/docs/impl/README.md>)。正式 bundle 和 DSH 安装按[实施计划](<../../../docs/spec/implementation-plan.md>)验收。
+布局与药品面板通过 Host 访问现场数据。CLI、MCP、Host 和面板从同一份上位机包交付。安装、界面操作与卸载见[本地安装与验证](local-package-installation.md)。原生命令按[工具契约](../spec/mcp-tools.md)开放；文件发布和恢复见[共享服务实现状态](../../../shared-service/docs/impl/README.md)。
