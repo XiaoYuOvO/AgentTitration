@@ -188,7 +188,7 @@ C# 在线且主动报告不可用时，服务阻止新段，等待当前有限�
 | vision_needs_more | vision_session_id、plan_revision、final_review_id |
 | vision_unavailable | vision_session_id、plan_revision、reason、可选 details |
 | vision_result | 绑定与项目身份、当前进度位置和[终点观察](<vision-projects.md#结构化结果与产物>)。服务持久化后返回 vision_result_recorded，携带 request_id、event_id 和 progress_seq |
-| vision_artifact | 当前绑定、项目版本、产物索引与录制状态 |
+| vision_artifact | 按[产物登记](vision-projects.md#结构化结果与产物)上报当前绑定的文件状态与完整性依据。服务刷盘后返回 vision_artifact_recorded |
 
 `brake_segment` 结束原段。`stop_titration_run` 还封闭本次逻辑泵运行的 ID，当前绑定拒绝该 ID 的后续加液请求。分段停止需匹配原轮次、原请求和逻辑运行。结束逻辑泵运行不改变管理端的任务暂停或取消状态。停止确认沿用 `brake_completed`，包含原段已确认执行脉冲与持久化事件 ID。无在途段的逻辑停止返回本次停止已登记，原动力状态与已结算计量保持有效。
 

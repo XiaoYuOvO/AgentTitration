@@ -140,7 +140,9 @@ result 包含从零开始的 endpoint_index、固定项目使用的 model_id 和
 
 服务按当前动作第一次尚未完成的项目终点接收结果。自然完成推进结果序号；人工停止与错误记录当前终点的部分观察，恢复后仍可报告该终点。记录保存来源绑定、已确认累计泵步数和本终点局部泵步数、标定 ID、版本及 reference_nl/reference_steps。局部步数等于累计步数减去上一已完成终点的累计步数，首个终点从零起算。读者可用步数与标定对精确换算交付量。结果记录独立于滴定终点控制、预算结算和设备命令。
 
-产物使用 artifact_id、kind、relative_path、content_type、size_bytes、hash 和状态。状态为 writing、complete、incomplete、missing 或 pruned。产物保存在服务分配的任务目录；视频完成并封装后才标 complete。
+视觉客户端通过 `vision_artifact` 报告当前绑定的文件。消息沿用终点上报的六个绑定与项目身份字段，`artifact` 包含客户端生成的 artifact_id（UUID）、kind、status、size_bytes 和 hash。kind 为 json、image 或 video，分别保存 JSON 序列、JPEG 图像或 Matroska 视频。动作目录内的 relative_path 由小写 artifact_id 加 `.json`、`.jpg` 或 `.mkv` 组成，服务据此确定 content_type。每份文件使用独立的 artifact_id。
+
+首次可登记 writing、complete、incomplete 或 missing。writing 可推进至其余三种结论，同一文件的任务、动作、固定项目和类型保持一致。complete 表示客户端已关闭并封装文件，必须给出最终字节数和 SHA-256；其余状态的这两个字段为 null。服务在日志写入队列外分块核对完整文件，随后复核绑定与登记状态，刷盘后发送 `vision_artifact_recorded`，携带 request_id、artifact_id 和 event_id。同一绑定重传相同请求取得原回执。录制失败可登记 incomplete 或 missing，任务继续按原控制流程执行。pruned 由服务的历史清理产生。
 
 WS 只传元数据与有界结果。长概率和时间序列使用分页记录或 JSON 产物，图像和视频通过产物接口读取。
 
