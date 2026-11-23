@@ -53,7 +53,7 @@ import type { ReconciliationScope } from "../../../../contracts/src/reconciliati
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import { LabExportReceiptSchema, type LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { LabCatalogLedger } from "./lab-catalog-ledger.js";
-import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
+import { VisionProjectLedger } from "./vision-project-ledger.js";
 import { TitrationSegmentLedger } from "./titration-segment-ledger.js";
 import { TitrationRefillLedger } from "./titration-refill-ledger.js";
 import { isConfirmedTitrationEndpoint, TitrationLifecycleOperation } from "../../../../contracts/src/titration-lifecycle-commit.js";
@@ -216,7 +216,7 @@ export class BusinessCommitState {
     const facts = [...this.facts.values()].filter(f => !ids.has(f.draft.correlation.task_id ?? "") || requiredOperations.has(f.draft.payload.operation_id));
     return { entities, facts, settlements, commits: [...this.commits], retiredSettlements: [...retired],
       prunedTasks: [...this.prunedTasks.values(), ...expired], positionAnchors: [...this.positionAnchors].filter(([id]) => !ids.has(id)),
-      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: [...this.visionProjects], labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
+      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
       startup: this.startupLedger.checkpoint(ids), vision: this.visionLedger.checkpoint(ids),
       segments: this.segmentLedger.checkpoint(ids), refills: this.refillLedger.checkpoint(ids), reconciliation: this.reconciliation.checkpoint(ids) };
   }
@@ -236,7 +236,7 @@ export class BusinessCommitState {
     for (const fact of saved.facts) this.rememberDurableFact(fact.draft, fact.receipt, fact.service_instance_id);
     this.commits = new Map(saved.commits); this.settlements = new Map(saved.settlements);
     this.retiredSettlements = new Set(saved.retiredSettlements); this.positionAnchors = new Map(saved.positionAnchors);
-    this.simulationLiquidGenerations = new Set(saved.simulationLiquidGenerations); this.visionProjects = new Map(saved.visionProjects);
+    this.simulationLiquidGenerations = new Set(saved.simulationLiquidGenerations); this.visionProjects = VisionProjectLedger.restore(saved.visionProjects);
     this.labCatalog = LabCatalogLedger.restore(saved.labCatalog);
     const validateExport = createValidator(LabExportReceiptSchema);
     for (const receipt of saved.labExports) {
@@ -259,7 +259,7 @@ export class BusinessCommitState {
   private simulationLiquidGenerations = new Set<string>();
   private startupLedger = new StartupLifecycleLedger();
   private visionLedger = new TitrationVisionState();
-  private visionProjects = new Map<string, VisionProjectSnapshot>();
+  visionProjects = new VisionProjectLedger();
   private reconciliation = new ReconciliationCaseLedger();
 
   readReconciliation(reconciliation_id?: string, service_instance_id?: string) {
@@ -288,13 +288,6 @@ export class BusinessCommitState {
   private segmentLedger = new TitrationSegmentLedger();
   private refillLedger = new TitrationRefillLedger();
 
-  readVisionProjects(): readonly VisionProjectSnapshot[] { return structuredClone([...this.visionProjects.values()]); }
-  hasVisionProject(project_id: string): boolean { return this.visionProjects.has(project_id.toLowerCase()); }
-  publishVisionProject(project: VisionProjectSnapshot): void {
-    const key = project.vision_project_id.toLowerCase();
-    if (this.visionProjects.has(key)) throw new Error("Duplicate journaled vision project identity.");
-    this.visionProjects.set(key, structuredClone(project));
-  }
 
   readTitrationRefill(request_id: string) { return this.refillLedger.read(request_id); }
   readRefillWindowBasis(request_id: string, operation_id: string) {
@@ -362,7 +355,7 @@ export class BusinessCommitState {
     copy.visionLedger = this.visionLedger.fork();
     copy.labCatalog = this.labCatalog;
     copy.labExports = new Map(this.labExports);
-    copy.visionProjects = new Map(this.visionProjects);
+    copy.visionProjects = this.visionProjects.copy();
     copy.segmentLedger = this.segmentLedger.fork();
     copy.refillLedger = this.refillLedger.fork();
     return copy;

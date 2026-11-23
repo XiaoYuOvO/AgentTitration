@@ -74,7 +74,7 @@ import { ServiceQuery } from "./service-query.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
 import { previewVisionProject } from "../domain/vision-project-validation.js";
 import { ServiceVisionProjectCreation } from "./service-vision-project-creation.js";
-import type { VisionProjectCreateInput } from "../../../contracts/src/vision-project-create.js";
+import type { VisionProjectCreateInput, VisionProjectVersionInput } from "../../../contracts/src/vision-project-create.js";
 import type { VisionProjectWritePort } from "../ports/vision-projects.js";
 import type { PreparedServiceTask, ServiceTaskFailureCode } from "./service-task-drivers.js";
 import { TaskAcceptanceError } from "./tasks/core/task-acceptance.js";
@@ -424,6 +424,9 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   commitLabImport(context: RequestContext, input: LabImportInput) { return this.labChanges.import(context, input); }
   commitLabChanges(context: RequestContext, input: LabChangesInput) { return this.labChanges.commit(context, input); }
+  newVisionProjectVersion(context: RequestContext, input: VisionProjectVersionInput) {
+    return this.visionProjectCreation.newVersion(context, input);
+  }
   createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {
     return this.visionProjectCreation.execute(context, input);
   }

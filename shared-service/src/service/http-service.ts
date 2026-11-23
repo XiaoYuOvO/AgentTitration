@@ -25,8 +25,8 @@ import { ReconciliationListResponseSchema, ReconciliationResponseSchema } from "
 import type { ApiResponseSchema } from "../../../contracts/src/service-http.js";
 import { VisionModelGetInputSchema } from "../../../contracts/src/vision-model-query.js";
 import type { VisionProjectInput } from "../../../contracts/src/vision-project.js";
-import { VisionProjectCreateHttpSchema } from "../../../contracts/src/vision-project-create.js";
-import type { VisionProjectCreateHttp } from "../../../contracts/src/vision-project-create.js";
+import { VisionProjectCreateHttpSchema, VisionProjectVersionHttpSchema } from "../../../contracts/src/vision-project-create.js";
+import type { VisionProjectCreateHttp, VisionProjectVersionHttp } from "../../../contracts/src/vision-project-create.js";
 import { PositiveDecimalInteger, Uuid } from "../../../contracts/src/common.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, JsonValue, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
@@ -57,12 +57,12 @@ const exportMedia = { [LabFileFormat.Json]: "application/json",
 const labExportsPath = "/v1/lab-data/exports";
 const labImportsPath = "/v1/lab-data/imports";
 const labChangesPath = "/v1/lab-data/changes";
-const projectCreatePath = "/v1/vision/projects";
+const projectCreatePath = "/v1/vision/projects", projectVersionPath = projectCreatePath + "/:project_id/versions";
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
 import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
 
 const shutdownPath = `/v1${ServiceShutdownPath}`;
-const writePaths = new Set([labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const writePaths = new Set([labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, projectVersionPath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
@@ -281,6 +281,17 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   }, async (request, reply) => {
     const { service_instance_id, request_id, ...input } = request.body;
     const result = await options.application.createVisionProject?.({ service_instance_id, request_id, principal: principal(request) }, input);
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "视觉项目存储不可用。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+  });
+  app.post<{ Body: VisionProjectVersionHttp; Params: { project_id: string } }>(projectVersionPath, {
+    onRequest: guard(Capability.DataEdit), schema: { body: VisionProjectVersionHttpSchema, params: Type.Object({ project_id: Uuid }, { additionalProperties: false }) },
+  }, async (request, reply) => {
+    const { service_instance_id, request_id, ...input } = request.body;
+    const result = await options.application.newVisionProjectVersion?.({ service_instance_id, request_id, principal: principal(request) },
+      { ...input, vision_project_id: request.params.project_id });
     if (!result) return sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "视觉项目存储不可用。"));
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
     return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,

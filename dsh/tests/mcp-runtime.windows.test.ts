@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Static, TObject } from "@sinclair/typebox";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ApiErrorCode } from "../../contracts/src/runtime.js";
+import { ApiErrorCode, RequestStatus } from "../../contracts/src/runtime.js";
 import { ActionType } from "../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../contracts/src/sources.js";
 import { ServiceConfigSchema } from "../../contracts/src/service-config.js";
@@ -1111,6 +1111,41 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     await env.stop(run);
     expect(await readFile(resourcePath)).toEqual(baseline);
   }, 60000);
+  it("同一视觉项目的并发编辑只登记一版，旧版和新版本链重启可读", async () => {
+    const env = current(), { resources } = await stageTitrationRuntime(env.runtime), base = resources.projects[0]!;
+    const first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const args = { mode: McpVisionProjectMode.NewVersion, service_instance_id: first.found.service_instance_id,
+      vision_project_id: base.vision_project_id, expected_project_version: 1, reason: "更新项目", authorization_source: "测试" };
+    const variants = ["编辑甲", "编辑乙"].map(name => ({ ...args, request_id: randomUUID(), project: { ...base.content, name } }));
+    const save = async (input: typeof variants[number]) => envelope((await callMcp(client, McpToolName.SaveVisionProject, input)).body, ApiWriteResponseSchema);
+    const replies = await Promise.all(variants.map(save));
+    const winner = replies.findIndex(reply => reply.data?.status === RequestStatus.Succeeded);
+    expect(winner).toBeGreaterThanOrEqual(0);
+    const accepted = replies[winner]!, input = variants[winner]!;
+    expect(accepted.data?.result).toMatchObject({ vision_project_id: base.vision_project_id, vision_project_version: 2 });
+    expect(replies[1 - winner]).toMatchObject({ request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } });
+    expect(await save(input)).toEqual(accepted);
+    expect(await save({ ...input, request_id: randomUUID(), vision_project_id: randomUUID() })).toMatchObject({ request_registered: false, error: { code: ApiErrorCode.NotFound } });
+    const file = join(env.runtime, "视觉项目第三版.json"), third = { ...base.content, name: "编辑丙" };
+    await writeFile(file, JSON.stringify(third));
+    const cli = await env.runCli(["vision", "project", "new-version", "--project-id", base.vision_project_id, "--expected-project-version", "2", "--project", file,
+      "--reason", args.reason, "--authorization-source", args.authorization_source, "--service-instance-id", args.service_instance_id, "--request-id", randomUUID()]);
+    expect(cli.code).toBe(0);
+    expect(envelope(JSON.parse(cli.text), ApiWriteResponseSchema).data?.result).toMatchObject({ vision_project_id: base.vision_project_id, vision_project_version: 3 });
+    await env.stop(first);
+    const restarted = await env.start(first.found.service_instance_id, { delayed_motion: false }), after = await env.connect();
+    await ready(after);
+    for (const [index, content] of [base.content, input.project, third].entries()) {
+      const read = await callMcp(after, McpToolName.QueryLabData, { section: McpLabDataSection.VisionProjects,
+        vision_project_id: base.vision_project_id, vision_project_version: index + 1 });
+      expect(envelope(read.body, VisionProjectResponseSchema).data?.content).toEqual(content);
+    }
+    const list = await callMcp(after, McpToolName.QueryLabData, { section: McpLabDataSection.VisionProjects });
+    expect(envelope(list.body, VisionProjectListResponseSchema).data?.items.filter(item => item.vision_project_id === base.vision_project_id))
+      .toMatchObject([{ vision_project_version: 3, name: third.name }]);
+    await env.stop(restarted);
+  }, 60000);
   it("创建视觉项目去重，重启仍可固定引用", async () => {
     const env = current(), { resources, plan } = await stageTitrationRuntime(env.runtime);
     const resourcePath = join(env.runtime, "data/vision-resources.json"), baseline = await readFile(resourcePath);
@@ -1140,6 +1175,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
       "--request-id", randomUUID(), "--reason", "登记项目", "--authorization-source", "测试授权"]);
     expect(envelope(JSON.parse(cli.text), ApiWriteResponseSchema).data).toMatchObject({ status: "succeeded" });
     expect(envelope((await list(page.next_cursor!)).body, VisionProjectListResponseSchema).error?.code).toBe(ApiErrorCode.InvalidRequest);
+    const revision = await callMcp(client, McpToolName.SaveVisionProject, { ...args, request_id: randomUUID(), mode: McpVisionProjectMode.NewVersion,
+      expected_project_version: 1, vision_project_id: version.vision_project_id, project: { ...project, name: "修订后的滴定项目" } });
+    expect(envelope(revision.body, ApiWriteResponseSchema).data?.result).toMatchObject({ vision_project_id: version.vision_project_id, vision_project_version: 2 });
     await env.stop(first);
     const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), reconnected = await env.connect();
     await ready(reconnected);

@@ -5,7 +5,7 @@ import type { ReconciliationSubmitted, ReconciliationSubmitInput } from "../../.
 import type { LabExportInput, LabExportReceipt } from "../../../contracts/src/lab-data-export.js";
 import type { LabWorkbookAudit, LabImportInput, LabImportReceipt } from "../../../contracts/src/lab-data-import.js";
 import type { LabChangesInput, LabChangesPreview } from "../../../contracts/src/lab-data-changes.js";
-import type { VisionProjectCreateInput, VisionProjectCreated } from "../../../contracts/src/vision-project-create.js";
+import type { VisionProjectVersionInput, VisionProjectSaved, VisionProjectCreateInput, VisionProjectCreated } from "../../../contracts/src/vision-project-create.js";
 import type { DropwiseResumeInput, TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import type { TaskControlInput, TaskControlOperation, TaskControlView } from "../../../contracts/src/task-control.js";
 
@@ -21,6 +21,7 @@ export interface ServiceApplicationPort {
   decodeLabWorkbook?(principal: Principal, bytes: Uint8Array, audit: LabWorkbookAudit): Promise<QueryResult<NormalizedWorkbook>>;
   commitLabImport?(context: RequestContext, input: LabImportInput): Promise<AdmissionResult<LabImportReceipt>>;
   commitLabChanges?(context: RequestContext, input: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>>;
+  newVisionProjectVersion?(context: RequestContext, input: VisionProjectVersionInput): Promise<AdmissionResult<VisionProjectSaved>>;
   createVisionProject?(context: RequestContext, input: VisionProjectCreateInput): Promise<AdmissionResult<VisionProjectCreated>>;
   reviseTitrationBudget?(context: RequestContext, input: TitrationBudgetManagementInput): Promise<AdmissionResult<TaskControlView>>;
   resumeDropwise?(context: RequestContext, input: DropwiseResumeInput): Promise<AdmissionResult<TaskControlView>>;

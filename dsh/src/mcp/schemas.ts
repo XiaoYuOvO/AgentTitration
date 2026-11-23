@@ -11,7 +11,7 @@ import { TaskControlHttpSchema, TaskControlInputSchema } from "../../../contract
 import { TitrationBudgetManagementInputSchema } from "../../../contracts/src/titration-management.js";
 import { DropwiseResumeInputSchema, TitrationManagementResumeInputSchema } from "../../../contracts/src/titration-management.js";
 import { VisionProjectGetInputSchema, VisionProjectInputSchema } from "../../../contracts/src/vision-project.js";
-import { VisionProjectCreateInputSchema } from "../../../contracts/src/vision-project-create.js";
+import { VisionProjectCreateInputSchema, VisionProjectVersionInputSchema } from "../../../contracts/src/vision-project-create.js";
 import { VisionModelGetInputSchema, VisionModelListInputSchema } from "../../../contracts/src/vision-model-query.js";
 import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../../../contracts/src/reconciliation-query.js";
 import { reconciliationSubmissionOptions, ReconciliationSubmitInputSchema } from "../../../contracts/src/reconciliation-submit.js";
@@ -55,7 +55,7 @@ export const EditLabDataSchema = Object.assign(Type.Union([editPreview, editComm
   properties: { ...LabChangesInputSchema.properties, mode: Type.Optional(Type.Enum(McpLabEditMode)),
     service_instance_id: Type.Optional(Uuid), request_id: Type.Optional(Uuid) } }), { type: editPreview.type });
 
-export enum McpVisionProjectMode { Preview = "preview", Create = "create" }
+export enum McpVisionProjectMode { Preview = "preview", Create = "create", NewVersion = "new_version" }
 export const PreviewVisionProjectSchema = Type.Object({
   mode: Type.Optional(Type.Literal(McpVisionProjectMode.Preview, { default: McpVisionProjectMode.Preview })),
   project: VisionProjectInputSchema,
@@ -64,9 +64,12 @@ export const CreateVisionProjectSchema = Type.Object({
   mode: Type.Literal(McpVisionProjectMode.Create), ...VisionProjectCreateInputSchema.properties,
   service_instance_id: Uuid, request_id: Type.Optional(Uuid),
 }, { additionalProperties: false });
+export const NewVisionProjectVersionSchema = Type.Object({ ...CreateVisionProjectSchema.properties, ...VisionProjectVersionInputSchema.properties,
+  mode: Type.Literal(McpVisionProjectMode.NewVersion) }, { additionalProperties: false });
 const createProject = CreateVisionProjectSchema.properties;
-export const SaveVisionProjectSchema = Object.assign(Type.Union([PreviewVisionProjectSchema, CreateVisionProjectSchema], {
+export const SaveVisionProjectSchema = Object.assign(Type.Union([PreviewVisionProjectSchema, CreateVisionProjectSchema, NewVisionProjectVersionSchema], {
   additionalProperties: false, properties: { ...createProject, mode: Type.Optional(Type.Enum(McpVisionProjectMode, { default: McpVisionProjectMode.Preview })),
+    vision_project_id: Type.Optional(Uuid), expected_project_version: Type.Optional(VisionProjectVersionInputSchema.properties.expected_project_version),
     reason: Type.Optional(createProject.reason), authorization_source: Type.Optional(createProject.authorization_source),
     service_instance_id: Type.Optional(Uuid) },
 }), { type: PreviewVisionProjectSchema.type });

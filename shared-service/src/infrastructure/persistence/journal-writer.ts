@@ -17,10 +17,11 @@ import type { PrunedTaskView } from "../../../../contracts/src/service-requests.
 import type { TaskLogEntry } from "../../../../contracts/src/task-log.js";
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
-import { VisionProjectCreateDraftSchema } from "../../../../contracts/src/vision-project-create.js";
+import { VisionProjectCommitDraftSchema } from "../../../../contracts/src/vision-project-create.js";
 import { LabExportDraftSchema, type LabExportDraft } from "../../../../contracts/src/lab-data-export.js";
 import { LabCommitDraftSchema, type LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
-import type { VisionProjectCreateDraft } from "../../../../contracts/src/vision-project-create.js";
+import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
+import type { VisionProjectCommitDraft } from "../../../../contracts/src/vision-project-create.js";
 import { ReconciliationSubmitDraftSchema } from "../../../../contracts/src/reconciliation-submit.js";
 import type { ReconciliationSubmitDraft } from "../../../../contracts/src/reconciliation-submit.js";
 import type { ReconciliationScope } from "../../../../contracts/src/reconciliation-query.js";
@@ -77,7 +78,7 @@ import type { RecoveryCommitRequest } from "./business-recovery-matching.js";
 
 const validateLabExport = createValidator(LabExportDraftSchema);
 const validateLabCommit = createValidator(LabCommitDraftSchema);
-const validateVisionProjectDraft = createValidator(VisionProjectCreateDraftSchema);
+const validateVisionProjectDraft = createValidator(VisionProjectCommitDraftSchema);
 const validateReconciliationDraft = createValidator(ReconciliationSubmitDraftSchema);
 
 import type { PublicationGeneration } from "./publication-types.js";
@@ -600,19 +601,19 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
-  recordVisionProject(draft: VisionProjectCreateDraft, authorized: () => boolean): Promise<WriteResult> {
+  recordVisionProject(draft: VisionProjectCommitDraft, authorized: () => boolean): Promise<WriteResult> {
     const denied = this.admissionError();
     if (denied) return Promise.resolve(denied);
     const checked = validateVisionProjectDraft(structuredClone(draft));
     if (!checked.valid || this.options.enable_simulation_commits !== true) return Promise.resolve(this.rejected("Invalid project creation draft."));
     return this.enqueue(async () => {
       if (this.fault) return this.fault;
-      const project = checked.value.payload.project;
-      if (this.recoveryPending || !authorized() || this.business.hasVisionProject(project.vision_project_id)) {
-        return this.rejected("Project creation requires a fresh identity and an available project ID.");
+      const payload = checked.value.payload, { project } = payload, parent = "parent" in payload ? payload.parent : undefined;
+      if (this.recoveryPending || !authorized() || !this.business.visionProjects.accepts(project, parent)) {
+        return this.rejected("项目版本或写入前提已改变。");
       }
       const result = await this.append(checked.value, null, undefined, authorized);
-      if (result.status === WriteStatus.Durable) this.business.publishVisionProject(project);
+      if (result.status === WriteStatus.Durable) this.business.visionProjects.publish(project, parent);
       return result;
     });
   }
@@ -664,7 +665,11 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     return result;
   }
 
-  readVisionProjects() { return this.business.readVisionProjects(); }
+  matchesVisionProjectBaseline(projects: readonly VisionProjectSnapshot[]) {
+    return this.business.visionProjects.matchesBaseline(projects);
+  }
+  latestVisionProject(id: string) { return this.business.visionProjects.latestVersion(id); }
+  readVisionProjects() { return this.business.visionProjects.read(); }
   readReconciliation(reconciliation_id?: string) { return this.business.readReconciliation(reconciliation_id, this.options.service_instance_id); }
   listReconciliations(scope: ReconciliationScope) { return this.business.listReconciliations(scope); }
   checkReconciliation(input: ReconciliationSubmitInput) { return this.business.checkReconciliation(input, this.options.service_instance_id); }

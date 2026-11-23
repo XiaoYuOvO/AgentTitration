@@ -15,7 +15,7 @@ import type { VisionReadyObservationDraft } from "../../../../contracts/src/visi
 import type { LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
 import { LabCommitParts } from "./lab-commit-parts.js";
 import type { LabPartRecord, LabSealRecord, LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
-import type { VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
+import type { VisionProjectCommitDraft } from "../../../../contracts/src/vision-project-create.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 
 export enum JournalReplayStatus {
@@ -90,11 +90,9 @@ class LabCatalogReplayHandler extends ReplayHandler<JournalEventType.LabDataComm
 class VisionProjectReplayHandler extends ReplayHandler<JournalEventType.VisionProjectCommitted> {
   override readonly event_type = JournalEventType.VisionProjectCommitted;
   override apply(record: RecordData, { business }: ReplayContext): void {
-    const { project } = record.payload as { project: VisionProjectSnapshot };
-    if (business.hasVisionProject(project.vision_project_id)) {
-      throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid or duplicate vision project creation.");
-    }
-    business.publishVisionProject(project);
+    const payload = record.payload as VisionProjectCommitDraft["payload"];
+    try { business.visionProjects.publish(payload.project, "parent" in payload ? payload.parent : undefined); }
+    catch { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "视觉项目版本链无效。"); }
   }
 }
 class ReconciliationReplayHandler extends ReplayHandler<JournalEventType.ReconciliationCommitted> {

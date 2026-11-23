@@ -90,6 +90,7 @@ export enum CliCommandKind {
   VisionProjectGet = "vision project get",
   VisionProjectPreview = "vision project preview",
   VisionProjectCreate = "vision project create",
+  VisionProjectVersion = "vision project new-version",
   TaskPreview = "task preview",
   TaskSubmit = "task submit",
   TaskStatus = "task status",
@@ -120,6 +121,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.VisionProjectList]: ["limit", "cursor"],
   [CliCommandKind.VisionProjectGet]: ["project-id", "version"],
   [CliCommandKind.VisionProjectPreview]: ["project"],
+  [CliCommandKind.VisionProjectVersion]: ["project-id", "expected-project-version", "project", "reason", "authorization-source", "service-instance-id", "request-id"],
   [CliCommandKind.VisionProjectCreate]: ["project", "reason", "authorization-source", "service-instance-id", "request-id"],
   [CliCommandKind.TaskPreview]: ["plan"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
@@ -501,10 +503,12 @@ class VisionProjectPreviewCommand extends ConnectedCliCommand<string> {
   }
 }
 const validateVisionProjectCreate = createValidator(VisionProjectCreateInputSchema);
-type VisionProjectCreateOptions = WriteOptions & Readonly<{ project: string | undefined; reason: string | undefined; authorization_source: string | undefined }>;
+type ProjectTarget = { path: string; fields: { expected_project_version?: number } };
+type VisionProjectCreateOptions = WriteOptions & ProjectTarget & Readonly<{ project: string | undefined; reason: string | undefined; authorization_source: string | undefined }>;
 class VisionProjectCreateCommand extends ConnectedCliCommand<VisionProjectCreateOptions> {
+  protected target(_options: ReadonlyMap<string, string>): ProjectTarget { return { path: "/vision/projects", fields: {} }; }
   protected override parseInput(options: ReadonlyMap<string, string>): VisionProjectCreateOptions {
-    return { ...writeOptions(options), project: options.get("project"), reason: options.get("reason"), authorization_source: options.get("authorization-source") };
+    return { ...writeOptions(options), ...this.target(options), project: options.get("project"), reason: options.get("reason"), authorization_source: options.get("authorization-source") };
   }
   override async request({ client, service_instance_id }: CliContext, input: VisionProjectCreateOptions): Promise<ClientResult<unknown>> {
     requireInstance(uuid(requiredValue(input.instance)), service_instance_id);
@@ -512,8 +516,15 @@ class VisionProjectCreateCommand extends ConnectedCliCommand<VisionProjectCreate
     const project = await readJsonInput(requiredValue(input.project), CliErrorCode.ProjectUnavailable, CliErrorCode.InvalidProject);
     const checked = validateVisionProjectCreate({ project, reason: requiredValue(input.reason), authorization_source: requiredValue(input.authorization_source) });
     if (!checked.valid) fail(CliErrorCode.InvalidProject);
-    return client.request({ method: HttpMethod.Post, path: "/vision/projects", request_id, body: checked.value,
+    return client.request({ method: HttpMethod.Post, path: input.path, request_id, body: { ...checked.value, ...input.fields },
       response_schema: ApiWriteResponseSchema, timeout_ms });
+  }
+}
+class VisionProjectVersionCommand extends VisionProjectCreateCommand {
+  protected override target(options: ReadonlyMap<string, string>): ProjectTarget {
+    const id = uuid(required(options, "project-id")), text = required(options, "expected-project-version"), version = Number(text);
+    if (!/^[1-9][0-9]{0,15}$/u.test(text) || !Number.isSafeInteger(version)) fail(CliErrorCode.InvalidArguments);
+    return { path: `/vision/projects/${id}/versions`, fields: { expected_project_version: version } };
   }
 }
 class TaskPreviewCommand extends ConnectedCliCommand<string | undefined> {
@@ -656,6 +667,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.VisionProjectGet]: new VisionProjectGetCommand(),
   [CliCommandKind.VisionProjectPreview]: new VisionProjectPreviewCommand(),
   [CliCommandKind.VisionProjectCreate]: new VisionProjectCreateCommand(),
+  [CliCommandKind.VisionProjectVersion]: new VisionProjectVersionCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),

@@ -14,7 +14,7 @@ import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapte
   McpReturnReason, McpToolName, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema } from "./schemas.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import type { TaskControlOperation } from "../../../contracts/src/task-control.js";
-import { CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
+import { NewVisionProjectVersionSchema, CreateVisionProjectSchema, GetDeviceReconciliationSchema, McpLabDataSection, McpVisionProjectMode, PreviewVisionProjectSchema, QueryLabDataSchema, ResumeControlSchema,
   ReviseTitrationBudgetSchema, SaveVisionProjectSchema, SubmitDeviceReconciliationSchema, WaitControlSchema } from "./schemas.js";
 import type { JsonObject } from "../../../contracts/src/runtime.js";
 import { LabImportFileSchema } from "../../../contracts/src/lab-data-import.js";
@@ -318,6 +318,13 @@ class VisionProjectCreateHandler extends McpModeHandler<Static<typeof CreateVisi
     return confirmedPost(this.connect, "/vision/projects", { project, reason, authorization_source }, input, signal);
   }
 }
+class NewVisionProjectVersionHandler extends McpModeHandler<Static<typeof NewVisionProjectVersionSchema>> {
+  override execute(input: Static<typeof NewVisionProjectVersionSchema>, signal: AbortSignal) {
+    const { project, reason, authorization_source, expected_project_version, vision_project_id } = input;
+    return confirmedPost(this.connect, `/vision/projects/${vision_project_id.toLowerCase()}/versions`,
+      { project, reason, authorization_source, expected_project_version }, input, signal);
+  }
+}
 async function confirmedPost(connect: Connect, path: string, body: JsonObject, input: { service_instance_id: string; request_id?: string },
   signal: AbortSignal): Promise<CallToolResult> {
   const request_id = (input.request_id ?? randomUUID()).toLowerCase();
@@ -330,14 +337,15 @@ async function confirmedPost(connect: Connect, path: string, body: JsonObject, i
 }
 class SaveVisionProjectTool extends ToolHandler<typeof SaveVisionProjectSchema> {
   readonly name = McpToolName.SaveVisionProject;
-  readonly description = "预览或创建视觉项目。";
+  readonly description = "预览、创建视觉项目或登记新的固定版本。";
   private readonly modes;
   constructor(connect: Connect) {
     super(SaveVisionProjectSchema, connect);
     this.modes = Object.freeze({ [McpVisionProjectMode.Preview]: new VisionProjectPreviewHandler(connect),
-      [McpVisionProjectMode.Create]: new VisionProjectCreateHandler(connect) });
+      [McpVisionProjectMode.Create]: new VisionProjectCreateHandler(connect), [McpVisionProjectMode.NewVersion]: new NewVisionProjectVersionHandler(connect) });
   }
   override execute(input: Static<typeof SaveVisionProjectSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    if (input.mode === McpVisionProjectMode.NewVersion) return this.modes[input.mode].execute(input, signal);
     return input.mode === McpVisionProjectMode.Create ? this.modes[input.mode].execute(input, signal)
       : this.modes[input.mode ?? McpVisionProjectMode.Preview].execute(input);
   }

@@ -55,8 +55,7 @@ class RuntimeJournalRecovery {
       if (published.status !== PublicationStatus.Published) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.PublicationFailed, { publication: published });
       const retention = new RuntimeJournalRetention(this.files, published.reader, this.history, this.archives);
       const writer = await this.openWriter(prepared.publication, published.reader, configuration.config.persistence.detail_retention_days, retention);
-      const projectIds = new Set(writer.readVisionProjects().map(project => project.vision_project_id.toLowerCase()));
-      if (configuration.resources.projects.some(project => projectIds.has(project.vision_project_id.toLowerCase()))) {
+      if (!writer.matchesVisionProjectBaseline(configuration.resources.projects)) {
         throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);
       }
       const receipt = await this.commit(writer, prepared.publication);
