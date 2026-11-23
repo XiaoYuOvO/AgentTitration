@@ -16,6 +16,8 @@ HTTP 与 WebSocket 握手均通过 `Authorization: Bearer <token>` 认证。令�
 
 认证后的查询、快照和操作结果提供 service_instance_id。`GET /service` 的 capabilities.supported_actions 列出本实例已装配的动作类型，值取自计划的 action 枚举，数组元素唯一。可写实例按动作顺序受理其支持的合法组合，涉及设备或视觉的动作还要满足当次准备条件。只读实例返回空动作列表并将 task_submit 置为 false。
 
+裸板诊断实例返回 device_mode=pico_diagnostic、device_ready=false 和 hardware_verified=false。pico_diagnostic 为本次通信的证据，包含 communication_generation、firmware_version、last_request_id 和 observed_at；建立通信前及失联后返回 null。调用方通过通信代次区分同一服务实例中的重连。启动方式见[裸板诊断服务](../../shared-service/docs/spec/windows-platform.md#裸板诊断服务)。
+
 ## 标识与版本
 
 客户端 request_id 使用 UUID 文本，服务规范化为小写。服务生成的实例、任务、请求和事件流标识使用随机 UUID。Pico 连续整数编号使用独立字段，不能用裸设备编号替代任务或请求标识。
