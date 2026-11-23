@@ -37,7 +37,9 @@ Client 在 sidebar.panellist 注册 id=at-lab-data，在 main 注册 key=at-lab-
 
 ## Host 桥接
 
-插件定义 labData 应用服务，提供 query、previewChanges、commitChanges、previewImport、commitImport 和 exportData。参数与返回结构沿用公共 API，返回实例、关联请求和字段错误。
+Host 入口通过 Cordis `ctx.provide` 在根作用域注册 `labData`。它与 MCP 适配器实例化同一应用服务，提供 `query`、`previewChanges`、`commitChanges`、`previewImport`、`commitImport` 和 `exportData`。每个操作返回 `ok` 与结构化 `value`，其中保留服务实例、请求标识、关联信息、状态码及字段错误。MCP 仅把结果编码为工具文本。库存、版本和关联记录由共享服务判定。
+
+Host 使用配置项 `runtime_directory` 指定本机绝对路径。随包补丁默认从 Host 的 `AGENT_TITRATION_RUNTIME_DIRECTORY` 读取该路径。挂载时只注册服务。调用时发现当前服务并使用 MCP 用途身份，写入复核调用方提交的实例，卸载由 Cordis 释放注册。stdio 会话继续固定首次发现的服务实例。文件操作在 Host 内使用调用方已选择的文件，Client 通过上传或下载交接文件。
 
 Client 通过本插件生成的类型化 Remote 调用进入同一应用服务。Host 使用配置的运行目录与 MCP 用途凭据连接共享服务，凭据不传给 Client。
 
