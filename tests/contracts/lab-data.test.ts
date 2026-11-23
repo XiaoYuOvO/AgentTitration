@@ -14,7 +14,8 @@ describe("实验数据字段契约", () => {
     expect(refill({ ...adjust, action: "replenish" }).valid).toBe(false);
     expect(refill({ ...adjust, action: "replenish", volume_ml: 0.000001 }).valid).toBe(true);
     expect(replace({ ...adjust, action: "replace_batch" }).valid).toBe(false);
-    expect(replace({ ...adjust, action: "replace_batch", new_batch: source_id }).valid).toBe(true);
+    expect(replace({ ...adjust, action: "replace_batch", new_batch: source_id }).valid).toBe(false);
+    expect(replace({ ...adjust, action: "replace_batch", new_batch: source_id, expected_source_version: 1 }).valid).toBe(true);
   });
   it("未知库存和已知零余额有不同的依据和证据要求", () => {
     const zero = { numerator: "0", denominator: "1" };

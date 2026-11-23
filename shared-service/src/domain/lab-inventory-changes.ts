@@ -9,6 +9,7 @@ import { hasInventoryReservation, type LabInventory } from "./lab-source-validat
 type Input = Extract<LabChange, { section: LabDataSchemaName.Inventory }>;
 type Result = Extract<LabChangesPreview["changes"][number], { section: LabDataSchemaName.Inventory }>;
 const balances = {
+  [LabDataSchemaName.ReplaceBatch]: (_row, amount) => amount,
   [LabDataSchemaName.Count]: (_row, amount) => amount,
   [LabDataSchemaName.Replenish]: (row, amount) => row.remaining && adjustVolumeNl(row.remaining, amount, 1),
 } satisfies Record<Input["action"], (row: LabInventory, amount: ExactRational) => ExactRational | null>;
@@ -30,5 +31,6 @@ export function prepareInventory(change: Input, current: LabInventory | undefine
   const record = { ...current, version: current.version + 1, knowledge: StateCertainty.Known as const, basis: PhysicalBasis.OperatorDeclared,
     evidence_ids: [uuid()], remaining };
   return { status: QueryStatus.Ok, data: { section: change.section, id: current.source_id.toLowerCase(), expected_version: current.version,
-    adjustment: { action, volume_ml, observation }, record } };
+    adjustment: change.action === LabDataSchemaName.ReplaceBatch ? { action: change.action, volume_ml, observation, new_batch: change.new_batch.toLowerCase() }
+      : { action: change.action, volume_ml, observation }, record } };
 }

@@ -17,6 +17,7 @@ const reject = (error: ApiError) => ({ status: AdmissionStatus.Rejected, request
 function normalizeIdentity(change: LabChangesInput["changes"][number]): void {
   if (change.section === LabDataSchemaName.Inventory) {
     change.source_id = change.source_id.toLowerCase();
+    if (change.action === LabDataSchemaName.ReplaceBatch) change.new_batch = change.new_batch.toLowerCase();
     return;
   }
   change.id = change.id.toLowerCase();

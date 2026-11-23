@@ -2,6 +2,7 @@ import type { LabChange, LabChangesPreview } from "../../../contracts/src/lab-da
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import type { Layout } from "../../../contracts/src/layout.js";
+import { prepareBatchReplacements } from "./lab-batch-replacements.js";
 import { prepareInventory } from "./lab-inventory-changes.js";
 import { hasInventoryReservation, initialSourceInventory, sourceReferenceIssue, type LabInventory } from "./lab-source-validation.js";
 import { validLayoutPositions } from "./runtime-data-references.js";
@@ -30,10 +31,16 @@ export function normalizeLayoutValue(layout: Inputs[LabDataSchemaName.Layout]["v
       water_pump: bindings.water_pump.toLowerCase(), uv_pump: bindings.uv_pump.toLowerCase() } };
 }
 
-function proposedSource(change: Inputs[LabDataSchemaName.Sources], current: SourceCatalog["sources"][number] | undefined) {
+function proposedSource(change: Inputs[LabDataSchemaName.Sources], current: SourceCatalog["sources"][number] | undefined, batch: string | undefined) {
   const proposed = { ...change.value, source_id: current?.source_id ?? change.id.toLowerCase(), version: current?.version ?? 0, schema_version: 1 as const };
-  if (proposed.batch_id !== null) proposed.batch_id = current?.batch_id ?? proposed.batch_id.toLowerCase();
+  if (batch !== undefined) proposed.batch_id = batch;
+  else if (proposed.batch_id !== null) proposed.batch_id = current?.batch_id ?? proposed.batch_id.toLowerCase();
   return candidate(current, proposed);
+}
+
+function validSourceBatch(requested: string | null, current: string | null, replacement: string | undefined): boolean {
+  const batch = requested?.toLowerCase() ?? null;
+  return batch === (current?.toLowerCase() ?? null) || batch === replacement;
 }
 
 function targetId(change: LabChange): string {
@@ -48,7 +55,8 @@ class CatalogChanges {
   private readonly inventories;
   private proposedLayout;
   readonly unique: boolean;
-  constructor(private readonly catalog: Catalog, changes: readonly LabChange[], private readonly uuid: () => string) {
+  constructor(private readonly catalog: Catalog, changes: readonly LabChange[], private readonly uuid: () => string,
+    private readonly replacements: ReadonlyMap<string, string>) {
     this.drugs = new Map(catalog.drugs.map(row => [row.drug_id.toLowerCase(), row]));
     this.batches = new Map(catalog.batches.map(row => [row.batch_id.toLowerCase(), row]));
     this.unique = this.drugs.size === catalog.drugs.length && this.batches.size === catalog.batches.length;
@@ -106,10 +114,11 @@ class CatalogChanges {
     const { section, expected_version, value } = change, id = change.id.toLowerCase();
     const current = this.sources.get(id), version = current?.version ?? 0;
     if (version !== expected_version) return reject(ApiErrorCode.PreconditionFailed, "来源版本已变化。", index, version);
-    if (current && value.batch_id?.toLowerCase() !== current.batch_id?.toLowerCase()) {
+    const batch = this.replacements.get(id);
+    if (current && !validSourceBatch(value.batch_id, current.batch_id, batch)) {
       return reject(ApiErrorCode.ValidationFailed, "已有来源换批需提交换批库存操作。", index);
     }
-    const record = proposedSource(change, current);
+    const record = proposedSource(change, current, batch);
     if (record.version !== version && hasInventoryReservation(this.inventories.get(id))) {
       return reject(ApiErrorCode.PreconditionFailed, "来源仍有库存预留。", index, version);
     }
@@ -147,10 +156,13 @@ class CatalogChanges {
 
 export function previewLabChanges(catalog: Catalog, changes: readonly LabChange[], maxRecords: number, uuid: () => string): QueryResult<LabChangesPreview> {
   if (changes.length > maxRecords) return reject(ApiErrorCode.ValidationFailed, "编辑条数超过配置上限。", null);
-  const state = new CatalogChanges(catalog, changes, uuid);
+  const replacements = prepareBatchReplacements(changes, catalog.sources);
+  if (replacements.status === QueryStatus.Rejected) return replacements;
+  const state = new CatalogChanges(catalog, changes, uuid, replacements.data.batches);
   if (!state.unique) return reject(ApiErrorCode.InvalidConfiguration, "现场目录含重复身份。", null);
   const seen = new Set<string>(), prepared: Candidate[] = [];
-  for (const [index, change] of changes.entries()) {
+  const entries = changes.map((change, index) => ({ index, change })).concat(replacements.data.derived);
+  for (const { index, change } of entries) {
     const key = change.section + "/" + targetId(change);
     if (seen.has(key)) return reject(ApiErrorCode.ValidationFailed, "同一次编辑含重复目标。", index);
     seen.add(key);

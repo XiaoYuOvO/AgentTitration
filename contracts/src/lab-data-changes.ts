@@ -18,11 +18,14 @@ const source = change(LabDataSchemaName.Sources, Type.Union([Type.Omit(SourceCon
   Type.Omit(SourceContainerSchema.anyOf[1], sourceFields)]));
 const inventorySection = Type.Literal(LabDataSchemaName.Inventory);
 const count = labDataSchemas[LabDataSchemaName.Count], replenish = labDataSchemas[LabDataSchemaName.Replenish];
+const replace = labDataSchemas[LabDataSchemaName.ReplaceBatch];
+const inventoryReplace = Type.Object({ section: inventorySection, ...replace.properties }, strict);
 const inventoryCount = Type.Object({ section: inventorySection, ...count.properties }, strict);
 const inventoryReplenish = Type.Object({ section: inventorySection, ...replenish.properties }, strict);
 const observationFields = ["action", "volume_ml", "observation"] as const;
-const observation = Type.Union([Type.Pick(count, observationFields), Type.Pick(replenish, observationFields)]);
-const entry = Type.Union([drug, batch, source, layout, inventoryCount, inventoryReplenish]);
+const observation = Type.Union([Type.Pick(count, observationFields), Type.Pick(replenish, observationFields),
+  Type.Pick(replace, [...observationFields, "new_batch"])]);
+const entry = Type.Union([drug, batch, source, layout, inventoryCount, inventoryReplenish, inventoryReplace]);
 export const LabChangesInputSchema = Type.Object({
   changes: Type.Array(entry, { minItems: 1 }), reason: Type.String({ minLength: 1, maxLength: 512 }),
   authorization_source: Type.String({ minLength: 1, maxLength: 256 }),

@@ -51,7 +51,7 @@ export const labDataSchemas = Object.freeze({
     volume_ml: Type.Number({ exclusiveMinimum: 0, description: volumeDescription }) }, strict),
   [LabDataSchemaName.Count]: Type.Object({ action: Type.Literal(LabDataSchemaName.Count), ...adjustment, volume_ml: absoluteVolume }, strict),
   [LabDataSchemaName.ReplaceBatch]: Type.Object({ action: Type.Literal(LabDataSchemaName.ReplaceBatch), ...adjustment,
-    volume_ml: absoluteVolume, new_batch: Uuid }, strict),
+    volume_ml: absoluteVolume, new_batch: Uuid, expected_source_version: PositiveInteger }, strict),
 } satisfies Record<LabDataSchemaName, TSchema>);
 
 export type LabDataRow<S extends LabDataSchemaName> = Static<typeof labDataSchemas[S]>;

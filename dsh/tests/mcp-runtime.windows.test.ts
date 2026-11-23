@@ -129,6 +129,41 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(saved.inventory?.value.remaining).toEqual({ numerator: "99982500", denominator: "1" });
     expect(saved.device?.value.resources.UV.position).toMatchObject({ value: 1000 });
   }, 90000);
+  it("现场换批复核来源和库存版本，同组新批次及绝对余额经重启可查", async () => {
+    const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
+    await ready(client);
+    const edit = (changes: unknown[], request_id?: string) => callMcp(client, McpToolName.EditLabData, { changes, reason: "更换溶液", authorization_source: "测试",
+      ...(request_id && { mode: "commit", service_instance_id: first.found.service_instance_id, request_id }) });
+    const drug = { section: LabDataSchemaName.Drugs, id: randomUUID(), expected_version: 0, value: { name: "试剂", cas_number: null, description: null } };
+    const batch = { section: LabDataSchemaName.Batches, id: randomUUID(), expected_version: 0, value: { drug_id: drug.id, concentration: null, prepared_on: null, notes: null } };
+    const source = { section: LabDataSchemaName.Sources, id: randomUUID(), expected_version: 0,
+      value: { kind: SourceContainerKind.Grid, grid: { x: 1, y: 2 }, batch_id: batch.id, capacity_ml: 1, active: true } };
+    expect(envelope((await edit([source, batch, drug], randomUUID())).body, ApiWriteResponseSchema).data?.status).toBe("succeeded");
+    const next = { ...batch, id: randomUUID() }, replace = { section: LabDataSchemaName.Inventory, action: LabDataSchemaName.ReplaceBatch,
+      source_id: source.id, expected_source_version: 1, expected_inventory_version: 1, new_batch: next.id, volume_ml: 0.5, observation: "已更换容器内容" };
+    expect((await edit([{ ...replace, new_batch: batch.id }], randomUUID())).body).toMatchObject({ status: 422 });
+    expect((await edit([{ ...replace, expected_source_version: 2 }, next], randomUUID())).body).toMatchObject({ status: 409 });
+    expect((await edit([{ ...replace, expected_inventory_version: 2 }, next], randomUUID())).body).toMatchObject({ status: 409 });
+    expect((await edit([{ ...replace, volume_ml: 2 }, next], randomUUID())).body).toMatchObject({ status: 422 });
+    const request = randomUUID(), receipt = envelope((await edit([replace, next], request)).body, ApiWriteResponseSchema);
+    expect(receipt.data).toMatchObject({ status: "succeeded", result: { changes: [
+      { record: { version: 2 }, adjustment: { new_batch: next.id } }, { record: { batch_id: next.id } }, { record: { batch_id: next.id, version: 2 } }] } });
+    expect(envelope((await edit([{ ...replace, new_batch: next.id.toUpperCase() }, next], request)).body, ApiWriteResponseSchema)).toEqual(receipt);
+    const last = { ...batch, id: randomUUID() }, operation = { ...replace, expected_source_version: 2, expected_inventory_version: 2, new_batch: last.id, volume_ml: 0 };
+    const move = { ...source, expected_version: 2, value: { ...source.value, batch_id: next.id, grid: { x: 3, y: 0 } } };
+    expect((await edit([source, operation, last])).body).toMatchObject({ status: 409 });
+    expect((await edit([{ ...move, value: source.value }, operation, last])).body).toMatchObject({ status: 422 });
+    expect(envelope((await edit([move, operation, last], randomUUID())).body, ApiWriteResponseSchema).data).toMatchObject({
+      status: "succeeded", result: { changes: [{ record: { batch_id: last.id, version: 3 } }, { record: { version: 3 } }, { record: { batch_id: last.id } }] } });
+    await env.stop(first);
+    const saved = await persisted(env.runtime);
+    expect(saved.lab_records.map(row => row.payload.changes.length)).toEqual([3, 3, 3]);
+    const second = await env.start(first.found.service_instance_id, { delayed_motion: false }), fresh = await env.connect();
+    const read = async (section: McpLabDataSection) => envelope((await callMcp(fresh, McpToolName.QueryLabData, { section, id: source.id })).body, CatalogResponseSchema).data?.items;
+    expect(await read(McpLabDataSection.Sources)).toMatchObject([{ version: 3, batch_id: last.id, grid: move.value.grid }]);
+    expect(await read(McpLabDataSection.Inventory)).toMatchObject([{ version: 3, remaining_ml: "0", basis: "operator_declared" }]);
+    await env.stop(second);
+  }, 60000);
   it("现场盘点与同批补充精确结算、去重并恢复现场依据", async () => {
     const env = current(), first = await env.start(undefined, { delayed_motion: false }), client = await env.connect();
     await ready(client);

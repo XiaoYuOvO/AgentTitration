@@ -253,7 +253,7 @@ class LabEditCommitHandler extends McpModeHandler<CommitEdit> {
 }
 class EditLabDataTool extends ToolHandler<typeof EditLabDataSchema> {
   readonly name = McpToolName.EditLabData;
-  readonly description = "预览药品、批次、来源、布局及现场库存盘点和补充，明确授权后可提交整组修改。";
+  readonly description = "预览药品、批次、来源、布局及现场库存盘点、补充和换批，明确授权后可提交整组修改。";
   private readonly modes;
   constructor(connect: Connect) {
     super(EditLabDataSchema, connect);
