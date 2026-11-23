@@ -146,9 +146,11 @@ WS 只传元数据与有界结果。长概率和时间序列使用分页记录�
 
 | 路由 | 内容 |
 |---|---|
-| GET /v1/tasks/{task_id}/vision-results | 结构化结果 |
+| GET /v1/tasks/{task_id}/vision-results | 按权威提交顺序分页查询结构化终点结果 |
 | GET /v1/tasks/{task_id}/artifacts | 产物索引 |
 | GET /v1/artifacts/{artifact_id}/content | 获准文件内容，支持范围请求 |
+
+结果列表接受 `limit`、`cursor`，返回 `items` 和 `next_cursor`。每项包含 event_id、recorded_at、task_id、action_id、plan_revision、progress_seq、固定项目 ID、版本和哈希，以及上报的 result 和服务确认的 metering。公开 result 仅含终点、模型、标签、起止时间、样本、目标流速、浓度和 outcome。原始错误文本和连接绑定仅在权威存储中保留。游标绑定任务、当前结果集的末条事件、实例、用途和凭据版本；结果集变化后从首页重新读取。已知任务尚无结果时返回空页，详情已清理的任务返回空页和 `pruned: true`，未知任务返回 `NOT_FOUND`。管理 CLI 使用 `task vision-results --task-id`，分页参数为 `--limit` 和 `--cursor`。MCP 使用 `get_execution_status` 的 `detail=vision_results`。
 
 视觉用途只可上报本次绑定结果及产物状态。MCP 与 management 读取脱敏结果和产物。历史结果按任务详情的 90 天默认策略保留，清理后保留 pruned 标记。
 

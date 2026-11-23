@@ -11,7 +11,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | 工具 | 首批支持范围 | HTTP 路由 |
 |---|---|---|
 | execute_moves | 预览并按当前服务能力受理模拟任务，同步等待或异步返回 | POST /plans/preview、POST /tasks |
-| get_execution_status | 读取当前状态和允许操作、有界等待、分页读取日志 | GET /tasks/:task_id、GET /tasks/:task_id/logs |
+| get_execution_status | 读取当前状态和允许操作、有界等待、分页读取日志或视觉结果 | GET /tasks/:task_id、GET /tasks/:task_id/logs、GET /tasks/:task_id/vision-results |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
 | get_lab_diagnostics | 查询服务能力、设备、权威存储诊断或指标 | GET /service、GET /devices、GET /diagnostics |
 | pause_execution、resume_execution、cancel_execution | 管理当前服务支持的任务，检查已发布状态与控制边界。滴定恢复按[管理契约](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)核对版本、暂停原因及相应声明 | POST /tasks/:task_id/pause、/resume、/cancel |
@@ -27,7 +27,7 @@ M1 工具复用共享服务的 HTTP 路由。
 
 输入 Schema 接受完整动作集合。MCP 读取[服务能力](<../../../docs/spec/client-api.md#地址认证与会话>)了解已装配的动作，提交时由服务核对计划与实时条件。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
 
-任务日志详情消费[共享服务分页接口](<../../../shared-service/docs/spec/persistence-and-recovery.md>)。get_execution_status 的 detail 增加 Logs，值为 logs；默认 Status 保持原行为。Status 接收 task_id、可选 detail 和 wait_timeout_ms；Logs 接收 task_id、必填 detail=logs、可选 limit 和 cursor，立即返回当前页。参数以这两个闭合对象的联合保存判别关联，工具 Schema 根仍为 object 并列出合并后的属性；模式外参数在调用边界拒绝。Status 和 Logs 由具体类及完整静态表分派，共用输入验证和取消检查。Plan 与 Units 继续保持未支持语义。工具结果为单个 JSON 文本，沿用认证客户端及实例变化处理。
+get_execution_status 默认使用 status，接收 task_id 和可选 wait_timeout_ms。logs 和 vision_results 接收 task_id、必填 detail 和可选 limit、cursor，立即返回[已刷盘任务记录](<../../../shared-service/docs/spec/persistence-and-recovery.md>)或[脱敏的终点结果](<../../../docs/spec/vision-projects.md#结构化结果与产物>)。工具 Schema 根为 object，各模式使用闭合参数对象。处理器通过完整静态表分派，共用认证客户端、输入验证和取消检查，返回单个 JSON 文本。plan 与 units 尚待实现。
 
 入口为编译后的 dsh/src/mcp/stdio.js，参数为 --runtime 与运行目录。适配器读取该目录凭据中的 mcp 用途令牌；CLI 继续读取 management 用途。每个适配器进程固定目录身份和服务实例。实例变化时返回错误，写请求不自动重投。stdio 只传 MCP 消息，启动错误写 stderr。
 
@@ -119,7 +119,7 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 
 必须提供 task_id。wait_timeout_ms 默认 0，立即返回；正值等待至 paused、终态或上限。已暂停或结束时立即返回。单次等待受与提交相同的配置上限约束。
 
-可用 detail 指定 status、plan、units 或 logs，默认 status。plan 读取固定计划，units 与 logs 支持 limit、cursor。详情模式立即读取，不等待任务状态。
+当前 detail 支持 status、logs 和 vision_results，默认 status。两类分页详情均立即读取。
 
 各模式提供任务标识、版本和所选数据的关联位置。状态模式的立即读取与等待返回同一种结构。完整进度、预算与记录字段由对应规格定义。
 
