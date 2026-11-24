@@ -1,5 +1,7 @@
 # M3 实机联调验收
 
+实测值及其坐标基准汇总于[本机行程、工作位与清水通路](field-workstation.md)。
+
 按[交付验收与依赖](../spec/implementation-plan.md)分项判定。当前已验证的组合为 Windows 共享服务、RP2040 Pico、MicroPython 1.24.1 和 at-diag.1。该组合支持裸板诊断。
 
 | 验收范围 | 当前结论与证据 |

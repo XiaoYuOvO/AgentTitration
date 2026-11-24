@@ -1,5 +1,7 @@
 # AgentTitration 文档
 
+M3 联调使用[本机行程、工作位与清水通路](impl/field-workstation.md)核对当前机构。
+
 | 组件 | 目标与约束 | 设计与契约 | 实现与运行 |
 |---|---|---|---|
 | 跨组件 | [项目目标](intent/project.md) | [系统架构](spec/architecture.md) | [集成与构建](impl/README.md) |
