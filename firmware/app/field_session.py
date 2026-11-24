@@ -45,6 +45,7 @@ class FieldSession(ExecutionSession):
         self.last = self.active = self.terminal = self.control = self.stop_result = self.upgraded = self.prior_abort = None
         self.members = []
         self.query = self.query_rec = None
+        self.preempted = None
         self.counts = {}
         self.raw_counts = {}
         self.enabled = set()
@@ -93,7 +94,9 @@ class FieldSession(ExecutionSession):
             return fields(start, "STEP", 1, int(bool(a.get("home"))), int(bool(a.get("abort_test"))), 1, 1, 1,
                           a["min"], a["max"], a["delta"], 1, a["speed"], 1)
         if name == "PLATFORM" and all(n in self.profile["axes"] for n in ("X", "Y", "Z")):
-            return fields(start, "STEP,1", int(all(self.profile["axes"][n].get("home") for n in ("X","Y","Z"))), "0,1,1,1,?,?,?,?,?,1")
+            axes = [self.profile["axes"][n] for n in ("X", "Y", "Z")]
+            return fields(start, "STEP,1", int(all(a.get("home") for a in axes)), "0,1,1,1", min(a["min"] for a in axes),
+                          max(a["max"] for a in axes), min(a["delta"] for a in axes), 1, min(a["speed"] for a in axes), 1)
         if name in self.profile["groups"]:
             return fields(start, "NONE,1,0,0,1,1,1,?,?,?,?,?,1")
         if name == "VALVE" and self.valve:
@@ -183,17 +186,26 @@ class FieldSession(ExecutionSession):
 
     def request_stop(self, rec, args, now):
         target = self.active
-        require(not self.query, "BUSY")
         if rec.op == "ABORT":
             require(not self.control, "BUSY")
+            if target is None and self.terminal and self.terminal.id == args[0] and self.terminal.op == "PMOVE":
+                item = self.terminal
+                name = item.data.split(",")[0]
+                require(self.profile["axes"][name].get("abort_test") and item.reply[2] in ("OK", "ABORTED"), "INVALID_STATE")
+                slots = item.reply[3].split(",")
+                self.stop_result = rec
+                return fields("NONE,N,BOARD", item.id, self.version, self.mode, name, slots[3], "NOT_SENT,CONFIRMED",
+                              slots[4], slots[6], "TERMINAL", item.reply[2]) + ";" + item.reply[3]
             require(target and target.id == args[0], "TARGET_MISMATCH")
             require(target.op == "PMOVE" and self.profile["axes"][target.data.split(",")[0]].get("abort_test"), "UNSUPPORTED")
             self.mode = "ABORTING"
             self.transaction.stop("PAUSE", now)
         else:
-            require(all(b.get("stop_all_test") for b in self.profile["boards"].values()), "UNSUPPORTED")
+            require(self.profile["axes"] and all(b.get("stop_all_test") for b in self.profile["boards"].values()), "UNSUPPORTED")
             require(not self.control or self.control.op == "ABORT", "BUSY")
             require(args == ([target.id, 0] if target else [0, self.version]), "TARGET_MISMATCH")
+            if self.query:
+                self.interrupt_query()
             self.upgraded = self.control
             self.transaction = self.transaction or MotionTransaction(self, [], now)
             self.transaction.stop("STOP", now)
@@ -201,6 +213,19 @@ class FieldSession(ExecutionSession):
             self.mode = "HALTING"
         self.control = rec
         self.version += 1
+
+    def interrupt_query(self):
+        item = self.query_rec
+        name = item.data.split(",")[0]
+        if item.op == "ENABLE":
+            self.preempted = item.finish("UNKNOWN", fields("HALT_INTERVENED,U,UNKNOWN", self.version, name, "UNKNOWN"))
+        elif item.op == "REF":
+            a = self.axes[name]
+            self.preempted = item.finish("FAILED", fields("HALT_INTERVENED,N,SW", a.version, a.reference, a.position))
+        else:
+            self.preempted = item.finish("FAILED", fields("HALT_INTERVENED,N,UNKNOWN", self.version, name, "UNKNOWN,UNKNOWN,?,?,?,?,?"))
+        self.query.bus.sent = None
+        self.query = None
 
     def motion_report(self, code, reason, commit, now):
         parts = [m.report(self.transaction, code, reason, commit, now) for m in self.members]
@@ -272,6 +297,10 @@ class FieldSession(ExecutionSession):
 
     def tick(self, now):
         events = list(super().tick(now))
+        if self.preempted:
+            if self.synced:
+                events.append(self.preempted)
+            self.preempted = None
         if self.transaction:
             events.extend(self.advance(now))
         if self.query is None:

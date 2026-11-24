@@ -53,12 +53,29 @@ finally:
     return dict(json.loads(output), instance=instance, board=args.controller, axis=args.axis, replay=args.replay)
 
 
-def start_field(board, package, instance, replay=False, profile_path=None):
+def load_field(board, package, replay):
     modules = ["drivers/four_axis", "drivers/axis_cycle", "app/bench_motion", "app/execution_session", "app/field_profile",
                "app/field_motion", "app/field_session", "drivers/host_transport"]
     if replay:
         modules.insert(1, "drivers/replay_uart")
     load_modules(board, package, modules)
+
+
+def check_replay(board, package):
+    from bench import restore_diagnostic
+    try:
+        load_field(board, package, True)
+        source = Path(__file__).with_name("field_replay_check.py").read_text(encoding="utf8")
+        output, error = board.exec_raw(source + "\nimport json\nprint(json.dumps(replay_checks()))")
+        if error:
+            raise RuntimeError(error.decode())
+        return json.loads(output)
+    finally:
+        restore_diagnostic(board, package)
+
+
+def start_field(board, package, instance, replay=False, profile_path=None):
+    load_field(board, package, replay)
     identity = "at-replay.1" if replay else "at-field.1"
     profile = json.loads(Path(profile_path).read_text(encoding="utf8")) if profile_path else None
     source = """
@@ -93,7 +110,9 @@ try:
         link.step(time.ticks_ms())
         time.sleep_ms(1)
 finally:
-    if session.transaction or session.enabled:
+    if session.transaction or session.enabled or (session.query and session.query_rec.op == "ENABLE"):
+        if session.query:
+            session.interrupt_query()
         session.revoke()
         session.transaction = session.transaction or MotionTransaction(session, [], time.ticks_ms())
         session.transaction.stop("STOP", time.ticks_ms())

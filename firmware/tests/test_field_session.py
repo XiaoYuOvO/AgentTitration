@@ -104,3 +104,20 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(reply[2], "UNKNOWN")
         self.assertIn("FAULT,UNKNOWN,CONFIRMED", reply[3])
         self.assertFalse(self.s.armed)
+
+    def test_halt_preempts_pending_board_read(self):
+        self.buses["B1"].uart.drop = "ALLRunStatus"
+        self.send("PROBE", "B1,1000")
+        self.tick()
+        halt = self.send("HALT", "0,%d" % self.s.version)
+        self.assertEqual(len(halt), 1)
+        events = list(self.tick())
+        while self.s.control:
+            events.extend(self.tick())
+        self.assertEqual([r[2] for r in events], ["FAILED", "OK"])
+        self.assertIn("CONFIRMED,CONFIRMED", events[-1][3])
+
+    def test_abort_after_pump_completion_reads_retained_counts(self):
+        self.ok("PMOVE", "WATER,80,40,2,0,1200")
+        result = self.ok("ABORT", str(self.s.terminal.id))
+        self.assertIn("NOT_SENT,CONFIRMED,80,80,TERMINAL,OK", result)

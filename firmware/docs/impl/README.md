@@ -70,6 +70,20 @@ COM9 上的 RP2040 Pico 已验证部署中断后的启动入口。仅设置 RAM 
 
 四轴现场查询使用同一入口。按已知通信配置指定 `--address` 和 `--baud-rate`，选择 `--query fault`、`--query limits` 或 `--query axis-counter --axis 2`。主机测试逐字节核对手册的五条只读请求。COM9 裸板按地址 1、115200 发出故障和限位查询；另按地址 2、9600 发出轴 2 计数查询。三次均完整写入，各收到 0 字节。此处的地址和速率是测试输入。原始记录位于本机 `artifacts/m3-four-axis-fault.json`、`artifacts/m3-four-axis-limits.json`、`artifacts/m3-four-axis-axis-counter.json`。同次回环与诊断启动复核分别见 `artifacts/m3-four-axis-loopback.json`、`artifacts/m3-four-axis-final-startup.json`。
 
+## 四轴现场入口
+
+`field-start` 与 `replay-start` 均需 `--package`、`--port` 和 `--instance-id`。维护工具先独占已绑定设备，回读诊断包，再向 RAM 装载执行器。上电入口仍为 `at-diag.1`。现场入口使用 UART0、UART1，默认地址 1、115200 波特，初始能力集为空。先用上一节的 `board-query` 采集未知格式。已确认的 `echo-csv-crlf-v1` 格式以请求头关联查询回复，要求逗号分隔的有符号计数、末尾两位累加校验和 CRLF。运动受理由带校验的原命令回显及 OK、CRLF 确认。
+
+现场单轴调试使用 `field-axis`。许可 JSON 的 `identity` 为 `at-field.1`，`instance` 为设备实例，`board`、`axis`、`address`、`baud` 指定板和通道。`dialect`、`sample` 和 `safe_stop` 记录已确认的回包格式、原始采样依据和现场可安全禁能的依据。`trigger` 为该通道限位触发电平，`direction` 为 +1 或 −1。`max_steps`、`max_speed` 和 `max_ms` 是本次许可上限。操作者按测得的安全范围选值，工具另限制每次最多 1000 步、原始速度 360、执行期限 5000 ms。
+
+```powershell
+python firmware/tools/pico.py field-axis @deviceArgs --package $diagPackage --permit $permit --controller B2 --axis 1 --steps $steps --speed $speed --timeout-ms $timeout --authorize-once
+```
+
+每次只使能指定通道。驱动核对状态、故障、方向限位与起始计数，发送一次有限 RUN，再读取停止状态与末计数。按 Ctrl+C 申请该通道 STOP。返回的 `measured` 为控制板电机计数差，实际位移、保持力和出液量由现场测量。`--replay` 使用身份为 `at-replay.1` 的许可并在 RAM 模拟 UART 字节。结束维护后用 `bench-end @deviceArgs --package $diagPackage` 恢复诊断固件，再以 `status @deviceArgs` 核对。
+
+业务配置通过 `field-start --profile <JSON>` 提供。`boards` 分别声明地址、波特率、已核对的 `dialect`、`sample` 和 `stop_all_test`。`axes` 逐项绑定板、通道、方向、行程、单段步数与速度上限、限位电平，以及接线、方向、限位、停止、计量与标定依据。`safe_z` 声明许可平移的 Z 坐标。`groups` 单独声明通过实测的并行组，`valve` 指定已测的 PWM 脉宽与最短等待。配置版本随现场依据变化。四轴映射和参数名称见 [field_profile.py](../../app/field_profile.py)。UV 实际接线待核实。
+
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
 - [注射泵速度参数标定方案](../spec/pump-speed-calibration.md)

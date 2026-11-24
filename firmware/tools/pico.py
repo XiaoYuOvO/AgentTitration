@@ -121,6 +121,9 @@ def operate(args):
             if args.action == "field-axis":
                 from field import run_maintenance
                 return run_maintenance(board, args, instance)
+            if args.action == "replay-check":
+                from field import check_replay
+                return check_replay(board, args.package)
             if args.action in ("bench-start", "bench-end"):
                 from bench import restore_diagnostic, start_bench
                 if args.action == "bench-start":
@@ -172,7 +175,7 @@ if __name__ == "__main__":
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis", "field-start", "replay-start", "field-axis"):
+    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis", "field-start", "replay-start", "field-axis", "replay-check"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)
@@ -192,7 +195,7 @@ if __name__ == "__main__":
             mode = operation.add_mutually_exclusive_group(required=True)
             mode.add_argument("--authorize-once", action="store_true")
             mode.add_argument("--replay", action="store_true")
-        if name in ("deploy", "rollback", "verify-device", "bench-start", "bench-end", "field-start", "replay-start", "field-axis"):
+        if name in ("deploy", "rollback", "verify-device", "bench-start", "bench-end", "field-start", "replay-start", "field-axis", "replay-check"):
             operation.add_argument("--package", required=True)
         if name in ("deploy", "rollback"):
             operation.add_argument("--backup", required=True)
