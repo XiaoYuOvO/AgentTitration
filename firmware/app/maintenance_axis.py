@@ -3,7 +3,8 @@ from drivers.four_axis import BoardError
 
 
 def maintenance_axis(bus, axis, steps, speed, deadline, trigger, clock, cancelled=lambda: False):
-    if not (type(axis) is int and axis in range(4) and type(steps) is int and 1 <= abs(steps) <= 1000 and
+    max_forward = 2000 if bus.board == "B1" and axis == 2 else 1000
+    if not (type(axis) is int and axis in range(4) and type(steps) is int and steps != 0 and -1000 <= steps <= max_forward and
             type(speed) is int and 1 <= speed <= 360 and type(deadline) is int and 1 <= deadline <= 5000 and trigger in (0, 1)):
         raise ValueError("axis commissioning limits")
     cycle = AxisCycle(bus, {axis: (steps, speed)}, {axis: trigger}, enable=True)

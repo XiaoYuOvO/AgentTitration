@@ -16,6 +16,13 @@ def elapsed(now, start):
 
 
 class FourAxisTests(unittest.TestCase):
+    def test_positive_extension_only_for_physical_y(self):
+        for name, axis, steps in (("B1", 2, 2001), ("B1", 2, -1001), ("B1", 1, 1001), ("B2", 2, 1001), (None, 2, 1001)):
+            bus = FourAxisBus(ReplayUart(), 1, elapsed, name)
+            with self.assertRaisesRegex(ValueError, "axis commissioning limits"):
+                maintenance_axis(bus, axis, steps, 360, 2000, 0, None)
+            self.assertEqual(bus.uart.writes, 0)
+
     def test_physical_query_frames_and_widths(self):
         for board, op, line, expected in (
                 ("B1", "ALLRunStatus", b"#ALLRunStatus,1,0*0000*82", (0,) * 4),
