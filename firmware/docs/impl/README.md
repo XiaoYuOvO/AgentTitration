@@ -2,6 +2,14 @@
 
 板端[增量解码器](../../protocol/framing.py)和[通信会话](../../app/session.py)已在 RP2040 Pico、MicroPython 1.24.1 上从 RAM 运行。会话实现 SYNC、PING、CAPS 和 STATE，保持 UNARMED。诊断包已在同一裸板部署并通过复位启动验证。控制板应答、停止反馈与执行量仍待验收。
 
+## 模拟双板联调
+
+`at-bench.1` 在 Pico 的 RAM 中运行 AT1 [执行会话](../../app/bench_session.py)。[运动成员](../../app/bench_motion.py)验证参考、版本、行程、阀位和 Z 轴互锁。[模拟板](../../drivers/bench_boards.py)分别保存 B1 和 B2 的通道计数及停止状态。双 X 保留两路计数，阀输出和 B2 的 UV 通道仅存在于模型中。USB 主机停止读取或关闭串口时，板端仍推进原执行期限。结果按请求编号保留。
+
+1. 停止占用串口的服务。使用 `python firmware/tools/pico.py bench-start --port COM9 --instance-id '<实例 ID>' --package '<诊断包>'` 核对板型和原包文件并装入联调会话。正常启动入口保留在闪存中。
+2. 单轴调试使用 `bench-axis --port COM9 --instance-id '<实例 ID>' --resource WATER --steps -600 --stop`。工具仅接受新启动的联调会话，核对模拟参考、限量运动和计数。带 `--stop` 时，在运动登记后提交 HALT，比较原终态、双板停止反馈、RESULT 和位置。省略该选项时，工具等待有限运动结束并解除许可。每次独立调试先运行 `bench-start`。
+3. 运行整条计划见[共享服务实验入口](../../../shared-service/docs/impl/runtime-service.md#裸板实验入口)。现场静止采样继续使用 `board-query`。退出实验或单轴调试后，运行 `bench-end`，参数与 `bench-start` 相同，再用 `status` 核对恢复后的诊断能力。完整备份回退仍使用 `rollback`。
+
 ## 裸板维护
 
 Windows 维护工具使用 Python 3.10 及以上版本。安装[固定版本依赖](../../tools/requirements.txt)后，在仓库根目录运行 `python firmware/tools/pico.py list`。对所选板执行 `inspect --port COM9 --instance-id '<枚举所得实例 ID>'` 或 `ram-test`，两者均使用同一[工具入口](../../tools/pico.py)和设备参数。进入 raw REPL 会中断当前程序，检查结束后返回交互提示符。主机回归命令为 `python -B -m unittest discover -s firmware/tests -v`。

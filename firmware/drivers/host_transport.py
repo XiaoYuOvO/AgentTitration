@@ -93,11 +93,11 @@ class UsbLink:
                 self.bus_reset = False
                 self.pending = b""
                 self.offset = 0
+        event = self.session.tick(now)
         if not self.configured or not self.dtr:
             return
-        event = self.session.tick(now)
         if event:
-            self.timeout_event = self.encoded(event)
+            self.timeout_event += self.encoded(event)
         if self.tx_busy:
             return
         if self.offset == len(self.pending):

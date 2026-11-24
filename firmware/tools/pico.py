@@ -101,6 +101,9 @@ def operate(args):
     instance = canonical_id(args.instance_id)
     verify_binding(args.port, instance)
     with device_lock(instance):
+        if args.action == "bench-axis":
+            from bench_axis import run_axis
+            return run_axis(args.port, instance, args.resource, args.steps, args.stop)
         if args.action == "status":
             return verify_running(instance, "at-diag.1")
         with raw_repl(args.port, instance) as board:
@@ -112,6 +115,13 @@ def operate(args):
                 return backup_board(board, result, args.destination)
             if not result["target_runtime"]:
                 raise ValueError("需要 RP2040 Pico 和 MicroPython 1.24.1。")
+            if args.action in ("bench-start", "bench-end"):
+                from bench import restore_diagnostic, start_bench
+                if args.action == "bench-start":
+                    start_bench(board, args.package)
+                    return dict(result, firmware_version="at-bench.1", hardware_verified=False)
+                restore_diagnostic(board, args.package)
+                return dict(result, firmware_version="at-diag.1")
             if args.action in ("board-query", "uart-loopback"):
                 source = Path(__file__).with_name("board_query.py").read_text(encoding="utf8")
                 if args.action == "board-query":
@@ -156,11 +166,15 @@ if __name__ == "__main__":
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device"):
+    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)
-        if name in ("deploy", "rollback", "verify-device"):
+        if name == "bench-axis":
+            operation.add_argument("--resource", required=True, choices=("X", "Y", "Z", "SYRINGE", "WATER", "UV", "CAMERA", "RACK"))
+            operation.add_argument("--steps", required=True, type=int)
+            operation.add_argument("--stop", action="store_true")
+        if name in ("deploy", "rollback", "verify-device", "bench-start", "bench-end"):
             operation.add_argument("--package", required=True)
         if name in ("deploy", "rollback"):
             operation.add_argument("--backup", required=True)
