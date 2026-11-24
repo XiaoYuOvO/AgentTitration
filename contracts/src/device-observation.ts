@@ -1,4 +1,4 @@
-import { CapabilityUnit, EnableStatus, StopState } from "./device-results.js";
+import { CapabilityUnit, EnableStatus, ProbeRunState, StopState } from "./device-results.js";
 import { MotionMode, OperationPhase, ReferenceKind, ResultPresence, Effect, EvidenceBasis, CommunicationState, CounterSource, TerminalCode } from "./device-results.js";
 import { DeviceResource } from "./device.js";
 import { ObservationKind, TransportPhase } from "./journal.js";
@@ -76,35 +76,75 @@ const unsuccessfulAbort = closed({ operation: Type.Literal(NativeOperation.Abort
       target_data: Type.Omit(PumpResultSchema, originalFields) }),
     closed({ ...abortPayload, executed_steps: nullable(Steps), target_result_code: Type.Literal(TerminalCode.Rejected), target_data: closed(rejectedHead) }),
   ]) });
-function queryTarget<const O extends NativeOperation.PumpMove | NativeOperation.Halt | NativeOperation.Abort, C extends TSchema, P extends TSchema>(target: O, resultCode: C, original_data: P) {
+export const ZResultSchema = terminal(NativeOperation.MoveZ, pumpPayload);
+export const RackResultSchema = terminal(NativeOperation.RackMove, pumpPayload);
+export const XyResultSchema = terminal(NativeOperation.MoveXy, closed({ platform_version: ProtocolVersion, dx_requested: Steps, dy_requested: Steps,
+  dx_sent: nullable(Steps), dy_sent: nullable(Steps), xl_board_delta: nullable(Steps), xr_board_delta: nullable(Steps), y_board_delta: nullable(Steps) }));
+const cameraResult = terminal(NativeOperation.CameraMove, pumpPayload);
+const pumpMember = closed({ index: Type.Union([Type.Literal(0), Type.Literal(1)]), operation: Type.Literal(NativeOperation.PumpMove),
+  phase: Type.Literal(OperationPhase.Terminal), result_code: enumeration([TerminalCode.Ok, TerminalCode.Failed, TerminalCode.Halted, TerminalCode.Unknown]), ...head, payload: pumpPayload });
+const xyMember = closed({ ...pumpMember.properties, index: Type.Literal(0), operation: Type.Literal(NativeOperation.MoveXy), payload: XyResultSchema.properties.payload });
+const parallelPayload = closed({ count: Type.Literal(2), members: Type.Tuple([
+  Type.Union([closed({ ...pumpMember.properties, index: Type.Literal(0) }), xyMember]), closed({ ...pumpMember.properties, index: Type.Literal(1) }),
+]) });
+const parallelResult = terminal(NativeOperation.Parallel, parallelPayload);
+function stoppedTargets<P extends TProperties>(stop: P) {
+  function target<const O extends NativeOperation, S extends TSchema, U extends TSchema>(operation: O, payload: S, uncertain: U) {
+    const common = { ...stop, target_id: ProtocolVersion, state_version: ProtocolVersion, target_operation: Type.Literal(operation),
+      target_phase: Type.Literal(OperationPhase.Terminal) };
+    return Type.Union([closed({ ...common, target_result_code: enumeration([TerminalCode.Halted, TerminalCode.Failed]), target_data: closed({ ...head, payload }) }),
+      closed({ ...common, target_result_code: Type.Literal(TerminalCode.Unknown), target_data: closed({
+        reason: Identifier, effect: Type.Literal(Effect.Unknown), basis: Type.Literal(EvidenceBasis.Unknown), payload: uncertain,
+      }) })]);
+  }
+  const unknownMove = closed({ ...pumpPayload.properties, board_delta: Type.Null() });
+  return Type.Union([
+    target(NativeOperation.PumpMove, pumpPayload, unknownMove), target(NativeOperation.MoveZ, pumpPayload, unknownMove),
+    target(NativeOperation.CameraMove, pumpPayload, unknownMove), target(NativeOperation.RackMove, pumpPayload, unknownMove),
+    target(NativeOperation.MoveXy, XyResultSchema.properties.payload, XyResultSchema.properties.payload),
+    target(NativeOperation.Home, HomeResultSchema.properties.payload, HomeResultSchema.properties.payload),
+    target(NativeOperation.Valve, ValvePayloadSchema, ValvePayloadSchema), target(NativeOperation.Parallel, parallelPayload, parallelPayload),
+  ]);
+}
+const stoppedUnit = closed({ operation: Type.Literal(NativeOperation.Halt), result_code: Type.Literal(TerminalCode.Ok),
+  reason: Identifier, effect: Type.Literal(Effect.Full), basis: Type.Literal(EvidenceBasis.Board),
+  payload: stoppedTargets({ mode: enumeration([MotionMode.Hold, MotionMode.Fault]), b1_stop_state: Type.Literal(StopState.Confirmed),
+    b2_stop_state: Type.Literal(StopState.Confirmed) }) });
+const unknownStop = closed({ operation: Type.Literal(NativeOperation.Halt), result_code: Type.Literal(TerminalCode.Unknown),
+  reason: Identifier, effect: Type.Literal(Effect.Unknown), basis: Type.Literal(EvidenceBasis.Unknown),
+  payload: stoppedTargets({ mode: Type.Literal(MotionMode.Fault), b1_stop_state: Type.Enum(StopState), b2_stop_state: Type.Enum(StopState) }) });
+function queryTarget<const O extends NativeOperation, C extends TSchema, P extends TSchema>(target: O, resultCode: C, original_data: P) {
   return closed({ target_id: ProtocolVersion, operation: Type.Literal(target), phase: Type.Literal(OperationPhase.Terminal), result_code: resultCode, original_data });
 }
 const resultQuery = closed({ operation: Type.Literal(NativeOperation.Result), result_code: Type.Literal(TerminalCode.Ok),
   ...head, effect: Type.Literal(Effect.None), basis: Type.Literal(EvidenceBasis.Software),
   payload: Type.Union([
     queryTarget(NativeOperation.PumpMove, PumpResultSchema.properties.result_code, Type.Omit(PumpResultSchema, originalFields)),
+    queryTarget(NativeOperation.MoveZ, ZResultSchema.properties.result_code, Type.Omit(ZResultSchema, originalFields)),
+    queryTarget(NativeOperation.RackMove, RackResultSchema.properties.result_code, Type.Omit(RackResultSchema, originalFields)),
+    queryTarget(NativeOperation.CameraMove, cameraResult.properties.result_code, Type.Omit(cameraResult, originalFields)),
+    queryTarget(NativeOperation.MoveXy, XyResultSchema.properties.result_code, Type.Omit(XyResultSchema, originalFields)),
+    queryTarget(NativeOperation.Home, HomeResultSchema.properties.result_code, Type.Omit(HomeResultSchema, originalFields)),
+    queryTarget(NativeOperation.Valve, ValveResultSchema.properties.result_code, Type.Omit(ValveResultSchema, originalFields)),
+    queryTarget(NativeOperation.Parallel, parallelResult.properties.result_code, Type.Omit(parallelResult, originalFields)),
     queryTarget(NativeOperation.Halt, IdleHaltResultSchema.properties.result_code, Type.Omit(IdleHaltResultSchema, originalFields)),
+    queryTarget(NativeOperation.Halt, stoppedUnit.properties.result_code, Type.Omit(stoppedUnit, originalFields)),
+    queryTarget(NativeOperation.Halt, unknownStop.properties.result_code, Type.Omit(unknownStop, originalFields)),
     queryTarget(NativeOperation.Halt, confirmedPumpHalt.properties.result_code, Type.Omit(confirmedPumpHalt, originalFields)),
     queryTarget(NativeOperation.Abort, successfulAbort.properties.result_code, Type.Omit(successfulAbort, originalFields)),
     queryTarget(NativeOperation.Abort, unsuccessfulAbort.properties.result_code, Type.Omit(unsuccessfulAbort, originalFields)),
     queryTarget(NativeOperation.Abort, Type.Literal(TerminalCode.Rejected), closed(rejectedHead)),
   ]) });
-export const ZResultSchema = terminal(NativeOperation.MoveZ, pumpPayload);
-export const RackResultSchema = terminal(NativeOperation.RackMove, pumpPayload);
-export const XyResultSchema = terminal(NativeOperation.MoveXy, closed({ platform_version: ProtocolVersion, dx_requested: Steps, dy_requested: Steps,
-  dx_sent: nullable(Steps), dy_sent: nullable(Steps), xl_board_delta: nullable(Steps), xr_board_delta: nullable(Steps), y_board_delta: nullable(Steps) }));
-const pumpMember = closed({ index: Type.Union([Type.Literal(0), Type.Literal(1)]), operation: Type.Literal(NativeOperation.PumpMove),
-  phase: Type.Literal(OperationPhase.Terminal), result_code: enumeration([TerminalCode.Ok, TerminalCode.Unknown]), ...head, payload: pumpPayload });
-const pumpParallelPayload = closed({ count: Type.Literal(2), members: Type.Tuple([
-  closed({ ...pumpMember.properties, index: Type.Literal(0) }), closed({ ...pumpMember.properties, index: Type.Literal(1) }),
-]) });
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), ...rejectedHead }),
-  PumpResultSchema, ZResultSchema, RackResultSchema, terminal(NativeOperation.Parallel, pumpParallelPayload),
+  PumpResultSchema, ZResultSchema, RackResultSchema, parallelResult, cameraResult,
   ValveResultSchema, XyResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
-  CapabilityResultSchema, IdleHaltResultSchema, confirmedPumpHalt, successfulAbort, unsuccessfulAbort, resultQuery,
+  CapabilityResultSchema, IdleHaltResultSchema, stoppedUnit, unknownStop, confirmedPumpHalt, successfulAbort, unsuccessfulAbort, resultQuery,
+  terminal(NativeOperation.Probe, closed({ state_version: ProtocolVersion, board: BoardSchema, run_state: Type.Enum(ProbeRunState),
+    counter_source: Type.Enum(CounterSource), count0: nullable(Steps), count1: nullable(Steps), count2: nullable(Steps),
+    count3: nullable(Steps), count4: nullable(Steps) })),
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   ReferenceResultSchema,
   ArmResultSchema,

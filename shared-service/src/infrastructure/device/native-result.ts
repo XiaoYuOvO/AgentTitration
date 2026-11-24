@@ -50,7 +50,7 @@ const resultHandlers = Object.freeze({
 export function decodeNativeResult(operation: NativeOperation, frame: WireFrame): ResultDecodeResult { return decodeResult(operation, frame); }
 export function decodeNativeCommandResult(command: NativeCommandDescription, frame: WireFrame): ResultDecodeResult {
   if (command.operation === NativeOperation.State) return decodeResult(command.operation, frame, { resource: command.params.resource });
-  if (command.operation === NativeOperation.Result || command.operation === NativeOperation.Abort) {
+  if (command.operation === NativeOperation.Result || command.operation === NativeOperation.Abort || command.operation === NativeOperation.Halt) {
     return decodeResult(command.operation, frame, { targetId: command.params.target_id });
   }
   return decodeResult(command.operation, frame);

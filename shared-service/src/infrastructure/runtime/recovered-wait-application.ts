@@ -105,7 +105,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   }
   private readonly vision: VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null,
-    private readonly archives: RuntimeJournalArchives) {
+    private readonly archives: RuntimeJournalArchives, private readonly mode: DeviceMode.Simulated | DeviceMode.PicoBench) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
     const admissionLimits = () => ({ normal: config.limits.request_records, control: config.limits.emergency_records });
@@ -247,12 +247,12 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const state = this.recovery.writer.status(), healthy = !state.fault && !state.recovery_pending, writable = this.writable();
     return { schema_version: 1, runtime_identity: this.context.runtime_identity, startup_status: healthy ? StartupStatus.Ready : StartupStatus.ReadOnly,
       storage_status: healthy ? StorageStatus.Verified : StorageStatus.ReadOnly, storage_epoch: state.storage_epoch,
-      device_ready: this.device?.healthy() ?? false, device_mode: DeviceMode.Simulated, hardware_verified: false,
+      device_ready: this.device?.healthy() ?? false, device_mode: this.mode, hardware_verified: false,
       capabilities: { plan_preview: true, task_submit: writable, task_read: true, request_read: true, supported_actions: writable ? this.application.supportedActions : [] } };
   }
 }
 export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartup {
-  constructor(private readonly archiveWorkerEntry?: URL) { super(); }
+  constructor(private readonly archiveWorkerEntry?: URL, private readonly picoBench = false) { super(); }
   override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
     const archives = new RuntimeJournalArchives(context.runtime_identity, this.archiveWorkerEntry);
     const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority }, archives);
@@ -261,8 +261,10 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
       const blocked = writer.unfinishedTaskIds().length > 0 || writer.peekDevice(device_id)!.value.unresolved_effects.length > 0
         || configuration.snapshot.sources.some(source => { const inventory = writer.peekInventory(source.source_id)!;
           return inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0; });
-      const device = blocked ? null : await RuntimeSimulatedDevice.start({ writer, device_id, service_instance_id: context.service_instance_id, snapshot: configuration.snapshot });
-      try { return new RecoveredServiceApplicationHost(context, recovered, device, archives); }
+      const options = { writer, device_id, service_instance_id: context.service_instance_id, snapshot: configuration.snapshot };
+      const start = () => this.picoBench ? RuntimeSimulatedDevice.startBench(options, configuration.config.serial.device_instance_id) : RuntimeSimulatedDevice.start(options);
+      const device = blocked ? null : await start();
+      try { return new RecoveredServiceApplicationHost(context, recovered, device, archives, this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated); }
       catch (cause) { await device?.close(); throw cause; }
     }
     if (!diagnosticOnly(recovered)) throw new RuntimeApplicationStartupError(recovered);

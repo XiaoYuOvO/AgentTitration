@@ -99,7 +99,7 @@ export const PicoDiagnosticEvidenceSchema = Type.Object({ communication_generati
   last_request_id: PositiveInteger, observed_at: Timestamp }, { additionalProperties: false });
 export type PicoDiagnosticEvidence = Static<typeof PicoDiagnosticEvidenceSchema>;
 export const ServiceSnapshotSchema = Type.Union([
-  Type.Object({ ...serviceFields, device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.Simulated) }, { additionalProperties: false }),
+  Type.Object({ ...serviceFields, device_ready: Type.Boolean(), device_mode: Type.Union([Type.Literal(DeviceMode.Simulated), Type.Literal(DeviceMode.PicoBench)]) }, { additionalProperties: false }),
   Type.Object({ ...serviceFields, device_ready: Type.Literal(false), device_mode: Type.Literal(DeviceMode.PicoDiagnostic),
     pico_diagnostic: Type.Union([PicoDiagnosticEvidenceSchema, Type.Null()]) }, { additionalProperties: false }),
 ]);

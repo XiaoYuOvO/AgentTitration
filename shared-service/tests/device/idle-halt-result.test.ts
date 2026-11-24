@@ -50,9 +50,17 @@ describe("指定 PMOVE 目标的 HALT 结果", () => {
       original_data: { payload: { target_id: 5, target_result_code: "UNKNOWN", target_data: { payload: { board_delta: null } } } } } } });
     expect(decodeNativeCommandResult({ ...command, params: { target_id: 7 } }, frame)).toEqual({ ok: false, code: "BAD_RESULT" });
   });
-  it("拒绝缺失的原终态，其他普通目标仍返回未支持", () => {
+  it("拒绝缺失的原终态并按 Z 轴载荷核对停止和查询结果", () => {
     expect(decode("OK", `${control};-`)).toEqual({ ok: false, code: "BAD_RESULT" });
     expect(decode("OK", `${control.replace(",TERMINAL,", ",RUNNING,")};${original}`)).toEqual({ ok: false, code: "BAD_RESULT" });
-    expect(decode("OK", `${control.replace(",PMOVE,", ",MZ,")};${original}`)).toEqual({ ok: false, code: "UNSUPPORTED_OPERATION" });
+    const stopped = decode("OK", `${control.replace(",PMOVE,", ",MZ,")};${original}`);
+    expect(stopped).toMatchObject({ ok: true, result: { payload: { target_operation: "MZ" } } });
+    expect(decodeNativeCommandResult({ operation: NativeOperation.Halt, params: { target_id: 7, state_version: 0 } },
+      { kind: FrameKind.R, id: 9, code: "OK", data: `NONE,F,BOARD,${control};${original}` })).toMatchObject({ ok: false, code: "BAD_RESULT" });
+    const query = decodeNativeResult(NativeOperation.Result, { id: 9, kind: FrameKind.R, code: "OK",
+      data: `NONE,N,SW;5,MZ,TERMINAL,UNKNOWN;${original}` });
+    for (const decoded of [stopped, query]) {
+      expect(decoded.ok && createValidator(DeviceObservationSchema)({ kind: ObservationKind.Terminal, result: decoded.result }).valid).toBe(true);
+    }
   });
 });

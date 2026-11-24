@@ -26,6 +26,14 @@
 
 Windows 实测在 COM9 拔下并重新插入同一 RP2040 Pico。服务实例保持一致。拔出后 Windows 枚举与通信证据均为空。插回时先观察到端口，随后新通信代次确认编号 1 的 PING，后续查询继续递增。服务与维护工具分别持锁时，另一方均报告占用；Windows 拒绝第二个串口句柄。服务正常退出后，维护工具重新取得设备独占。在线快照、USB 变化和双向互斥证据分别存于本机 `artifacts/m3-service-online.json`、`artifacts/m3-service-usb.jsonl` 和 `artifacts/m3-service-lock.json`。部署和回退验收见[固件实现状态](../../../firmware/docs/impl/README.md#部署与正常启动)。
 
+### 裸板实验入口
+
+为联调单独初始化运行目录，将其 `config/service.json` 的 `serial.device_instance_id` 设为 Pico 实例。先启动[RAM 联调固件](../../../firmware/docs/impl/README.md#模拟双板联调)，再运行 `agent-titration service run --pico-bench --runtime <目录>`。服务核对固件标识、配置版本、零接收编号、空执行槽和关闭的运动许可后，才准备模拟资源。服务状态为 `device_mode=pico_bench`、`hardware_verified=false`。任务沿用模拟计划的提交参数与库存日志。
+
+初始业务连接失效后，服务按同一实例重开串口。恢复连接仅查询状态、保留结果和保活。原任务保留执行阻断与权威日志，设备返回的模拟计数供核对；恢复连接本身不触发补发、结算或 ARM。
+
+在仓库根目录编译 TypeScript 后，执行 `node scripts/m3-bench-experiment.mjs <新的运行目录> '<实例 ID>' [场景]`，可复验完整任务。场景为 `none`、`cancel`、`drop-ack`、`drop-result` 或 `reopen`。每次先重新装入 RAM 会话。脚本保存任务结果和带时间的串口报文。主机回归可让 [Python 联调对端](../../../firmware/tools/bench_peer.py)独占 com0com 配对的另一端，传入该虚拟端口、实例和新建的报文文件。实板结果见[整机流程验收](../../../docs/impl/hardware-acceptance.md#裸板整机实验与故障验收)。
+
 ### 串口仍在时的保活超时恢复
 
 Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部署的 `at-diag.1` 加载收发器和会话，在 RAM 中对两个指定 PING 抑制回复。共享服务只启动一次，主机记录串口打开、关闭、收发报文及服务状态。下表时间均从对应 PING 的主机写入时刻算起。离线和恢复时间取自服务状态采样。

@@ -2,22 +2,15 @@ import { NativeOperation } from "../../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, OperationPhase, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { ResultHead, TargetSnapshot } from "../../../../contracts/src/device-results.js";
 import { AbortResultHandler } from "./abort-result.js";
-import { HaltResultHandler } from "./idle-halt-result.js";
-import { ordinaryResultHandlers } from "./ordinary-result-handlers.js";
+import { decodeRetainedOrdinary, HaltResultHandler } from "./idle-halt-result.js";
 import { ResultDataError, ResultFields } from "./result-fields.js";
 import { decodeOriginalData, ResultHandler } from "./result-handler.js";
 import type { NonRejectedCode, OperationResult, ResultExpectation } from "./result-handler.js";
 
-type QueryTarget = NativeOperation.PumpMove | NativeOperation.Halt | NativeOperation.Abort;
+type QueryTarget = NativeOperation.Halt | NativeOperation.Abort;
 type TargetFields = Readonly<{ target_id: number; phase: OperationPhase.Terminal; result_code: TerminalCode }>;
 abstract class QueryTargetDecoder {
   abstract decode(fields: TargetFields, data: string): TargetSnapshot | undefined;
-}
-class PumpTargetDecoder extends QueryTargetDecoder {
-  override decode(fields: TargetFields, data: string): TargetSnapshot | undefined {
-    const original_data = decodeOriginalData(ordinaryResultHandlers[NativeOperation.PumpMove], fields.result_code, data);
-    return original_data && { ...fields, operation: NativeOperation.PumpMove, original_data };
-  }
 }
 class HaltTargetDecoder extends QueryTargetDecoder {
   private readonly handler = new HaltResultHandler();
@@ -34,7 +27,6 @@ class AbortTargetDecoder extends QueryTargetDecoder {
   }
 }
 const targets: Readonly<Record<QueryTarget, QueryTargetDecoder>> = Object.freeze({
-  [NativeOperation.PumpMove]: new PumpTargetDecoder(),
   [NativeOperation.Halt]: new HaltTargetDecoder(),
   [NativeOperation.Abort]: new AbortTargetDecoder(),
 });
@@ -44,12 +36,13 @@ function isQueryTarget(value: NativeOperation): value is QueryTarget { return Ob
 function decodeTarget(header: string, data: string): TargetSnapshot | undefined {
   const fields = new ResultFields(header);
   const target_id = fields.integer(1, 2_147_483_647), operation = fields.enumeration(Object.values(NativeOperation));
-  if (!isQueryTarget(operation)) return undefined;
   const phase = fields.enumeration(Object.values(OperationPhase));
   if (phase !== OperationPhase.Terminal) return undefined;
   const result_code = fields.enumeration(Object.values(TerminalCode));
   fields.finish();
-  return targets[operation].decode({ target_id, phase, result_code }, data);
+  if (isQueryTarget(operation)) return targets[operation].decode({ target_id, phase, result_code }, data);
+  const decoded = decodeRetainedOrdinary(operation, result_code, data);
+  return decoded && { target_id, phase, result_code, ...decoded.query };
 }
 
 export class ResultQueryHandler extends ResultHandler<NativeOperation.Result> {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { resolve } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { RuntimeServiceCode, RuntimeServiceStatus } from "../../../../contracts/src/runtime-service.js";
@@ -160,3 +161,9 @@ export function runReadOnlyService(runtime: string, signal: AbortSignal): Promis
 export function runService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
   return new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup()).run(signal);
 }
+export function runPicoBenchService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
+  return new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup(undefined, true)).run(signal);
+}
+export const serviceRunners = Object.freeze({
+  [DeviceMode.Simulated]: runService, [DeviceMode.PicoDiagnostic]: runPicoDiagnosticService, [DeviceMode.PicoBench]: runPicoBenchService,
+} satisfies Record<DeviceMode, typeof runService>);

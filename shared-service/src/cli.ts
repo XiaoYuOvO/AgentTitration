@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { HttpMethod, ClientResultKind } from "./infrastructure/client/http-client.js";
+import { DeviceMode } from "../../contracts/src/simulation.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { CredentialOperation, type CredentialUpdate } from "../../contracts/src/credential-update.js";
 import { ServiceShutdownPath, ShutdownReasonSchema } from "../../contracts/src/service-shutdown.js";
@@ -115,7 +116,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ConfigReload]: ["service-instance-id", "expected-config-revision", "request-id"],
   [CliCommandKind.ConfigGet]: [],
   [CliCommandKind.ServiceStatus]: [],
-  [CliCommandKind.ServiceRun]: ["mock", "pico-diagnostics"],
+  [CliCommandKind.ServiceRun]: ["mock", "pico-diagnostics", "pico-bench"],
   [CliCommandKind.CredentialRotate]: credentialOptions,
   [CliCommandKind.CredentialRevoke]: credentialOptions,
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
@@ -155,7 +156,7 @@ function parseCommand(input: string): CliCommandKind {
 }
 const knownOptions = new Set(["runtime", ...Object.values(commandOptions).flat()]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
-const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "resume-after-revision"]);
+const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "pico-bench", "resume-after-revision"]);
 class CliError extends Error {
   constructor(readonly code: CliErrorCode) { super(code); this.name = "CliError"; }
 }
@@ -253,21 +254,25 @@ class InitCommand extends MockRuntimeCommand {
     return { value: attempt.result, exit_code: attempt.result.code === RuntimeInitializationCode.Ok ? 0 : 1 };
   }
 }
-class ServiceRunCommand extends CliCommand<boolean> {
-  protected override parseInput(options: ReadonlyMap<string, string>): boolean {
+class ServiceRunCommand extends CliCommand<DeviceMode> {
+  protected override parseInput(options: ReadonlyMap<string, string>): DeviceMode {
+    if (options.get("pico-bench") === "true") {
+      if (options.has("mock") || options.has("pico-diagnostics")) fail(CliErrorCode.InvalidArguments);
+      return DeviceMode.PicoBench;
+    }
     if (options.get("pico-diagnostics") === "true") {
       if (options.has("mock")) fail(CliErrorCode.InvalidArguments);
-      return true;
+      return DeviceMode.PicoDiagnostic;
     }
     requireMockMode(options);
-    return false;
+    return DeviceMode.Simulated;
   }
-  override async execute(runtime: string, diagnostic: boolean): Promise<CliCommandResult> {
+  override async execute(runtime: string, mode: DeviceMode): Promise<CliCommandResult> {
     const control = new AbortController(), stop = () => control.abort();
     process.on("SIGINT", stop); process.on("SIGTERM", stop);
     try {
-      const { runService, runPicoDiagnosticService } = await import("./infrastructure/runtime/run-read-only-service.js");
-      const attempt = await (diagnostic ? runPicoDiagnosticService : runService)(runtime, control.signal);
+      const { serviceRunners } = await import("./infrastructure/runtime/run-read-only-service.js");
+      const attempt = await serviceRunners[mode](runtime, control.signal);
       return { value: attempt.result, exit_code: attempt.result.code === RuntimeServiceCode.Ok ? 0 : 1 };
     } finally { process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); }
   }

@@ -3,7 +3,8 @@ import { DeviceResource, NativeOperation } from "../../../../contracts/src/devic
 import { MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
-import { SendAuthorizationMode, SynchronizationStatus } from "../../ports/device.js";
+import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
+import { PicoOwnership } from "../platform/pico-ownership.js";
 import { RuntimeHeartbeat } from "./runtime-heartbeat.js";
 import { createDevicePort, type RuntimeDevicePort } from "../device/at1-device-port.js";
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
@@ -11,7 +12,7 @@ import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
-import { RuntimeDeviceCode, RuntimeDeviceCommands, requireRuntimeDevice } from "./runtime-device-commands.js";
+import { RuntimeDeviceCode, RuntimeDeviceCommands, RuntimeDeviceError, requireRuntimeDevice } from "./runtime-device-commands.js";
 import { confirmResidueReference } from "./runtime-residue-reference.js";
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
@@ -20,6 +21,7 @@ import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
 import { StorageFaultDeviceHalt } from "./runtime-storage-stop.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
+type BenchConnection = Pick<PicoOwnership, "open" | "release">;
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export class RuntimeSimulatedDevice {
   readonly port: RuntimeDevicePort;
@@ -34,20 +36,38 @@ export class RuntimeSimulatedDevice {
   private flushing: Promise<void> | null = null;
   private failed = false;
   private closing = false;
-  private constructor(private readonly options: RuntimeSimulatedDeviceOptions) {
+  private monitorPort?: RuntimeDevicePort;
+  private monitorCommands: RuntimeDeviceCommands | undefined;
+  private readonly pendingResults = new Set<number>();
+  private monitorPulses: RuntimeHeartbeat | undefined;
+  private constructor(private readonly options: RuntimeSimulatedDeviceOptions, transport: ByteTransport, private readonly bench?: BenchConnection) {
     const { writer, service_instance_id, device_id, snapshot } = options;
     this.policy = new JournalDevicePolicy({ writer, service_instance_id });
-    this.port = createDevicePort({ registry: createNativeCommandRegistry(), policy: this.policy, transport: createSimulatedByteTransport() });
+    this.port = this.createPort(transport);
     this.snapshot_refs = Object.freeze({ config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
     const commands = { device: this.port, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs };
     this.commands = new RuntimeDeviceCommands(commands);
     this.pulses = new RuntimeHeartbeat(this.port, writer, this.snapshot_refs);
     this.storageStop = new StorageFaultDeviceHalt(commands);
   }
-  static async start(options: RuntimeSimulatedDeviceOptions): Promise<RuntimeSimulatedDevice> {
-    const session = new RuntimeSimulatedDevice(options);
+  private createPort(transport: ByteTransport) {
+    return createDevicePort({ registry: createNativeCommandRegistry(), policy: this.policy, transport, ...(this.bench ? { ack_timeout_ms: 750 } : {}) });
+  }
+  static async startBench(options: RuntimeSimulatedDeviceOptions, instance: string | null): Promise<RuntimeSimulatedDevice> {
+    requireRuntimeDevice(instance !== null && instance.length > 0, RuntimeDeviceCode.DeviceNotReady);
+    return this.start(options, PicoOwnership.acquire(instance));
+  }
+  static async start(options: RuntimeSimulatedDeviceOptions, bench?: BenchConnection): Promise<RuntimeSimulatedDevice> {
+    let transport: ByteTransport;
+    try { transport = bench ? await bench.open() : createSimulatedByteTransport(); }
+    catch (error) { bench?.release(); throw error; }
+    const session = new RuntimeSimulatedDevice(options, transport, bench);
     try {
-      requireRuntimeDevice((await session.port.synchronize()).status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
+      const sync = await session.port.synchronize();
+      requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
+      if (bench) requireRuntimeDevice(sync.snapshot.firmware_version === "at-bench.1" && sync.snapshot.profile_version === 1
+        && sync.snapshot.last_received_id === 0 && sync.snapshot.mode === MotionMode.Unarmed && sync.snapshot.active_id === 0
+        && sync.snapshot.active_control_id === 0 && sync.snapshot.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
       session.heartbeat = setInterval(() => session.pulse(), 500);
       await session.prepare();
       options.writer.storageFaultSignal.addEventListener("abort", session.stopForStorageFault, { once: true });
@@ -64,7 +84,7 @@ export class RuntimeSimulatedDevice {
   async captureReconciliationState(): Promise<void> {
     requireRuntimeDevice(!this.closing && this.policy.authorization(NativeOperation.State).mode === SendAuthorizationMode.Normal,
       RuntimeDeviceCode.DeviceNotReady);
-    await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    await (this.monitorCommands ?? this.commands).execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
   }
   async stopIdle(): Promise<void> {
     const result = await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
@@ -81,7 +101,11 @@ export class RuntimeSimulatedDevice {
       if (!this.options.writer.storageFaultSignal.aborted) await this.pulses.flush();
     } finally {
       this.options.writer.storageFaultSignal.removeEventListener("abort", this.stopForStorageFault);
-      try { await this.stoppingForFault; } finally { await this.port.close(); }
+      try { await this.stoppingForFault; } finally {
+        try { await this.monitorPulses?.flush(); } finally {
+          try { await this.monitorPort?.close(); await this.port.close(); } finally { this.bench?.release(); }
+        }
+      }
     }
   }
   private readonly stopForStorageFault = (): void => {
@@ -90,11 +114,49 @@ export class RuntimeSimulatedDevice {
     void this.stoppingForFault.catch(() => { this.failed = true; });
   };
   private pulse(): void {
-    if (this.closing || this.failed || this.stoppingForFault !== null) return;
+    if (this.closing || this.stoppingForFault !== null) return;
+    if (this.failed) {
+      if (this.bench && !this.pending && !this.options.writer.storageFaultSignal.aborted)
+        this.pending = this.monitor(this.bench).catch(() => {}).finally(() => { this.pending = null; });
+      return;
+    }
     this.flushing ??= this.pulses.flushDue().catch(() => { this.failed = true; }).finally(() => { this.flushing = null; });
     if (this.pending !== null) return;
     this.pending = this.pulses.pulse().catch(() => { this.failed = true; })
       .finally(() => { this.pending = null; });
+  }
+  private async monitor(bench: BenchConnection): Promise<void> {
+    if (!this.monitorPulses) {
+      await this.port.close();
+      await this.monitorPort?.close();
+      const port = this.monitorPort = this.createPort(await bench.open());
+      const sync = await port.synchronize();
+      requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized && sync.snapshot.firmware_version === "at-bench.1"
+        && sync.snapshot.profile_version === 1, RuntimeDeviceCode.SynchronizationFailed);
+      const commands = new RuntimeDeviceCommands({ device: port, policy: this.policy, writer: this.options.writer,
+        device_id: this.options.device_id, snapshot_refs: this.snapshot_refs });
+      await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+      for (const id of this.pendingResults) if (id > sync.snapshot.last_received_id) this.pendingResults.delete(id);
+      for (const id of [sync.snapshot.active_id, sync.snapshot.active_control_id, sync.snapshot.last_terminal_id])
+        if (id) this.pendingResults.add(id);
+      this.monitorPulses = new RuntimeHeartbeat(port, this.options.writer, this.snapshot_refs);
+      this.monitorCommands = commands;
+    }
+    try { await this.readRetained(); await this.monitorPulses.pulse(); await this.monitorPulses.flushDue(); }
+    catch (error) { this.monitorPulses = undefined; this.monitorCommands = undefined; throw error; }
+  }
+  private async readRetained(): Promise<void> {
+    if (!this.pendingResults.size || !this.monitorCommands) return;
+    const state = await this.monitorCommands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    if (state.operation !== NativeOperation.State || !("payload" in state) || !("active_id" in state.payload)
+      || state.payload.active_id || state.payload.active_control_id) return;
+    for (const target_id of this.pendingResults) {
+      try { await this.monitorCommands.execute({ operation: NativeOperation.Result, params: { target_id } }); }
+      catch (error) {
+        if (!(error instanceof RuntimeDeviceError && error.code === RuntimeDeviceCode.CommandFailed)) throw error;
+      }
+      this.pendingResults.delete(target_id);
+    }
   }
   private current() { return this.options.writer.peekDevice(this.options.device_id)!.value; }
   private async system(): Promise<void> {
