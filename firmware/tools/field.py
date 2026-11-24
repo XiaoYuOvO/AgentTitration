@@ -87,7 +87,10 @@ if profile is None:
 checked_profile(profile, instance, replay)
 buses = {}
 for name, cfg in profile["boards"].items():
-    buses[name] = FourAxisBus(ReplayUart(), cfg["address"], time.ticks_diff) if replay else open_bus(name, cfg["address"], cfg["baud"], time.ticks_diff)
+    if replay and name == "B2" and sorted(n for n, a in profile["axes"].items() if a["board"] == name) == ["SYRINGE"]:
+        buses[name] = SyringeReplayBus(cfg["address"], time.ticks_diff)
+    else:
+        buses[name] = FourAxisBus(ReplayUart(), cfg["address"], time.ticks_diff) if replay else open_bus(name, cfg["address"], cfg["baud"], time.ticks_diff)
 pwm = None
 def valve_output(pulse):
     global pwm

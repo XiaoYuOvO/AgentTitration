@@ -1,5 +1,6 @@
 import { DeviceResource } from "../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../contracts/src/device.js";
+import { StandaloneCleanRoute } from "../../../contracts/src/simulation-snapshot.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
 
@@ -45,10 +46,10 @@ const policies: { readonly [A in ActionType]: StartupResources<A> } = Object.fre
   [ActionType.Dropwise]: new DropwiseResources(), [ActionType.Titrate]: new TitrateResources(), [ActionType.Clean]: new CleanResources(),
 });
 function required<A extends ActionType>(kind: A, action: FixedAction<A>): readonly ReferenceResource[] { return policies[kind].required(action); }
-export function startupRequiredResources(plan: FixedPlan): readonly ReferenceResource[] {
-  return requiredActionResources(plan.move_list.slice(1));
+export function startupRequiredResources(plan: FixedPlan, route?: StandaloneCleanRoute): readonly ReferenceResource[] {
+  return requiredActionResources(plan.move_list.slice(1), route);
 }
-export function requiredActionResources(actions: FixedPlan["move_list"]): readonly ReferenceResource[] {
-  const resources = new Set(actions.flatMap(action => required(action.action, action)));
+export function requiredActionResources(actions: FixedPlan["move_list"], route?: StandaloneCleanRoute): readonly ReferenceResource[] {
+  const resources = new Set(actions.flatMap(action => action.action === ActionType.Clean && route === StandaloneCleanRoute.SyringeOnly ? liquid : required(action.action, action)));
   return Object.freeze(order.filter(resource => resources.has(resource)));
 }

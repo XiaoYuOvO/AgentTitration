@@ -48,7 +48,7 @@ function readyPump(context: CleanContext, pump: CleanPump) {
   check(position !== null && version !== null, Code.PreconditionFailed);
   return { position, version };
 }
-function commandFor<P extends CleanPump>(context: CleanContext, pump: P, step: Readonly<{ delta_steps: number; speed_raw: number }>): CleanPumpCommand<P> {
+export function cleanPumpCommand<P extends CleanPump>(context: CleanContext, pump: P, step: Readonly<{ delta_steps: number; speed_raw: number }>): CleanPumpCommand<P> {
   const axis = readyPump(context, pump), profile = context.definition.snapshot.resource_profiles[pump], delta = BigInt(step.delta_steps) * BigInt(profile.direction);
   const absolute = delta < 0n ? -delta : delta, start = BigInt(axis.position), end = start + delta;
   check(absolute > 0n && pumpDeltaInRange(profile, absolute, delta), Code.PreconditionFailed);
@@ -57,7 +57,7 @@ function commandFor<P extends CleanPump>(context: CleanContext, pump: P, step: R
   return immutableCopy({ operation: NativeOperation.PumpMove, params: { pump, delta_steps: Number(delta), speed_raw: step.speed_raw,
     pump_version: axis.version, valve_version: pump === DeviceResource.Syringe ? context.device.value.liquid_path.valve.valve_version! : 0, timeout_ms: profile.operation_timeout_ms } });
 }
-function atWaste(context: CleanContext, output_us: number) {
+export function requireCleanWastePosition(context: CleanContext, output_us: number) {
   const target = context.definition.resolvePosition({ kind: TransferLocationKind.Waste, waste_id: context.clean.waste_id }), path = context.device.value.liquid_path;
   check(isAxisAtPosition(context.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(context.device, DeviceResource.Y, target.y_steps)
     && isAxisAtPosition(context.device, DeviceResource.Z, target.z_steps), Code.PreconditionFailed);
@@ -88,9 +88,9 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
     const syringe = sourceFor(context, input.inventories, definition.snapshot.bindings.syringe_clean), water = sourceFor(context, input.inventories, definition.snapshot.bindings.water_pump);
     requireCleanContents(context, syringe.source, configuration.aspirate.delta_steps);
     check(sameValue(progress.dependency_versions, intakeDependencyVersions(device, [sourceDependency(syringe.source, syringe.inventory)])), Code.PreconditionFailed);
-    atWaste(context, configuration.dispense_us);
+    requireCleanWastePosition(context, configuration.dispense_us);
     const command: CleanParallelCommand = immutableCopy({ operation: NativeOperation.Parallel, params: { count: 2,
-      members: [commandFor(context, DeviceResource.Syringe, configuration.syringe_dispense), commandFor(context, DeviceResource.Water, configuration.water_dispense)] } });
+      members: [cleanPumpCommand(context, DeviceResource.Syringe, configuration.syringe_dispense), cleanPumpCommand(context, DeviceResource.Water, configuration.water_dispense)] } });
     const amount = cleanIntakeVolume({ numerator: "0", denominator: "1" }, nominalVolumeNl(BigInt(configuration.water_dispense.delta_steps), definition.snapshot.calibrations.WATER), 1);
     const reserved = cleanIntakeVolume(water.inventory.value.reserved, amount, 1); cleanIntakeVolume(water.inventory.value.remaining, reserved, -1);
     return new CleanParallelContext(context, syringe.source, syringe.inventory, water.source, water.inventory, command, amount, reserved, cleanIntakeVolume(water.inventory.value.remaining, amount, -1));

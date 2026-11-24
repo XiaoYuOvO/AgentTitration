@@ -61,12 +61,12 @@ function dispatchReply<K extends ReplyKind>(message: ReplyOf<K>, context: ReplyC
 }
 
 export function createSimulatedByteTransport(options: Readonly<{
-  worker_entry?: URL; operation_delay_ms?: number;
+  worker_entry?: URL; operation_delay_ms?: number; syringe_only?: boolean;
 }> = {}): ByteTransport {
   const delay = options.operation_delay_ms ?? 100;
   if (!Number.isSafeInteger(delay) || delay < 0 || delay > 60000) throw new RangeError("模拟运动时长必须为 0 至 60000 ms 的整数。");
   const worker = new Worker(options.worker_entry ?? new URL("./simulated-pico-worker.js", import.meta.url), {
-    workerData: { operation_delay_ms: delay },
+    workerData: { operation_delay_ms: delay, syringe_only: options.syringe_only === true },
   });
   const pending = new Map<number, PendingWrite>();
   const bytesListeners = new Set<(bytes: Uint8Array) => void>(), closeListeners = new Set<(code: string) => void>();

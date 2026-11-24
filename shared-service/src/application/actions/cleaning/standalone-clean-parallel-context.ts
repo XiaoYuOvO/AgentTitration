@@ -3,6 +3,7 @@ import { StandaloneCleanContext, requireStandaloneClean as check, type Standalon
 
 export class StandaloneCleanParallelContext {
   private constructor(private readonly base: StandaloneCleanContext) { Object.freeze(this); }
+  get syringeOnly() { return this.base.syringeOnly; }
   get definition() { return this.base.definition; }
   get task() { return this.base.task; }
   get device() { return this.base.device; }

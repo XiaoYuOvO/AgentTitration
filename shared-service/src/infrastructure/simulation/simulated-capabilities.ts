@@ -32,7 +32,7 @@ const definitions: Readonly<Record<CapabilityResource, Definition>> = Object.fre
 const order: readonly CapabilityResource[] = Object.freeze([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z,
   DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Valve,
   DeviceResource.ParMoveWater, DeviceResource.ParSyringeWater]);
-export function simulatedCapabilityPage(page: number): CapabilityPayload | null {
+export function simulatedCapabilityPage(page: number, valveMinimum = 500): CapabilityPayload | null {
   const resource = order[page];
-  return resource === undefined ? null : { ...definitions[resource], page, next_page: page + 1 === order.length ? -1 : page + 1, resource };
+  return resource === undefined ? null : { ...definitions[resource], ...(resource === DeviceResource.Valve ? { min_position: valveMinimum } : {}), page, next_page: page + 1 === order.length ? -1 : page + 1, resource };
 }

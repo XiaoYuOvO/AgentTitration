@@ -70,12 +70,16 @@ class FourAxisBus:
         self.op = None
         self.rx = bytearray()
 
+    def check_write(self, request):
+        if self.board == "B2":
+            raise BoardError("UNSUPPORTED")
+
     def begin(self, request, now, timeout=250):
         if self.sent is not None:
             raise BoardError("BUSY")
         op, axis = request[:2]
-        if self.board == "B2" and op not in QUERIES:
-            raise BoardError("UNSUPPORTED")
+        if op not in QUERIES:
+            self.check_write(request)
         sent = command_frame(op, self.address, axis, *request[2:])
         if self.uart.read(512) and op != "STOP":
             raise BoardError("STALE_REPLY")

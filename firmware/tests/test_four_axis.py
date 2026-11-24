@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from drivers.four_axis import FourAxisBus, BoardError, command_frame, parse_reply
 from drivers.axis_cycle import AxisCycle, HomeFeedback
-from drivers.replay_uart import ReplayUart
+from drivers.replay_uart import ReplayUart, SyringeReplayBus
 from app.field_profile import checked_profile, read_only_profile
 from app.field_session import FieldSession
 from app.maintenance_axis import maintenance_axis
@@ -133,6 +133,25 @@ class FourAxisTests(unittest.TestCase):
         with self.assertRaisesRegex(BoardError, "UNSUPPORTED"):
             FourAxisBus(uart, 1, elapsed, "B2").begin(("ENABLE", 0, "1111"), 0)
         self.assertEqual(uart.writes, 0)
+
+    def test_syringe_write_gate_and_unassigned_slots(self):
+        physical_uart = ReplayUart(True)
+        physical = FourAxisBus(physical_uart, 1, elapsed, "B2")
+        replay = SyringeReplayBus(1, elapsed)
+        for cmd in (("ENABLE", 0), ("STOP", 0), ("RUN", 0, 32000, 360)):
+            with self.assertRaisesRegex(BoardError, "UNSUPPORTED"):
+                physical.begin(cmd, 0)
+        for cmd in (("RUN", 1, 32000, 360), ("STOP", 0, "1111"), ("ALLRUN", 0)):
+            with self.assertRaisesRegex(BoardError, "UNSUPPORTED"):
+                replay.begin(cmd, 0)
+        self.assertEqual((physical_uart.writes, replay.uart.writes), (0, 0))
+        cycle = AxisCycle(replay, {0: (32000, 360)}, {0: 0})
+        with self.assertRaisesRegex(BoardError, "BOARD_FAULT"):
+            cycle.accept((1, 0, 3, 0, 0), 0)
+        cycle.phase = "final"
+        cycle.before = (0, 2222846, 0, 0, 0)
+        with self.assertRaisesRegex(BoardError, "BOARD_FAULT"):
+            cycle.accept((32000, 2222847, 0, 0, 0), 10)
 
     def test_b2_probe_reports_all_five_counters(self):
         class SampleUart(ReplayUart):

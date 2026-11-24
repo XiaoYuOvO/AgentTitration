@@ -9,7 +9,7 @@ export { CleanCycleLiftHandler, createCleanStages } from "./clean-driver-stages.
 export { CleanDriver } from "./clean-driver.js";
 export { type CleanIntakePrepared, cleanIntakeVolume, prepareCleanIntake } from "./clean-intake-preparation.js";
 export { settleCleanIntake } from "./clean-intake-settlement.js";
-export { CleanParallelContext } from "./clean-parallel-context.js";
+export { CleanParallelContext, cleanPumpCommand, requireCleanWastePosition } from "./clean-parallel-context.js";
 export { cleanParallelEffectDraft } from "./clean-parallel-effect-draft.js";
 export { type CleanParallelPumpExecutionRequest, CleanParallelPumpExecutorBase } from "./clean-parallel-pump-executor.js";
 export {

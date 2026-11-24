@@ -8,7 +8,6 @@ import { cleanLiftSourcesMatch } from "./clean-position.js";
 import { decideCleanMotion, knownCleanLiftState } from "./clean-position-motion.js";
 import { StandaloneCleanContext, requireStandaloneClean as check, type StandaloneCleanInput } from "./standalone-clean-context.js";
 import type { StandaloneCleanPositionDecision } from "./standalone-clean-position.js";
-import { parallelPumpDependencyVersions } from "../transfer/index.js";
 
 export class StandaloneCleanPostLiftContext {
   private constructor(private readonly base: StandaloneCleanContext) { Object.freeze(this); }
@@ -23,17 +22,17 @@ export class StandaloneCleanPostLiftContext {
     check(progress.stage === CleanStage.PostLift && progress.deadline_at === null && progress.cycle_index + 1 === progress.cycle_count);
     return new StandaloneCleanPostLiftContext(context);
   }
-  dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }
+  dependencies(device: SimulationDeviceEntity = this.device) { return this.base.dischargeDependencies(device); }
   private pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): StandaloneCleanPositionDecision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
   }
   decide(): StandaloneCleanPositionDecision {
-    const state = knownCleanLiftState(this.device);
+    const state = knownCleanLiftState(this.device, this.base.syringeOnly);
     if (state === null) return this.pause(PauseReason.DeviceUnknown);
     const { contents, pumps } = state;
     if (BigInt(contents.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())
-      || !cleanLiftSourcesMatch(this.base) || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
+      || !cleanLiftSourcesMatch(this.base, this.base.syringeOnly) || pumps.some(pump => pump.stopped.value !== true)) return this.pause(PauseReason.PreconditionFailed);
     const request = { kind: TransferLocationKind.Waste, waste_id: this.progress.waste_id } as const;
     const decision = decideCleanMotion(this.base, TransferStage.PostLift, request);
     if (decision.kind === ActionDecisionKind.Pause) return this.pause(decision.reason);

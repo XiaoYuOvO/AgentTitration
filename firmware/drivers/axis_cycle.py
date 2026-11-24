@@ -65,6 +65,8 @@ class AxisCycle:
         self.move_written = self.homed = self.stop_all = False
 
     def select(self, op):
+        if op == "STOP" and self.bus.board == "B2":
+            return ("STOP", 0)
         if op == "STOP" and self.stop_all:
             return (op, 0, "1111")
         axes = list(self.channels)
@@ -115,6 +117,8 @@ class AxisCycle:
             self.phase = "check_stop"
         elif phase in ("prepare_status", "moving", "check_stop", "check_enabled"):
             self.status = result
+            if self.bus.board == "B2" and any(result[1:]):
+                raise BoardError("BOARD_FAULT")
             states = result if phase == "check_stop" and self.stop_all else [result[i] for i in self.channels]
             if 4 in states:
                 raise BoardError("BOARD_FAULT")
@@ -133,7 +137,8 @@ class AxisCycle:
             else:
                 self.phase = "prepare_fault" if phase == "prepare_status" else "ready"
         elif phase in ("prepare_fault", "final_fault"):
-            if any(result[i] for i in self.channels):
+            faults = result if self.bus.board == "B2" else (result[i] for i in self.channels)
+            if any(faults):
                 raise BoardError("BOARD_FAULT")
             self.phase = "prepare_limits" if phase == "prepare_fault" else "final"
         elif phase == "prepare_limits":
@@ -151,6 +156,8 @@ class AxisCycle:
         elif phase == "issue":
             self.phase = "home_feedback" if self.home else "moving"
         elif phase == "final":
+            if self.bus.board == "B2" and self.before is not None and result[1:] != self.before[1:]:
+                raise BoardError("BOARD_FAULT")
             self.after = result
             self.phase = "done"
 

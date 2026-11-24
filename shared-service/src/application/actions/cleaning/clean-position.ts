@@ -78,8 +78,8 @@ abstract class MotionHandler extends CleanPositionHandler {
 class LiftHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lift; protected override readonly next_stage = CleanStage.Waste; }
 class WasteHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Move; protected override readonly next_stage = CleanStage.Lower; }
 class LowerHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lower; protected override readonly next_stage = CleanStage.IntakeValve; }
-export function cleanLiftSourcesMatch(context: Pick<AddCleanPositionContext, "definition"> & Readonly<{ progress: Readonly<{ dependency_versions: DependencyVersions }> }>): boolean {
-  const snapshot = context.definition.snapshot, ids = new Set([snapshot.bindings.syringe_clean, snapshot.bindings.water_pump]), captured = context.progress.dependency_versions.sources;
+export function cleanLiftSourcesMatch(context: Pick<AddCleanPositionContext, "definition"> & Readonly<{ progress: Readonly<{ dependency_versions: DependencyVersions }> }>, syringeOnly = false): boolean {
+  const snapshot = context.definition.snapshot, ids = new Set(syringeOnly ? [snapshot.bindings.syringe_clean] : [snapshot.bindings.syringe_clean, snapshot.bindings.water_pump]), captured = context.progress.dependency_versions.sources;
   return captured.length === ids.size && [...ids].every(id => {
     const source = findUnique(snapshot.sources, value => value.source_id === id), dependency = findUnique(captured, value => value.source_id === id);
     return source !== undefined && source.active && dependency !== undefined && dependency.source_version === source.version

@@ -26,6 +26,7 @@ export type CleanDriverExecutors<A extends CleanDriverAction = ActionType.Add> =
   intakeValve: Pick<ValveExecutor<A>, "execute">;
   dispenseValve: Pick<ValveExecutor<A>, "execute">;
   intake: Pick<IntakePumpExecutor<A>, "execute">;
+  singleDispense?: Pick<CleanParallelPumpExecutorBase<A>, "execute">;
   parallel: Pick<CleanParallelPumpExecutorBase<A>, "execute">;
   wait: Pick<CleanWaitExecutorBase<A>, "execute">;
 }>;

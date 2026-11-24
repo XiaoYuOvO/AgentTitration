@@ -87,4 +87,30 @@ def replay_checks():
     assert all(session.axes[n].reference == "UNKNOWN" for n in ("X", "Y"))
     assert all(b.uart.states == [0]*4 for b in buses.values())
     results["home"] = {"z": z, "xy": xy, "missing_x_trigger": missing, "mode": session.mode}
+    profile["axes"] = {"SYRINGE": dict(profile["axes"]["WATER"])}
+    profile["axes"]["SYRINGE"].update(channels=[0], abort_test=None)
+    profile["valve"] = {"outputs": [499, 1501], "settle_ms": 1, "evidence": "fixture"}
+    checked_profile(profile, "ram-test", True)
+    bus = SyringeReplayBus(1, elapsed)
+    bus.uart.counts[1:] = [2222846, 2, 3, 4]
+    session = FieldSession(elapsed, {"B1": buses["B1"], "B2": bus}, profile, lambda pulse: clock[0])
+    sync()
+    terminal("ENABLE", "B2")
+    terminal("REF", "SYRINGE,0,1")
+    terminal("ARM", "%d,1" % session.version)
+    terminal("VALVE", "499,1,1")
+    args = "SYRINGE,40,60,2,2,1000"
+    active = send("PMOVE", args)[0][1]
+    while session.transaction.cycles["B2"].phase != "moving":
+        tick()
+        assert session.transaction and clock[0] - session.transaction.started < 1000
+    stop = terminal("HALT", "%d,0" % active)
+    assert bus.uart.counts == [20, 2222846, 2, 3, 4] and bus.uart.states == [0]*5
+    before = bus.uart.writes
+    session.disconnect()
+    sync()
+    result = terminal("RESULT", str(active))
+    duplicate = session.handle(("Q", active, "PMOVE", args), clock[0])
+    assert duplicate[-1] == session.terminal.reply and bus.uart.writes == before
+    results["syringe_halt"] = {"halt": stop, "result": result, "counts": bus.uart.counts, "mode": session.mode}
     return results

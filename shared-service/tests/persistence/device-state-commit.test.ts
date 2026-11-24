@@ -175,12 +175,16 @@ describe("新鲜设备状态原子提交", () => {
     const result = { operation: NativeOperation.Probe, result_code: TerminalCode.Ok, reason: "NONE", effect: Effect.None, basis: EvidenceBasis.Board,
       payload: { state_version: 2, board: Board.B2, run_state: ProbeRunState.Idle, counter_source: CounterSource.Command,
         count0: 0, count1: 2222846, count2: 0, count3: 0, count4: 0 } } as const;
+    expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
+    const water = { ...caps, result: { ...caps.result, payload: { ...caps.result.payload, page: 5, next_page: 6, resource: DeviceResource.Water } } } as const;
+    expect((await env.writer.commit(await query(env, water, 2))).status).toBe(WriteStatus.Durable);
     const before = env.writer.readDevice(device_id)!.value.resources;
-    const draft = await query(env, { kind: ObservationKind.Terminal, result }, 1, true, instance, undefined, undefined,
+    const draft = await query(env, { kind: ObservationKind.Terminal, result }, 3, true, instance, undefined, undefined,
       { operation: NativeOperation.Probe, params: { board: Board.B2, timeout_ms: 1500 } });
     const after = draft.changes[0].replacement.value.resources;
     expect(after.WATER.stopped).toMatchObject({ value: true, basis: PhysicalBasis.BoardReported });
     expect(after.WATER.position).toEqual(before.WATER.position);
+    expect(after.SYRINGE).toEqual(before.SYRINGE);
     expect(after.UV).toEqual(before.UV);
   });
   it("MXY往返与零步保存完整计量和停止，保留Z与非空液路且排队旧意图拒绝", async () => {

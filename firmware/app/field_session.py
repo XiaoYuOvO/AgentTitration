@@ -24,7 +24,7 @@ class BoardQuery:
             self.results.append(value)
             if hasattr(self, "channels"):
                 expected = ((0, 1), (0,), (), (1,))[len(self.results) - 1]
-                if expected and any(value[c] not in expected for c in self.channels):
+                if expected and (any(value[c] not in expected for c in self.channels) or self.bus.board == "B2" and any(value[1:])):
                     raise BoardError("BOARD_FAULT")
         if len(self.results) == len(self.commands):
             return True
@@ -171,8 +171,12 @@ class FieldSession(ExecutionSession):
             require(self.mode == "UNARMED" and name in self.buses, "INVALID_STATE")
             channels = [i for cfg in self.profile["axes"].values() if cfg["board"] == name for i in cfg["channels"]]
             require(channels, "UNSUPPORTED")
+            enable = ("ENABLE", 0, mask(channels))
+            if self.buses[name].board == "B2":
+                require(channels == [0], "UNSUPPORTED")
+                enable = ("ENABLE", 0)
             self.query = BoardQuery(self.buses[name], 1500, now, (("ALLRunStatus", 0), ("Error_Value", 0),
-                                    ("ENABLE", 0, mask(channels)), ("ALLRunStatus", 0)))
+                                    enable, ("ALLRunStatus", 0)))
             self.query.channels = channels
             self.query_rec = rec
         elif op == "REF":

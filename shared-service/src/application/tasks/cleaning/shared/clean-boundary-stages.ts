@@ -5,8 +5,10 @@ import { ExecutionUnitKind } from "../../../../../../contracts/src/execution-uni
 
 type Inflight = SimulationTaskEntity["value"]["inflight_unit"];
 
-export function cleanControlledUnit(unit: Inflight, stage: CleanStage | undefined): boolean {
-  if (stage === CleanStage.ParallelDispense) return unit?.kind === ExecutionUnitKind.Parallel;
+export function cleanControlledUnit(unit: Inflight, stage: CleanStage | undefined, syringeOnly = false): boolean {
+  if (stage === CleanStage.ParallelDispense) return syringeOnly
+    ? unit?.kind === ExecutionUnitKind.Device && unit.command.operation === NativeOperation.PumpMove && unit.command.params.pump === DeviceResource.Syringe
+    : unit?.kind === ExecutionUnitKind.Parallel;
   if (unit?.kind !== ExecutionUnitKind.Device) return false;
   if (stage === CleanStage.Aspirate) {
     return unit.command.operation === NativeOperation.PumpMove && unit.command.params.pump === DeviceResource.Syringe;

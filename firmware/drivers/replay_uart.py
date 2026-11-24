@@ -1,11 +1,13 @@
-from drivers.four_axis import QUERIES, checksum
+from drivers.four_axis import QUERIES, checksum, FourAxisBus, BoardError
 
 
 class ReplayUart:
-    def __init__(self):
-        self.counts = [0] * 4
-        self.states = [0] * 4
-        self.switches = [1] * 8
+    def __init__(self, syringe_board=False):
+        self.syringe_board = syringe_board
+        width = 5 if syringe_board else 4
+        self.counts = [0] * width
+        self.states = [0] * width
+        self.switches = [1] * (width * 2)
         self.pending = {}
         self.rx = b""
         self.drop = None
@@ -35,11 +37,13 @@ class ReplayUart:
                         self.states[i] = 1
                         del self.pending[i]
             values = {"ALLRunStatus": self.states, "ALLPulse": self.counts, "Pulse": [self.counts[axis]],
-                      "Error_Value": (0, 0, 0, 0), "SwitchStatus": self.switches}[op]
-            body = data[:-2] + ",".join(str(v) for v in values).encode() + b"*"
+                      "Error_Value": (0,) * len(self.states), "SwitchStatus": self.switches}[op]
+            separator = "" if self.syringe_board and op not in ("Pulse", "ALLPulse") else ","
+            tokens = ["%+d" % v for v in values] if self.syringe_board and op in ("Pulse", "ALLPulse") else [str(v) for v in values]
+            body = data[:-2] + separator.join(tokens).encode() + b"*"
             reply = body + checksum(body)
         else:
-            reply = data + b"OK"
+            reply = (data[:-2] if self.syringe_board else data) + b"OK"
             if op in ("ENABLE", "PAUSE", "STOP"):
                 axes = [i for i, bit in enumerate(args[0]) if bit == "1"] if args else [axis]
                 for i in axes:
@@ -64,3 +68,12 @@ class ReplayUart:
         n = min(n, 13)
         packet, self.rx = self.rx[:n], self.rx[n:]
         return packet or None
+
+
+class SyringeReplayBus(FourAxisBus):
+    def __init__(self, address, elapsed):
+        super().__init__(ReplayUart(True), address, elapsed, "B2")
+
+    def check_write(self, request):
+        if request[:2] != ("RUN", 0) and request not in (("ENABLE", 0), ("STOP", 0)):
+            raise BoardError("UNSUPPORTED")

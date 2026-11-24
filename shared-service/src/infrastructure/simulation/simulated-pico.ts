@@ -160,7 +160,7 @@ class PingHandler extends PicoCommandHandler<NativeOperation.Ping> {
 }
 class CapabilitiesHandler extends PicoCommandHandler<NativeOperation.Capabilities> {
   protected override execute(command: SimulatedCommand<NativeOperation.Capabilities>, request: RegisteredRequest, context: PicoContext): void {
-    const page = simulatedCapabilityPage(command.params.page);
+    const page = simulatedCapabilityPage(command.params.page, context.valveMinimum);
     if (!page) { context.reject(request, ParameterError.BadArgument); return; }
     context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, page.page, page.next_page, page.resource, page.unit,
       Number(page.can_move), Number(page.can_home), Number(page.can_abort), Number(page.can_halt), Number(page.can_report_executed_steps), Number(page.ref_required),
@@ -389,7 +389,7 @@ class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
     const { params } = command, valve = context.valve;
     if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
     if (params.valve_version !== valve.version) { context.reject(request, PicoRejectionReason.VersionMismatch); return; }
-    if (params.pulse_width_us < 500 || params.pulse_width_us > 2500 || params.settle_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
+    if (params.pulse_width_us < context.valveMinimum || params.pulse_width_us > 2500 || params.settle_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
     valve.version++; valve.output_us = params.pulse_width_us; valve.updated_at = now;
     context.mode = MotionMode.Running; context.bump(); context.active = new SimulatedValveUnit(request, command, now);
   }
@@ -446,7 +446,7 @@ class PicoContext {
   boardsStopped = true;
   fault: PicoFaultCode = PicoFaultCode.None;
 
-  constructor(private readonly emit: (bytes: Uint8Array) => void, readonly operationDelayMs: number) {}
+  constructor(private readonly emit: (bytes: Uint8Array) => void, readonly operationDelayMs: number, readonly valveMinimum: number) {}
 
   receive(bytes: Uint8Array, now: number): void {
     this.tick(now);
@@ -618,8 +618,8 @@ class PicoContext {
 
 export class SimulatedPico {
   private readonly context: PicoContext;
-  constructor(emit: (bytes: Uint8Array) => void, operationDelayMs = 100) {
-    this.context = new PicoContext(emit, operationDelayMs);
+  constructor(emit: (bytes: Uint8Array) => void, operationDelayMs = 100, syringeOnly = false) {
+    this.context = new PicoContext(emit, operationDelayMs, syringeOnly ? 499 : 500);
   }
   receive(bytes: Uint8Array, now: number): void { this.context.receive(bytes, now); }
   tick(now: number): void { this.context.tick(now); }

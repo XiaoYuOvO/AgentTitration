@@ -7,6 +7,7 @@ import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/s
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { SimulationEffectOperation } from "../../../contracts/src/simulation-commit.js";
+import { StandaloneCleanRoute } from "../../../contracts/src/simulation-snapshot.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { PumpContextErrorCode } from "../../src/application/actions/transfer/index.js";
 import {
@@ -21,10 +22,10 @@ import { fixtureId } from "../fixtures/action-context.js";
 import { standaloneCleanPumpSeed } from "../fixtures/standalone-clean-intake-pump.js";
 import { waterPositionRuntime } from "../fixtures/water-position-runtime.js";
 
-async function setup(independent = true, following = false) {
+async function setup(independent = true, following = false, route?: StandaloneCleanRoute) {
   const seed = standaloneCleanPumpSeed(), { content_hash: _hash, ...snapshot } = seed.task.value.snapshot;
   const content = { ...snapshot, bindings: { ...snapshot.bindings, water_pump: independent ? fixtureId(44) : snapshot.bindings.syringe_clean },
-    actions: { ...snapshot.actions, standalone_clean: { ...snapshot.actions.standalone_clean,
+    actions: { ...snapshot.actions, ...(route ? { standalone_clean_route: route } : {}), standalone_clean: { ...snapshot.actions.standalone_clean,
       syringe_dispense: { delta_steps: -40000, speed_raw: 1431 }, water_dispense: { delta_steps: 9000, speed_raw: 1543 } } } };
   const input = { ...seed, task: { ...seed.task, value: { ...seed.task.value, snapshot: { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") } } } };
   const env = await waterPositionRuntime(true, { prepare_valve: true, syringe_position: 0, water_position: 0, following_wait: following }, input); let clock = env.options.now();
@@ -51,6 +52,18 @@ async function finish(env: Runtime, driver = env.driver) {
 function gate() { let release = () => {}; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
 const fault = { operation: "sync", phase: "flush", code: "injected", platform_code: null, message: "Injected standalone clean cycle failure.", write_outcome: WriteOutcome.Uncertain };
 describe("独立清洗连续驱动", () => {
+  it("单泵两轮清洗分别结算一次取液，独立水泵库存保持原值", async () => {
+    const env = await setup(true, false, StandaloneCleanRoute.SyringeOnly), submitted = vi.spyOn(env.port, "submit");
+    try {
+      const { bindings } = env.current().task.value.snapshot, water = env.writer.readInventory(bindings.water_pump);
+      expect((await finish(env)).status).toBe(Status.Succeeded);
+      expect(env.writer.readInventory(bindings.water_pump)).toEqual(water);
+      expect(env.writer.readInventory(bindings.syringe_clean)?.value.remaining).toEqual({ numerator: "98000000", denominator: "1" });
+      expect(submitted.mock.calls.filter(([ticket]) => ticket.command.operation === NativeOperation.PumpMove)).toHaveLength(4);
+      expect(submitted.mock.calls.some(([ticket]) => ticket.command.operation === NativeOperation.Parallel)).toBe(false);
+      replay(env);
+    } finally { await env.port.close(); }
+  }, 60000);
   it.each([false, true])("从 Inspect 完成两次循环与父收尾，独立来源及后续动作 %s", async independent => {
     const env = await setup(independent, independent), submit = vi.spyOn(env.port, "submit");
     try {

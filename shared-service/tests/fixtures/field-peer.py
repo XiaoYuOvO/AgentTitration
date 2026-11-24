@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "firmware"))
 from app.field_profile import ROUTES, checked_profile, read_only_profile
 from app.field_session import FieldSession
 from drivers.four_axis import FourAxisBus
-from drivers.replay_uart import ReplayUart
+from drivers.replay_uart import ReplayUart, SyringeReplayBus
 from protocol.framing import FrameDecoder, encode_frame
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "firmware" / "tools"))
 from field_handover import declare_field, prepare_field
@@ -26,6 +26,11 @@ def main():
     checked_profile(profile, "stdio-fixture", False)
     elapsed = lambda now, then: now - then
     buses = {name: FourAxisBus(ReplayUart(), 1, elapsed) for name in profile["boards"]}
+    replay = len(sys.argv) == 2
+    if replay:
+        profile = json.loads(Path(sys.argv[1]).read_text())
+        checked_profile(profile, "replay", True)
+        buses["B2"] = SyringeReplayBus(1, elapsed)
     clock = 0
     session = FieldSession(elapsed, buses, profile, lambda pulse: clock)
 
@@ -51,14 +56,18 @@ def main():
         def set_valve(self, outlet, settle, version):
             self.query("VALVE", "%d,%d,%s" % (outlet, settle, version))
 
-    snapshot = json.loads(sys.stdin.buffer.readline())
-    prepare_field(Maintenance(), "stdio-fixture", profile, {name: 0 for name in profile["axes"]}, 1500)
-    session.disconnect()
-    declaration = declare_field(Maintenance(), "stdio-fixture", snapshot, "host-fixture", 1500)
-    session.disconnect()
-    print(json.dumps(declaration), flush=True)
+    if not replay:
+        snapshot = json.loads(sys.stdin.buffer.readline())
+        prepare_field(Maintenance(), "stdio-fixture", profile, {name: 0 for name in profile["axes"]}, 1500)
+        session.disconnect()
+        declaration = declare_field(Maintenance(), "stdio-fixture", snapshot, "host-fixture", 1500)
+        session.disconnect()
+        print(json.dumps(declaration), flush=True)
     decoder = FrameDecoder(session.frame_limit)
     for line in sys.stdin.buffer:
+        if replay and line.strip() == b"DISCONNECT":
+            session.disconnect()
+            continue
         for frame in decoder.push(line):
             for reply in execute(frame):
                 sys.stdout.buffer.write(encode_frame(reply, session.frame_limit))

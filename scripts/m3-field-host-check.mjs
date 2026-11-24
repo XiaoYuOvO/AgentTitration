@@ -25,6 +25,7 @@ function fixtureManifest() {
     sources: base.sources.filter(s => !s.grid), acceptance: {} });
   for (const name of ["X", "Y", "Z", "SYRINGE", "VALVE", "PLATFORM", "RACK"])
     snapshot.acceptance[name] = createHash("sha256").update("test fixture " + name).digest("hex");
+  snapshot.actions.standalone_clean_route = config.actions.standalone_clean_route = "syringe_only";
   snapshot.resource_profiles.SYRINGE.operation_timeout_ms = 1000;
   config.devices = { basis: "field_acceptance", hardware_verified: true, resources: snapshot.resource_profiles };
   config.serial.device_instance_id = snapshot.instance_id;
@@ -97,6 +98,10 @@ try {
     { action: "shake", cycles: 1 }] };
   assert(!(await submit(plan, true)).value.data?.task_id);
   assert(!(await submit({ move_list: [{ action: "start" }, { action: "uv", volume_ml: 0.1 }] }, false)).value.data?.task_id);
+  const beforeClean = rows.filter(r => r.tx?.match(/\|(ARM|MXY|MZ|VALVE|PMOVE)\|/)).length;
+  const clean = await submit({ move_list: [{ action: "clean", cycles: 1 }] }, false);
+  assert(JSON.stringify(clean).includes("standalone_clean/field_acceptance"), JSON.stringify(clean));
+  assert.equal(rows.filter(r => r.tx?.match(/\|(ARM|MXY|MZ|VALVE|PMOVE)\|/)).length, beforeClean);
   const submitted = await submit(plan, false), id = submitted.value.data?.task_id;
   assert(id, JSON.stringify(submitted));
   let task;

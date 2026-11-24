@@ -5,11 +5,11 @@ import { StateCertainty } from "../../../../../../contracts/src/physical-state.j
 import { sameValue } from "../../../../domain/collections.js";
 import { cleanLiftSourcesMatch, StandaloneCleanContext, requireStandaloneClean as check } from "../../../actions/cleaning/index.js";
 import type { ActionContext } from "../../../actions/core/index.js";
-import { isAxisAtPosition, valveReady, parallelPumpDependencyVersions } from "../../../actions/transfer/index.js";
+import { isAxisAtPosition, valveReady } from "../../../actions/transfer/index.js";
 
 export type StandaloneCleanCompletionInput = Pick<ActionContext, "task" | "device" | "now_ms">;
 function readyPumps(context: StandaloneCleanContext): void {
-  for (const resource of [DeviceResource.Syringe, DeviceResource.Water] as const) {
+  for (const resource of context.syringeOnly ? [DeviceResource.Syringe] as const : [DeviceResource.Syringe, DeviceResource.Water] as const) {
     const pump = context.device.value.resources[resource], capability = context.device.value.capabilities[resource], profile = context.definition.snapshot.resource_profiles[resource];
     check(capability.knowledge === StateCertainty.Known && capability.value && profile.capabilities.motion && pump.resource_version !== null);
     check(pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None && pump.position.knowledge === StateCertainty.Known
@@ -23,7 +23,7 @@ export class StandaloneCleanCompletionContext {
   static create(input: StandaloneCleanCompletionInput): StandaloneCleanCompletionContext {
     const context = StandaloneCleanContext.create(input), { progress, device, definition } = context;
     check(progress.stage === CleanStage.Done && progress.deadline_at === null && progress.cycle_index + 1 === progress.cycle_count);
-    check(cleanLiftSourcesMatch(context) && sameValue(progress.dependency_versions, parallelPumpDependencyVersions(device, progress.dependency_versions.sources)));
+    check(cleanLiftSourcesMatch(context, context.syringeOnly) && sameValue(progress.dependency_versions, context.dischargeDependencies()));
     const path = device.value.liquid_path;
     check(valveReady(device) && path.knowledge === StateCertainty.Known && path.valve.valve_version !== null
       && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n);

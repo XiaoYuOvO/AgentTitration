@@ -1,3 +1,5 @@
+import { StandaloneCleanRoute } from "../../../../../contracts/src/simulation-snapshot.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../transfer/index.js";
 import { cleanCycleSourceMatches, matchesCurrentAction, runningAction } from "../transfer/index.js";
 import type { CleanActionProgress } from "../../../../../contracts/src/action-progress.js";
 import { CleanStrategy } from "../../../../../contracts/src/action-subprogress.js";
@@ -28,6 +30,11 @@ function currentProgress(task: SimulationTaskEntity, definition: ValidatedTaskDe
   return progress;
 }
 export class StandaloneCleanContext {
+  get syringeOnly() { return this.definition.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly; }
+  dischargeDependencies(device = this.device) {
+    const dependencies = this.syringeOnly ? intakeDependencyVersions : parallelPumpDependencyVersions;
+    return dependencies(device, this.progress.dependency_versions.sources);
+  }
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
     readonly progress: Extract<CleanActionProgress, { completed: false }>) { Object.freeze(this); }
   static create(input: StandaloneCleanInput, fixed?: ValidatedTaskDefinition): StandaloneCleanContext {

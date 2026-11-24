@@ -14,14 +14,14 @@ import { StandaloneCleanPositionQueryContext } from "./standalone-clean-position
 import { WaterPositionError } from "../../primitives/index.js";
 import type { StandaloneCleanDriverRequest } from "./standalone-clean-driver-execution.js";
 
-type Input = StandaloneCleanContext & Readonly<{ now_ms: number }>;
+type Input = StandaloneCleanContext;
 class Reader {
-  validate(_context: Input): void {}
+  validate(_context: Input, _now_ms: number): void {}
   position(_context: Input): PositionMotionDecision { throw new CleanDriverError(Code.InvalidState); }
 }
 class PositionReader extends Reader { override position(context: Input) { return StandaloneCleanPositionContext.fromParent(context).decide(); } }
 class LiftReader extends Reader { override position(context: Input) { return StandaloneCleanPostLiftContext.fromParent(context).decide(); } }
-class DoneReader extends Reader { override validate(context: Input) { StandaloneCleanCompletionContext.create(context); } }
+class DoneReader extends Reader { override validate(context: Input, now_ms: number) { StandaloneCleanCompletionContext.create({ ...context, now_ms }); } }
 const positioning = new PositionReader(), liquid = new Reader();
 const readers: Readonly<Record<CleanStage, Reader>> = Object.freeze({
   [CleanStage.Inspect]: positioning, [CleanStage.Lift]: positioning, [CleanStage.Waste]: positioning, [CleanStage.Lower]: positioning,
@@ -29,13 +29,12 @@ const readers: Readonly<Record<CleanStage, Reader>> = Object.freeze({
   [CleanStage.ParallelDispense]: liquid, [CleanStage.PostLift]: new LiftReader(), [CleanStage.Done]: new DoneReader(),
 });
 export class StandaloneCleanDriverContext {
-  private constructor(private readonly current: Input) { Object.freeze(this); }
+  private constructor(private readonly current: Input, readonly now_ms: number) { Object.freeze(this); }
   get definition() { return this.current.definition; }
   get task() { return this.current.task; }
   get device() { return this.current.device; }
   get progress() { return this.current.progress; }
   get clean() { return this.current.progress; }
-  get now_ms() { return this.current.now_ms; }
   static initial(options: CleanDriverOptions, request: StandaloneCleanDriverRequest, fixed?: ValidatedTaskDefinition): StandaloneCleanDriverContext {
     const captured = ValidatedTaskDefinition.capture(options.store.readTask(request.task_id), fixed); check(captured !== undefined);
     const context = StandaloneCleanDriverContext.read(options, request, captured.definition, captured.task);
@@ -54,10 +53,10 @@ export class StandaloneCleanDriverContext {
     catch (error) { if (error instanceof StandaloneCleanError || error instanceof WaterPositionError) throw new CleanDriverError(Code.InvalidState); throw error; }
     check(base.progress.action_id === request.identity.action_id
       && base.progress.action_index === request.identity.action_index && base.progress.node_id === request.identity.node_id);
-    const current = { ...base, now_ms: options.now() };
-    try { readers[base.progress.stage].validate(current); }
+    const now_ms = options.now();
+    try { readers[base.progress.stage].validate(base, now_ms); }
     catch (error) { if (error instanceof StandaloneCleanError) throw new CleanDriverError(Code.InvalidState); throw error; }
-    return new StandaloneCleanDriverContext(current);
+    return new StandaloneCleanDriverContext(base, now_ms);
   }
   positionDecision(): PositionMotionDecision { return readers[this.clean.stage].position(this.current); }
   canQueryPosition(): boolean {

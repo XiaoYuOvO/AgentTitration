@@ -9,7 +9,6 @@ import { TaskStatus } from "../../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../../domain/collections.js";
 import { requireStandaloneClean as check } from "../../../actions/cleaning/index.js";
-import { parallelPumpDependencyVersions } from "../../../actions/transfer/index.js";
 import { nextPumpVersion as next } from "../../primitives/index.js";
 import { StandaloneCleanCompletionContext } from "./standalone-clean-completion-context.js";
 import type { StandaloneCleanCompletionInput } from "./standalone-clean-completion-context.js";
@@ -17,17 +16,18 @@ import type { StandaloneCleanCompletionInput } from "./standalone-clean-completi
 export type StandaloneCleanCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; completion_event_id: string; correlation: Correlation }>;
 const validId = createValidator(Uuid), validDraft = createValidator(SimulationCleanCompletionDraftSchema);
 export function completeStandaloneCleanTaskCommit(input: StandaloneCleanCompletionInput, identity: StandaloneCleanCompletionIdentity): SimulationCleanCompletionDraft {
-  const { before: { task, device, progress: actionProgress, definition }, path, timestamp } = StandaloneCleanCompletionContext.create(input);
+  const { before, path, timestamp } = StandaloneCleanCompletionContext.create(input);
+  const { task, device, progress: actionProgress, definition } = before;
   check([identity.commit_id, identity.operation_id, identity.completion_event_id].every(value => validId(value).valid));
   const { snapshot } = definition, { cycles, ...preClean } = snapshot.actions.pre_clean;
   const version = next(path.version);
-  const basis = actionProgress.cycle_count >= cycles && sameValue(snapshot.actions.standalone_clean, preClean)
+  const basis = !before.syringeOnly && actionProgress.cycle_count >= cycles && sameValue(snapshot.actions.standalone_clean, preClean)
     ? { kind: CleanSkipBasisKind.StandaloneCleanCompleted, action: ActionType.Clean, liquid_path_version: version,
       evidence_ids: [identity.completion_event_id], snapshot_hash: snapshot.content_hash, cycle_count: actionProgress.cycle_count } as const : null;
   const completedDevice = { ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),
     liquid_path: { ...path, invalidated_by: null, last_source: null, version, last_completed_action: { action: ActionType.Clean, action_id: actionProgress.action_id, event_id: identity.completion_event_id },
       skip_basis: basis, evidence_ids: [...new Set([...path.evidence_ids, identity.completion_event_id])] } } };
-  const progress = { ...actionProgress, completed: true, node_index: next(actionProgress.node_index), dependency_versions: parallelPumpDependencyVersions(completedDevice, actionProgress.dependency_versions.sources) };
+  const progress = { ...actionProgress, completed: true, node_index: next(actionProgress.node_index), dependency_versions: before.dischargeDependencies(completedDevice) };
   const action_result = { schema_version: 1, completed_at: timestamp, progress, evidence_ids: [identity.completion_event_id] };
   const last = task.value.action_index === definition.plan.move_list.length - 1;
   const completedTask = { ...task, version: next(task.version), value: { ...task.value, task_version: next(task.value.task_version), progress_seq: next(task.value.progress_seq),

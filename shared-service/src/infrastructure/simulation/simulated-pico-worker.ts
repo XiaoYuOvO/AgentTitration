@@ -7,7 +7,7 @@ import type { PicoReply, PicoWrite } from "./simulated-pico.js";
 
 type Input = { message: PicoWrite; offset: number };
 
-function run(port: MessagePort, operationDelayMs: number): void {
+function run(port: MessagePort, operationDelayMs: number, syringeOnly: boolean): void {
   const rx: Input[] = [], tx: { bytes: Uint8Array; offset: number }[] = [];
   let txBytes = 0, scheduled = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -21,7 +21,7 @@ function run(port: MessagePort, operationDelayMs: number): void {
       throw new Error("模拟 Pico 输出队列已满。");
     }
     tx.push({ bytes, offset: 0 }); txBytes += bytes.byteLength; schedule();
-  }, operationDelayMs);
+  }, operationDelayMs, syringeOnly);
   function armTimer(): void {
     if (timer !== null) clearTimeout(timer);
     timer = null;
@@ -60,6 +60,6 @@ function run(port: MessagePort, operationDelayMs: number): void {
 }
 
 if (parentPort !== null) {
-  const { operation_delay_ms }: { operation_delay_ms: number } = workerData;
-  run(parentPort, operation_delay_ms);
+  const { operation_delay_ms, syringe_only } = workerData;
+  run(parentPort, operation_delay_ms, syringe_only === true);
 }

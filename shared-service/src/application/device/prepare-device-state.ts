@@ -276,7 +276,8 @@ class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
 class FieldProbeProjector extends TerminalProjector<NativeOperation.Probe> {
   override resource(): DeviceResource.System { return DeviceResource.System; }
   override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Probe], device: SimulationDevice): boolean {
-    return !device.mock && command.operation === NativeOperation.Probe && command.params.board === result.payload.board;
+    return command.operation === NativeOperation.Probe && command.params.board === result.payload.board
+      && (!device.mock || result.payload.board === Board.B1 || result.payload.count4 !== null);
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Probe]): ObservationChanges {
     const p = result.payload, current = context.input.device.value;
@@ -285,7 +286,9 @@ class FieldProbeProjector extends TerminalProjector<NativeOperation.Probe> {
     const resources = { ...current.resources };
     const axes = p.board === Board.B1 ? [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const
       : [DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Rack, DeviceResource.Camera] as const;
-    for (const axis of axes) resources[axis] = { ...resources[axis], stopped: context.known(true, PhysicalBasis.BoardReported) };
+    for (const axis of axes) {
+      if (!current.mock || current.capabilities[axis].value === true) resources[axis] = { ...resources[axis], stopped: context.known(true, PhysicalBasis.BoardReported) };
+    }
     return { resources };
   }
 }

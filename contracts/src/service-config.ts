@@ -3,7 +3,7 @@ import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
 import { Board, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { CalibrationSchema } from "./simulation.js";
-import { AxisDirection, ResourceConfigurationSchema } from "./simulation-snapshot.js";
+import { AxisDirection, ResourceConfigurationSchema, StandaloneCleanRoute } from "./simulation-snapshot.js";
 
 export enum ConfigurationBasis { HistoricalCandidate = "historical_candidate", FieldAcceptance = "field_acceptance" }
 export const INITIAL_RUNTIME_PATHS = Object.freeze({ config: "config/service.json", layout: "config/layout.json",
@@ -43,6 +43,7 @@ export const ServiceConfigSchema = Type.Object({
     Type.Object({ ...CalibrationSchema.properties, basis: Type.Literal(ConfigurationBasis.FieldAcceptance), hardware_verified: Type.Literal(true) }, { additionalProperties: false }),
   ]), { additionalProperties: false }),
   actions: Type.Object({ syringe_capacity_nl: PositiveDecimalInteger, dropwise_portions: PositiveInteger, dropwise_interval_ms: NonNegativeInteger,
+    standalone_clean_route: Type.Optional(Type.Enum(StandaloneCleanRoute)),
     pre_clean: Type.Object({ ...cleanFields, cycles: PositiveInteger }, { additionalProperties: false }), post_clean: clean, standalone_clean: clean,
     shake: Type.Object({ half_stroke_steps: PositiveInteger, speed_raw: NonNegativeInteger, dwell_ms: NonNegativeInteger }, { additionalProperties: false }) }, { additionalProperties: false }),
   vision: Type.Object({ executable: nullablePath, working_directory: nullablePath, model_directory: nullablePath, args }, { additionalProperties: false }),

@@ -24,6 +24,7 @@ export class StandaloneCleanParallelReservation {
   readonly resources = resources;
   static create(input: CleanParallelInput): StandaloneCleanParallelReservation {
     const parent = StandaloneCleanParallelContext.create(input);
+    check(!parent.syringeOnly);
     const context = CleanParallelContext.create(input, parent, parent.definition.snapshot.actions.standalone_clean), { before: { task, device, progress }, water_inventory: inventory } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
     const dependencies = context.dependencies(), nextProgress: Progress = { ...progress, node_index: next(progress.node_index), pending_unit_id: null,

@@ -6,11 +6,11 @@ import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { FixedPlan } from "../../../../contracts/src/simulation-task.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
-import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { requiredActionResources } from "../../domain/startup-resources.js";
 import { analyzeSimulationPlan } from "../../domain/plan-analysis.js";
-import { adjustVolumeNl, type ExactRational } from "../../domain/numeric.js";
+import { adjustVolumeNl, nominalVolumeNl, type ExactRational } from "../../domain/numeric.js";
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import { startupResourceReady } from "../../application/actions/basic/index.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
@@ -83,7 +83,10 @@ export class RuntimeFieldDevice {
     if (!draft || (await this.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("现场交接证据未提交。");
   }
   missing(plan: FixedPlan): string[] {
-    const d = this.device.value, needed = requiredActionResources(plan.move_list), missing: string[] = [];
+    const d = this.device.value, needed = requiredActionResources(plan.move_list, this.snapshot.actions.standalone_clean_route), missing: string[] = [];
+    if (this.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly && plan.move_list.some(a => a.action === ActionType.Clean)) {
+      missing.push("standalone_clean/field_acceptance");
+    }
     if (needed.length && d.mode !== MotionMode.Idle && plan.move_list[0]?.action !== ActionType.Start) missing.push("start");
     if (d.unresolved_effects.length || this.stopped.size !== 2) missing.push("stop");
     for (const r of needed) this.checkAxis(r, plan.move_list[0]?.action === ActionType.Start, missing);
@@ -119,7 +122,12 @@ export class RuntimeFieldDevice {
     if (!analysis.valid) return [];
     const required = new Map<string, ExactRational>();
     const zero = { numerator: "0", denominator: "1" };
-    if (cleaning) for (const id of [this.snapshot.bindings.syringe_clean, this.snapshot.bindings.water_pump]) required.set(id, zero);
+    if (this.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly) {
+      const cycles = plan.move_list.reduce((total, action) => action.action === ActionType.Clean ? total + BigInt(action.cycles) : total, 0n);
+      if (cycles > 0n) required.set(this.snapshot.bindings.syringe_clean, nominalVolumeNl(
+        cycles * BigInt(this.snapshot.actions.standalone_clean.aspirate.delta_steps), this.snapshot.calibrations.SYRINGE));
+    }
+    if (cleaning) for (const id of [this.snapshot.bindings.syringe_clean, this.snapshot.bindings.water_pump]) if (!required.has(id)) required.set(id, zero);
     for (const liquid of analysis.value.liquid_actions) {
       required.set(liquid.source_id, adjustVolumeNl(required.get(liquid.source_id) ?? zero, liquid.nominal_volume_nl, 1)!);
     }

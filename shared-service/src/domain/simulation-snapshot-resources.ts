@@ -2,7 +2,7 @@ import { SnapshotValidationCode } from "../../../contracts/src/snapshot-validati
 import { DeviceResource } from "../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../contracts/src/device.js";
 import type { PlanLimits, SnapshotValidationIssue } from "../../../contracts/src/snapshot-validation.js";
-import type { SimulationSnapshot, CleanStrategyConfiguration } from "../../../contracts/src/simulation-snapshot.js";
+import { StandaloneCleanRoute, type SimulationSnapshot, type CleanStrategyConfiguration } from "../../../contracts/src/simulation-snapshot.js";
 import { calibrationRatio } from "./numeric-primitives.js";
 
 export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: PlanLimits): readonly SnapshotValidationIssue[] {
@@ -67,8 +67,10 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     }
   }
   function cleanValves(clean: Pick<CleanStrategyConfiguration, "intake_us" | "dispense_us">, path: string): void {
+    const syringeOnly = path === "/actions/standalone_clean" && snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly;
     for (const field of ["intake_us", "dispense_us"] as const) {
-      if (clean[field] < 500 || clean[field] > 2500) out(`${path}/${field}`, "阀输出超出 500 至 2500 µs。");
+      const minimum = syringeOnly && field === "intake_us" ? 499 : 500;
+      if (clean[field] < minimum || clean[field] > 2500) out(`${path}/${field}`, "阀输出超出该路线允许的脉宽范围。");
     }
     if (clean.intake_us === clean.dispense_us) invalid(`${path}/dispense_us`, "取液与排液输出必须不同。");
   }

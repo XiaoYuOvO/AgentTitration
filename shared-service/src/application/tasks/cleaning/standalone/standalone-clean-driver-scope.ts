@@ -11,6 +11,7 @@ import {
 } from "./position-executors.js";
 import { StandaloneCleanIntakeValveExecutor, StandaloneCleanDispenseValveExecutor } from "./valve-executors.js";
 import { StandaloneCleanIntakePumpExecutor } from "./intake-pump-executors.js";
+import { StandaloneCleanSyringeExecutor } from "./standalone-clean-syringe-dispense.js";
 import { StandaloneCleanParallelPumpExecutor } from "./clean-parallel-executors.js";
 import { StandaloneCleanWaitExecutor } from "./clean-wait-executors.js";
 
@@ -24,6 +25,6 @@ export class StandaloneCleanDriverScope extends CleanDriverScope<ActionType.Clea
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
       [CleanStage.PostLift]: new StandaloneCleanPostLiftExecutor(options) }), query: new StandaloneCleanPositionQueryExecutor(options),
       intakeValve: new StandaloneCleanIntakeValveExecutor(options), dispenseValve: new StandaloneCleanDispenseValveExecutor(options),
-      intake: new StandaloneCleanIntakePumpExecutor(options), parallel: new StandaloneCleanParallelPumpExecutor(options), wait: new StandaloneCleanWaitExecutor(options) };
+      intake: new StandaloneCleanIntakePumpExecutor(options), parallel: new StandaloneCleanParallelPumpExecutor(options), singleDispense: new StandaloneCleanSyringeExecutor(options), wait: new StandaloneCleanWaitExecutor(options) };
   }
 }

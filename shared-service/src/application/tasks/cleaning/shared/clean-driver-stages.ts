@@ -1,3 +1,4 @@
+import { StandaloneCleanRoute } from "../../../../../../contracts/src/simulation-snapshot.js";
 import type { AddPreCleanCycleDraft, AddPostCleanCycleDraft } from "../../../../../../contracts/src/add-lifecycle-commit.js";
 import type { DropwisePostCleanCycleDraft } from "../../../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { TitrationCleanCycleDraft } from "../../../../../../contracts/src/titration-lifecycle-commit.js";
@@ -64,7 +65,13 @@ export class CleanPositionStageHandler<A extends CleanDriverAction = ActionType.
 class IntakeValveHandler<A extends CleanDriverAction> extends CleanStageHandler<A> { override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) { return published(await services.intakeValve.execute(effect(context, services)), 2, 2, null); } }
 class IntakeHandler<A extends CleanDriverAction> extends CleanStageHandler<A> { override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) { return published(await services.intake.execute(effect(context, services)), 2, 2, null); } }
 class DispenseValveHandler<A extends CleanDriverAction> extends CleanStageHandler<A> { override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) { return published(await services.dispenseValve.execute(effect(context, services)), 2, 2, null); } }
-class ParallelHandler<A extends CleanDriverAction> extends CleanStageHandler<A> { override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) { return published(await services.parallel.execute(effect(context, services)), 2, 2, null); } }
+class DispenseHandler<A extends CleanDriverAction> extends CleanStageHandler<A> {
+  override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) {
+    const executor = context.definition.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly && services.singleDispense
+      ? services.singleDispense : services.parallel;
+    return published(await executor.execute(effect(context, services)), 2, 2, null);
+  }
+}
 class WaitHandler<A extends CleanDriverAction> extends CleanStageHandler<A> {
   override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>): Promise<CleanDriverStep> {
     const result = await services.wait.execute({ ...base(context, services), operation_id: services.options.next_id(), commit_id: services.options.next_id() });
@@ -76,7 +83,7 @@ export function createCleanStages<A extends CleanDriverAction = ActionType.Add>(
   const positioning = new CleanPositionStageHandler<A>();
   return Object.freeze({ [CleanStage.Inspect]: positioning, [CleanStage.Lift]: positioning, [CleanStage.Waste]: positioning, [CleanStage.Lower]: positioning,
     [CleanStage.IntakeValve]: new IntakeValveHandler<A>(), [CleanStage.Aspirate]: new IntakeHandler<A>(), [CleanStage.Settle]: new WaitHandler<A>(),
-    [CleanStage.DispenseValve]: new DispenseValveHandler<A>(), [CleanStage.ParallelDispense]: new ParallelHandler<A>(), [CleanStage.PostLift]: lift, [CleanStage.Done]: new DoneHandler<A>() });
+    [CleanStage.DispenseValve]: new DispenseValveHandler<A>(), [CleanStage.ParallelDispense]: new DispenseHandler<A>(), [CleanStage.PostLift]: lift, [CleanStage.Done]: new DoneHandler<A>() });
 }
 
 type CycleDraft = AddPreCleanCycleDraft | AddPostCleanCycleDraft | DropwisePostCleanCycleDraft | TitrationCleanCycleDraft | SimulationCleanCycleDraft;

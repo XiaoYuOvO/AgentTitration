@@ -28,7 +28,7 @@ function supportedResources(definition: ValidatedTaskDefinition, device: Simulat
   if (device.unresolved_effects.length || device.comm_state !== CommunicationState.Synced || !device.communication_generation || device.protocol_state_version === null) return null;
   const idle = device.mode === MotionMode.Idle && device.armed.value === true;
   const unarmed = device.mode === MotionMode.Unarmed && device.armed.value === false;
-  const resources = startupRequiredResources(definition.plan);
+  const resources = startupRequiredResources(definition.plan, definition.snapshot.actions.standalone_clean_route);
   if (!idle && !unarmed) return null;
   const missing = resources.filter(resource => !startupResourceReady(device, definition.snapshot, resource));
   const ready = startupDependenciesReady(device, resources) && missing.every(resource => resource === DeviceResource.Z)

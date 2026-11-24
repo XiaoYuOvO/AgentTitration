@@ -21,9 +21,9 @@ export function decideCleanMotion(context: Readonly<{ definition: ValidatedTaskD
   return motion.decide();
 }
 
-export function knownCleanLiftState(device: SimulationDeviceEntity) {
+export function knownCleanLiftState(device: SimulationDeviceEntity, syringeOnly = false) {
   const { liquid_path, resources, unresolved_effects } = device.value;
-  const contents = liquid_path.syringe_contents, pumps = [resources.SYRINGE, resources.WATER];
+  const contents = liquid_path.syringe_contents, pumps = syringeOnly ? [resources.SYRINGE] : [resources.SYRINGE, resources.WATER];
   if (contents.knowledge === StateCertainty.Unknown || unresolved_effects.length > 0
     || pumps.some(pump => pump.resource_version === null || pump.position.knowledge === StateCertainty.Unknown
       || pump.stopped.knowledge === StateCertainty.Unknown)) return null;

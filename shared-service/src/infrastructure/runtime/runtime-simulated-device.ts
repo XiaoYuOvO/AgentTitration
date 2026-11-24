@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
-import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
 import { RuntimeHeartbeat } from "./runtime-heartbeat.js";
@@ -37,6 +37,7 @@ export class RuntimeSimulatedDevice {
   private flushing: Promise<void> | null = null;
   private failed = false;
   private closing = false;
+  private benchFirmware = "at-bench.1";
   private monitorPort?: RuntimeDevicePort;
   private monitorCommands: RuntimeDeviceCommands | undefined;
   private readonly pendingResults = new Set<number>();
@@ -62,17 +63,21 @@ export class RuntimeSimulatedDevice {
   static async start(options: RuntimeSimulatedDeviceOptions, bench?: BenchConnection, field?: RuntimeFieldDevice): Promise<RuntimeSimulatedDevice> {
     if (options.snapshot.hardware_verified !== Boolean(field) || (field && !bench)) { bench?.release(); throw new Error("运行目录与设备模式不匹配。"); }
     let transport: ByteTransport;
-    try { transport = bench ? await bench.open() : createSimulatedByteTransport(); }
+    try { transport = bench ? await bench.open() : createSimulatedByteTransport({ syringe_only: options.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly }); }
     catch (error) { bench?.release(); throw error; }
     const session = new RuntimeSimulatedDevice(options, transport, bench, field);
     try {
       const sync = await session.port.synchronize();
       requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
-      if (bench && !field) requireRuntimeDevice(sync.snapshot.firmware_version === "at-bench.1" && sync.snapshot.profile_version === 1
+      const replay = !!bench && !field && sync.snapshot.firmware_version === "at-replay.1"
+        && options.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly;
+      if (replay) session.benchFirmware = "at-replay.1";
+      if (bench && !field) requireRuntimeDevice(sync.snapshot.firmware_version === session.benchFirmware && sync.snapshot.profile_version === 1
         && sync.snapshot.last_received_id === 0 && sync.snapshot.mode === MotionMode.Unarmed && sync.snapshot.active_id === 0
         && sync.snapshot.active_control_id === 0 && sync.snapshot.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
       session.heartbeat = setInterval(() => session.pulse(), 500);
       if (field) await field.inspect(session.commands, sync.snapshot);
+      else if (replay) await session.prepareSyringeReplay();
       else await session.prepare();
       options.writer.storageFaultSignal.addEventListener("abort", session.stopForStorageFault, { once: true });
       if (options.writer.storageFaultSignal.aborted) session.stopForStorageFault();
@@ -135,7 +140,7 @@ export class RuntimeSimulatedDevice {
       await this.monitorPort?.close();
       const port = this.monitorPort = this.createPort(await bench.open());
       const sync = await port.synchronize();
-      requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized && sync.snapshot.firmware_version === (this.field?.snapshot.firmware_version ?? "at-bench.1")
+      requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized && sync.snapshot.firmware_version === (this.field?.snapshot.firmware_version ?? this.benchFirmware)
         && sync.snapshot.profile_version === (this.field?.snapshot.profile_version ?? 1), RuntimeDeviceCode.SynchronizationFailed);
       const commands = new RuntimeDeviceCommands({ device: port, policy: this.policy, writer: this.options.writer,
         device_id: this.options.device_id, snapshot_refs: this.snapshot_refs });
@@ -165,6 +170,15 @@ export class RuntimeSimulatedDevice {
   private current() { return this.options.writer.peekDevice(this.options.device_id)!.value; }
   private async system(): Promise<void> {
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+  }
+  private async prepareSyringeReplay(): Promise<void> {
+    const liquid = new RuntimeMotionAndLiquidPreparation({ ...this.options, commands: this.commands });
+    await this.system();
+    await new RuntimeBoardPreparation({ commands: this.commands, current: () => this.current() }).prepare();
+    await liquid.references(true);
+    for (const board of [Board.B1, Board.B2]) await this.commands.execute({ operation: NativeOperation.Probe, params: { board, timeout_ms: 1000 } }, true);
+    await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } }, true);
+    await liquid.resetLiquidState();
   }
   private async prepare(): Promise<void> {
     const liquid = new RuntimeMotionAndLiquidPreparation({ ...this.options, commands: this.commands }), rack = new RuntimeRackPreparation({ ...this.options, commands: this.commands });
