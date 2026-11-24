@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import b1_repl
 from board_query import capture, capture_loopback, query_frame, verify_loopback, UART_CONTROL
 
 
@@ -19,6 +20,9 @@ class Clock:
 
     def sleep_ms(self, ms):
         self.tick += ms * 1000
+
+    def ticks_ms(self):
+        return self.tick // 1000
 
 
 class Uart:
@@ -38,6 +42,37 @@ class Uart:
 
 
 class BoardQueryTests(unittest.TestCase):
+    def test_repl_accepts_body_or_checked_frame(self):
+        for text in ("INNum,1,3", "#INNum,1,3*", "#INNum,1,3*D0\r\n"):
+            self.assertEqual(b1_repl._b1_frame(text), b"#INNum,1,3*D0")
+        for text in ("#INNum,1,3*00", "ALLPulse,1,0\n#STOP,1,0", "#*"):
+            with self.assertRaises(ValueError):
+                b1_repl.send(text)
+
+    def test_repl_controls_check_ack_and_status_without_resending(self):
+        stopped = b"#ALLRunStatus,1,0*0000*82\r\n"
+        enabled = b"#ALLRunStatus,1,0*1111*86\r\n"
+        query = b"#ALLRunStatus,1,0*98"
+        for fn, frame, state, expected in (
+            (b1_repl.stop_all, b"#STOP,1,0,1111*3C", stopped, "0000"),
+            (b1_repl.enable_all, b"#ENABLE,1,0,1111*9D", enabled, "1111"),
+            (b1_repl.enable_all, b"#ENABLE,1,0,1111*9D", stopped, None),
+        ):
+            prior = b"late reply" if fn is b1_repl.stop_all else None
+            uart = Uart([prior, frame[:-2], b"OK\r\n", None, state])
+            with patch.object(b1_repl, "_b1_uart", uart), patch.object(b1_repl, "time", Clock()):
+                if expected is None:
+                    with self.assertRaises(OSError):
+                        fn()
+                else:
+                    self.assertEqual(fn(), expected)
+                self.assertEqual(uart.sent, [frame, query])
+        uart = Uart([None, b"#STOP,1,0,1111*O"])
+        with patch.object(b1_repl, "_b1_uart", uart), patch.object(b1_repl, "time", Clock()):
+            with self.assertRaises(OSError):
+                b1_repl.stop_all()
+            self.assertEqual(uart.sent, [b"#STOP,1,0,1111*3C"])
+
     def test_four_axis_manual_queries(self):
         for query, axis, expected in (("status", None, b"#ALLRunStatus,1,0*98"),
                                       ("counter", None, b"#ALLPulse,1,0*E8"),

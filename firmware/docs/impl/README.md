@@ -74,6 +74,10 @@ COM9 上的 RP2040 Pico 已验证部署中断后的启动入口。仅设置 RAM 
 
 校验覆盖 `#` 至 `*` 并取字节和低八位，详见[控制板协议](../spec/peripheral-hardware.md#代码已使用的命令)。发送使用原始字节，保留参数符号和大小写。短写、接收超时、残帧或快捷命令复核失败时报告错误；工具不会自动重发控制命令。普通原始命令的回包由操作者按手册判读。现场用状态与计数查询核实链路，快捷命令用主机模拟回包验证。此手动入口只连接 B1，适用于操作者在场调试。
 
+COM16 手动入口实测中，首次打开 UART 遇到残留字节 `FF`，工具提示 `command not sent` 并返回该字节。后续一次状态回复的 `#` 之前有一个额外字节 `49`，`send` 保留了原始内容；帧内四路状态为 `0000`。独立计数查询取得 `2000,2000,45345,-2000` 并通过帧校验。手动判读时需区分残留字节、有效帧和现场机械状态。
+
+### 只读采样与回环
+
 在停机维护中运行 `pico.py board-query --port COM9 --instance-id '<枚举所得实例 ID>' --controller B1 --query status`。控制板可选 B1 或 B2，查询可选 status、counter、fault、limits 和 axis-counter，单轴计数另需指定 `--axis`。采样模块在 RAM 中记录发送和两秒内各批接收的原始字节。采样后用 `verify-device --package <ZIP> --reset` 校验文件并重新启动诊断固件。
 
 裸板实测覆盖两路 UART 的两种查询。每路状态查询写入 20 字节，计数查询写入 16 字节，四次均完整写入。接收窗口为 2,000,386 至 2,000,403 µs，均收到 0 字节。无应答记录的 received_bytes 为 0、rx_silent 为 true，没有停止结论或计数值。维护后已复核诊断包成员并复位，首次 SYNC 确认 UNARMED、上一请求编号 0。原始记录保存在本机 `artifacts/m3-uart-B1-status.json`、`artifacts/m3-uart-B1-counter.json`、`artifacts/m3-uart-B2-status.json` 和 `artifacts/m3-uart-B2-counter.json`。
