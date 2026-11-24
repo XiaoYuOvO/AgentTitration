@@ -61,6 +61,12 @@ Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部
 
 ## 停机与存储故障
 
+### 现场计划交接
+
+在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定现场配置，`remaining_nl` 按来源 ID 给出整数纳升字符串，`evidence_id` 标识库存盘点。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要，恢复时先校验设备、运行模式和快照再写日志。配置或验收范围变化时使用新版本清单和新目录。
+
+按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)完成维护交接后，执行 `service run --pico-field --runtime <目录>`。服务只读取得现场依据，计划由管理端通过 `task submit --pico-field --confirm` 提交。验收项、参考、库存或液路交接缺失时，补齐相应依据后再提交。主机可运行 `node scripts/m3-field-host-check.mjs`，用标准输入输出连接四轴固件与两套模拟控制板，验收目录保存在 `artifacts/m3-field-host-*`。
+
 管理停机先确认无活动任务、设备在途操作、未决影响和待结算写入。退出时宿主关闭业务入口，停止时钟和 HTTP 服务，等待在途工作完成。随后归档本实例的发现入口、关闭文件会话并释放独占权。
 
 权威写入失效时，[StorageFaultDeviceHalt](<../../src/infrastructure/runtime/runtime-storage-stop.ts>)通过受限发送许可重新取得实时系统状态，再选择有活动目标的 HALT 或 HALT 0。通信纪元变化、目标状态冲突时只能在限定次数内重新查询。[存储诊断](<../../src/infrastructure/runtime/storage-fault-diagnostics.ts>)汇总权威写入故障、未持久化停止证据和丢失计数。
