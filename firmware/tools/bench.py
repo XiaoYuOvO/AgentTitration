@@ -9,10 +9,10 @@ def start_bench(board, package):
         raise ValueError("需要已验证的 at-diag.1 诊断包。")
     verify_files(BoardFiles(board), files)
     root = Path(__file__).resolve().parents[1]
-    modules = ("drivers/bench_boards.py", "app/bench_motion.py", "app/bench_session.py", "drivers/host_transport.py")
+    modules = ("drivers/bench_boards.py", "app/bench_motion.py", "app/execution_session.py", "app/bench_session.py", "drivers/host_transport.py")
     for path in modules:
         source = (root / path).read_text(encoding="utf8")
-        lines = [line for line in source.splitlines() if not line.startswith(("from app.bench_motion import ", "from drivers.bench_boards import "))]
+        lines = [line for line in source.splitlines() if not line.startswith(("from app.bench_motion import ", "from app.execution_session import ", "from drivers.bench_boards import "))]
         _, error = board.exec_raw("\n".join(lines) + "\nimport gc\ngc.collect()")
         if error:
             raise RuntimeError(error.decode())

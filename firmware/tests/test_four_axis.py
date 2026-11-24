@@ -1,0 +1,66 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from drivers.four_axis import FourAxisBus, BoardError, command_frame, parse_reply
+from drivers.axis_cycle import AxisCycle
+from drivers.replay_uart import ReplayUart
+from app.field_profile import checked_profile, read_only_profile
+from app.field_session import FieldSession
+
+
+def elapsed(now, start):
+    return now - start
+
+
+class FourAxisTests(unittest.TestCase):
+    def test_manual_frames_and_mismatched_reply(self):
+        self.assertEqual(command_frame("ALLRunStatus", 1, 0), b"#ALLRunStatus,1,0*98")
+        self.assertEqual(command_frame("RUN", 1, 0, 2560000, 360), b"#RUN,1,0,2560000,360*49")
+        sent = command_frame("Pulse", 1, 2)
+        self.assertEqual(parse_reply("Pulse", sent, b"#Pulse,1,2*+14639*6D"), (14639,))
+        for bad in (b"#Pulse,1,2*+14639*6C", b"#Pulse,1,1*+14639*6C", sent + b"OK"):
+            with self.assertRaises(BoardError):
+                parse_reply("Pulse", sent, bad)
+        with self.assertRaises(BoardError):
+            parse_reply("RUN", b"sent", b"sent fault NG")
+
+    def test_bounded_motion_and_partial_stop(self):
+        for stop in (False, True):
+            uart = ReplayUart()
+            bus = FourAxisBus(uart, 1, elapsed)
+            cycle = AxisCycle(bus, {1: (-100, 60)}, {1: 0}, True)
+            for now in range(150):
+                cycle.step(now)
+                if cycle.phase == "ready":
+                    cycle.phase = "issue"
+                if stop and cycle.phase == "moving":
+                    cycle.stop("PAUSE")
+                if cycle.phase == "done":
+                    break
+            self.assertEqual(cycle.phase, "done")
+            self.assertEqual(cycle.before, (0, 0, 0, 0))
+            self.assertEqual(cycle.after, (0, -50 if stop else -100, 0, 0))
+            self.assertEqual(cycle.confirmed, stop)
+
+    def test_at1_probe_and_closed_profile(self):
+        uart = ReplayUart()
+        buses = {b: FourAxisBus(uart, 1, elapsed) for b in ("B1", "B2")}
+        profile = checked_profile(read_only_profile("test", "at-replay.1"), "test", True)
+        s = FieldSession(elapsed, buses, profile)
+        self.assertIn("at-replay.1", s.handle(("Q", 0, "SYNC", "a"*32), 0)[0][3])
+        self.assertEqual(s.handle(("Q", 1, "PMOVE", "WATER,2,1,1,0,500"), 1)[-1][2], "REJECTED")
+        self.assertEqual(uart.writes, 0)
+        self.assertEqual(len(s.handle(("Q", 2, "PROBE", "B1,1000"), 2)), 1)
+        for now in range(3, 30):
+            events = s.tick(now)
+            if events:
+                break
+        self.assertEqual(events[0][3], "NONE,N,BOARD,2,B1,IDLE,COMMAND,0,0,0,0,?")
+        uart.drop = "ALLPulse"
+        s.handle(("Q", 3, "PROBE", "B1,30"), 30)
+        for now in range(30, 61):
+            events = s.tick(now)
+        self.assertEqual(events[0][2], "FAILED")
+        self.assertEqual(uart.writes, 4)

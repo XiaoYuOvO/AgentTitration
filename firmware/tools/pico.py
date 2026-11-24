@@ -115,6 +115,9 @@ def operate(args):
                 return backup_board(board, result, args.destination)
             if not result["target_runtime"]:
                 raise ValueError("需要 RP2040 Pico 和 MicroPython 1.24.1。")
+            if args.action in ("field-start", "replay-start"):
+                from field import start_field
+                return start_field(board, args.package, instance, args.action == "replay-start", args.profile)
             if args.action in ("bench-start", "bench-end"):
                 from bench import restore_diagnostic, start_bench
                 if args.action == "bench-start":
@@ -166,7 +169,7 @@ if __name__ == "__main__":
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis"):
+    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis", "field-start", "replay-start"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)
@@ -174,7 +177,9 @@ if __name__ == "__main__":
             operation.add_argument("--resource", required=True, choices=("X", "Y", "Z", "SYRINGE", "WATER", "UV", "CAMERA", "RACK"))
             operation.add_argument("--steps", required=True, type=int)
             operation.add_argument("--stop", action="store_true")
-        if name in ("deploy", "rollback", "verify-device", "bench-start", "bench-end"):
+        if name in ("field-start", "replay-start"):
+            operation.add_argument("--profile")
+        if name in ("deploy", "rollback", "verify-device", "bench-start", "bench-end", "field-start", "replay-start"):
             operation.add_argument("--package", required=True)
         if name in ("deploy", "rollback"):
             operation.add_argument("--backup", required=True)
