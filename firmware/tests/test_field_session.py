@@ -74,6 +74,13 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(self.s.raw_counts["X"], (5, 5))
         self.assertEqual(self.s.axes["WATER"].position, 29)
 
+    def test_probe_detects_drift_on_second_x_motor(self):
+        self.buses["B1"].uart.counts[1] += 1
+        self.ok("PROBE", "B1,1000")
+        self.assertIsNone(self.s.axes["X"].position)
+        self.assertEqual(self.s.axes["X"].reference, "UNKNOWN")
+        self.assertEqual(self.s.axes["Y"].reference, "MANUAL")
+
     def test_valve_reports_time_since_output_including_delayed_first_tick(self):
         request = self.send("VALVE", "1000,12,1")[0][1]
         self.time += 20

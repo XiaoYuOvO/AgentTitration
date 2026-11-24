@@ -101,6 +101,9 @@ def operate(args):
     instance = canonical_id(args.instance_id)
     verify_binding(args.port, instance)
     with device_lock(instance):
+        if args.action in ("field-prepare", "field-handover"):
+            from field_handover import operate_field
+            return operate_field(args, instance)
         if args.action == "bench-axis":
             from bench_axis import run_axis
             return run_axis(args.port, instance, args.resource, args.steps, args.stop)
@@ -175,10 +178,21 @@ if __name__ == "__main__":
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis", "field-start", "replay-start", "field-axis", "replay-check"):
+    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis", "field-start", "replay-start", "field-axis", "replay-check", "field-prepare", "field-handover"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)
+        if name == "field-prepare":
+            operation.add_argument("--profile", required=True)
+            operation.add_argument("--positions", required=True)
+            operation.add_argument("--outlet-us", type=int)
+            operation.add_argument("--authorize-once", required=True, action="store_true")
+        if name == "field-handover":
+            operation.add_argument("--snapshot", required=True)
+            operation.add_argument("--operator", required=True)
+            operation.add_argument("--outlet-us", type=int, required=True)
+            operation.add_argument("--confirm-empty", required=True, action="store_true")
+            operation.add_argument("--output", required=True)
         if name == "bench-axis":
             operation.add_argument("--resource", required=True, choices=("X", "Y", "Z", "SYRINGE", "WATER", "UV", "CAMERA", "RACK"))
             operation.add_argument("--steps", required=True, type=int)

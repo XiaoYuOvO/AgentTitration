@@ -85,6 +85,20 @@ class FieldSession(ExecutionSession):
         return fields(header, axis.version, axis.reference, axis.position, count, "UNKNOWN" if count is None else "COMMAND",
                       None, int(busy), max(0, self.elapsed(now, axis.updated)), self.fault)
 
+    def check_counters(self, board, counts, now):
+        for name, cfg in self.profile["axes"].items():
+            if cfg["board"] != board or name not in self.raw_counts:
+                continue
+            actual = tuple(counts[i] for i in cfg["channels"])
+            if actual != self.raw_counts[name]:
+                axis = self.axes[name]
+                axis.reference, axis.position, axis.updated = "UNKNOWN", None, now
+                axis.version += 1
+                self.counts[name] = actual[0] * cfg["directions"][0]
+                self.raw_counts[name] = actual
+                if name in ("X", "Y", "Z"):
+                    self.platform += 1
+
     def caps(self, page):
         require(0 <= page < len(RESOURCES))
         name = RESOURCES[page]
@@ -329,6 +343,7 @@ class FieldSession(ExecutionSession):
                     self.raw_counts[name] = tuple(counts[i] for i in cfg["channels"])
                     data = fields("NONE,F,OPERATOR", axis.version, axis.reference, axis.position)
                 else:
+                    self.check_counters(name, counts, now)
                     state = "FAULT" if 4 in states else "RUNNING" if 2 in states or 3 in states else "IDLE"
                     data = fields("NONE,N,BOARD", self.version, name, state, "COMMAND", *counts, None)
             result = rec.finish("OK", data)
