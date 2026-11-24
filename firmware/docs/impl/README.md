@@ -10,7 +10,7 @@ Windows 维护工具使用 Python 3.10 及以上版本。安装[固定版本依�
 
 ## 无运动诊断包
 
-[构建工具](../../tools/package_firmware.py)的 `build-package --revision HEAD --destination artifacts/m3-firmware` 从已提交源码构建 at-diag.1，`verify-package <ZIP>` 校验源码、配置与清单。[启动入口](../../main.py)加载诊断配置，使用与 RAM 测试相同的 [USB 收发模块](../../drivers/host_transport.py)。12 个 CAPS 页均报告未验证；位置和控制板计数报告未知。诊断包不初始化控制板 UART 和阀 PWM。
+[构建工具](../../tools/package_firmware.py)的 `build-package --revision HEAD --destination artifacts/m3-firmware` 从已提交源码构建 at-diag.1，`verify-package <ZIP>` 校验源码、配置与清单。[启动入口](../../main.py)加载诊断配置，由 [USB CDC 收发器](../../drivers/host_transport.py)处理控制事件并推进批量端点。维护模式的 RAM 测试通过内置 CDC 验证同一解码器与会话。12 个 CAPS 页均报告未验证，位置和控制板计数报告未知。
 
 ## 板端文件备份
 
@@ -20,7 +20,7 @@ Windows 维护工具使用 Python 3.10 及以上版本。安装[固定版本依�
 
 使用同一工具入口，`deploy --package <ZIP> --backup <备份 ZIP>` 持有设备互斥对象，先核对当前文件树，再暂存原启动入口，回读核对各成员，最后发布 main.py。指定 `--reset` 后，工具复位并按原设备实例重新查找端口，核对首次 SYNC、PING、STATE SYSTEM 和全部 CAPS 页。上述操作均需指定端口和实例 ID。`status` 直接在运行中的诊断固件上查询。`verify-device --package <ZIP> --reset` 在停机维护中校验包成员，再复位验证启动。`rollback --package <ZIP> --backup <备份 ZIP>` 按现场备份恢复原文件树，恢复后的启动由操作者另行确认。主机测试覆盖部署和回退期间各文件变更点中断后继续执行。
 
-COM9 上的 RP2040 Pico 已部署提交 `845b3f0756cd` 构建的 at-diag.1。用仅设置 RAM 标记的入口作阳性对照：确认其能正常启动后，在首次重命名及新入口发布前两次中断事务、分别硬复位，两次标记均未执行。新入口发布后、维护目录清理前再次硬复位，首次 SYNC、PING、STATE SYSTEM 和 12 个能力页通过。随后用同组包与备份续办，核对完整目标文件树；最后一次在线查询确认 UNARMED。原始实验程序只读作备份核对。见本机 `artifacts/m3-review-deployment.json`、`artifacts/m3-review-handoff-status.json`。
+COM9 上的 RP2040 Pico 已验证部署中断后的启动入口。仅设置 RAM 标记的入口可以正常启动。在首次重命名及新入口发布前两次中断事务、分别硬复位，两次标记均未执行。新入口发布后、维护目录清理前再次硬复位，首次 SYNC、PING、STATE SYSTEM 和 12 个能力页通过。随后用同组包与备份续办，核对完整目标文件树。见本机 `artifacts/m3-review-deployment.json`。当前运行包见[集中联调基线](../../../docs/impl/hardware-acceptance.md#集中联调基线)。
 
 共享服务的[裸板诊断宿主](../../../shared-service/docs/impl/runtime-service.md#裸板诊断服务)已在同一板上通过 USB 拔插验证。实板回退后，主机重新读取原始文件树，将 8 个文件共 41,488 字节逐字节与部署前备份比较，全部一致。随后重新部署相同诊断包，再复位一次。首次 SYNC 返回 at-diag.1、UNARMED、上一请求编号 0，12 个能力页均报告未验证。旧入口仅验证文件恢复，本次启动验收针对诊断固件。回读摘要和重新启动报文分别存于本机 `artifacts/m3-service-rollback-readback.json` 和 `artifacts/m3-service-diag-restored.json`。
 
@@ -34,9 +34,21 @@ COM9 上的 RP2040 Pico 已部署提交 `845b3f0756cd` 构建的 at-diag.1。用
 
 该实测覆盖查询应答与同步回复的顺序，以及握手完成后发生复位的情况。共享服务解码器离线校验了 24 个请求帧和 32 个回复帧，其中含 10 次 challenge 匹配的同步。原始记录保存在本机 `artifacts/m3-pico-reset-barriers.json`。
 
-诊断固件的正常 USB 入口已验证 512 字节查询、513 字节超限恢复和连续 32 对 A/R 后的同步顺序。新固件在同编号下对 ARM 的 `2,1` 和 `02,01` 重放相同的登记及拒绝。实板持续供电，关闭主机串口 156 ms 后，抢在新 SYNC 之前发送的旧会话 PING 仍获受理；随后新 SYNC 成功。另在同一共享服务进程中触发 Pico 硬复位，诊断证据先清空，再以新通信代次恢复，首次 PING 编号为 1。证据分别见 `artifacts/m3-usb-frame-boundaries.json`、`artifacts/m3-review-replay-reopen.json` 和 `artifacts/m3-review-service-reconnect.json`。
+诊断固件已验证 512 字节查询、513 字节超限恢复、连续 32 对 A/R 后的同步顺序，以及同编号 ARM 参数 `2,1` 和 `02,01` 的等价重放。共享服务在裸板硬复位后清空诊断证据，以新通信代次恢复，首次 PING 编号为 1。记录见 `artifacts/m3-usb-frame-boundaries.json`、`artifacts/m3-review-replay-reopen.json` 和 `artifacts/m3-review-service-reconnect.json`。
 
-RAM 负载测试使用已部署的 DiagnosticSession 和 UsbLink.send 生成 2048 对 A/R。主机持续读取时 4096 帧均按序通过 CRC 核对；暂停读取 5 秒后恢复，得到 4091 个有效帧和 1 个损坏行，最长单次发送调用约 1.51 秒。两个批次均未观察到保活超时。这次测量证明输出积压可能丢帧，仍需验证受阻期间的调度期限及恢复。见本机 `artifacts/m3-review-usb-pressure.json`。
+在 COM9 正常启动入口，主机先握手并完成编号 15 的 PING，再写入下一帧的前缀，关闭串口 156 ms 后重开。板端持续供电。重开的首个 PING 收到 `NEED_SYNC,16,16,5`。新 challenge 的快照返回上一编号 15，重发编号 16 收到 A 和 R。
+
+同一固件在三批测试中各接收 2048 个 PING，末尾追加独立 challenge 的 SYNC。主机逐行独立计算 CRC，核对登记编号、终态、事件次序及最后快照中的登记编号。
+
+| 主机暂停读取 | 已登记 PING | 收齐的 A/R 帧数 | 保活超时事件 | 返回 NEED_SYNC 的请求 |
+|---|---:|---:|---:|---:|
+| 0 秒 | 2048 | 4096 | 0 | 0 |
+| 5 秒 | 2048 | 4096 | 0 | 0 |
+| 10 秒 | 187 | 374 | 1 | 1861 |
+
+5 秒及 10 秒恢复读取时，Windows 已分别缓冲 12348 和 12339 字节。三批回复均按序通过校验，末尾 SYNC 均成功。10 秒批次的超时事件位于最后一项已登记请求的 R 之后。结果和各批接收字节的 SHA-256 见本机 `artifacts/m3-cdc-acceptance.json`。
+
+维护工具通过 CDC SEND_BREAK 切换至内置 CDC，完成 RAM 协议测试和板端文件摘要核对。随后回读诊断包、复位，在同一端口确认 UNARMED 和 12 个能力页。共享服务按同一设备实例重新握手，在同一通信代次取得连续编号 15 和 16 的保活结果。记录见本机 `artifacts/m3-cdc-repl-probe.json`、`artifacts/m3-cdc-verified.json` 和 `artifacts/m3-cdc-service.json`。
 
 握手中复位单独测试：在 RAM 中由包内解码器收下 SYNC 的前 18 字节，核对缓冲长度后硬复位。重新连接后向正常启动入口发送原握手剩余字节，收到 BAD_CRC；编号 1 的 PING 收到 NEED_SYNC。新 challenge 返回 UNARMED 和上一编号 0，随后编号 1 的 PING 成功。记录见本机 `artifacts/m3-sync-prefix-reset.json`。
 
