@@ -105,7 +105,7 @@ python firmware/tools/pico.py field-axis @deviceArgs --package $diagPackage --pe
 
 每次只使能指定通道。驱动核对状态、故障、方向限位与起始计数，发送一次有限 RUN，再读取停止状态与末计数。按 Ctrl+C 申请该通道 STOP。返回的 `measured` 为控制板电机计数差，实际位移、保持力和出液量由现场测量。`--replay` 使用身份为 `at-replay.1` 的许可并在 RAM 模拟 UART 字节。结束维护后用 `bench-end @deviceArgs --package $diagPackage` 恢复诊断固件，再以 `status @deviceArgs` 核对。
 
-业务配置通过 `field-start --profile <JSON>` 提供。`boards` 分别声明地址、波特率、已核对的 `dialect`、`sample` 和 `stop_all_test`。`axes` 逐项绑定板、通道、方向、行程、单段步数与速度上限、限位电平，以及接线、方向、限位、停止、计量与标定依据。`safe_z` 声明许可平移的 Z 坐标。`groups` 单独声明通过实测的并行组，`valve` 指定已测的 PWM 脉宽与最短等待。配置版本随现场依据变化。四轴映射和参数名称见 [field_profile.py](../../app/field_profile.py)。UV 实际接线待核实。
+业务配置通过 `field-start --profile <JSON>` 提供。`boards` 分别声明地址、波特率、已核对的 `dialect`、`sample` 和 `stop_all_test`。`axes` 逐项绑定板、通道、方向、行程、单段步数与速度上限、限位电平，以及接线、方向、限位、停止、计量与标定依据。`safe_z` 声明许可平移的 Z 坐标。`groups` 单独声明通过实测的并行组，`valve` 指定已测的 PWM 脉宽与最短等待。配置版本随现场依据变化。四轴映射和参数名称见 [field_profile.py](../../app/field_profile.py)。本机只为已验收的泵通道配置能力，接线见[外围硬件](../spec/peripheral-hardware.md)。
 
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
