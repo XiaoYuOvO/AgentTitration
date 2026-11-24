@@ -88,7 +88,9 @@ COM16 手动入口实测中，首次打开 UART 遇到残留字节 `FF`，工具
 
 ## 四轴现场入口
 
-在 Windows 上通过远端桥接维护时，在连接 Pico 的物理主机运行 `firmware/tools/enter-maintenance.ps1 -Port <物理 COM 口>`。工具核对 USB 身份以及本次空闲诊断握手后发送 BREAK。重新绑定枚举出的串口，读取维护提示以确认切换。裸板回放和现场单轴数据分别见[实机验收](../../../docs/impl/hardware-acceptance.md)。
+在 Windows 上通过远端桥接维护时，在连接 Pico 的物理主机运行 `firmware/tools/enter-maintenance.ps1 -Port <物理 COM 口>`。工具取得同一设备实例锁，核对 USB 身份以及本次空闲诊断握手后发送 BREAK。重新绑定枚举出的串口，读取维护提示以确认切换。
+
+用带 XYZ 归零配置的 `replay-start` 启动裸板回放后，运行 `pico.py replay-home --port <端口> --instance-id <实例>`。工具只接受新启动的 at-replay.1，通过 USB 核对 Z、XY 归零、按编号重读、归零中途 HALT 与双板停止。标准输出提供帧和耗时。结束后按现场流程恢复诊断。实板单轴和裸板结果见[实机验收](../../../docs/impl/hardware-acceptance.md)。
 
 逐轴验收后，维护工具提供两步交接，使用同一个 RAM 现场执行器。两步均独占指定 Windows 设备实例并核对 `at-field.1`、配置版本、UNARMED 和空活动槽。
 
