@@ -45,15 +45,18 @@ CPython 下的语法与模拟测试只证明主机测试结果。发布验收还
 | inspect | 查询板型、MicroPython 版本、现有固件与配置版本 |
 | verify-package | 校验 ZIP 内容、路径、清单与哈希 |
 | board-query | 在维护模式按选定控制板采集一次状态或累计脉冲查询的原始 UART 字节 |
+| uart-loopback | 在裸 Pico 上逐字节核对两路 UART 的片内回环 |
 | backup | 保存板上现有项目文件、配置及校验清单 |
 | deploy | 在明确部署授权后上传并回读验证 |
 | status | 通过运行中的 AT1 核对版本、状态和能力页，保留当前运行边界 |
 | verify-device | 在停机维护中对照诊断包核对板端文件，明确授权复位后校验正常启动；返回文件和启动两项结果 |
 | rollback | 按用户选择的完整备份执行同样的校验与部署流程 |
 
-Windows 维护工具的 list 只枚举当前端口和设备实例 ID。inspect 和裸板通信测试均要求显式指定端口与实例 ID，持有全局设备互斥对象后再次核对对应关系。inspect 通过 mpremote 1.24.1 进入 raw REPL，关闭自动软复位，只读取板型、解释器版本、文件名和可用的版本元数据。RAM 测试临时执行仓库中的协议模块，通过同一 USB CDC 链路输入测试字节并校验实际输出；退出时释放串口和互斥对象。裸板测试不创建板端文件，不初始化电机 UART 或阀 PWM。
+Windows 维护工具的 list 只枚举当前端口和设备实例 ID。inspect 和裸板通信测试均要求显式指定端口与实例 ID，持有全局设备互斥对象后再次核对对应关系。inspect 通过 mpremote 1.24.1 进入 raw REPL，关闭自动软复位，只读取板型、解释器版本、文件名和可用的版本元数据。RAM 测试临时执行仓库中的协议模块，通过同一 USB CDC 链路输入测试字节并校验实际输出；退出时释放串口和互斥对象。AT1 RAM 测试只使用 USB CDC，板端文件保持原状。
 
 board-query 在目标 RP2040 的 RAM 中运行，要求显式指定设备实例、端口、B1 或 B2、status 或 counter。接控制板前按[外设接口](peripheral-hardware.md#电机控制板串口接口)核对接线、电气条件与停机状态。B1 使用 UART0 的 GPIO0/1，B2 使用 UART1 的 GPIO4/5。采样使用 115200、8N1。每次只发送所选的 ALLRunStatus 或 ALLPulse 查询，保存发送字节、实际写入长度、发送前已有字节以及两秒窗口内分批收到的原始字节和相对时间。接收记录设字节与批次上限，达到上限标注采集截断。没有接收字节时报告无应答，短写单独报告。采集原始记录不推断停止、实际计数或已验证能力。结束时释放 UART，返回维护提示符。诊断固件按正常复位入口恢复。
+
+uart-loopback 使用相同的设备独占、目标型号检查和 RAM 采样入口。工具逐项对 UART0、UART1 发送 status 和 counter 固定查询，每次初始化 UART 后启用 RP2040 的 UARTCR.LBE，采样结束或异常退出时还原控制寄存器并释放 UART。主机对四条记录逐项核对发送前接收缓冲为空、完整写入、采样未截断和接收字节串与查询完全一致。报告标记为片内回环，单独保存；现场控制板应答只从 board-query 采集。片内回环操作在仅连接 USB 的裸板上执行。[RP2040 UART 寄存器](https://github.com/raspberrypi/pico-sdk/blob/master/src/rp2040/hardware_regs/include/hardware/regs/uart.h)
 
 部署工具接受明确设备参数和部署包路径，操作前显示识别到的板型与版本。板型或 MicroPython 版本不匹配时停止部署并给出安装要求。工具不通过相似 COM 名称猜测替代设备。
 
