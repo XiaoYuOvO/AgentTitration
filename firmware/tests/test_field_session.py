@@ -29,7 +29,7 @@ class FieldTests(unittest.TestCase):
         self.p = replay_profile()
         elapsed = lambda a, b: a-b
         self.buses = {b: FourAxisBus(ReplayUart(), 1, elapsed) for b in self.p["boards"]}
-        self.s = FieldSession(elapsed, self.buses, self.p, lambda n: None)
+        self.s = FieldSession(elapsed, self.buses, self.p, lambda n: self.time)
         self.sync()
         for b in self.buses:
             self.ok("ENABLE", b)
@@ -73,6 +73,16 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(self.s.axes["Z"].position, 0)
         self.assertEqual(self.s.raw_counts["X"], (5, 5))
         self.assertEqual(self.s.axes["WATER"].position, 29)
+
+    def test_valve_reports_time_since_output_including_delayed_first_tick(self):
+        request = self.send("VALVE", "1000,12,1")[0][1]
+        self.time += 20
+        self.assertEqual(self.ok("RESULT", str(request)), "NONE,N,SW;%d,VALVE,RUNNING,NONE;NONE,N,OUTPUT,1,?,0" % request)
+        self.assertEqual(self.tick(), [])
+        self.time += 10
+        self.assertTrue(self.ok("RESULT", str(request)).endswith(",1000,10"))
+        self.assertEqual(self.tick(), [])
+        self.assertEqual(self.tick()[0][3], "NONE,F,OUTPUT,2,1000,12")
 
     def test_abort_stop_reopen_and_lost_run_ack(self):
         start = self.send("PMOVE", "WATER,80,40,2,0,1200")[0][1]

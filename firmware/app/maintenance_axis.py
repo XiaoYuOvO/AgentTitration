@@ -15,6 +15,9 @@ def maintenance_axis(bus, axis, steps, speed, deadline, trigger, clock, cancelle
         try:
             if stopping is None and (cancelled() or clock.ticks_diff(now, started) >= deadline):
                 reason = "CANCEL_OR_TIMEOUT"
+                if not cycle.issued:
+                    return {"requested": steps, "measured": None, "before": cycle.before, "after": None,
+                            "complete": False, "reason": reason, "stop_confirmed": False, "move_written": False}
                 stopping = now
                 cycle.stop("STOP")
             if stopping is not None and clock.ticks_diff(now, stopping) >= 1000:

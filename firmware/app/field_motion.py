@@ -93,12 +93,14 @@ class FieldMember:
         if commit and self.op in ("MXY", "HOME", "MZ"):
             ctx.platform += 1
         if self.op == "VALVE":
-            full = txn.valve_applied and ctx.elapsed(now, txn.started) >= self.settle
-            any_delta = txn.valve_applied
-        if unknown and commit or code == "UNKNOWN":
+            any_delta = txn.valve_applied_at is not None
+            full = any_delta and txn.valve_elapsed(now) >= self.settle
+        if not commit and unknown:
+            rc, header = "NONE", fields(reason, "U,UNKNOWN")
+        elif unknown or code == "UNKNOWN":
             rc, header = "UNKNOWN", fields(reason if reason != "NONE" else "BOARD_PROTOCOL", "U,UNKNOWN")
         else:
-            rc = code or ("OK" if full else "FAILED")
+            rc = (code or ("OK" if full else "FAILED")) if commit else "NONE"
             if rc == "ABORTED" and full:
                 rc = "OK"
             if rc == "FAILED" and reason == "NONE":
@@ -106,7 +108,7 @@ class FieldMember:
             effect = "F" if full and (any_delta or self.op == "HOME") else "P" if any_delta else "N"
             header = fields(reason, effect, "OUTPUT" if self.op == "VALVE" else "BOARD")
         if self.op == "VALVE":
-            tail = fields(ctx.valve_version, ctx.output, max(0, ctx.elapsed(now, txn.started)))
+            tail = fields(ctx.valve_version, ctx.output, txn.valve_elapsed(now))
         elif self.op == "HOME":
             tail = ctx.platform_fields()
         elif self.op == "MXY":
@@ -125,7 +127,7 @@ class MotionTransaction:
     def __init__(self, ctx, members, now):
         self.ctx, self.members, self.started = ctx, members, now
         self.timeout = min(m.timeout for m in members) if members else 60000
-        self.valve_applied = False
+        self.valve_applied_at = None
         self.cycles = {}
         self.stop_time = None
         self.reason = "NONE"
@@ -158,8 +160,15 @@ class MotionTransaction:
         for c in self.cycles.values():
             c.stop(op)
 
+    def valve_elapsed(self, now):
+        return 0 if self.valve_applied_at is None else max(0, self.ctx.elapsed(now, self.valve_applied_at))
+
     def step(self, now):
         ctx = self.ctx
+        if self.valve_applied_at is not None and not self.stop_op:
+            settle = self.members[0].settle
+            if self.valve_elapsed(now) >= settle and ctx.elapsed(self.valve_applied_at, self.started) + settle <= self.timeout:
+                return None, "NONE"
         if self.stop_op is None and ctx.elapsed(now, self.started) >= self.timeout:
             self.stop("STOP", now, "EXECUTION_TIMEOUT")
             ctx.revoke()
@@ -212,15 +221,13 @@ class MotionTransaction:
             return code, self.reason
         if self.members and self.members[0].op == "VALVE":
             m = self.members[0]
-            if not self.valve_applied:
+            if self.valve_applied_at is None:
                 try:
-                    ctx.valve(m.pulse)
+                    self.valve_applied_at = ctx.valve(m.pulse)
                 except (OSError, ValueError):
                     ctx.output = None
                     return "UNKNOWN", "BOARD_FAULT"
-                self.valve_applied = True
                 ctx.output = m.pulse
                 ctx.valve_version += 1
-            if ctx.elapsed(now, self.started) < m.settle:
-                return None
+            return None
         return None, "NONE"

@@ -8,6 +8,7 @@ from drivers.axis_cycle import AxisCycle
 from drivers.replay_uart import ReplayUart
 from app.field_profile import checked_profile, read_only_profile
 from app.field_session import FieldSession
+from app.maintenance_axis import maintenance_axis
 
 
 def elapsed(now, start):
@@ -15,6 +16,27 @@ def elapsed(now, start):
 
 
 class FourAxisTests(unittest.TestCase):
+    def test_maintenance_timeout_before_enable_only_reads(self):
+        class Clock:
+            now = 0
+            ticks_diff = staticmethod(elapsed)
+
+            def ticks_ms(self):
+                return self.now
+
+            def sleep_ms(self, ms):
+                self.now += ms
+
+        uart = ReplayUart()
+        uart.drop = "ALLRunStatus"
+        bus = FourAxisBus(uart, 1, elapsed)
+        result = maintenance_axis(bus, 1, 40, 60, 10, 0, Clock())
+        self.assertEqual(uart.writes, 1)
+        self.assertEqual(bus.op, "ALLRunStatus")
+        self.assertFalse(result["move_written"])
+        self.assertFalse(result["stop_confirmed"])
+        self.assertIsNone(result["measured"])
+
     def test_manual_frames_and_mismatched_reply(self):
         self.assertEqual(command_frame("ALLRunStatus", 1, 0), b"#ALLRunStatus,1,0*98")
         self.assertEqual(command_frame("RUN", 1, 0, 2560000, 360), b"#RUN,1,0,2560000,360*49")

@@ -96,6 +96,7 @@ def valve_output(pulse):
             pwm = machine.PWM(machine.Pin(2), freq=50, duty_u16=(pulse * 65535 // 20000))
         else:
             pwm.duty_u16(pulse * 65535 // 20000)
+    return time.ticks_ms()
 session = FieldSession(time.ticks_diff, buses, profile, valve_output if profile.get("valve") else None)
 link = UsbLink(machine.USBDevice(), FrameDecoder(session.frame_limit), session, encode_frame)
 """ % (instance, identity, replay, profile)
