@@ -1,10 +1,14 @@
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from install_image import InstallTransaction, hashes, verify_files
+from backup import backup_board
+from install_image import Images, InstallTransaction, hashes, verify_files
+from package_firmware import build
 
 
 class MemoryBoard:
@@ -68,7 +72,7 @@ class InstallTests(unittest.TestCase):
                     with self.assertRaises(IOError):
                         transaction.apply()
                     if "/main.py" in board.files:
-                        self.assertIn(transaction.outside(board.tree()), (hashes(start), hashes(end)))
+                        self.assertEqual(transaction.outside(board.tree()), hashes(end))
                     transaction.apply()
                     self.assertEqual(board.files, end)
 
@@ -86,6 +90,18 @@ class InstallTests(unittest.TestCase):
                     verify_files(board, files)
                 board.files["/" + path] = previous
         self.assertEqual(board.count, 0)
+
+    def test_interrupted_board_backup_is_evidence_only(self):
+        identity = dict(instance_id="test", machine="Pico", platform="rp2", implementation="micropython",
+                        version=[1, 24, 1], target_runtime=True)
+        with tempfile.TemporaryDirectory() as target:
+            package = build("HEAD", target)["package"]
+            for path, data in (("/.at-maint-prior", None), ("/.at-maint-prior.entry", b"old")):
+                with patch("backup.fingerprint", return_value=hashes({path: data})), \
+                        patch("backup.copy_file", side_effect=lambda board, name, out: out.write(data)):
+                    archive = backup_board(None, identity, target)["backup"]
+                with self.assertRaisesRegex(ValueError, "维护目录"):
+                    Images(package, archive, identity)
 
     def test_changed_site_and_bad_transfer_preserve_evidence(self):
         board = MemoryBoard(self.images.original)

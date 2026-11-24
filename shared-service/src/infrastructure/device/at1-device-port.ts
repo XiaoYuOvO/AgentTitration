@@ -53,7 +53,7 @@ class At1DevicePort implements DevicePort {
   private system: SystemState | null = null;
   private synced = false;
   private closed = false;
-  private disposed = false;
+  private closing: Promise<void> | null = null;
   private lastConfirmed = 0;
   private pending: DeviceTicketState | null = null;
   private syncAttempt: SyncAttempt | null = null;
@@ -150,14 +150,14 @@ class At1DevicePort implements DevicePort {
     return () => { this.listeners.delete(listener); };
   }
 
-  async close(): Promise<void> {
-    if (this.disposed) return;
-    this.disposed = true;
+  close(): Promise<void> {
+    if (this.closing) return this.closing;
     this.closed = true;
     this.loseSync(DevicePortErrorCode.Closed);
     for (const unsubscribe of this.unsubscribe) unsubscribe();
     this.listeners.clear();
-    await this.options.transport.close();
+    this.closing = this.options.transport.close().catch(error => { this.closing = null; throw error; });
+    return this.closing;
   }
 
   private schedule(): void {

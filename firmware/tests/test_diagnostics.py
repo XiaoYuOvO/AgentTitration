@@ -70,7 +70,25 @@ class SessionTests(unittest.TestCase):
         ack, result = session.handle(("Q", 1, "ARM", "2,1"), 10)
         self.assertEqual(ack, ("A", 1, "REGISTERED", "-"))
         self.assertEqual(result, ("R", 1, "REJECTED", "UNSUPPORTED,N,SW"))
+        self.assertEqual(session.handle(("Q", 1, "ARM", "02,01"), 11), (ack, result))
         self.assertIn(",1,SYNCED,UNARMED,", session.handle(("Q", 0, "SYNC", "b" * 32), 11)[0][3])
+
+    def test_numeric_slots_and_parallel_replay(self):
+        pairs = [
+            ("REF", "X,0,1", "X,-000,01"),
+            ("PAR", "2;MXY,0,-1,1,1,1,1;PMOVE,WATER,0,1,1,0,1",
+             "02;MXY,-0,-01,01,1,1,1;PMOVE,WATER,000,1,01,0,01"),
+        ]
+        for code, first, repeat in pairs:
+            session = DiagnosticSession(512, 3000)
+            session.handle(("Q", 0, "SYNC", "a" * 32), 0)
+            expected = session.handle(("Q", 1, code, first), 1)
+            self.assertEqual(session.handle(("Q", 1, code, repeat), 2), expected)
+        for code, first, changed in (("ARM", "2,0", "2,-0"), ("HOME", "00,1,1", "0,1,1")):
+            session = DiagnosticSession(512, 3000)
+            session.handle(("Q", 0, "SYNC", "a" * 32), 0)
+            session.handle(("Q", 1, code, first), 1)
+            self.assertIn("ID_CONFLICT", session.handle(("Q", 1, code, changed), 2)[0][3])
 
 
 if __name__ == "__main__":

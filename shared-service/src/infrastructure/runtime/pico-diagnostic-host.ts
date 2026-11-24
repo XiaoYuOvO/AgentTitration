@@ -48,22 +48,25 @@ class PicoDiagnosticHost extends ReadOnlyApplicationHost {
 
   override activate(): void { this.running = this.monitor().catch(() => { this.evidence = null; }); }
   override stop(): void { this.abort.abort(); }
-  override async drain(): Promise<void> { await this.running; await this.port?.close(); this.owner.release(); }
+  override async drain(): Promise<void> {
+    try { await this.running; await this.port?.close(); }
+    finally { this.owner.release(); }
+  }
 
   private async monitor(): Promise<void> {
     const signal = this.abort.signal;
     while (!signal.aborted) {
       try {
+        if (this.port) {
+          await this.port.close();
+          this.port = null;
+        }
+        if (signal.aborted) break;
         const transport = await this.owner.open();
         this.port = createDevicePort({ transport, policy, registry: createNativeCommandRegistry(), ack_timeout_ms: 750, terminal_timeout_ms: 1500 });
         if (!signal.aborted) await this.inspect(this.port, signal);
-      } catch {
-        this.evidence = null;
-      } finally {
-        this.evidence = null;
-        await this.port?.close();
-        this.port = null;
-      }
+      } catch { /* 保留旧句柄，下一轮先重新关闭，再打开设备。 */ }
+      this.evidence = null;
       if (!signal.aborted) await delay(500, undefined, { signal }).catch(() => {});
     }
   }

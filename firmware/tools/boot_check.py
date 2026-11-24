@@ -46,7 +46,8 @@ def inspect_protocol(link, firmware, fresh):
         if fields[1:4] == ["R", "0", "OK"] and values[:4] == ["NONE", "N", "SW", challenge]:
             break
     if (len(values) != 20 or values[4:6] != [firmware, "1"] or values[7:9] != ["SYNCED", "UNARMED"] or
-            values[10:16] != ["0", "NONE", "0", "0", "0", "NONE"]):
+            values[10:16] != ["0", "NONE", "0", "0", "0", "NONE"] or
+            [value.lstrip("0") for value in values[16:20]] != ["512", "2", "3000", "60000"]):
         raise ValueError("握手版本或启动状态不符。")
     last_id = int(values[6])
     if fresh and last_id != 0:

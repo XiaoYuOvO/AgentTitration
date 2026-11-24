@@ -56,10 +56,10 @@ class SerialTransport implements ByteTransport {
 
   close(): Promise<void> {
     this.invalidate(SerialCode.Closed);
-    this.closing ??= new Promise((resolve, reject) => {
+    this.closing ??= new Promise<void>((resolve, reject) => {
       if (!this.port.isOpen) { resolve(); return; }
       this.port.close(error => { if (error) reject(error); else resolve(); });
-    });
+    }).catch(error => { this.closing = null; throw error; });
     return this.closing;
   }
 

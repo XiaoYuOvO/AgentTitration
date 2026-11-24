@@ -58,7 +58,7 @@ class Images:
         with ZipFile(io.BytesIO(backup)) as archive:
             self.original = {p: None if v is None else archive.read(member(p)) for p, v in saved["files"].items()}
         self.manifest, files = package_files(io.BytesIO(package))
-        if self.stage in self.original or "/boot.py" in self.original:
+        if any(path.startswith("/.at-maint-") for path in self.original) or "/boot.py" in self.original:
             raise ValueError("需先核对现场启动入口与维护目录。")
         self.installed = dict(self.original)
         for name, data in files.items():
@@ -114,6 +114,7 @@ class InstallTransaction:
     def __init__(self, fs, images, rollback=False):
         self.fs = fs
         self.stage = images.stage
+        self.parked = self.stage + ".entry"
         self.entry = self.stage + "/entry"
         self.temp = self.stage + "/part"
         origin, self.goal = (images.installed, images.original) if rollback else (images.original, images.installed)
@@ -155,6 +156,20 @@ class InstallTransaction:
 
     def apply(self):
         tree = self.fs.tree()
+        if tree == self.start and tree != self.end and ENTRY in tree:
+            self.fs.rename(ENTRY, self.parked)
+            tree[self.parked] = tree.pop(ENTRY)
+        if self.parked in tree:
+            original = dict(tree)
+            if ENTRY in original or original.pop(self.stage, None) is not None:
+                raise ValueError("暂存入口的文件树不符。")
+            original[ENTRY] = original.pop(self.parked)
+            if original not in (self.start, self.end):
+                raise ValueError("暂存入口与来源树不符。")
+            if self.stage not in tree:
+                self.fs.mkdir(self.stage)
+            self.fs.rename(self.parked, self.entry)
+            tree = self.fs.tree()
         current = self.outside(tree)
         if self.stage in tree:
             self.check_resume(tree)

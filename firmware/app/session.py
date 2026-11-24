@@ -1,6 +1,47 @@
 RESOURCES = ("PLATFORM", "X", "Y", "Z", "SYRINGE", "WATER", "UV", "CAMERA", "RACK", "VALVE",
              "PAR_MOVE_WATER", "PAR_SYRINGE_WATER")
 
+# u: unsigned integer, s: signed integer, t: text
+FIELDS = {"CAPS": "u", "RESULT": "u", "ARM": "uu", "DISARM": "u", "REF": "tsu",
+          "RECOVER": "uu", "HALT": "uu", "ABORT": "u", "PROBE": "tu", "HOME": "tuu",
+          "MXY": "ssuuuu", "MZ": "suuu", "PMOVE": "tsuuuu", "CMOVE": "suuu",
+          "RMOVE": "suuu", "VALVE": "uuu"}
+
+
+def canonical_integer(value, signed=False):
+    negative = signed and value.startswith("-")
+    digits = value[1:] if negative else value
+    if not digits.isdigit():
+        return value
+    magnitude = digits.lstrip("0") or "0"
+    return "-" + magnitude if negative and magnitude != "0" else magnitude
+
+
+def canonical_fields(code, data):
+    kinds = FIELDS.get(code)
+    if kinds is None:
+        return data
+    values = data.split(",")
+    if len(values) != len(kinds):
+        return data
+    for i, kind in enumerate(kinds):
+        if kind != "t":
+            values[i] = canonical_integer(values[i], kind == "s")
+    return ",".join(values)
+
+
+def canonical_data(code, data):
+    if code != "PAR":
+        return canonical_fields(code, data)
+    groups = data.split(";")
+    if len(groups) != 3:
+        return data
+    groups[0] = canonical_integer(groups[0])
+    for i in (1, 2):
+        parts = groups[i].split(",", 1)
+        if len(parts) == 2 and parts[0] in ("MXY", "PMOVE"):
+            groups[i] = parts[0] + "," + canonical_fields(parts[0], parts[1])
+    return ";".join(groups)
 
 class DiagnosticSession:
     def __init__(self, frame_limit, heartbeat_ms, elapsed=lambda now, before: now - before):
@@ -42,11 +83,10 @@ class DiagnosticSession:
             snapshot = ("NONE,N,SW,%s,at-diag.1,1,%d,SYNCED,UNARMED,%d,0,NONE,0,0,0,NONE,%d,2,%d,60000"
                         % (data, self.last_id, self.version, self.frame_limit, self.heartbeat_ms))
             return (("R", 0, "OK", snapshot),)
-        if code == "CAPS" and data.isdigit():
-            data = data.lstrip("0") or "0"
-            frame = kind, number, code, data
         if not self.synced:
             return self._error("NEED_SYNC", number)
+        data = canonical_data(code, data)
+        frame = kind, number, code, data
         if number == self.last_id:
             if frame == self.last_request:
                 return self.last_reply
