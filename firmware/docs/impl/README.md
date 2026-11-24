@@ -42,6 +42,8 @@ COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1
 
 裸板上的 `pico.py uart-loopback` 使用与 board-query 相同的设备参数。在 COM9 的 RP2040 上，两路 UART 各逐字节收回 20 字节状态查询和 16 字节计数查询。四次发送前缓冲均为空，采样均完整，单次采样结束时可用堆均为 213168 字节。随后通过外部采样入口在 B2 发出 20 字节，收到 0 字节。诊断包文件回读与复位启动核对通过。原始记录为本机 `artifacts/m3-rp2040-uart-loopback.json`、`artifacts/m3-post-loopback-B2-status.json` 和 `artifacts/m3-loopback-final-startup.json`。
 
+四轴现场查询使用同一入口。按已知通信配置指定 `--address` 和 `--baud-rate`，选择 `--query fault`、`--query limits` 或 `--query axis-counter --axis 2`。主机测试逐字节核对手册的五条只读请求。COM9 裸板按地址 1、115200 发出故障和限位查询；另按地址 2、9600 发出轴 2 计数查询。三次均完整写入，各收到 0 字节。此处的地址和速率是测试输入。原始记录位于本机 `artifacts/m3-four-axis-fault.json`、`artifacts/m3-four-axis-limits.json`、`artifacts/m3-four-axis-axis-counter.json`。同次回环与诊断启动复核分别见 `artifacts/m3-four-axis-loopback.json`、`artifacts/m3-four-axis-final-startup.json`。
+
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
 - [注射泵速度参数标定方案](../spec/pump-speed-calibration.md)

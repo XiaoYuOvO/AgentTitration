@@ -2,9 +2,23 @@ import binascii
 
 
 PINS = {"B1": (0, 0, 1), "B2": (1, 4, 5)}
-QUERIES = {"status": b"#ALLRunStatus,1,0*98", "counter": b"#ALLPulse,1,0*E8"}
+QUERIES = {"status": "ALLRunStatus", "counter": "ALLPulse", "fault": "Error_Value",
+           "limits": "SwitchStatus", "axis-counter": "Pulse"}
+BAUD_RATES = (4800, 9600, 19200, 38400, 57600, 115200)
 UART_CONTROL = (0x40034030, 0x40038030)
 UART_LOOPBACK_ENABLE = 1 << 7
+
+
+def query_frame(query, address=1, axis=None):
+    if not 0 <= address <= 65534:
+        raise ValueError("ASCII address must be in 0..65534")
+    if query == "axis-counter":
+        if axis not in (0, 1, 2, 3):
+            raise ValueError("axis-counter requires --axis 0..3")
+    elif axis is not None:
+        raise ValueError("--axis is only for axis-counter")
+    body = ("#%s,%d,%d*" % (QUERIES[query], address, axis or 0)).encode()
+    return body + ("%02X" % (sum(body) & 255)).encode()
 
 
 def capture(uart, frame, clock):
@@ -40,34 +54,35 @@ def capture_loopback(uart, frame, clock, registers, address):
         registers[address] = previous
 
 
-def sample(controller, query, loopback=False):
+def sample(controller, query, loopback=False, address=1, baud_rate=115200, axis=None):
     import gc
     import time
     from machine import Pin, UART, mem32
 
     index, tx, rx = PINS[controller]
-    frame = QUERIES[query]
-    uart = UART(index, baudrate=115200, bits=8, parity=None, stop=1, tx=Pin(tx), rx=Pin(rx),
+    frame = query_frame(query, address, axis)
+    uart = UART(index, baudrate=baud_rate, bits=8, parity=None, stop=1, tx=Pin(tx), rx=Pin(rx),
                 timeout=0, timeout_char=1, txbuf=256, rxbuf=512)
     try:
         gc.collect()
         available = gc.mem_free()
-        address = UART_CONTROL[index]
+        control = UART_CONTROL[index]
         if loopback:
-            record = capture_loopback(uart, frame, time, mem32, address)
+            record = capture_loopback(uart, frame, time, mem32, control)
         else:
-            if mem32[address] & UART_LOOPBACK_ENABLE:
+            if mem32[control] & UART_LOOPBACK_ENABLE:
                 raise ValueError("unexpected UART loopback")
             record = capture(uart, frame, time)
         record.update({"controller": controller, "query": query, "uart": index, "tx_gpio": tx, "rx_gpio": rx,
-                       "baud_rate": 115200, "heap_free_before": available, "heap_free_after": gc.mem_free()})
+                       "address": address, "axis": axis, "baud_rate": baud_rate,
+                       "heap_free_before": available, "heap_free_after": gc.mem_free()})
         return record
     finally:
         uart.deinit()
 
 
 def verify_loopback(controller, query, record):
-    frame = QUERIES[query]
+    frame = query_frame(query)
     received = "".join(chunk["rx_hex"] for chunk in record["chunks"])
     if (record["controller"] != controller or record["uart"] != PINS[controller][0]
             or record["query"] != query or record["tx_hex"] != frame.hex()

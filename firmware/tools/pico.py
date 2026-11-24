@@ -6,7 +6,7 @@ from pathlib import Path
 from mpremote.transport_serial import SerialTransport
 import time
 
-from board_query import PINS, QUERIES, verify_loopback
+from board_query import BAUD_RATES, PINS, QUERIES, query_frame, verify_loopback
 from boot_check import verify_running
 from install_image import BoardFiles, Images, InstallTransaction, package_files, verify_files
 from backup import backup_board, verify_backup
@@ -64,8 +64,8 @@ def inspect_board(board):
     return identity
 
 
-def sample_uart(board, source, controller, query, loopback=False):
-    call = "sample(%r, %r, %r)" % (controller, query, loopback)
+def sample_uart(board, source, controller, query, loopback=False, address=1, baud_rate=115200, axis=None):
+    call = "sample(%r, %r, %r, %r, %r, %r)" % (controller, query, loopback, address, baud_rate, axis)
     program = source + "\nimport json\nprint(json.dumps(" + call + "))"
     output, errors = board.exec_raw("exec(%r, {})" % program, timeout=6)
     if errors:
@@ -74,6 +74,8 @@ def sample_uart(board, source, controller, query, loopback=False):
 
 
 def operate(args):
+    if args.action == "board-query":
+        query_frame(args.query, args.address, args.axis)
     instance = canonical_id(args.instance_id)
     verify_binding(args.port, instance)
     with device_lock(instance):
@@ -91,11 +93,13 @@ def operate(args):
             if args.action in ("board-query", "uart-loopback"):
                 source = Path(__file__).with_name("board_query.py").read_text(encoding="utf8")
                 if args.action == "board-query":
-                    result["uart_observation"] = sample_uart(board, source, args.controller, args.query)
+                    result["uart_observation"] = sample_uart(
+                        board, source, args.controller, args.query,
+                        address=args.address, baud_rate=args.baud_rate, axis=args.axis)
                     return result
                 captures = []
                 for controller in PINS:
-                    for query in QUERIES:
+                    for query in ("status", "counter"):
                         record = sample_uart(board, source, controller, query, loopback=True)
                         verify_loopback(controller, query, record)
                         captures.append(record)
@@ -143,6 +147,9 @@ if __name__ == "__main__":
         if name == "board-query":
             operation.add_argument("--controller", required=True, choices=PINS)
             operation.add_argument("--query", required=True, choices=QUERIES)
+            operation.add_argument("--axis", type=int, choices=range(4))
+            operation.add_argument("--address", type=int, default=1)
+            operation.add_argument("--baud-rate", type=int, choices=BAUD_RATES, default=115200)
         if name == "backup":
             operation.add_argument("--destination", required=True)
     args = parser.parse_args()

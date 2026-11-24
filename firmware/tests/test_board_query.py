@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from board_query import capture, capture_loopback, verify_loopback, UART_CONTROL, QUERIES
+from board_query import capture, capture_loopback, query_frame, verify_loopback, UART_CONTROL
 
 
 class Clock:
@@ -38,8 +38,21 @@ class Uart:
 
 
 class BoardQueryTests(unittest.TestCase):
+    def test_four_axis_manual_queries(self):
+        for query, axis, expected in (("status", None, b"#ALLRunStatus,1,0*98"),
+                                      ("counter", None, b"#ALLPulse,1,0*E8"),
+                                      ("fault", None, b"#Error_Value,1,0*6C"),
+                                      ("limits", None, b"#SwitchStatus,1,0*FC"),
+                                      ("axis-counter", 2, b"#Pulse,1,2*11")):
+            self.assertEqual(query_frame(query, 1, axis), expected)
+        self.assertEqual(query_frame("axis-counter", 2, 3), b"#Pulse,2,3*13")
+        for query, address, axis in (("axis-counter", 1, None), ("axis-counter", 1, 4),
+                                     ("status", 1, 0), ("status", 65535, None), ("status", -1, None)):
+            with self.assertRaises(ValueError):
+                query_frame(query, address, axis)
+
     def test_loopback_verifies_received_content_and_restores_control(self):
-        frame = QUERIES["counter"]
+        frame = query_frame("counter")
         address = UART_CONTROL[1]
         registers = {address: 0x301}
         uart = Uart([None, frame[:2], frame[2:]])
@@ -63,7 +76,7 @@ class BoardQueryTests(unittest.TestCase):
         self.assertEqual(registers[address], 0x301)
 
     def test_timed_fragments_and_disconnected_queries(self):
-        for frame in QUERIES.values():
+        for frame in (query_frame("status"), query_frame("counter")):
             body, crc = frame[:-2], frame[-2:]
             self.assertEqual(int(crc, 16), sum(body) & 255)
             uart = Uart([b"old", None, b"*1", None, b"1*"])
@@ -78,6 +91,6 @@ class BoardQueryTests(unittest.TestCase):
 
     def test_both_capture_limits(self):
         for packets in ([b"x"] * 32, [bytes(64)] * 8):
-            result = capture(Uart([None, *packets]), QUERIES["status"], Clock())
+            result = capture(Uart([None, *packets]), query_frame("status"), Clock())
             self.assertTrue(result["capture_limited"])
             self.assertEqual(result["received_bytes"], sum(map(len, packets)))
