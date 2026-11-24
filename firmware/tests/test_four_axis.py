@@ -16,6 +16,39 @@ def elapsed(now, start):
 
 
 class FourAxisTests(unittest.TestCase):
+    def test_physical_query_frames_and_widths(self):
+        for board, op, line, expected in (
+                ("B1", "ALLRunStatus", b"#ALLRunStatus,1,0*0000*82", (0,) * 4),
+                ("B2", "Error_Value", b"#Error_Value,1,0*00000*86", (0,) * 5),
+                ("B2", "SwitchStatus", b"#SwitchStatus,1,0*1111111111*10", (1,) * 10),
+                ("B2", "ALLPulse", b"#ALLPulse,1,0*+0,+2222846,+0,+0,+0*C3", (0, 2222846, 0, 0, 0))):
+            sent = command_frame(op, 1, 0)
+            self.assertEqual(parse_reply(op, sent, line, board), expected)
+            with self.assertRaisesRegex(BoardError, "BAD_COUNT"):
+                parse_reply(op, sent, line, "B2" if board == "B1" else "B1")
+        uart = ReplayUart()
+        with self.assertRaisesRegex(BoardError, "UNSUPPORTED"):
+            FourAxisBus(uart, 1, elapsed, "B2").begin(("ENABLE", 0, "1111"), 0)
+        self.assertEqual(uart.writes, 0)
+
+    def test_b2_probe_reports_all_five_counters(self):
+        class SampleUart(ReplayUart):
+            def write(self, data):
+                replies = {b"#ALLRunStatus,1,0*98": b"#ALLRunStatus,1,0*00000*B2\r\n",
+                           b"#ALLPulse,1,0*E8": b"#ALLPulse,1,0*+0,+2222846,+0,+0,+0*C3\r\n"}
+                self.rx = replies[data]
+                return len(data)
+
+        profile = read_only_profile("test", "at-field.1")
+        session = FieldSession(elapsed, {"B2": FourAxisBus(SampleUart(), 1, elapsed, "B2")}, profile)
+        session.handle(("Q", 0, "SYNC", "a" * 32), 0)
+        session.handle(("Q", 1, "PROBE", "B2,1000"), 1)
+        for now in range(2, 30):
+            replies = session.tick(now)
+            if replies:
+                break
+        self.assertEqual(replies[-1][2:], ("OK", "NONE,N,BOARD,2,B2,IDLE,COMMAND,0,2222846,0,0,0"))
+
     def test_maintenance_timeout_before_enable_only_reads(self):
         class Clock:
             now = 0

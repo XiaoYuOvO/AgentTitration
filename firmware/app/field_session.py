@@ -345,7 +345,8 @@ class FieldSession(ExecutionSession):
                 else:
                     self.check_counters(name, counts, now)
                     state = "FAULT" if 4 in states else "RUNNING" if 2 in states or 3 in states else "IDLE"
-                    data = fields("NONE,N,BOARD", self.version, name, state, "COMMAND", *counts, None)
+                    slots = counts if len(counts) == 5 else counts + (None,)
+                    data = fields("NONE,N,BOARD", self.version, name, state, "COMMAND", *slots)
             result = rec.finish("OK", data)
         except (OSError, ValueError) as err:
             reason = str(err) if str(err) in ("BOARD_TIMEOUT", "BOARD_FAULT") else "BOARD_PROTOCOL"

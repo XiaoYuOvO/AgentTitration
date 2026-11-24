@@ -1,4 +1,4 @@
-QUERIES = {"ALLRunStatus": 4, "ALLPulse": 4, "Pulse": 1, "Error_Value": 4, "SwitchStatus": 8}
+QUERIES = ("ALLRunStatus", "ALLPulse", "Pulse", "Error_Value", "SwitchStatus")
 PINS = {"B1": (0, 0, 1), "B2": (1, 4, 5)}
 BAUD_RATES = (4800, 9600, 19200, 38400, 57600, 115200)
 
@@ -20,7 +20,7 @@ def command_frame(op, address, axis, *args):
     return body + checksum(body)
 
 
-def parse_reply(op, sent, line):
+def parse_reply(op, sent, line, board=None):
     if line.startswith(sent) and line.endswith(b"NG"):
         raise BoardError("BOARD_REJECTED")
     if op not in QUERIES:
@@ -30,8 +30,20 @@ def parse_reply(op, sent, line):
     prefix = sent[:-2]
     if not line.startswith(prefix) or line[-3:-2] != b"*" or checksum(line[:-2]) != line[-2:]:
         raise BoardError("BAD_REPLY")
-    raw = line[len(prefix):-3].split(b",")
-    if len(raw) != QUERIES[op]:
+    payload = line[len(prefix):-3]
+    channels = 5 if board == "B2" else 4
+    if op in ("ALLPulse", "Pulse"):
+        raw = payload.split(b",")
+        expected = 1 if op == "Pulse" else channels
+    else:
+        expected = 2 * channels if op == "SwitchStatus" else channels
+        if board is None and b"," in payload:
+            raw = payload.split(b",")
+        else:
+            if len(payload) != expected:
+                raise BoardError("BAD_COUNT")
+            raw = [payload[i:i+1] for i in range(expected)]
+    if len(raw) != expected:
         raise BoardError("BAD_COUNT")
     values = []
     for token in raw:
@@ -48,8 +60,9 @@ def parse_reply(op, sent, line):
 
 
 class FourAxisBus:
-    def __init__(self, uart, address, elapsed):
+    def __init__(self, uart, address, elapsed, board=None):
         self.uart, self.address, self.elapsed = uart, address, elapsed
+        self.board = board
         self.sent = None
         self.op = None
         self.rx = bytearray()
@@ -58,6 +71,8 @@ class FourAxisBus:
         if self.sent is not None:
             raise BoardError("BUSY")
         op, axis = request[:2]
+        if self.board == "B2" and op not in QUERIES:
+            raise BoardError("UNSUPPORTED")
         sent = command_frame(op, self.address, axis, *request[2:])
         if self.uart.read(512) and op != "STOP":
             raise BoardError("STALE_REPLY")
@@ -87,7 +102,7 @@ class FourAxisBus:
                 return None
             if end + 2 != len(self.rx):
                 raise BoardError("EXTRA_REPLY")
-            result = parse_reply(self.op, self.sent, bytes(self.rx[:end]))
+            result = parse_reply(self.op, self.sent, bytes(self.rx[:end]), self.board)
             self.sent = None
             return result
         except (ValueError, OSError):
@@ -102,4 +117,4 @@ def open_bus(name, address, baud, elapsed):
     index, tx, rx = PINS[name]
     uart = UART(index, baudrate=baud, bits=8, parity=None, stop=1, tx=Pin(tx), rx=Pin(rx),
                 timeout=0, timeout_char=1, txbuf=256, rxbuf=512)
-    return FourAxisBus(uart, address, elapsed)
+    return FourAxisBus(uart, address, elapsed, name)
