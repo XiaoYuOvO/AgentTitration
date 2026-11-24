@@ -41,6 +41,25 @@
 
 此备份属于已验收的 COM9 裸板。更换 Pico 时按实例重新备份。现场准备两块控制板及各自电源、匹配实测电平的串口接口、连接图、限位与停止手段。测量需要能关联报文和机械停止时刻的串口采集与位移记录，以及量具、秤或量液器具。
 
+## 裸板整机实验与故障验收
+
+2026-11-24，Windows 共享服务通过 COM9 连接 RP2040 裸板，MicroPython 1.24.1 运行 `at-bench.1`。模拟 B1、B2 和阀全部位于板端 RAM。下表记录服务任务、权威日志和 USB 报文。
+
+| 场景 | 核对结果 | 本机记录（artifacts 下） |
+|---|---|---|
+| 启动、添加 0.1 mL、加水 0.1 mL | 任务 `d72048d2-70cb-4261-be3d-f8f8fa0cd1ce` 成功。两项预算各确认 4000 步、预留归零。来源 0041 在日志 364 预留 100000 nL，在 368 结算一次，库存从 10.0 mL 降至 9.9 mL。报文包含平移、升降、泵、阀、试管架和双泵并行。 | `m3-bench-pico-flow-02/` |
+| 任务中途取消 | 添加完成后在等待阶段取消，加水尚未开始。任务终态为 cancelled，两项预算分别使用 4000 和 0 步，预留均为零。 | `m3-bench-pico-cancel-02/` |
+| 活动单轴 HALT | WATER 请求 −600 步，停止确认时实收模拟计数 −220。两板分别报告 CONFIRMED，原泵段返回 HALTED，RESULT 重读一致，系统进入 HOLD 并撤销许可。 | `m3-bench-axis-halt.json` |
+| 登记回复丢失 | 屏蔽 56 号 PMOVE 的 A，原任务阻断原因为 device_not_registered。服务在原发送后 849 ms 发出新 SYNC，以 58 号 RESULT 取回 56 号终态。 | `m3-bench-pico-ack-02/` |
+| 终态回复丢失 | 保留 A，屏蔽 R。服务在原发送后 61665 ms 发出新 SYNC，以 180 号 RESULT 取回原泵段终态。原任务阻断原因为 device_terminal_unavailable。 | `m3-bench-pico-result-01/` |
+| 持续供电时串口重开 | 收到 56 号 A 后关闭主机串口。服务在原发送后 614 ms 发出新 SYNC，以 59 号 RESULT 核对原泵段。 | `m3-bench-pico-reopen-02/` |
+
+三种通信故障均发生在前置清洗的第一条单泵命令。每次只发送一条 PMOVE，恢复后取得原终态并继续 PING，业务预算使用量保持为零。任务视图保留 running 和具体的 execution_blocked，设备就绪为 false。每份服务记录含 `bench-result.json`、`serial-trace.json` 和权威日志。退出 RAM 入口后再次核对诊断包文件，COM9 报告 `at-diag.1`、UNARMED 和 12 个关闭的能力页，见 `m3-bench-restored.json`。
+
+诊断固件恢复后，以实验宿主再次打开同一 COM9。串口记录仅有一次 SYNC；收到 `at-diag.1` 后实验宿主返回 startup_failed。见 `m3-bench-diag-gate.json`。
+
+现场复验基线为方案 `ffa0c7eb`、联调固件及维护工具 `2ceb824d`、共享服务及验收脚本 `0c585671`。主机通过 30 项固件与维护工具回归，设备端口、模拟 Pico 和诊断恢复用例通过 458 项。可选的 com0com 串口用例使用 `AT1_VIRTUAL_SERIAL_PAIR=COM8,COM7` 与 Vitest 的 `--pool=forks` 单独通过。现场运动能力仍按下列清单逐项验收。
+
 ## 集中硬件联调清单
 
 1. **到场核对。** 记录每块板的铭牌、版本、通信地址、波特率、TTL 或 RS485 接口与实际接线。核对 Pico 实例、固件包、原板备份、供电、共地、引脚和通道。四轴手册列出轴 0 至 3；本次 Pico 原始备份的 main.py 第 489 至 491 行向 UART1 的轴 4 发送 UV 泵命令。先追踪该泵的驱动和接线。核实各轴行程或位置模式、细分、限位和急停失去保持力的影响，尤其是 Z 轴承托。[控制板协议和映射](../../firmware/docs/spec/peripheral-hardware.md)
