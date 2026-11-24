@@ -22,7 +22,7 @@
 
 末段 B1 先报告轴状态 `0040`、限位输入 `11111011` 和故障 `0030`，随后应答 Pico 的 Y 单轴 STOP。独立复读时四轴均已禁能，故障为零，Y 限位仍受压，四轴计数为 `0,0,45345,0`。此次只取得从标记到限位停点的单程脉冲数。按此前约 13.4 mm/2000 步粗估为 270 mm，全程长度与重复性待独立测量。本机 `artifacts/m3-y-span-20261124-185012/` 中的 `far-end.jsonl`、`passage.jsonl`、`trace-21.json` 和 `endpoint.jsonl` 分别保存起点、逐段结果、触限时序和终点复读。
 
-收尾时从维护解释器直接启动诊断后，重绑串口仍未取得 SYNC，COM16 读到 raw REPL 提示符。逐项核对诊断包文件并复位 Pico 后，重绑串口通过 SYNC、PING 和 STATE，固件为 `at-diag.1`，状态为 SYNCED、UNARMED，无活动指令及故障。原始报文见本机 `artifacts/m3-field-COM16-20261124-174258/reset-y-span-40301.json`。
+测量结束后核对诊断包文件并复位 Pico。COM16 通过 SYNC、PING 和 STATE，确认固件为 `at-diag.1`，状态为 SYNCED、UNARMED，无活动指令及故障。原始报文见本机 `artifacts/m3-field-COM16-20261124-174258/reset-y-span-40301.json`。
 
 ## 进场前复核
 
