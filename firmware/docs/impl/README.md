@@ -26,6 +26,14 @@ COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1
 
 实板以当前状态版本和配置版本请求 ARM，返回登记确认及 `REJECTED / UNSUPPORTED`。随后 STATE SYSTEM 报告 UNARMED、运动许可关闭、活动槽为空。停止保活后，固件报告 HEARTBEAT_TIMEOUT，后续查询收到 NEED_SYNC。重新同步后，原编号的重复 PING 返回原结果，下一编号的 STATE 成功。原始报文保存于本机 `artifacts/m3-pico-arming-and-timeout.json`。
 
+## 复位与通信同步
+
+在 COM9 的 at-diag.1 上分别执行一次 MicroPython 软复位和一次 RP2040 硬复位。每次复位前完成 SYNC 和 PING，再进行一次 SYNC 并保留旧会话的下一请求编号。复位后以该编号发送 PING，实板返回 NEED_SYNC，预期下一编号为 1。使用新 challenge 握手后，快照报告上一接收编号 0、模式 UNARMED，随后编号 1 的 PING 成功。
+
+在两次复位后的运行中，主机均先发送编号 2 的 PING，再在读取其登记确认前发送 SYNC。收到的顺序均为编号 2 的 A、编号 2 的 R、本次 challenge 的同步结果。以已登记编号 2 提交另一项查询，实板返回 ID_CONFLICT，后续编号 3 的 PING 收到 NEED_SYNC。重新握手时上一接收编号仍为 2，随后编号 3 的 PING 成功。
+
+该实测覆盖查询应答与同步回复的顺序，以及握手完成后发生复位的情况。共享服务解码器离线校验了 24 个请求帧和 32 个回复帧，其中含 10 次 challenge 匹配的同步。原始记录保存在本机 `artifacts/m3-pico-reset-barriers.json`。
+
 ## 控制板 UART 采样
 
 在停机维护中运行 `pico.py board-query --port COM9 --instance-id '<枚举所得实例 ID>' --controller B1 --query status`。控制板可选 B1 或 B2，查询可选 status 或 counter。[采样模块](../../tools/board_query.py)在 RAM 中记录一次发送和两秒内各批接收的原始字节。主机保存 JSON 输出。采样结束后，`verify-device --package <ZIP> --reset` 可校验文件并重新启动诊断固件。
