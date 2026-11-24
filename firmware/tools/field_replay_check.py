@@ -6,8 +6,23 @@ def replay_checks():
     profile["axes"]["WATER"] = {"board": "B2", "channels": [1], "directions": [1], "min": -100, "max": 100,
         "delta": 100, "speed": 60, "trigger": 0, "wiring": "fixture", "direction": "fixture", "limit_test": "fixture",
         "stop_test": "fixture", "counter_test": "fixture", "calibration": "fixture", "abort_test": "fixture"}
+    profile["safe_z"] = 0
+    for name, channels, travel in (("X", [0, 1], 50), ("Y", [2], 50), ("Z", [3], -50)):
+        axis = dict(profile["axes"]["WATER"])
+        axis.update({"board": "B1", "channels": channels, "directions": [1]*len(channels), "home": travel})
+        profile["axes"][name] = axis
     checked_profile(profile, "ram-test", True)
-    buses = {b: FourAxisBus(ReplayUart(), 1, elapsed) for b in profile["boards"]}
+
+    class HomeReplay(ReplayUart):
+        mask_second_x = False
+
+        def write(self, data):
+            if self.mask_second_x and data.startswith(b"#SwitchStatus,"):
+                self.switches[3] = 1
+            return super().write(data)
+
+    b1 = HomeReplay()
+    buses = {"B1": FourAxisBus(b1, 1, elapsed), "B2": FourAxisBus(ReplayUart(), 1, elapsed)}
     session = FieldSession(elapsed, buses, profile)
     clock = [0]
 
@@ -21,26 +36,26 @@ def replay_checks():
     def sync():
         return session.handle(("Q", 0, "SYNC", "a"*32), clock[0])[0][3]
 
-    def ok(op, data):
+    def terminal(op, data, expected="OK"):
         events = send(op, data)
         for _ in range(1600):
             if events and events[-1][0] == "R":
-                if events[-1][2] != "OK":
+                if events[-1][2] != expected:
                     raise ValueError(events[-1])
                 return events[-1][3]
             events = tick()
         raise ValueError("missing result")
 
     sync()
-    ok("ENABLE", "B2")
-    ok("REF", "WATER,0,1")
-    ok("ARM", "%d,1" % session.version)
+    terminal("ENABLE", "B2")
+    terminal("REF", "WATER,0,1")
+    terminal("ARM", "%d,1" % session.version)
     first = send("PMOVE", "WATER,40,60,2,0,1000")[0][1]
     for _ in range(150):
         tick()
         if session.transaction.cycles["B2"].phase == "moving":
             break
-    mid = ok("ABORT", str(first))
+    mid = terminal("ABORT", str(first))
     assert session.terminal.reply[2] == "ABORTED" and session.raw_counts["WATER"] == (20,)
     buses["B2"].uart.drop = "RUN"
     second = send("PMOVE", "WATER,40,60,3,0,1000")[0][1]
@@ -48,9 +63,28 @@ def replay_checks():
     for _ in range(1400):
         tick()
     reopened = sync()
-    lost = ok("RESULT", str(second))
+    lost = terminal("RESULT", str(second))
     assert "TERMINAL,FAILED;BOARD_TIMEOUT" in lost and session.raw_counts["WATER"] == (40,)
     duplicates = session.handle(("Q", second, "PMOVE", "WATER,40,60,3,0,1000"), clock[0])
     assert duplicates[-1] == session.terminal.reply
-    return {"identity": session.identity, "abort": mid, "resync": reopened, "lost_ack": lost,
-            "replayed_id": second, "final_counter": session.raw_counts["WATER"][0], "mode": session.mode}
+    results = {"identity": session.identity, "abort": mid, "resync": reopened, "lost_ack": lost,
+               "replayed_id": second, "final_counter": session.raw_counts["WATER"][0], "mode": session.mode}
+
+    session = FieldSession(elapsed, buses, profile)
+    sync()
+    terminal("ENABLE", "B1")
+    terminal("ENABLE", "B2")
+    terminal("ARM", "%d,1" % session.version)
+    b1.counts[:] = [44617, 44616, 87146, -634292]
+    z = terminal("HOME", "Z,30,600")
+    xy = terminal("HOME", "XY,30,600")
+    assert session.raw_counts["X"] == (0, 0)
+    for name in ("X", "Y", "Z"):
+        assert session.axes[name].reference == "HOME" and session.axes[name].position == 0
+    b1.mask_second_x = True
+    missing = terminal("HOME", "XY,30,600", "UNKNOWN")
+    assert missing.startswith("EXECUTION_TIMEOUT,U,UNKNOWN,") and session.mode == "FAULT"
+    assert all(session.axes[n].reference == "UNKNOWN" for n in ("X", "Y"))
+    assert all(b.uart.states == [0]*4 for b in buses.values())
+    results["home"] = {"z": z, "xy": xy, "missing_x_trigger": missing, "mode": session.mode}
+    return results
