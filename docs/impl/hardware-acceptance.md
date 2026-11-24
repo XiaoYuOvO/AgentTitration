@@ -14,6 +14,22 @@
 | B1、B2 停止反馈 | 待实机验收。裸板两路 UART 的状态查询均收到 0 字节。需逐板关联停止请求、原始应答与设备实际停止的独立观察，核对停机状态及其时间。[控制板 UART 采样](../../firmware/docs/impl/README.md#控制板-uart-采样) |
 | 执行计量与真实运动 | 待实机验收。裸板计数查询均收到 0 字节，实际计数未知。需在具体通道核对运动前后计数、方向和范围，并用独立测量核对位移或液量，再按资源开放能力。[控制板接口](../../firmware/docs/spec/peripheral-hardware.md#接收格式与可查询信息)、[泵标定](../../firmware/docs/spec/pump-speed-calibration.md) |
 
+## 进场前复核
+
+当前版本可进入控制板静态采样和逐资源测量。共享服务的实板入口是只读诊断宿主，`at-diag.1` 的运动许可关闭。整机通过 AT1 执行运动、停止和结算，需要能驱动已核实通道的固件及共享服务入口。用控制板配套工具完成的单板测量可提供开发依据，整机端到端验收另行判定。
+
+| 核对项 | 本次结果 |
+|---|---|
+| 构建、部署与回退 | 固定源码提交重建的 ZIP 与现场包逐字节一致。主机用原始备份和现场包在内存文件系统做部署及回退，恢复全部 8 个原文件。替换备份设备实例或运行时版本均被拒绝。裸板当前 17 个文件与该备份加诊断包的目标树一致。先前实板回退的证据见[固件部署与正常启动](../../firmware/docs/impl/README.md#部署与正常启动)。 |
+| 正常 CDC 入口 | 31、33 位及含非法字符的 32 位 SYNC 校验值均返回 BAD_ARGUMENT，随后首个 PING 返回 NEED_SYNC；合法的 32 位校验值恢复同步。已覆盖的旧编号在同步后返回 STALE_ID，下一连续编号可用。平台及九个单资源查询均保留未知位置或未知反馈。 |
+| 当前固件的复位与期限 | MicroPython 软复位后首个旧会话 PING 返回 NEED_SYNC。通过当前 CDC 入口发送 SYNC 前 18 字节后触发硬复位，剩余字节未完成握手。两次新 SYNC 都报告上一编号 0，随后编号 1 的 PING 成功。独立 RAM 会话使用目标运行时的回绕时钟值，保活第 2999 ms 有效，第 3000 ms 产生一次超时事件。 |
+| 编号耗尽 | 仅在裸板 RAM 测试会话中把上一编号置为 2147483646。共享服务发送器拒绝占用保留额度的 CAPS，最后一个 PING 使用 2147483647，下一 PING 返回 REQUEST_IDS_EXHAUSTED。新 SYNC 仍报告 2147483647。运动期间所需停止额度仍取决于真实操作期限。 |
+| 双 UART 查询 | B1、B2 的故障、限位、轴 3 计数在 RP2040 片内回环中均逐字节匹配，6 次均无短写或截断；测试输入为地址 2、9600 波特。既有采样另覆盖状态和全轴计数。回环覆盖 Pico 侧 UART 与查询编码，实板地址、应答及计数语义留到现场核对。 |
+| 诊断入口的引脚输出 | 裸板运行常规诊断入口并接受 SYNC、PING、STATE 及能力查询。RAM 观察器读取 GPIO0、1、2、4、5 的 OETOPAD 位，2392 ms 内的 240 个采样点均为零。原始采样见 `artifacts/m3-field-gpio.json`。通电瞬态、电平、阀位和负载运动须用现场仪器观察。[RP2040 引脚状态寄存器](https://github.com/raspberrypi/pico-sdk/blob/master/src/rp2040/hardware_regs/include/hardware/regs/io_bank0.h) |
+| 主机模拟与标定方法 | 固件及维护工具 23 项回归通过；共享服务 10 个目标测试文件共 143 项通过，覆盖同步与原截止时间、双泵并行、停止竞争及未知结果。跨板平移加水在当前模拟器仍返回未支持。另用 3 档速度的合成往返计数复算标定方法，跨时钟回绕的 6 个单程恢复预设斜率，中段只有 2 个样本时无法拟合。实际速率系数和中断后的物理停止待测。 |
+
+本机证据在 `artifacts/`。包、备份、串口报文、保活时钟及 UART 原始字节见 `m3-field-precheck.json`；复位报文、编号耗尽及恢复后的状态分别见 `m3-field-resets.json`、`m3-field-id.json`、`m3-field-final-status.json`。主机模拟结果及合成标定样本见 `m3-field-host-vitest.json`、`m3-field-calibration-fixture.json`。裸板已恢复常规诊断入口，在线查询为 UNARMED，12 个能力页均关闭。
+
 ## 集中联调基线
 
 当前裸板诊断包和维护工具对应提交 `12957263c9dd`。现场先用同一诊断包进行只读采样，再按资源核对控制板反馈、停止时刻和实际执行量。[裸板通信实测](../../firmware/docs/impl/README.md#复位与通信同步)
@@ -25,17 +41,24 @@
 
 此备份属于已验收的 COM9 裸板。更换 Pico 时按实例重新备份。现场准备两块控制板及各自电源、匹配实测电平的串口接口、连接图、限位与停止手段。测量需要能关联报文和机械停止时刻的串口采集与位移记录，以及量具、秤或量液器具。
 
-## 现场顺序与采集
+## 集中硬件联调清单
 
-1. 记录每块板的铭牌、版本、通信地址、波特率、TTL 或 RS485 接口与实际接线。四轴手册列出轴 0 至 3；本次 Pico 原始备份的 main.py 第 489 至 491 行向 UART1 的轴 4 发送 UV 泵命令。先追踪该泵的驱动和接线。核实各轴行程或位置模式、细分、限位和急停失去保持力的影响，尤其是 Z 轴承托。[控制板协议和映射](../../firmware/docs/spec/peripheral-hardware.md)
+1. **到场核对。** 记录每块板的铭牌、版本、通信地址、波特率、TTL 或 RS485 接口与实际接线。核对 Pico 实例、固件包、原板备份、供电、共地、引脚和通道。四轴手册列出轴 0 至 3；本次 Pico 原始备份的 main.py 第 489 至 491 行向 UART1 的轴 4 发送 UV 泵命令。先追踪该泵的驱动和接线。核实各轴行程或位置模式、细分、限位和急停失去保持力的影响，尤其是 Z 轴承托。[控制板协议和映射](../../firmware/docs/spec/peripheral-hardware.md)
 2. 确认机构静止，退出占用串口的共享服务。运行 `python firmware/tools/pico.py list` 取得端口与实例。在仓库根目录的 PowerShell 中，按下面示例指定本次现场实际值。逐板采集 status、counter、fault、limits 及已接轴的 axis-counter，分别保存 JSON。核对回包的地址、轴序、校验、结束符和原始时间；出现无应答、短写、截断或与手册冲突时，记录该项待查。
 
    ```powershell
    $deviceArgs = @('--port', '<枚举端口>', '--instance-id', '<枚举实例 ID>')
    $boardArgs = @('--controller', 'B1', '--address', '<已核地址>', '--baud-rate', '<已核波特率>')
-   python firmware/tools/pico.py board-query @deviceArgs @boardArgs --query status
-   python firmware/tools/pico.py board-query @deviceArgs @boardArgs --query axis-counter --axis 0
+   $capture = New-Item -ItemType Directory -Path ("artifacts/field-B1-" + (Get-Date -Format yyyyMMdd-HHmmss))
+   foreach ($query in 'status','counter','fault','limits') {
+       python firmware/tools/pico.py board-query @deviceArgs @boardArgs --query $query > "$capture/$query.json"
+       if ($LASTEXITCODE) { throw "采样失败：$query" }
+   }
+   python firmware/tools/pico.py board-query @deviceArgs @boardArgs --query axis-counter --axis 0 > "$capture/axis-0.json"
+   if ($LASTEXITCODE) { throw '轴 0 采样失败' }
    ```
+
+   轴 0 为示例，其余已接轴逐一采集；B2 使用自身的通信参数和单独目录。核对原始回包的地址、轴序、符号和校验覆盖区间。单轴 Pulse 示例存在校验差异，电机脉冲与编码器计数分别记录。[四轴回包依据](../../firmware/docs/spec/peripheral-hardware.md#接收格式与可查询信息)
 
 3. 操作者确认机械范围、承托及独立停止手段后，在已确认的单板测试台上用匹配的控制端做有限行程与停止实验。同一时刻只有一个发送端；使用旁路采集同时记录发令、回包及独立测量时间。board-query 只作静态采样，其两秒观察窗口不适合测停止延迟。命令被受理、板报告暂停或急停、机构实际停止分别记录。按下表逐资源归档。
 
@@ -47,4 +70,12 @@
    | UV 泵 | 先确认控制器、轴号和出口，再按泵通道核对计量。 |
    | GPIO2 舵机阀 | 确认供电、PWM 与实际阀位的关系，独立观察通路及到位时间。 |
 
-4. 在确认停止并完成在途结算后安排整机恢复。若现场组合改变了已验证的 USB 路径，在此窗口复测拔插与重连。恢复诊断启动运行 `python firmware/tools/pico.py verify-device @deviceArgs --package <本次固件包> --reset`。核对首次 SYNC、系统状态、12 个能力页以及整机的物理参考。原始记录与器具、板版本和通道对应后，再确定可开放的资源、行程与停止期限。
+4. **核对停止和执行量。** 分别采集有限运动的受理、运行、自然完成、PAUSE 保持、STOP 禁能及可安全取得的故障或限位反馈。对照轴掩码、脉冲计数和独立观察，记录从发令到板报告停止、到负载实际停止的两段时间；关联迟到或缺失的反馈，缺少依据的执行量保留未知。注射泵按[速度标定方法](../../firmware/docs/spec/pump-speed-calibration.md)保留往返原始样本，另以实际液量核对体积。记录阀位、实际出口、针筒余量与清洗液去向。
+
+5. **联动与整机恢复。** 先取得单轴结果，再按已实现且获授权的能力验证双 X 同步、同板双泵及跨板平台与水泵组合。分别记录成员终态、部分完成量、组停止和故障锁定。整机 AT1 运动入口就绪时，核对在途单元失联或重新 SYNC 后的原截止时间、停止反馈与参考失效，恢复运动须重新核实参考并取得许可。缺少执行入口的条目标为待实现，保留板级报文供主机离线重放。
+
+6. **拔插、供电与交接。** 机构已确认停止且在途结算完成后，集中核对现场供电、断开和恢复。既有物理拔插记录早于当前运行时 CDC，在本次现场接线上补测一次，分别记录 Pico 是否复位、设备实例、首次 SYNC 和后续保活。回退使用该设备自己的备份，旧入口涉及实体输出时先取得现场授权。恢复诊断包可执行 `python firmware/tools/pico.py verify-device @deviceArgs --package <本次固件包> --reset`，核对 UNARMED、空活动槽和全部能力页。
+
+每个现场结论关联固件提交、控制板版本、轴号及接线、负载和量具、发送与接收原始字节、独立测量及时间。单板测量、整机 AT1 结果和未确认项分别登记，再按资源确定可开放的行程、计量范围与停止期限。
+
+带回的原始报文用于在主机回放分片、短帧、迟到应答、校验失败与双板应答关联。独立位移、体积及停止时间用于复核计数换算、速率拟合和停止期限。固件仲裁器和运动执行器接入后的软件回归可离线完成；真实运动开放仍以对应版本在该机构上的端到端记录为据。
