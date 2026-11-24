@@ -20,7 +20,7 @@ Windows 维护工具使用 Python 3.10 及以上版本。安装[固定版本依�
 
 使用同一工具入口，`deploy --package <ZIP> --backup <备份 ZIP>` 持有设备互斥对象，先核对当前文件树，再暂存原启动入口，回读核对各成员，最后发布 main.py。指定 `--reset` 后，工具复位并按原设备实例重新查找端口，核对首次 SYNC、PING、STATE SYSTEM 和全部 CAPS 页。上述操作均需指定端口和实例 ID。`status` 直接在运行中的诊断固件上查询。`verify-device --package <ZIP> --reset` 在停机维护中校验包成员，再复位验证启动。`rollback --package <ZIP> --backup <备份 ZIP>` 按现场备份恢复原文件树，恢复后的启动由操作者另行确认。主机测试覆盖部署和回退期间各文件变更点中断后继续执行。
 
-COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1。板端文件树回读一致，复位一次后由 main.py 启动。首次 SYNC 报告上一请求编号 0、模式 UNARMED。12 个能力页全部报告未验证。关闭并重新打开主机串口后，SYNC 报告上一请求编号 14，后续查询编号延续至 28。共享服务的 AT1 解码器离线复核了两次查询中的 58 个回复帧。原始报文保存在本机 `artifacts/m3-pico-startup.json` 和 `artifacts/m3-pico-reconnect.json`。
+COM9 上的 RP2040 Pico 已部署提交 `845b3f0756cd` 构建的 at-diag.1。用仅设置 RAM 标记的入口作阳性对照：确认其能正常启动后，在首次重命名及新入口发布前两次中断事务、分别硬复位，两次标记均未执行。新入口发布后、维护目录清理前再次硬复位，首次 SYNC、PING、STATE SYSTEM 和 12 个能力页通过。随后用同组包与备份续办，核对完整目标文件树；最后一次在线查询确认 UNARMED。原始实验程序只读作备份核对。见本机 `artifacts/m3-review-deployment.json`、`artifacts/m3-review-handoff-status.json`。
 
 共享服务的[裸板诊断宿主](../../../shared-service/docs/impl/runtime-service.md#裸板诊断服务)已在同一板上通过 USB 拔插验证。实板回退后，主机重新读取原始文件树，将 8 个文件共 41,488 字节逐字节与部署前备份比较，全部一致。随后重新部署相同诊断包，再复位一次。首次 SYNC 返回 at-diag.1、UNARMED、上一请求编号 0，12 个能力页均报告未验证。旧入口仅验证文件恢复，本次启动验收针对诊断固件。回读摘要和重新启动报文分别存于本机 `artifacts/m3-service-rollback-readback.json` 和 `artifacts/m3-service-diag-restored.json`。
 
@@ -34,7 +34,9 @@ COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1
 
 该实测覆盖查询应答与同步回复的顺序，以及握手完成后发生复位的情况。共享服务解码器离线校验了 24 个请求帧和 32 个回复帧，其中含 10 次 challenge 匹配的同步。原始记录保存在本机 `artifacts/m3-pico-reset-barriers.json`。
 
-诊断固件的正常 USB 入口按总帧长测试：512 字节的 CAPS 查询完整返回第 0 页，513 字节触发 FRAME_TOO_LONG。后续 PING 收到 NEED_SYNC，重新同步保留原接收编号。主机另连续发送 32 次 PING 后发送 SYNC，延迟 150 ms 开始读取，按编号收到 32 对 A/R，随后收到匹配 challenge 的同步回复。这一项验证了该批次的输出顺序。原始记录见本机 `artifacts/m3-usb-frame-boundaries.json`。
+诊断固件的正常 USB 入口已验证 512 字节查询、513 字节超限恢复和连续 32 对 A/R 后的同步顺序。新固件在同编号下对 ARM 的 `2,1` 和 `02,01` 重放相同的登记及拒绝。实板持续供电，关闭主机串口 156 ms 后，抢在新 SYNC 之前发送的旧会话 PING 仍获受理；随后新 SYNC 成功。另在同一共享服务进程中触发 Pico 硬复位，诊断证据先清空，再以新通信代次恢复，首次 PING 编号为 1。证据分别见 `artifacts/m3-usb-frame-boundaries.json`、`artifacts/m3-review-replay-reopen.json` 和 `artifacts/m3-review-service-reconnect.json`。
+
+RAM 负载测试使用已部署的 DiagnosticSession 和 UsbLink.send 生成 2048 对 A/R。主机持续读取时 4096 帧均按序通过 CRC 核对；暂停读取 5 秒后恢复，得到 4091 个有效帧和 1 个损坏行，最长单次发送调用约 1.51 秒。两个批次均未观察到保活超时。这次测量证明输出积压可能丢帧，仍需验证受阻期间的调度期限及恢复。见本机 `artifacts/m3-review-usb-pressure.json`。
 
 握手中复位单独测试：在 RAM 中由包内解码器收下 SYNC 的前 18 字节，核对缓冲长度后硬复位。重新连接后向正常启动入口发送原握手剩余字节，收到 BAD_CRC；编号 1 的 PING 收到 NEED_SYNC。新 challenge 返回 UNARMED 和上一编号 0，随后编号 1 的 PING 成功。记录见本机 `artifacts/m3-sync-prefix-reset.json`。
 
