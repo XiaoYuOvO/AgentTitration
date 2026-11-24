@@ -59,13 +59,13 @@ Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部
 
 新实例先用[旧发现归档](<../../src/infrastructure/runtime/stale-discovery-retirement.ts>)读取现有入口，校验格式及目录身份，以原字节摘要归档至唯一的 `.stale-*` 路径。正常退出使用 `.retired-*` 归档本实例的入口。源内容失配、目标冲突和结果不确定分别保留诊断。
 
-## 停机与存储故障
-
-### 现场计划交接
+## 现场计划交接
 
 在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定现场配置，`remaining_nl` 按来源 ID 给出整数纳升字符串，`evidence_id` 标识库存盘点。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要，恢复时先校验设备、运行模式和快照再写日志。配置或验收范围变化时使用新版本清单和新目录。
 
-按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)完成维护交接后，执行 `service run --pico-field --runtime <目录>`。服务只读取得现场依据，计划由管理端通过 `task submit --pico-field --confirm` 提交。验收项、参考、库存或液路交接缺失时，补齐相应依据后再提交。主机可运行 `node scripts/m3-field-host-check.mjs`，用标准输入输出连接四轴固件与两套模拟控制板，验收目录保存在 `artifacts/m3-field-host-*`。
+按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)完成维护交接后，执行 `service run --pico-field --runtime <目录>`。服务只读取得现场依据，计划由管理端通过 `task submit --pico-field --confirm` 提交。验收项、参考、库存或液路交接缺失时，补齐相应依据后再提交。主机运行 `node scripts/m3-field-host-check.mjs complete` 验证完整计划，使用 `drop-result` 参数验证泵终态丢失和重连。两项验证通过标准输入输出连接四轴固件与两套模拟控制板，验收目录保存在 `artifacts/m3-field-host-*`。
+
+## 停机与存储故障
 
 管理停机先确认无活动任务、设备在途操作、未决影响和待结算写入。退出时宿主关闭业务入口，停止时钟和 HTTP 服务，等待在途工作完成。随后归档本实例的发现入口、关闭文件会话并释放独占权。
 

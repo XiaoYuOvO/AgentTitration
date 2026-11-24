@@ -15,6 +15,8 @@ import { canonicalJson } from "../dist/shared-service/src/infrastructure/persist
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
 import { ApiWriteResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
 
+const scenario = process.argv[2] ?? "complete";
+assert(["complete", "drop-result"].includes(scenario));
 function fixtureManifest() {
   const { config, snapshot: base } = createInitialRuntimeBundle();
   const { content_hash, ...snapshot } = structuredClone(base);
@@ -23,6 +25,7 @@ function fixtureManifest() {
     sources: base.sources.filter(s => !s.grid), acceptance: {} });
   for (const name of ["X", "Y", "Z", "SYRINGE", "VALVE", "PLATFORM", "RACK"])
     snapshot.acceptance[name] = createHash("sha256").update("test fixture " + name).digest("hex");
+  snapshot.resource_profiles.SYRINGE.operation_timeout_ms = 1000;
   config.devices = { basis: "field_acceptance", hardware_verified: true, resources: snapshot.resource_profiles };
   config.serial.device_instance_id = snapshot.instance_id;
   snapshot.calibrations.SYRINGE.basis = "field_acceptance";
@@ -41,6 +44,7 @@ const peer = spawn(process.env.AT1_TEST_PYTHON ?? "python", ["-B", "-u", fileURL
 const closed = once(peer, "close"), lines = createInterface({ input: peer.stdout });
 const rows = [], control = new AbortController(), original = PicoOwnership.acquire;
 let running;
+let openings = 0, pumpId, suppressed = false;
 try {
   const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
   peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
@@ -53,11 +57,19 @@ try {
   PicoOwnership.acquire = instance => {
     assert.equal(instance, "stdio-fixture");
     return { release() {}, async open() {
+      const port = ++openings;
       return { onClose: () => () => {}, onBytes(listener) {
-        const receive = line => { rows.push({ rx: line }); listener(Buffer.from(line + "\n")); };
+        const receive = line => {
+          if (scenario === "drop-result" && !suppressed && pumpId && line.startsWith("AT1|R|" + pumpId + "|OK|")) {
+            rows.push({ port, dropped: line }); suppressed = true; return;
+          }
+          rows.push({ port, rx: line }); listener(Buffer.from(line + "\n"));
+        };
         lines.on("line", receive); return () => lines.off("line", receive);
       }, async write(bytes) {
-        rows.push({ tx: Buffer.from(bytes).toString().trim() });
+        const tx = Buffer.from(bytes).toString().trim();
+        if (!pumpId && tx.includes("|PMOVE|")) pumpId = tx.split("|")[2];
+        rows.push({ port, tx });
         await new Promise((resolve, reject) => peer.stdin.write(bytes, e => e ? reject(e) : resolve()));
         return { outcome: "written", code: null, bytes_written: bytes.byteLength };
       }, async close() {} };
@@ -91,12 +103,26 @@ try {
   do {
     await delay(40); task = await get("/tasks/" + id, TaskResponseSchema);
   } while (["accepted", "running"].includes(task.status) && !task.execution_blocked && Date.now() < deadline);
-  await writeFile(join(dir, "result.json"), JSON.stringify({ service, task }, null, 2));
-  assert.equal(task.status, "succeeded", JSON.stringify(task));
-  assert.deepEqual(task.budgets.map(b => [b.used_steps, b.reserved_steps]), [["4000", "0"]]);
+  await writeFile(join(dir, "result.json"), JSON.stringify({ scenario, service, task }, null, 2));
   assert.equal(task.mock, false);
-  const exhausted = await submit(plan, false);
-  assert(JSON.stringify(exhausted).includes("inventory/" + manifest.snapshot.bindings.valve_water), JSON.stringify(exhausted));
+  if (scenario === "complete") {
+    assert.equal(task.status, "succeeded", JSON.stringify(task));
+    assert.deepEqual(task.budgets.map(b => [b.used_steps, b.reserved_steps]), [["4000", "0"]]);
+    const exhausted = await submit(plan, false);
+    assert(JSON.stringify(exhausted).includes("inventory/" + manifest.snapshot.bindings.valve_water), JSON.stringify(exhausted));
+  } else {
+    assert(suppressed);
+    const exchange = (op, payload, result) => rows.some(r => r.port > 1 && r.tx?.includes("|" + op + "|" + payload + "*")
+      && rows.some(s => s.port === r.port && s.rx?.startsWith("AT1|R|" + r.tx.split("|")[2] + "|OK|") && s.rx.includes(result)));
+    while (!(exchange("RESULT", pumpId, ",PMOVE,TERMINAL,OK") && exchange("PING", "-", "NONE,N,SW")) && Date.now() < deadline) await delay(100);
+    assert(exchange("RESULT", pumpId, ",PMOVE,TERMINAL,OK") && exchange("PING", "-", "NONE,N,SW"));
+    assert(rows.some(r => r.port > 1 && r.tx?.includes("|SYNC|")));
+    assert.equal(rows.filter(r => r.tx?.includes("|PMOVE|")).length, 1);
+    assert(!rows.some(r => r.port > 1 && r.tx?.includes("|ARM|")));
+    assert.equal((await get("/service", ServiceResponseSchema)).device_ready, false);
+    assert(task.execution_blocked || ["paused", "interrupted", "failed"].includes(task.status));
+    assert(task.budgets.every(b => b.used_steps === "0"));
+  }
   control.abort();
   assert.equal((await running).result.code, "ok");
   assert.equal((await initializeRuntime(runtime, undefined, path)).result.status, "already_initialized");
