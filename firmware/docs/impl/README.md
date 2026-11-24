@@ -62,6 +62,18 @@ COM9 上的 RP2040 Pico 已验证部署中断后的启动入口。仅设置 RAM 
 
 ## 控制板 UART 采样
 
+### B1 手动 REPL
+
+现场人员可在 Pico 的 MicroPython 维护 REPL 中使用 [b1_repl.py](../../tools/b1_repl.py) 操作 B1。进入普通提示符 `>>>` 后按 Ctrl+E，粘贴整个脚本，再按 Ctrl+D 结束粘贴。脚本只在 RAM 中定义函数，首次调用时打开 UART0（TX GPIO0、RX GPIO1，115200、8N1）。使用同一串口终端完成操作；复位后需重新加载脚本。
+
+| REPL 调用 | 行为 |
+|---|---|
+| `send("ALLRunStatus,1,0")` | 发送一条 ASCII 原始命令，打印发送帧，返回以 CRLF 结束的原始回复字节。操作名和参数按手册填写。也接受带 `#`、`*` 的帧体，或带正确校验的完整帧。 |
+| `stop_all()` | 对地址 1 发送一次四通道 STOP（掩码 `1111`），使电机停止并禁能、失去保持力。核对匹配的 OK 回包和独立的全轴状态查询，四路均禁能时返回 `"0000"`。 |
+| `enable_all()` | 对地址 1 发送一次四通道 ENABLE（掩码 `1111`），按同一方式复核，四路均使能暂停时返回 `"1111"`。 |
+
+校验覆盖 `#` 至 `*` 并取字节和低八位，详见[控制板协议](../spec/peripheral-hardware.md#代码已使用的命令)。发送使用原始字节，保留参数符号和大小写。短写、接收超时、残帧或快捷命令复核失败时报告错误；工具不会自动重发控制命令。普通原始命令的回包由操作者按手册判读。现场用状态与计数查询核实链路，快捷命令用主机模拟回包验证。此手动入口只连接 B1，适用于操作者在场调试。
+
 在停机维护中运行 `pico.py board-query --port COM9 --instance-id '<枚举所得实例 ID>' --controller B1 --query status`。控制板可选 B1 或 B2，查询可选 status、counter、fault、limits 和 axis-counter，单轴计数另需指定 `--axis`。采样模块在 RAM 中记录发送和两秒内各批接收的原始字节。采样后用 `verify-device --package <ZIP> --reset` 校验文件并重新启动诊断固件。
 
 裸板实测覆盖两路 UART 的两种查询。每路状态查询写入 20 字节，计数查询写入 16 字节，四次均完整写入。接收窗口为 2,000,386 至 2,000,403 µs，均收到 0 字节。无应答记录的 received_bytes 为 0、rx_silent 为 true，没有停止结论或计数值。维护后已复核诊断包成员并复位，首次 SYNC 确认 UNARMED、上一请求编号 0。原始记录保存在本机 `artifacts/m3-uart-B1-status.json`、`artifacts/m3-uart-B1-counter.json`、`artifacts/m3-uart-B2-status.json` 和 `artifacts/m3-uart-B2-counter.json`。
