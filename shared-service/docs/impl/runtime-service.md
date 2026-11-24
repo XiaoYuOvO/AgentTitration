@@ -26,6 +26,19 @@
 
 Windows 实测在 COM9 拔下并重新插入同一 RP2040 Pico。服务实例保持一致。拔出后 Windows 枚举与通信证据均为空。插回时先观察到端口，随后新通信代次确认编号 1 的 PING，后续查询继续递增。服务与维护工具分别持锁时，另一方均报告占用；Windows 拒绝第二个串口句柄。服务正常退出后，维护工具重新取得设备独占。在线快照、USB 变化和双向互斥证据分别存于本机 `artifacts/m3-service-online.json`、`artifacts/m3-service-usb.jsonl` 和 `artifacts/m3-service-lock.json`。部署和回退验收见[固件实现状态](../../../firmware/docs/impl/README.md#部署与正常启动)。
 
+### 串口仍在时的保活超时恢复
+
+Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部署的 `at-diag.1` 加载收发器和会话，在 RAM 中对两个指定 PING 抑制回复。共享服务只启动一次，主机记录串口打开、关闭、收发报文及服务状态。下表时间均从对应 PING 的主机写入时刻算起。离线和恢复时间取自服务状态采样。
+
+| PING 与故障 | 配置的超时 | 首次观测离线 | 关闭 / 重开 COM9 | 重开后的 SYNC 快照 | 首次观测恢复及后续保活 |
+|---|---:|---:|---:|---|---|
+| 4，屏蔽登记确认和最终结果 | 750 ms | 777 ms | 1256 / 1264 ms | 上一登记编号 4 | 1329 ms，编号 5、6、7 成功 |
+| 8，保留登记确认，屏蔽最终结果 | 1500 ms | 1515 ms | 2004 / 2013 ms | 上一登记编号 8 | 2068 ms，编号 9、10、11 成功 |
+
+三次握手的 challenge 和通信代次各不相同，主机收到的 challenge 与板端记录逐项匹配。Windows 设备枚举共采样 177 次，最大间隔 63 ms，均为同一 COM9 设备实例。板端在首次 SYNC 至最后一次 PING 之间记录到重开时的 CDC 线路控制事件，USB 总线复位次数为零。两次失步均由主机等待 PING 回复超时触发。验收结束后恢复常规诊断入口，板上 17 个文件摘要与测试前一致，在线查询确认 UNARMED 和 12 个能力页。
+
+本机 `artifacts/m3-silent-host.json` 保存串口报文和服务状态，`artifacts/m3-silent-board.json` 保存板端事件及恢复后的查询，`artifacts/m3-silent-enumeration.json` 保存 Windows 枚举采样。交叉核对结果见 `artifacts/m3-silent-acceptance.json`。
+
 ## 模拟设备准备
 
 [RuntimeSimulatedDevice](<../../src/infrastructure/runtime/runtime-simulated-device.ts>)建立独立模拟传输和 AT1 通信，按 500 ms 维持 PING，并通过设备命令登记事实与更新投影。启动检查 UV、平台、泵和 RACK 能力与参考。[双板准备](<../../src/infrastructure/runtime/runtime-board-preparation.ts>)确认两板已停，经 RECOVER 返回 UNARMED，依次确认 B1、B2 的 ENABLE，再由设备会话建立运动许可。模拟准备随后确认 RACK 停止和液路初始状态。[参考与液路准备](<../../src/infrastructure/runtime/runtime-liquid-preparation.ts>)负责参考声明、阀状态核对和模拟液路重置。
