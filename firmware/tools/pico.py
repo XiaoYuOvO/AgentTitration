@@ -107,6 +107,9 @@ def operate(args):
         if args.action == "bench-axis":
             from bench_axis import run_axis
             return run_axis(args.port, instance, args.resource, args.steps, args.stop)
+        if args.action == "replay-home":
+            from replay_home import run_home
+            return run_home(args.port, instance)
         if args.action == "status":
             return verify_running(instance, "at-diag.1")
         with raw_repl(args.port, instance) as board:
@@ -178,7 +181,7 @@ if __name__ == "__main__":
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis", "field-start", "replay-start", "field-axis", "replay-check", "field-prepare", "field-handover"):
+    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device", "bench-start", "bench-end", "bench-axis", "field-start", "replay-start", "field-axis", "replay-check", "replay-home", "field-prepare", "field-handover"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)

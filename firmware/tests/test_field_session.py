@@ -24,6 +24,19 @@ def replay_profile(instance="replay"):
 
 
 class FieldTests(unittest.TestCase):
+    def test_real_profile_excludes_peristaltic_pump_and_its_groups(self):
+        profile = replay_profile()
+        profile["identity"] = "at-field.1"
+        with self.assertRaisesRegex(ValueError, "UNSUPPORTED"):
+            checked_profile(profile, "replay", False)
+        del profile["axes"]["WATER"]
+        for group in ("PAR_SYRINGE_WATER", "PAR_MOVE_WATER"):
+            profile["groups"] = {group: "fixture"}
+            with self.assertRaises(ValueError):
+                checked_profile(profile, "replay", False)
+        profile["groups"] = {}
+        checked_profile(profile, "replay", False)
+
     def setUp(self):
         self.time = 0
         self.p = replay_profile()

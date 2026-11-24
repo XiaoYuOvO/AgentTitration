@@ -17,6 +17,8 @@ def checked_profile(profile, instance, replay):
     for item in boards.values():
         require(integer(item["address"], 0, 65534) and item["baud"] in (4800, 9600, 19200, 38400, 57600, 115200))
     axes = profile["axes"]
+    if not replay:
+        require("WATER" not in axes, "UNSUPPORTED")
     if axes:
         require(all(b.get("stop_all_test") and b.get("sample") and b.get("dialect") == "echo-csv-crlf-v1" for b in boards.values()))
     for name, a in axes.items():

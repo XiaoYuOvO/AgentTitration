@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +17,30 @@ def elapsed(now, start):
 
 
 class FourAxisTests(unittest.TestCase):
+    def test_b2_waste_rinse_capture(self):
+        capture = Path(__file__).parent / "fixtures" / "b2-syringe-rinse.jsonl"
+        baseline, trial = (json.loads(line)[1] for line in capture.read_text().splitlines())
+        self.assertEqual(baseline[0][2], [-1500, -1500, -36000, 192000])
+        self.assertEqual(baseline[1][2], trial["after"])
+        commands, counts = [], []
+        for _, tx, rx in trial["log"]:
+            sent, reply = bytes.fromhex(tx), bytes.fromhex(rx)
+            if not sent.startswith(b"#"):
+                continue
+            op, address, axis, *args = sent[1:-3].decode().split(",")
+            self.assertEqual(sent, command_frame(op, int(address), int(axis), *args))
+            self.assertTrue(reply.endswith(b"\r\n"))
+            value = parse_reply(op, sent, reply[:-2], "B2")
+            if op == "Pulse":
+                counts.append(value[0])
+            if op in ("ENABLE", "RUN", "STOP"):
+                commands.append((op, int(axis), args))
+        self.assertEqual(commands, [("ENABLE", 0, []), ("RUN", 0, ["32000", "360"]),
+                                    ("RUN", 0, ["-32000", "360"]), ("STOP", 0, [])])
+        self.assertEqual(counts, [222000, 222000, 254000, 254000, 222000, 222000, 222000])
+        self.assertEqual([segment[:3] for segment in trial["segments"]],
+                         [[499, 222000, 254000], [1501, 254000, 222000]])
+
     def test_z_home_requires_uninterrupted_stable_feedback_after_release(self):
         feedback = HomeFeedback({3: (-10500, 200)}, {3: 0}, elapsed)
 

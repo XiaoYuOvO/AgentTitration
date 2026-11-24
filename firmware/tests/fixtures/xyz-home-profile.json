@@ -1,0 +1,17 @@
+{
+  "identity": "at-replay.1",
+  "instance": "replay",
+  "version": 1,
+  "boards": {
+    "B1": {"address": 1, "baud": 115200, "sample": "fixture", "dialect": "echo-csv-crlf-v1", "stop_all_test": "fixture"},
+    "B2": {"address": 1, "baud": 115200, "sample": "fixture", "dialect": "echo-csv-crlf-v1", "stop_all_test": "fixture"}
+  },
+  "axes": {
+    "X": {"board": "B1", "channels": [0, 1], "directions": [1, 1], "min": -100, "max": 100, "delta": 100, "speed": 60, "trigger": 0, "home": 50, "wiring": "fixture", "direction": "fixture", "limit_test": "fixture", "stop_test": "fixture", "counter_test": "fixture", "calibration": "fixture"},
+    "Y": {"board": "B1", "channels": [2], "directions": [1], "min": -100, "max": 100, "delta": 100, "speed": 60, "trigger": 0, "home": 50, "wiring": "fixture", "direction": "fixture", "limit_test": "fixture", "stop_test": "fixture", "counter_test": "fixture", "calibration": "fixture"},
+    "Z": {"board": "B1", "channels": [3], "directions": [1], "min": -100, "max": 100, "delta": 100, "speed": 60, "trigger": 0, "home": -50, "wiring": "fixture", "direction": "fixture", "limit_test": "fixture", "stop_test": "fixture", "counter_test": "fixture", "calibration": "fixture"},
+    "SYRINGE": {"board": "B2", "channels": [0], "directions": [1], "min": -100, "max": 100, "delta": 100, "speed": 60, "trigger": 0, "home": 0, "wiring": "fixture", "direction": "fixture", "limit_test": "fixture", "stop_test": "fixture", "counter_test": "fixture", "calibration": "fixture"}
+  },
+  "safe_z": 0,
+  "groups": {}
+}

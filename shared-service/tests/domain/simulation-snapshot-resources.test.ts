@@ -1,5 +1,8 @@
 import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
 import { Board } from "../../../contracts/src/device.js";
+import { DeviceMode } from "../../../contracts/src/simulation.js";
+import { FieldFirmwareVersion } from "../../../contracts/src/simulation-snapshot.js";
+import { validateSimulationSnapshot } from "../../src/domain/simulation-snapshot-validation.js";
 import { ReferenceKind } from "../../../contracts/src/device-results.js";
 import { describe, expect, it } from "vitest";
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
@@ -15,6 +18,21 @@ const paths = (snapshot: SimulationSnapshot) => issues(snapshot).map((issue) => 
 const strategies = ["pre_clean", "post_clean", "standalone_clean"] as const;
 
 describe("快照资源拓扑与范围", () => {
+  it("拒绝本机停用的泵及其并行组的现场验收声明", () => {
+    const field = { ...copy(), device_mode: DeviceMode.PicoField, hardware_verified: true,
+      instance_id: "sample", device_id: "00000000-0000-4000-8000-000000000001", firmware_version: FieldFirmwareVersion.AtField1,
+      acceptance: { SYRINGE: "a".repeat(64) } } as const;
+    expect(validateSimulationSnapshot(field)).toEqual([]);
+    const profiles = field.resource_profiles;
+    const swapped = { ...profiles, WATER: { ...profiles.WATER, channels: [0] }, SYRINGE: { ...profiles.SYRINGE, channels: [1] } };
+    expect(validateSimulationSnapshot({ ...field, resource_profiles: swapped }).map(issue => issue.path))
+      .toEqual(["/resource_profiles/SYRINGE/channels"]);
+    for (const name of ["WATER", "UV", "PAR_MOVE_WATER", "PAR_SYRINGE_WATER"]) {
+      const snapshot = { ...field, acceptance: { ...field.acceptance, [name]: "a".repeat(64) } };
+      expect(validateSimulationSnapshot(snapshot).map(issue => issue.path)).toEqual([`/acceptance/${name}`]);
+    }
+  });
+
   it.each([SimulationSnapshotVariant.Manual, SimulationSnapshotVariant.NoReference, SimulationSnapshotVariant.LargeTarget] as const)("正式夹具 %s 有效且不修改冻结输入", (variant) => {
     const snapshot = createSimulationSnapshot(variant);
     const before = JSON.stringify(snapshot);

@@ -112,6 +112,8 @@ Z 上端开关经现场调整。从下端抬升到计数 −634292 后，单轴 
 
 ## 裸 Pico 归零回放
 
+仓库维护工具 `replay-home` 使用[标准回放配置](../../firmware/tests/fixtures/xyz-home-profile.json)在 COM9 通过 USB 复核。Z、XY 的 HOME 从发令到终态分别耗时 703、640 ms，按编号重读一致。在途 HOME 被 HALT 中断，原指令编号和终态匹配，双板确认停止，X、Y 参考均失效。恢复诊断后独立握手得到 at-diag.1、UNARMED、12 个诊断能力页。原始记录为本机 `artifacts/m3-usb-home-verification-20261125/checked-usb.json` 与同目录的 `checked-status.json`。B2 吸排解析另用[废液位的实板报文](../../firmware/tests/fixtures/b2-syringe-rinse.jsonl)离线验证。
+
 COM9 使用 MicroPython 1.24.1 和内存中的双板回包。板内自检从非零计数依次完成 Z、XY 归零；屏蔽第二路 X 的触限后，结果为 EXECUTION_TIMEOUT、UNKNOWN，参考失效并进入 FAULT。首次从自检切回诊断时 Windows 未重新枚举 Pico，现场普通拔插后诊断握手通过。原因尚未确定。
 
 在同一裸板的 `at-replay.1` 入口通过 USB 发送 HOME，Z 与 XY 从发令到终态分别耗时 656 ms、640 ms，RESULT 与原终态相同，X、Y、Z 均报告 HOME 和零计数。另在 XY 归零期间发出 HALT，原指令返回 HALT_INTERVENED、UNKNOWN，HALT 返回 OK、双板停止均为 CONFIRMED。退出后独立查询确认 COM9 为 `at-diag.1`、UNARMED，12 个诊断能力页关闭。原始证据在本机 `artifacts/m3-com9-home-20261124-235006/` 下的 `ram-replay.json`、`after-replug.json`、`usb-frames.json` 和 `final-status.json`。耗时对应模拟控制板回包。

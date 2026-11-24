@@ -3,3 +3,4 @@
 *.jpg binary
 *.zip binary
 *.tgz binary
+firmware/tests/fixtures/b2-syringe-rinse.jsonl -text whitespace=cr-at-eol
