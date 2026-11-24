@@ -34,6 +34,10 @@ COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1
 
 该实测覆盖查询应答与同步回复的顺序，以及握手完成后发生复位的情况。共享服务解码器离线校验了 24 个请求帧和 32 个回复帧，其中含 10 次 challenge 匹配的同步。原始记录保存在本机 `artifacts/m3-pico-reset-barriers.json`。
 
+诊断固件的正常 USB 入口按总帧长测试：512 字节的 CAPS 查询完整返回第 0 页，513 字节触发 FRAME_TOO_LONG。后续 PING 收到 NEED_SYNC，重新同步保留原接收编号。主机另连续发送 32 次 PING 后发送 SYNC，延迟 150 ms 开始读取，按编号收到 32 对 A/R，随后收到匹配 challenge 的同步回复。这一项验证了该批次的输出顺序。原始记录见本机 `artifacts/m3-usb-frame-boundaries.json`。
+
+握手中复位单独测试：在 RAM 中由包内解码器收下 SYNC 的前 18 字节，核对缓冲长度后硬复位。重新连接后向正常启动入口发送原握手剩余字节，收到 BAD_CRC；编号 1 的 PING 收到 NEED_SYNC。新 challenge 返回 UNARMED 和上一编号 0，随后编号 1 的 PING 成功。记录见本机 `artifacts/m3-sync-prefix-reset.json`。
+
 ## 控制板 UART 采样
 
 在停机维护中运行 `pico.py board-query --port COM9 --instance-id '<枚举所得实例 ID>' --controller B1 --query status`。控制板可选 B1 或 B2，查询可选 status 或 counter。[采样模块](../../tools/board_query.py)在 RAM 中记录一次发送和两秒内各批接收的原始字节。主机保存 JSON 输出。采样结束后，`verify-device --package <ZIP> --reset` 可校验文件并重新启动诊断固件。
