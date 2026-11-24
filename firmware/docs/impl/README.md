@@ -97,7 +97,7 @@ COM16 手动入口实测中，首次打开 UART 遇到残留字节 `FF`，工具
 
 `field-start` 与 `replay-start` 均需 `--package`、`--port` 和 `--instance-id`。维护工具先独占已绑定设备，回读诊断包，再向 RAM 装载执行器。上电入口仍为 `at-diag.1`。现场入口使用 UART0、UART1，默认地址 1、115200 波特，初始能力集为空。先用上一节的 `board-query` 取得原始字节。现场 UART 按[实测查询格式](../spec/peripheral-hardware.md#接收格式与可查询信息)接收 B1 四路和 B2 五路回包。五路 B2 总线只接受查询。四轴回放保留原有逗号分隔的样本；运动受理回放使用带校验的原命令回显及 OK、CRLF。
 
-现场单轴调试使用 `field-axis`。B1 按[实板受理回包](../spec/peripheral-hardware.md#接收格式与可查询信息)核对原命令至末个星号的全部字节。许可 JSON 的 `identity` 为 `at-field.1`，`instance` 为设备实例，`board`、`axis`、`address`、`baud` 指定板和通道。`dialect`、`sample` 和 `safe_stop` 记录已确认的回包格式、原始采样依据和现场可安全禁能的依据。`trigger` 为该通道限位触发电平，`direction` 为 +1 或 −1。`max_steps`、`max_speed` 和 `max_ms` 是本次许可上限。操作者按本次现场净空签发许可。板端按物理总线和通道限定单次步数：B1 通道 2（Y）为 −1000 至 +2000 步，其他通道和回放为 −1000 至 +1000 步，步数须非零。原始速度最高 360，执行期限最长 5000 ms。
+现场单轴调试使用 `field-axis`。B1 按[实板受理回包](../spec/peripheral-hardware.md#接收格式与可查询信息)核对原命令至末个星号的全部字节。许可 JSON 的 `identity` 为 `at-field.1`，`instance` 为设备实例，`board`、`axis`、`address`、`baud` 指定板和通道。`dialect`、`sample` 和 `safe_stop` 记录已确认的回包格式、原始采样依据和现场可安全禁能的依据。`trigger` 为该通道限位触发电平，`direction` 为 +1 或 −1。`max_steps`、`max_speed` 和 `max_ms` 是本次许可上限。操作者按本次现场净空签发许可。B1 通道 3（Z）上行单次许可可达 −20000 脉冲，期限最长 10000 ms。B1 通道 2（Y）正向最多 +2000 脉冲。其余方向、通道及回放单次最多 1000 脉冲；除 B1 的 Z 上行外，期限最长 5000 ms。所有点动均要求非零脉冲，原始速度最高 360。主机等候覆盖板端执行期限、保护性停止确认和回包时间。
 
 ```powershell
 python firmware/tools/pico.py field-axis @deviceArgs --package $diagPackage --permit $permit --controller B2 --axis 1 --steps $steps --speed $speed --timeout-ms $timeout --authorize-once
