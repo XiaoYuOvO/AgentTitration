@@ -6,7 +6,7 @@ from pathlib import Path
 from mpremote.transport_serial import SerialTransport
 import time
 
-from board_query import PINS, QUERIES
+from board_query import PINS, QUERIES, verify_loopback
 from boot_check import verify_running
 from install_image import BoardFiles, Images, InstallTransaction, package_files, verify_files
 from backup import backup_board, verify_backup
@@ -64,6 +64,15 @@ def inspect_board(board):
     return identity
 
 
+def sample_uart(board, source, controller, query, loopback=False):
+    call = "sample(%r, %r, %r)" % (controller, query, loopback)
+    program = source + "\nimport json\nprint(json.dumps(" + call + "))"
+    output, errors = board.exec_raw("exec(%r, {})" % program, timeout=6)
+    if errors:
+        raise RuntimeError(errors.decode())
+    return json.loads(output)
+
+
 def operate(args):
     instance = canonical_id(args.instance_id)
     verify_binding(args.port, instance)
@@ -79,13 +88,18 @@ def operate(args):
                 return backup_board(board, result, args.destination)
             if not result["target_runtime"]:
                 raise ValueError("需要 RP2040 Pico 和 MicroPython 1.24.1。")
-            if args.action == "board-query":
+            if args.action in ("board-query", "uart-loopback"):
                 source = Path(__file__).with_name("board_query.py").read_text(encoding="utf8")
-                source += "\nimport json\nprint(json.dumps(sample(%r, %r)))" % (args.controller, args.query)
-                output, errors = board.exec_raw("exec(%r, {})" % source, timeout=6)
-                if errors:
-                    raise RuntimeError(errors.decode())
-                result["uart_observation"] = json.loads(output)
+                if args.action == "board-query":
+                    result["uart_observation"] = sample_uart(board, source, args.controller, args.query)
+                    return result
+                captures = []
+                for controller in PINS:
+                    for query in QUERIES:
+                        record = sample_uart(board, source, controller, query, loopback=True)
+                        verify_loopback(controller, query, record)
+                        captures.append(record)
+                result["rp2040_internal_loopback"] = captures
                 return result
             if args.action == "ram-test":
                 result.update(run_probe(board))
@@ -116,7 +130,7 @@ if __name__ == "__main__":
     commands.add_parser("list")
     verify = commands.add_parser("verify-backup")
     verify.add_argument("path")
-    for name in ("inspect", "ram-test", "board-query", "backup", "deploy", "rollback", "status", "verify-device"):
+    for name in ("inspect", "ram-test", "board-query", "uart-loopback", "backup", "deploy", "rollback", "status", "verify-device"):
         operation = commands.add_parser(name)
         operation.add_argument("--port", required=True)
         operation.add_argument("--instance-id", required=True)

@@ -40,6 +40,8 @@ COM9 上的 RP2040 Pico 已部署源码提交 `be5a0c2da73d` 构建的 at-diag.1
 
 裸板实测覆盖两路 UART 的两种查询。每路状态查询写入 20 字节，计数查询写入 16 字节，四次均完整写入。接收窗口为 2,000,386 至 2,000,403 µs，均收到 0 字节。无应答记录的 received_bytes 为 0、rx_silent 为 true，没有停止结论或计数值。维护后已复核诊断包成员并复位，首次 SYNC 确认 UNARMED、上一请求编号 0。原始记录保存在本机 `artifacts/m3-uart-B1-status.json`、`artifacts/m3-uart-B1-counter.json`、`artifacts/m3-uart-B2-status.json` 和 `artifacts/m3-uart-B2-counter.json`。
 
+裸板上的 `pico.py uart-loopback` 使用与 board-query 相同的设备参数。在 COM9 的 RP2040 上，两路 UART 各逐字节收回 20 字节状态查询和 16 字节计数查询。四次发送前缓冲均为空，采样均完整，单次采样结束时可用堆均为 213168 字节。随后通过外部采样入口在 B2 发出 20 字节，收到 0 字节。诊断包文件回读与复位启动核对通过。原始记录为本机 `artifacts/m3-rp2040-uart-loopback.json`、`artifacts/m3-post-loopback-B2-status.json` 和 `artifacts/m3-loopback-final-startup.json`。
+
 - [固件架构与板端职责](../spec/pico-firmware.md)
 - [外围硬件与控制板接口](../spec/peripheral-hardware.md)
 - [注射泵速度参数标定方案](../spec/pump-speed-calibration.md)

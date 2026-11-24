@@ -1,9 +1,10 @@
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from board_query import capture, QUERIES
+from board_query import capture, capture_loopback, verify_loopback, UART_CONTROL, QUERIES
 
 
 class Clock:
@@ -37,6 +38,30 @@ class Uart:
 
 
 class BoardQueryTests(unittest.TestCase):
+    def test_loopback_verifies_received_content_and_restores_control(self):
+        frame = QUERIES["counter"]
+        address = UART_CONTROL[1]
+        registers = {address: 0x301}
+        uart = Uart([None, frame[:2], frame[2:]])
+        original_write = uart.write
+
+        def write(data):
+            self.assertEqual(registers[address], 0x381)
+            return original_write(data)
+
+        with patch.object(uart, "write", write):
+            sample = capture_loopback(uart, frame, Clock(), registers, address)
+        self.assertEqual(registers[address], 0x301)
+        sample.update(controller="B2", uart=1, query="counter")
+        verify_loopback("B2", "counter", sample)
+        sample["chunks"][0]["rx_hex"] = "0000"
+        with self.assertRaises(ValueError):
+            verify_loopback("B2", "counter", sample)
+        with patch.object(uart, "write", side_effect=OSError("UART")):
+            with self.assertRaises(OSError):
+                capture_loopback(uart, frame, Clock(), registers, address)
+        self.assertEqual(registers[address], 0x301)
+
     def test_timed_fragments_and_disconnected_queries(self):
         for frame in QUERIES.values():
             body, crc = frame[:-2], frame[-2:]
