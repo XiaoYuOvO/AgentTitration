@@ -46,6 +46,9 @@ class BoardQueryTests(unittest.TestCase):
                                       ("axis-counter", 2, b"#Pulse,1,2*11")):
             self.assertEqual(query_frame(query, 1, axis), expected)
         self.assertEqual(query_frame("axis-counter", 2, 3), b"#Pulse,2,3*13")
+        self.assertEqual(query_frame("axis-counter", 1, 4, "B2"), b"#Pulse,1,4*13")
+        with self.assertRaises(ValueError):
+            query_frame("axis-counter", 1, 5, "B2")
         for query, address, axis in (("axis-counter", 1, None), ("axis-counter", 1, 4),
                                      ("status", 1, 0), ("status", 65535, None), ("status", -1, None)):
             with self.assertRaises(ValueError):

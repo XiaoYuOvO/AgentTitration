@@ -9,12 +9,13 @@ UART_CONTROL = (0x40034030, 0x40038030)
 UART_LOOPBACK_ENABLE = 1 << 7
 
 
-def query_frame(query, address=1, axis=None):
+def query_frame(query, address=1, axis=None, controller="B1"):
     if not 0 <= address <= 65534:
         raise ValueError("ASCII address must be in 0..65534")
     if query == "axis-counter":
-        if axis not in (0, 1, 2, 3):
-            raise ValueError("axis-counter requires --axis 0..3")
+        count = {"B1": 4, "B2": 5}[controller]
+        if axis not in range(count):
+            raise ValueError("axis-counter requires --axis 0..%d for %s" % (count - 1, controller))
     elif axis is not None:
         raise ValueError("--axis is only for axis-counter")
     body = ("#%s,%d,%d*" % (QUERIES[query], address, axis or 0)).encode()
@@ -60,7 +61,7 @@ def sample(controller, query, loopback=False, address=1, baud_rate=115200, axis=
     from machine import Pin, UART, mem32
 
     index, tx, rx = PINS[controller]
-    frame = query_frame(query, address, axis)
+    frame = query_frame(query, address, axis, controller)
     uart = UART(index, baudrate=baud_rate, bits=8, parity=None, stop=1, tx=Pin(tx), rx=Pin(rx),
                 timeout=0, timeout_char=1, txbuf=256, rxbuf=512)
     try:

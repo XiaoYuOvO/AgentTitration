@@ -97,7 +97,7 @@ def sample_uart(board, source, controller, query, loopback=False, address=1, bau
 
 def operate(args):
     if args.action == "board-query":
-        query_frame(args.query, args.address, args.axis)
+        query_frame(args.query, args.address, args.axis, args.controller)
     instance = canonical_id(args.instance_id)
     verify_binding(args.port, instance)
     with device_lock(instance):
@@ -218,7 +218,7 @@ if __name__ == "__main__":
         if name == "board-query":
             operation.add_argument("--controller", required=True, choices=PINS)
             operation.add_argument("--query", required=True, choices=QUERIES)
-            operation.add_argument("--axis", type=int, choices=range(4))
+            operation.add_argument("--axis", type=int, choices=range(5))
             operation.add_argument("--address", type=int, default=1)
             operation.add_argument("--baud-rate", type=int, choices=BAUD_RATES, default=115200)
         if name == "backup":
