@@ -67,15 +67,19 @@ class FieldMember:
             cfg = ctx.profile["axes"][name]
             cycle = txn.cycles[cfg["board"]]
             values = []
-            for idx, direction in zip(cfg["channels"], cfg["directions"]):
-                if cycle.after is not None and cycle.before is not None:
-                    amount = (cycle.after[idx] - cycle.before[idx]) * direction
-                else:
-                    amount = None if cycle.move_written else 0
-                values.append(amount)
-                any_delta |= amount not in (0, None)
-            unknown |= any(value is None or not min(0, delta) <= value <= max(0, delta) for value in values) or len(set(values)) != 1
-            full &= all(value == delta for value in values) if self.op != "HOME" else cycle.homed
+            if self.op == "HOME":
+                full &= cycle.homed
+                unknown |= cycle.move_written and not cycle.homed
+            else:
+                for idx, direction in zip(cfg["channels"], cfg["directions"]):
+                    if cycle.after is not None and cycle.before is not None:
+                        amount = (cycle.after[idx] - cycle.before[idx]) * direction
+                    else:
+                        amount = None if cycle.move_written else 0
+                    values.append(amount)
+                    any_delta |= amount not in (0, None)
+                unknown |= any(value is None or not min(0, delta) <= value <= max(0, delta) for value in values) or len(set(values)) != 1
+                full &= all(value == delta for value in values)
             measured[name] = values
             if commit:
                 a = ctx.axes[name]
@@ -95,6 +99,8 @@ class FieldMember:
         if self.op == "VALVE":
             any_delta = txn.valve_applied_at is not None
             full = any_delta and txn.valve_elapsed(now) >= self.settle
+        if self.op == "HOME" and unknown and code == "HALTED" and reason == "NONE":
+            reason = "HALT_INTERVENED"
         if not commit and unknown:
             rc, header = "NONE", fields(reason, "U,UNKNOWN")
         elif unknown or code == "UNKNOWN":

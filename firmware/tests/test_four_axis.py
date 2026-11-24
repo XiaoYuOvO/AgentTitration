@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from drivers.four_axis import FourAxisBus, BoardError, command_frame, parse_reply
-from drivers.axis_cycle import AxisCycle
+from drivers.axis_cycle import AxisCycle, HomeFeedback
 from drivers.replay_uart import ReplayUart
 from app.field_profile import checked_profile, read_only_profile
 from app.field_session import FieldSession
@@ -16,6 +16,24 @@ def elapsed(now, start):
 
 
 class FourAxisTests(unittest.TestCase):
+    def test_z_home_requires_uninterrupted_stable_feedback_after_release(self):
+        feedback = HomeFeedback({3: (-10500, 200)}, {3: 0}, elapsed)
+
+        def sample(ms, switch, status, count):
+            feedback.observe((0, 0, 0, status), ms)
+            feedback.observe((1, 1, 1, 1, 1, 1, switch, 1), ms)
+            feedback.observe((0, 0, 0, count), ms)
+            return feedback.observe((0, 0, 0, 0), ms)
+
+        self.assertFalse(sample(35, 1, 2, -1642))
+        self.assertFalse(sample(1530, 0, 2, -6195))
+        self.assertFalse(sample(6637, 0, 1, -356))
+        self.assertFalse(sample(6705, 1, 1, 0))
+        self.assertFalse(sample(7054, 1, 1, 1))
+        self.assertFalse(sample(7090, 1, 1, 0))
+        self.assertFalse(sample(7439, 1, 1, 0))
+        self.assertTrue(sample(7440, 1, 1, 0))
+
     def test_positive_extension_only_for_physical_y(self):
         for name, axis, steps in (("B1", 2, 2001), ("B1", 2, -1001), ("B1", 1, 1001), ("B2", 2, 1001), (None, 2, 1001)):
             bus = FourAxisBus(ReplayUart(), 1, elapsed, name)

@@ -81,6 +81,52 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(self.s.axes["X"].reference, "UNKNOWN")
         self.assertEqual(self.s.axes["Y"].reference, "MANUAL")
 
+    def test_home_stable_released_zero_replaces_unrelated_starting_counts(self):
+        self.buses["B1"].uart.counts[:] = [44617, 44616, -87146, -634292]
+        for group in ("Z", "XY"):
+            start = self.time
+            result = self.ok("HOME", group + ",30,600")
+            self.assertTrue(result.startswith("NONE,F,BOARD,"), result)
+            self.assertGreaterEqual(self.time - start, 350)
+        self.assertEqual(self.s.raw_counts["X"], (0, 0))
+        for name in ("X", "Y", "Z"):
+            self.assertEqual((self.s.axes[name].reference, self.s.axes[name].position), ("HOME", 0))
+
+    def test_home_missing_second_x_trigger_never_commits_group_reference(self):
+        bus = self.buses["B1"]
+        poll = bus.poll
+
+        def missed_input(now):
+            value = poll(now)
+            if value is not None and bus.op == "SwitchStatus":
+                return value[:2] + (1,) + value[3:]
+            return value
+
+        bus.poll = missed_input
+        reply = self.end(self.send("HOME", "XY,30,600"))
+        self.assertEqual(reply[2], "UNKNOWN")
+        self.assertIn("EXECUTION_TIMEOUT,U,UNKNOWN", reply[3])
+        self.assertEqual(self.s.axes["X"].reference, "UNKNOWN")
+        self.assertEqual(self.s.axes["Y"].reference, "UNKNOWN")
+
+    def test_halt_during_home_settling_confirms_stop_without_home_reference(self):
+        self.send("HOME", "Z,30,600")
+        cycle = self.s.transaction.cycles["B1"]
+        for _ in range(200):
+            self.tick()
+            if cycle.home.stable_since is not None:
+                break
+        self.assertIsNotNone(cycle.home.stable_since)
+        self.send("HALT", "%d,0" % self.s.active.id)
+        self.assertIsNotNone(self.s.control)
+        while self.s.control:
+            self.tick()
+        self.assertEqual(self.s.terminal.reply[2], "UNKNOWN")
+        self.assertIn("HALT_INTERVENED,U,UNKNOWN", self.s.terminal.reply[3])
+        self.assertEqual(self.s.stop_result.reply[2], "OK")
+        self.assertIn("CONFIRMED,CONFIRMED", self.s.stop_result.reply[3])
+        self.assertIsNone(self.s.axes["Z"].position)
+
     def test_valve_reports_time_since_output_including_delayed_first_tick(self):
         request = self.send("VALVE", "1000,12,1")[0][1]
         self.time += 20

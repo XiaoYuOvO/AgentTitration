@@ -22,12 +22,17 @@ class ReplayUart:
             if op == "ALLRunStatus":
                 for i, (delta, left, home) in list(self.pending.items()):
                     if left:
+                        if home:
+                            if left == 3:
+                                self.switches[2*i + int(delta > 0)] = 0
+                            elif left == 2:
+                                self.states[i] = 1
+                            elif left == 1:
+                                self.switches[2*i + int(delta > 0)] = 1
                         self.pending[i] = (delta, left - 1, home)
                     else:
-                        self.counts[i] += delta
+                        self.counts[i] = 0 if home else self.counts[i] + delta
                         self.states[i] = 1
-                        if home:
-                            self.switches[2*i + int(delta > 0)] = 0
                         del self.pending[i]
             values = {"ALLRunStatus": self.states, "ALLPulse": self.counts, "Pulse": [self.counts[axis]],
                       "Error_Value": (0, 0, 0, 0), "SwitchStatus": self.switches}[op]

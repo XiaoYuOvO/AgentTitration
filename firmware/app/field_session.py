@@ -277,6 +277,7 @@ class FieldSession(ExecutionSession):
         if outcome is None:
             return []
         code, reason = outcome
+        stop_unconfirmed = reason == "STOP_UNCONFIRMED"
         self.version += 1
         if txn.stop_op == "STOP":
             self.enabled.clear()
@@ -298,7 +299,8 @@ class FieldSession(ExecutionSession):
             self.mode = "IDLE" if self.armed else "HOLD"
         for ctrl in (self.upgraded, self.control):
             if ctrl:
-                rc = "UNKNOWN" if code == "UNKNOWN" else "FAILED" if ctrl is self.upgraded else "OK"
+                control_unknown = stop_unconfirmed if ctrl.op == "HALT" else code == "UNKNOWN"
+                rc = "UNKNOWN" if control_unknown else "FAILED" if ctrl is self.upgraded else "OK"
                 events.append(ctrl.finish(rc, self.stop_report(ctrl, True, now)))
         if self.control:
             self.stop_result = self.control
