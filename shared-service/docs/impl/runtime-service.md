@@ -61,6 +61,8 @@ Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部
 
 ## 现场计划交接
 
+服务按[AT1 PROBE 结果](../../../docs/spec/pico-protocol.md)检查板名、静止状态与前四路电机计数。B1 的第五项为未知；B2 可返回第五路计数，四路回放也可返回未知。第五项保留在板级结果，设备状态只更新已映射资源的停止观察。机构归属、位置参考和运动许可分别按现场依据判定。
+
 在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定现场配置，`remaining_nl` 按来源 ID 给出整数纳升字符串，`evidence_id` 标识库存盘点。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要，恢复时先校验设备、运行模式和快照再写日志。配置或验收范围变化时使用新版本清单和新目录。
 
 按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)完成维护交接后，执行 `service run --pico-field --runtime <目录>`。服务只读取得现场依据，计划由管理端通过 `task submit --pico-field --confirm` 提交。验收项、参考、库存或液路交接缺失时，补齐相应依据后再提交。主机运行 `node scripts/m3-field-host-check.mjs complete` 验证完整计划，使用 `drop-result` 参数验证泵终态丢失和重连。两项验证通过标准输入输出连接四轴固件与两套模拟控制板，验收目录保存在 `artifacts/m3-field-host-*`。

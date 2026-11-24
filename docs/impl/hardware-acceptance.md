@@ -18,6 +18,8 @@
 
 ## 进场前复核
 
+两板的 AT1 PROBE 已在 Pico RAM 中通过现场执行器和真实 UART 复核。B1 报告 IDLE、COMMAND 和 `0,0,0,0,?`，B2 报告 IDLE、COMMAND 和 `0,2222846,0,0,0`。RAM 会话保持 UNARMED；退出后重新桥接，COM16 已核对 `at-diag.1` 的 SYNC、PING 与 STATE。结果分别保存在本机 `artifacts/m3-rebridge-20261124-175644/ram-probe.json` 和 `artifacts/m3-field-COM16-20261124-174258/final-after-ram-probe.json`。
+
 当前版本可进入控制板静态采样和逐资源测量。共享服务的实板入口是只读诊断宿主，`at-diag.1` 的运动许可关闭。整机通过 AT1 执行运动、停止和结算，需要能驱动已核实通道的固件及共享服务入口。用控制板配套工具完成的单板测量可提供开发依据，整机端到端验收另行判定。
 
 | 核对项 | 本次结果 |
