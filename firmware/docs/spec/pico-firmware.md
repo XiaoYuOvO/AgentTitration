@@ -28,7 +28,7 @@ C# 仍负责流速与时长的分段策略。名义体积到整数脉冲的换�
 |---|---|---|
 | 平台 X | UART0 板 1 通道 0、1 | `CoupledX`，两通道作为一个逻辑轴 |
 | 平台 Y、Z | UART0 板 1 通道 2、3 | `Platform` 的 Y 与 Z 资源 |
-| 注射泵、水泵、UV 泵 | UART1 板 2 通道 0、1、4 | 三个独立的 `StepperPump` |
+| 注射泵、水泵、UV 泵 | 旧程序将注射泵、水泵映射至 B2 通道 0、1；四轴 B2 的 UV 泵归属待查 | 三个逻辑 `StepperPump` 按实体映射分别验收 |
 | 相机滑台 | UART1 板 2 通道 2 | `CameraSlide` |
 | 试管架 | UART1 板 2 通道 3 | `TubeRack` |
 | 舵机阀门 | GPIO2 PWM，50 Hz | `ValveOutput` |
