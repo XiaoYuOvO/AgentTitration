@@ -2,9 +2,11 @@ import argparse
 from contextlib import contextmanager
 import json
 from pathlib import Path
-
-from mpremote.transport_serial import SerialTransport
 import time
+
+import serial
+from mpremote.transport import TransportError
+from mpremote.transport_serial import SerialTransport
 
 from board_query import BAUD_RATES, PINS, QUERIES, query_frame, verify_loopback
 from boot_check import verify_running
@@ -39,18 +41,38 @@ _at_inspect()
 @contextmanager
 def raw_repl(port, instance):
     verify_binding(port, instance)
-    board = SerialTransport(port.upper(), wait=0, exclusive=True)
+    with serial.Serial(port, 115200, timeout=1, exclusive=True) as signal:
+        verify_binding(port, instance)
+        signal.send_break(0.05)
+    deadline = time.monotonic() + 18
+    while True:
+        board = None
+        try:
+            verify_binding(port, instance)
+            board = SerialTransport(port.upper(), wait=0, exclusive=True)
+            board.serial.timeout = board.serial.write_timeout = 1
+            verify_binding(port, instance)
+            board.enter_raw_repl(soft_reset=False)
+            break
+        except (ValueError, TransportError, serial.SerialException):
+            if board is not None:
+                board.close()
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.15)
+        except BaseException:
+            if board is not None:
+                board.close()
+            raise
     try:
         board.serial.timeout = board.serial.write_timeout = 5
-        verify_binding(port, instance)
-        board.enter_raw_repl(soft_reset=False)
+        yield board
+    finally:
         try:
-            yield board
-        finally:
             if board.in_raw_repl:
                 board.exit_raw_repl()
-    finally:
-        board.close()
+        finally:
+            board.close()
 
 
 def inspect_board(board):

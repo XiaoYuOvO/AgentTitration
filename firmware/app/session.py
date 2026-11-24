@@ -65,6 +65,11 @@ class DiagnosticSession:
         self.version = min(2147483647, self.version + 1)
         return self._error(reason, received)
 
+    def disconnect(self):
+        if self.synced:
+            self.version = min(2147483647, self.version + 1)
+        self.synced = False
+
     def tick(self, now):
         if self.synced and self.elapsed(now, self.last_live) >= self.heartbeat_ms:
             return self.lose_sync("HEARTBEAT_TIMEOUT")

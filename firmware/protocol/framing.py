@@ -62,6 +62,9 @@ class FrameDecoder:
         if limit < 1:
             raise ValueError("invalid frame limit")
         self.buffer = bytearray(limit - 1)
+        self.reset()
+
+    def reset(self):
         self.used = 0
         self.discarding = False
 

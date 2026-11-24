@@ -7,10 +7,10 @@ import time
 from device_files import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("protocol/framing.py", "app/session.py", "drivers/host_transport.py")
+FILES = ("protocol/framing.py", "app/session.py", "tools/repl_probe_link.py")
 RUN = """
 session = DiagnosticSession(512, 3000, time.ticks_diff)
-link = UsbLink(FrameDecoder(512), session, encode_frame)
+link = ReplProbeLink(FrameDecoder(512), session, encode_frame)
 print("AT-BENCH-READY")
 start = time.ticks_ms()
 count = 0
