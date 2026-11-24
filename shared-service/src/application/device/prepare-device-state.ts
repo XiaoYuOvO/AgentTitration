@@ -281,7 +281,7 @@ class FieldProbeProjector extends TerminalProjector<NativeOperation.Probe> {
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Probe]): ObservationChanges {
     const p = result.payload, current = context.input.device.value;
     requireState(result.result_code === TerminalCode.Ok && p.run_state === ProbeRunState.Idle && p.counter_source === CounterSource.Command
-      && [p.count0, p.count1, p.count2, p.count3].every(v => v !== null) && p.count4 === null);
+      && [p.count0, p.count1, p.count2, p.count3].every(v => v !== null) && (p.board === Board.B2 || p.count4 === null));
     const resources = { ...current.resources };
     const axes = p.board === Board.B1 ? [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const
       : [DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Rack, DeviceResource.Camera] as const;

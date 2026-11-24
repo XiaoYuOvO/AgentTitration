@@ -13,6 +13,11 @@ def require(value, message):
         raise ValueError(message)
 
 
+def valid_count(text):
+    digits = text[1:] if text.startswith(("-", "+")) else text
+    return digits.isascii() and digits.isdigit() and -2147483648 <= int(text) <= 2147483647
+
+
 def sync_field(session, version):
     nonce = secrets.token_hex(16)
     session.send("SYNC", nonce)
@@ -24,7 +29,8 @@ def sync_field(session, version):
     for board in ("B1", "B2"):
         p = session.query("PROBE", board + ",1000")
         require(p[:3] == ["NONE", "N", "BOARD"] and p[4:7] == [board, "IDLE", "COMMAND"]
-                and len(p) == 12 and p[-1] == "?" and all(v.lstrip("-").isdigit() for v in p[7:11]), "控制板静止或计数依据缺失。")
+                and len(p) == 12 and all(valid_count(v) for v in p[7:11])
+                and (p[11] == "?" or board == "B2" and valid_count(p[11])), "控制板静止或计数依据缺失。")
 
 
 def prepare_field(session, instance, profile, positions, outlet):

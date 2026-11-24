@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { Type } from "@sinclair/typebox";
 import { SimulationDeviceEntitySchema } from "../../../contracts/src/simulation-device.js";
 import type { ResourcePhysicalState } from "../../../contracts/src/simulation-device.js";
-import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, ResultPresence, StopState, TerminalCode } from "../../../contracts/src/device-results.js";
-import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
+import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ProbeRunState, ReferenceKind, ResultPresence, StopState, TerminalCode } from "../../../contracts/src/device-results.js";
+import { Board, DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
 import { DeviceStateObservationSchema, ConfirmedIdleHaltSchema, DeviceStateDraftSchema, DeviceStateOperation } from "../../../contracts/src/device-state-commit.js";
 import type { DeviceStateObservation } from "../../../contracts/src/device-state-commit.js";
@@ -170,6 +170,19 @@ function gate() {
   return { promise, release };
 }
 describe("新鲜设备状态原子提交", () => {
+  it("B2 五路计数只更新已映射资源的停止观察", async () => {
+    const env = await setup();
+    const result = { operation: NativeOperation.Probe, result_code: TerminalCode.Ok, reason: "NONE", effect: Effect.None, basis: EvidenceBasis.Board,
+      payload: { state_version: 2, board: Board.B2, run_state: ProbeRunState.Idle, counter_source: CounterSource.Command,
+        count0: 0, count1: 2222846, count2: 0, count3: 0, count4: 0 } } as const;
+    const before = env.writer.readDevice(device_id)!.value.resources;
+    const draft = await query(env, { kind: ObservationKind.Terminal, result }, 1, true, instance, undefined, undefined,
+      { operation: NativeOperation.Probe, params: { board: Board.B2, timeout_ms: 1500 } });
+    const after = draft.changes[0].replacement.value.resources;
+    expect(after.WATER.stopped).toMatchObject({ value: true, basis: PhysicalBasis.BoardReported });
+    expect(after.WATER.position).toEqual(before.WATER.position);
+    expect(after.UV).toEqual(before.UV);
+  });
   it("MXY往返与零步保存完整计量和停止，保留Z与非空液路且排队旧意图拒绝", async () => {
     const env = await setup(declaredPlatformDevice(0), false);
     expect((await env.writer.commit(await query(env, system, 1))).status).toBe(WriteStatus.Durable);
