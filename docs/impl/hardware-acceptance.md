@@ -38,6 +38,8 @@ B1 用 Modbus 功能码 03 读取十进制寄存器 150 至 153，四路均返�
 
 现场人员在 Y 计数 2100 处标记起点，主机先读回该计数，再单次执行正向 2000 步，原始速度 360。B1 报告运行后恢复使能暂停，末计数为 `0,0,4100,0`，故障为 `0000`。现场测得两标记间距约 13.4 mm（1.34 cm），本次正向行程折合约 149 步/mm。此值为单次测量，量具分度和重复性待核对。本机 `artifacts/m3-y-marked-2000-20261124/` 保存独立起点读数、操作结果及 150 条 UART 收发分片。
 
+标记测量后，向 B1 通道 2 单独发送 STOP，收到 `#STOP,1,2*OK`。B1 状态从 `0010` 变为 `0000`，Y 计数保持 4100，四轴故障均为 0。本机原始记录为 `artifacts/m3-y-marked-2000-20261124/finish.jsonl`。该项验证静止后禁能，运动中停止距离仍待实测。收尾时核对诊断包并复位 Pico，重绑 COM16 后通过 SYNC、PING 和 STATE，身份为 `at-diag.1`，状态为 SYNCED、UNARMED，无活动指令及故障。原始报文见本机 `artifacts/m3-field-COM16-20261124-174258/reset-final-y-disable-4100.json`。
+
 两板的 AT1 PROBE 已在 Pico RAM 中通过现场执行器和真实 UART 复核。B1 报告 IDLE、COMMAND 和 `0,0,0,0,?`，B2 报告 IDLE、COMMAND 和 `0,2222846,0,0,0`。RAM 会话保持 UNARMED；退出后重新桥接，COM16 已核对 `at-diag.1` 的 SYNC、PING 与 STATE。结果分别保存在本机 `artifacts/m3-rebridge-20261124-175644/ram-probe.json` 和 `artifacts/m3-field-COM16-20261124-174258/final-after-ram-probe.json`。
 
 当前版本可进入控制板静态采样和逐资源测量。共享服务的实板入口是只读诊断宿主，`at-diag.1` 的运动许可关闭。整机通过 AT1 执行运动、停止和结算，需要能驱动已核实通道的固件及共享服务入口。用控制板配套工具完成的单板测量可提供开发依据，整机端到端验收另行判定。
