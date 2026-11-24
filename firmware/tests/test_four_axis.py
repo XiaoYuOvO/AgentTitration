@@ -40,6 +40,42 @@ class FourAxisTests(unittest.TestCase):
         self.assertEqual(result["reason"], "CANCEL_OR_TIMEOUT")
         self.assertFalse(result["move_written"])
 
+    def test_z_descent_permit_checks_start_distance_and_speed(self):
+        from unittest.mock import Mock
+
+        clock = Mock(ticks_ms=lambda: 0, ticks_diff=elapsed)
+        for start, steps, speed, valid in (
+                (0, 32000, 1800, True), (1, 32000, 1800, True),
+                (0, 128001, 1800, False), (100000, 32000, 1800, False),
+                (128000, 32000, 360, True), (128000, 32000, 361, False),
+                (128001, 32000, 360, False)):
+            transport = FourAxisBus(ReplayUart(), 1, elapsed)
+
+            class PhysicalTestBus:
+                board = "B1"
+
+                def __getattr__(self, name):
+                    return getattr(transport, name)
+
+            def run():
+                return maintenance_axis(PhysicalTestBus(), 3, steps, speed, 15000, 0, clock,
+                                        z_descent=[start, 128000, 160000])
+
+            if not valid:
+                with self.assertRaises(ValueError):
+                    run()
+                self.assertEqual(transport.uart.writes, 0)
+                continue
+            transport.uart.counts[3] = 0 if start == 1 else start
+            result = run()
+            if start == 1:
+                self.assertEqual(result["reason"], "Z_START_CHANGED")
+                self.assertFalse(result["move_written"])
+                self.assertTrue(result["stop_confirmed"])
+            else:
+                self.assertTrue(result["complete"])
+                self.assertEqual(result["measured"], steps)
+
     def test_physical_query_frames_and_widths(self):
         for board, op, line, expected in (
                 ("B1", "ALLRunStatus", b"#ALLRunStatus,1,0*0000*82", (0,) * 4),

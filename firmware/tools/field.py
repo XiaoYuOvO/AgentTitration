@@ -36,12 +36,12 @@ def run_maintenance(board, args, instance):
 import time, json
 bus = FourAxisBus(ReplayUart(), %r, time.ticks_diff) if %r else open_bus(%r, %r, %r, time.ticks_diff)
 try:
-    print(json.dumps(maintenance_axis(bus, %r, %r, %r, %r, %r, time)))
+    print(json.dumps(maintenance_axis(bus, %r, %r, %r, %r, %r, time, z_descent=%r)))
 finally:
     if hasattr(bus.uart, 'deinit'):
         bus.uart.deinit()
 """ % (permit["address"], args.replay, args.controller, permit["address"], permit["baud"],
-       args.axis, args.steps, args.speed, args.timeout_ms, permit["trigger"])
+       args.axis, args.steps, args.speed, args.timeout_ms, permit["trigger"], permit.get("z_descent"))
     board.exec_raw_no_follow(source)
     try:
         output, error = board.follow(max(10, (args.timeout_ms + 999) // 1000 + 3))

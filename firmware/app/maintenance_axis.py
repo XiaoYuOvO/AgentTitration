@@ -2,15 +2,26 @@ from drivers.axis_cycle import AxisCycle
 from drivers.four_axis import BoardError
 
 
-def maintenance_axis(bus, axis, steps, speed, deadline, trigger, clock, cancelled=lambda: False):
+def maintenance_axis(bus, axis, steps, speed, deadline, trigger, clock, cancelled=lambda: False, z_descent=None):
     if type(steps) is not int or steps == 0:
         raise ValueError("axis commissioning limits")
     z_up = bus.board == "B1" and axis == 3 and steps < 0
     min_steps = -20000 if z_up else -1000
     max_ms = 10000 if z_up else 5000
     max_forward = 2000 if bus.board == "B1" and axis == 2 else 1000
+    max_speed = 360
+    if z_descent is not None:
+        if (bus.board != "B1" or axis != 3 or steps <= 0 or not isinstance(z_descent, (list, tuple))
+                or len(z_descent) != 3 or not all(type(n) is int for n in z_descent)):
+            raise ValueError("Z descent permit")
+        start, slow_from, lower = z_descent
+        if lower - slow_from < 32000 or start + steps > (slow_from if start < slow_from else lower):
+            raise ValueError("Z descent endpoint")
+        max_forward = 128000 if start < slow_from else 32000
+        max_speed = 1800 if start < slow_from else 360
+        max_ms = 15000
     if not (type(axis) is int and axis in range(4) and min_steps <= steps <= max_forward and
-            type(speed) is int and 1 <= speed <= 360 and type(deadline) is int and 1 <= deadline <= max_ms and trigger in (0, 1)):
+            type(speed) is int and 1 <= speed <= max_speed and type(deadline) is int and 1 <= deadline <= max_ms and trigger in (0, 1)):
         raise ValueError("axis commissioning limits")
     cycle = AxisCycle(bus, {axis: (steps, speed)}, {axis: trigger}, enable=True)
     started = clock.ticks_ms()
@@ -30,6 +41,8 @@ def maintenance_axis(bus, axis, steps, speed, deadline, trigger, clock, cancelle
                 raise BoardError("STOP_UNCONFIRMED")
             cycle.step(now)
             if cycle.phase == "ready":
+                if z_descent is not None and cycle.before[axis] != start:
+                    raise BoardError("Z_START_CHANGED")
                 cycle.phase = "issue"
             if cycle.phase == "done":
                 delta = cycle.after[axis] - cycle.before[axis] if cycle.before is not None else None
