@@ -24,8 +24,11 @@ def parse_reply(op, sent, line, board=None):
     if line.startswith(sent) and line.endswith(b"NG"):
         raise BoardError("BOARD_REJECTED")
     if op not in QUERIES:
-        if line == sent + b"OK":
+        echo = sent[:-2] if board == "B1" else sent
+        if line == echo + b"OK":
             return ()
+        if board == "B1" and line.startswith(echo) and line.endswith(b"NG"):
+            raise BoardError("BOARD_REJECTED")
         raise BoardError("BAD_ACK")
     prefix = sent[:-2]
     if not line.startswith(prefix) or line[-3:-2] != b"*" or checksum(line[:-2]) != line[-2:]:

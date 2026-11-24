@@ -49,6 +49,16 @@ class FourAxisTests(unittest.TestCase):
                 break
         self.assertEqual(replies[-1][2:], ("OK", "NONE,N,BOARD,2,B2,IDLE,COMMAND,0,2222846,0,0,0"))
 
+    def test_b1_command_ack_matches_request_through_star(self):
+        for op, sent, ack in (("ENABLE", b"#ENABLE,1,2*AF", b"#ENABLE,1,2*OK"),
+                              ("STOP", b"#STOP,1,2*4E", b"#STOP,1,2*OK")):
+            self.assertEqual(parse_reply(op, sent, ack, "B1"), ())
+            with self.assertRaisesRegex(BoardError, "BAD_ACK"):
+                parse_reply(op, sent, ack.replace(b",2*", b",1*"), "B1")
+        sent = command_frame("RUN", 1, 2, 100, 360)
+        with self.assertRaisesRegex(BoardError, "BAD_ACK"):
+            parse_reply("RUN", sent, b"#RUN,1,2,10,360*OK", "B1")
+
     def test_maintenance_timeout_before_enable_only_reads(self):
         class Clock:
             now = 0
