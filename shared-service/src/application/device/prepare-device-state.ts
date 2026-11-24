@@ -1,6 +1,7 @@
+import { ProbeRunState } from "../../../../contracts/src/device-results.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { CapabilityUnit, CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
-import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import type { NativeCommandDescription } from "../../../../contracts/src/device.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateDraft, DeviceStateCapabilityResource, DeviceStateMotionResource, DeviceStateObservation, DeviceStatePositionResource, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
@@ -48,7 +49,7 @@ export class DeviceStateContext {
       device_state_version: this.nextDeviceStateVersion, candidate, unknown_reason: reason };
   }
 }
-type ObservationChanges = Partial<Omit<SimulationDevice, "device_state_version">>;
+type ObservationChanges = Partial<Omit<SimulationDevice, "device_state_version" | "device_mode" | "mock" | "hardware_verified">>;
 type ProjectedResource = DeviceStateDraft["payload"]["resource"];
 type StateKind = DeviceStateObservation["kind"];
 type StateMap = { readonly [K in StateKind]: Extract<DeviceStateObservation, { kind: K }> };
@@ -95,9 +96,10 @@ class XResourceProjector extends PositionResourceProjector<DeviceResource.X> { o
 class YResourceProjector extends PositionResourceProjector<DeviceResource.Y> { override readonly resource = DeviceResource.Y; }
 class ZResourceProjector extends PositionResourceProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
 class RackResourceProjector extends PositionResourceProjector<DeviceResource.Rack> { override readonly resource = DeviceResource.Rack; }
+class CameraResourceProjector extends PositionResourceProjector<DeviceResource.Camera> { override readonly resource = DeviceResource.Camera; }
 const positionResources: { readonly [P in DeviceStatePositionResource]: PositionResourceProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeResourceProjector(), [DeviceResource.Water]: new WaterResourceProjector(), [DeviceResource.Uv]: new UvResourceProjector(),
-  [DeviceResource.X]: new XResourceProjector(), [DeviceResource.Y]: new YResourceProjector(), [DeviceResource.Z]: new ZResourceProjector(), [DeviceResource.Rack]: new RackResourceProjector(),
+  [DeviceResource.X]: new XResourceProjector(), [DeviceResource.Y]: new YResourceProjector(), [DeviceResource.Z]: new ZResourceProjector(), [DeviceResource.Rack]: new RackResourceProjector(), [DeviceResource.Camera]: new CameraResourceProjector(),
 });
 class ResourceStateProjector extends StateProjector<ObservationKind.ResourceState> {
   override resource(observation: StateMap[ObservationKind.ResourceState]): DeviceStatePositionResource { return observation.resource; }
@@ -152,6 +154,7 @@ class XCapabilityProjector extends MotionCapabilityProjector<DeviceResource.X> {
 class YCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Y> { override readonly resource = DeviceResource.Y; }
 class ZCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
 class RackCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Rack> { override readonly resource = DeviceResource.Rack; }
+class CameraCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Camera> { override readonly resource = DeviceResource.Camera; }
 class PlatformCapabilityProjector extends MotionCapabilityProjector<DeviceResource.Platform> { override readonly resource = DeviceResource.Platform; }
 class ValveCapabilityProjector extends CapabilityProjector<DeviceResource.Valve> {
   override readonly resource = DeviceResource.Valve;
@@ -171,11 +174,18 @@ class ParSyringeWaterCapabilityProjector extends CapabilityProjector<DeviceResou
       && capability.max_delta === null && capability.min_speed === null && capability.max_speed === null);
   }
 }
+class ParMoveWaterCapabilityProjector extends CapabilityProjector<DeviceResource.ParMoveWater> {
+  override readonly resource = DeviceResource.ParMoveWater;
+  protected override validate(capability: TerminalMap[NativeOperation.Capabilities]["payload"]): void {
+    requireState(capability.unit === CapabilityUnit.None && capability.min_position === null && capability.max_position === null
+      && capability.max_delta === null && capability.min_speed === null && capability.max_speed === null);
+  }
+}
 const capabilityProjectors: { readonly [P in DeviceStateCapabilityResource]: CapabilityProjector<P> } = Object.freeze({
   [DeviceResource.Syringe]: new SyringeCapabilityProjector(), [DeviceResource.Water]: new WaterCapabilityProjector(), [DeviceResource.Uv]: new UvCapabilityProjector(),
-  [DeviceResource.X]: new XCapabilityProjector(), [DeviceResource.Y]: new YCapabilityProjector(), [DeviceResource.Z]: new ZCapabilityProjector(), [DeviceResource.Rack]: new RackCapabilityProjector(),
+  [DeviceResource.X]: new XCapabilityProjector(), [DeviceResource.Y]: new YCapabilityProjector(), [DeviceResource.Z]: new ZCapabilityProjector(), [DeviceResource.Rack]: new RackCapabilityProjector(), [DeviceResource.Camera]: new CameraCapabilityProjector(),
   [DeviceResource.Platform]: new PlatformCapabilityProjector(), [DeviceResource.Valve]: new ValveCapabilityProjector(),
-  [DeviceResource.ParSyringeWater]: new ParSyringeWaterCapabilityProjector(),
+  [DeviceResource.ParSyringeWater]: new ParSyringeWaterCapabilityProjector(), [DeviceResource.ParMoveWater]: new ParMoveWaterCapabilityProjector(),
 });
 class CapabilitiesProjector extends TerminalProjector<NativeOperation.Capabilities> {
   override resource(result: TerminalMap[NativeOperation.Capabilities]): DeviceStateCapabilityResource { return result.payload.resource; }
@@ -261,6 +271,22 @@ class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
       && current.protocol_state_version !== null && payload.state_version > current.protocol_state_version && current.unresolved_effects.length === 0);
     return { protocol_state_version: payload.state_version, mode: payload.mode,
       armed: context.known(true, PhysicalBasis.CommandDerived) };
+  }
+}
+class FieldProbeProjector extends TerminalProjector<NativeOperation.Probe> {
+  override resource(): DeviceResource.System { return DeviceResource.System; }
+  override matches(command: NativeCommandDescription, result: TerminalMap[NativeOperation.Probe], device: SimulationDevice): boolean {
+    return !device.mock && command.operation === NativeOperation.Probe && command.params.board === result.payload.board;
+  }
+  override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Probe]): ObservationChanges {
+    const p = result.payload, current = context.input.device.value;
+    requireState(result.result_code === TerminalCode.Ok && p.run_state === ProbeRunState.Idle && p.counter_source === CounterSource.Command
+      && [p.count0, p.count1, p.count2, p.count3].every(v => v !== null) && p.count4 === null);
+    const resources = { ...current.resources };
+    const axes = p.board === Board.B1 ? [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const
+      : [DeviceResource.Syringe, DeviceResource.Water, DeviceResource.Rack, DeviceResource.Camera] as const;
+    for (const axis of axes) resources[axis] = { ...resources[axis], stopped: context.known(true, PhysicalBasis.BoardReported) };
+    return { resources };
   }
 }
 class PlatformStateProjector extends TerminalProjector<NativeOperation.State> {
@@ -437,7 +463,7 @@ const terminalProjectors: { readonly [O in TerminalOperation]: TerminalProjector
   [NativeOperation.Enable]: new BoardEnableProjector(), [NativeOperation.Disarm]: new DisarmStateProjector(), [NativeOperation.Home]: new HomeStateProjector(),
   [NativeOperation.Arm]: new ArmStateProjector(), [NativeOperation.Reference]: new SyringeReferenceProjector(),
   [NativeOperation.MoveXy]: new XyMotionProjector(), [NativeOperation.MoveZ]: new ZMotionProjector(), [NativeOperation.RackMove]: new RackMotionProjector(),
-  [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
+  [NativeOperation.Probe]: new FieldProbeProjector(), [NativeOperation.State]: new PlatformStateProjector(), [NativeOperation.Capabilities]: new CapabilitiesProjector(), [NativeOperation.Halt]: new UvIdleHaltProjector(), [NativeOperation.Valve]: new ValveOutputProjector(), [NativeOperation.PumpMove]: new SyringeMotionProjector(),
 });
 function terminalResource<O extends TerminalOperation>(operation: O, result: TerminalMap[O]): ProjectedResource { return terminalProjectors[operation].resource(result); }
 function projectTerminal<O extends TerminalOperation>(operation: O, context: DeviceStateContext, result: TerminalMap[O]) { return terminalProjectors[operation].project(context, result); }
@@ -470,7 +496,7 @@ export function prepareDeviceStateCommit(input: DeviceStatePreparation, operatio
   const kind = operation === DeviceStateOperation.ConfirmPumpStop ? { operation, resource: DeviceResource.System as const } : { operation, resource };
   return { event_type: JournalEventType.DeviceStateCommitted, commit_id,
     correlation: { operation_id: fact.operation_id, communication_generation: fact.observed_communication_generation, pico_request_id: fact.pico_request_id },
-    payload: { ...kind, mock: true,
+    payload: { ...kind, mock: device.value.mock,
       service_instance_id: fact.originating_service_instance_id, communication_generation: fact.observed_communication_generation },
     input_event_ids: [evidence.event_id], settlement_keys: [],
     changes: [{ entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: device.version, replacement }] };

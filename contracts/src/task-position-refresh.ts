@@ -11,7 +11,7 @@ export enum TaskPositionOperation { Refresh = "refresh" }
 export const TaskPositionQueryResourceSchema = Type.Union([Type.Literal(DeviceResource.Platform), Type.Literal(DeviceResource.Z)]);
 const correlation = Type.Object({ ...CorrelationSchema.properties, task_id: Uuid, action_id: Uuid, unit_id: Uuid,
   operation_id: Uuid, communication_generation: Uuid, pico_request_id: RequestId }, { additionalProperties: false });
-const payload = Type.Object({ operation: Type.Literal(TaskPositionOperation.Refresh), mock: Type.Literal(true),
+const payload = Type.Object({ operation: Type.Literal(TaskPositionOperation.Refresh), mock: Type.Boolean(),
   resource: TaskPositionQueryResourceSchema, service_instance_id: Uuid, communication_generation: Uuid,
   position_operation_id: Uuid, position_commit_id: Uuid, now_ms: UnixMilliseconds }, { additionalProperties: false });
 const fields = { commit_id: Uuid, input_event_ids: Type.Tuple([Uuid]), settlement_keys: Type.Tuple([]), changes: Type.Tuple([

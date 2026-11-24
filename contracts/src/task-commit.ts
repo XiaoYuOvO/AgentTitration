@@ -1,3 +1,4 @@
+import type { TUnion } from "@sinclair/typebox";
 import { EntityKind } from "./common.js";
 import { TaskStatus } from "./task-state.js";
 import { JournalEventType } from "./journal-schema.js";
@@ -89,8 +90,8 @@ export const LocalTaskControlRecordSchema = Type.Union([control.record, faultLoc
 export type TaskFaultLockDraft = DeepReadonly<Static<typeof faultLock.draft>>;
 export const LocalTaskProgressDraftSchema = progress.draft;
 export const LocalTaskProgressRecordSchema = progress.record;
-export const TaskBusinessDraftSchema = Type.Union([TaskAcceptedDraftSchema, LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema]);
-export const TaskBusinessRecordSchema = Type.Union([TaskAcceptedRecordSchema, LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema]);
+export const TaskBusinessDraftSchema: TUnion<[typeof TaskAcceptedDraftSchema, typeof LocalTaskControlDraftSchema, typeof LocalTaskProgressDraftSchema]> = Type.Union([TaskAcceptedDraftSchema, LocalTaskControlDraftSchema, LocalTaskProgressDraftSchema]);
+export const TaskBusinessRecordSchema: TUnion<[typeof TaskAcceptedRecordSchema, typeof LocalTaskControlRecordSchema, typeof LocalTaskProgressRecordSchema]> = Type.Union([TaskAcceptedRecordSchema, LocalTaskControlRecordSchema, LocalTaskProgressRecordSchema]);
 export type LocalTaskPayload = DeepReadonly<Static<typeof LocalTaskPayloadSchema>>;
 export type TaskAcceptedPayload = DeepReadonly<Static<typeof TaskAcceptedPayloadSchema>>;
 export type TaskBusinessPayload = LocalTaskPayload | TaskAcceptedPayload | TaskFaultLockDraft["payload"];

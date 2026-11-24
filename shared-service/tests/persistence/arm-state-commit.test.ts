@@ -110,7 +110,7 @@ describe("ARM成功事实的运动许可投影", () => {
 
   it("当前通信、模式、许可、未决影响、协议版本及旧代次和坏结果在纯prepare拒绝", async () => {
     const env = await createArmStateStore(), { evidence } = await armCandidate(env), before = env.current();
-    const patches: readonly Partial<SimulationDevice>[] = [
+    const patches: readonly Partial<Omit<SimulationDevice, "mock" | "device_mode" | "hardware_verified">>[] = [
       { comm_state: CommunicationState.Unsynced }, { communication_generation: null }, { mode: MotionMode.Idle },
       { armed: startupKnown(true) }, { unresolved_effects: [randomUUID()] }, { protocol_state_version: null },
       { armed: { knowledge: StateCertainty.Unknown, value: null, basis: null, evidence_ids: [], device_state_version: 1,

@@ -165,5 +165,6 @@ export function runPicoBenchService(runtime: string, signal: AbortSignal): Promi
   return new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup(undefined, true)).run(signal);
 }
 export const serviceRunners = Object.freeze({
+  [DeviceMode.PicoField]: (runtime: string, signal: AbortSignal) => new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup(undefined, false, true)).run(signal),
   [DeviceMode.Simulated]: runService, [DeviceMode.PicoDiagnostic]: runPicoDiagnosticService, [DeviceMode.PicoBench]: runPicoBenchService,
 } satisfies Record<DeviceMode, typeof runService>);

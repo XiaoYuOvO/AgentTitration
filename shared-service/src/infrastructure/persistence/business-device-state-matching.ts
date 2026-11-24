@@ -51,7 +51,7 @@ function observedFact(facts: ReadonlyMap<string, DurableFact>, draft: DeviceStat
 }
 export function deviceStateMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: DeviceStateDraft): boolean {
   const device = entities.get(`device/${draft.changes[0].entity_id}`), fact = observedFact(facts, draft);
-  if (device?.entity_kind !== EntityKind.Device || !fact) return false;
+  if (device?.entity_kind !== EntityKind.Device || device.value.mock !== draft.payload.mock || !fact) return false;
   if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
   const evidence = observedEvidence(fact, draft);
   if (!evidence || !queryMatches(facts, fact, draft, evidence.fact.observation, device.value)) return false;

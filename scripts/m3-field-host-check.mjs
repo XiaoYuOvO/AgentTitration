@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { createInitialRuntimeBundle } from "../dist/shared-service/src/infrastructure/runtime/initial-runtime-bundle.js";
+import { initializeRuntime } from "../dist/shared-service/src/infrastructure/runtime/initialize-runtime.js";
+import { serviceRunners } from "../dist/shared-service/src/infrastructure/runtime/run-read-only-service.js";
+import { PicoOwnership } from "../dist/shared-service/src/infrastructure/platform/pico-ownership.js";
+import { canonicalJson } from "../dist/shared-service/src/infrastructure/persistence/canonical-json.js";
+import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
+import { ApiWriteResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
+
+function fixtureManifest() {
+  const { config, snapshot: base } = createInitialRuntimeBundle();
+  const { content_hash, ...snapshot } = structuredClone(base);
+  Object.assign(snapshot, { device_mode: "pico_field", hardware_verified: true, instance_id: "stdio-fixture",
+    device_id: config.data.simulation_device_id, firmware_version: "at-field.1",
+    sources: base.sources.filter(s => !s.grid), acceptance: {} });
+  for (const name of ["X", "Y", "Z", "SYRINGE", "VALVE", "PLATFORM", "RACK"])
+    snapshot.acceptance[name] = createHash("sha256").update("test fixture " + name).digest("hex");
+  config.devices = { basis: "field_acceptance", hardware_verified: true, resources: snapshot.resource_profiles };
+  config.serial.device_instance_id = snapshot.instance_id;
+  snapshot.calibrations.SYRINGE.basis = "field_acceptance";
+  config.calibration.SYRINGE = { ...snapshot.calibrations.SYRINGE, hardware_verified: true };
+  for (const name of ["pre_clean", "post_clean", "standalone_clean"])
+    config.actions[name].waste_id = snapshot.actions[name].waste_id;
+  snapshot.content_hash = createHash("sha256").update(canonicalJson(snapshot)).digest("hex");
+  return { snapshot, config, evidence_id: randomUUID(), layout: { ...snapshot.layout, fixed_source_bindings: snapshot.bindings },
+    catalog: { schema_version: 1, drugs: [], batches: [], sources: snapshot.sources },
+    remaining_nl: Object.fromEntries(snapshot.sources.map(s => [s.source_id, "100000"])) };
+}
+
+const dir = await mkdtemp(join("artifacts", "m3-field-host-")), runtime = join(dir, "runtime");
+const peer = spawn(process.env.AT1_TEST_PYTHON ?? "python", ["-B", "-u", fileURLToPath(new URL("../shared-service/tests/fixtures/field-peer.py", import.meta.url))],
+  { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
+const closed = once(peer, "close"), lines = createInterface({ input: peer.stdout });
+const rows = [], control = new AbortController(), original = PicoOwnership.acquire;
+let running;
+try {
+  const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
+  peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
+  const first = await Promise.race([once(lines, "line"), closed.then(() => { throw Error("测试端提前退出"); })]);
+  manifest.handover = JSON.parse(first[0]);
+  await writeFile(path, JSON.stringify(manifest));
+  const init = await initializeRuntime(runtime, undefined, path);
+  assert.equal(init.result.status, "initialized", JSON.stringify(init));
+  assert.equal((await initializeRuntime(runtime)).result.status, "recovery_required");
+  PicoOwnership.acquire = instance => {
+    assert.equal(instance, "stdio-fixture");
+    return { release() {}, async open() {
+      return { onClose: () => () => {}, onBytes(listener) {
+        const receive = line => { rows.push({ rx: line }); listener(Buffer.from(line + "\n")); };
+        lines.on("line", receive); return () => lines.off("line", receive);
+      }, async write(bytes) {
+        rows.push({ tx: Buffer.from(bytes).toString().trim() });
+        await new Promise((resolve, reject) => peer.stdin.write(bytes, e => e ? reject(e) : resolve()));
+        return { outcome: "written", code: null, bytes_written: bytes.byteLength };
+      }, async close() {} };
+    } };
+  };
+  let exited;
+  running = serviceRunners.pico_field(runtime, control.signal).then(value => { exited = value; return value; });
+  let local;
+  const deadline = Date.now() + 90000;
+  while (!local && Date.now() < deadline) {
+    assert(!exited, JSON.stringify(exited));
+    try { local = await createLocalServiceClient(runtime); } catch { await delay(50); }
+  }
+  assert(local);
+  const get = async (path, schema) => {
+    const reply = await local.client.request({ method: "GET", path, response_schema: schema, timeout_ms: 5000 });
+    assert.equal(reply.status, 200, JSON.stringify(reply)); return reply.value.data;
+  };
+  const service = await get("/service", ServiceResponseSchema);
+  assert.equal(service.device_mode, "pico_field"); assert.equal(service.device_ready, true);
+  assert(!rows.some(r => /\|(ARM|REF|ENABLE|VALVE|PMOVE)\|/.test(r.tx)));
+  const submit = (plan, mock) => local.client.request({ method: "POST", path: "/tasks", request_id: randomUUID(),
+    response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body: { ...plan, mock, confirm: true } });
+  const plan = { initial_volumes_ml: { "0": 0 }, move_list: [{ action: "start" }, { action: "water", volume_ml: 0.1, target_tube: 0 },
+    { action: "shake", cycles: 1 }] };
+  assert(!(await submit(plan, true)).value.data?.task_id);
+  assert(!(await submit({ move_list: [{ action: "start" }, { action: "uv", volume_ml: 0.1 }] }, false)).value.data?.task_id);
+  const submitted = await submit(plan, false), id = submitted.value.data?.task_id;
+  assert(id, JSON.stringify(submitted));
+  let task;
+  do {
+    await delay(40); task = await get("/tasks/" + id, TaskResponseSchema);
+  } while (["accepted", "running"].includes(task.status) && !task.execution_blocked && Date.now() < deadline);
+  await writeFile(join(dir, "result.json"), JSON.stringify({ service, task }, null, 2));
+  assert.equal(task.status, "succeeded", JSON.stringify(task));
+  assert.deepEqual(task.budgets.map(b => [b.used_steps, b.reserved_steps]), [["4000", "0"]]);
+  assert.equal(task.mock, false);
+  const exhausted = await submit(plan, false);
+  assert(JSON.stringify(exhausted).includes("inventory/" + manifest.snapshot.bindings.valve_water), JSON.stringify(exhausted));
+  control.abort();
+  assert.equal((await running).result.code, "ok");
+  assert.equal((await initializeRuntime(runtime, undefined, path)).result.status, "already_initialized");
+  console.log("主机现场入口验证通过", dir);
+} finally {
+  control.abort();
+  try { if (running) await running; }
+  finally {
+    PicoOwnership.acquire = original;
+    peer.stdin.end(); await closed;
+    await writeFile(join(dir, "frames.json"), JSON.stringify(rows, null, 2));
+  }
+}

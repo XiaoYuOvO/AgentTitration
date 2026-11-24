@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Uuid } from "../../../../contracts/src/common.js";
 import { WriteOutcome, WriteStatus } from "../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../contracts/src/journal.js";
-import { SimulationInitializationDraftSchema } from "../../../../contracts/src/simulation-commit.js";
+import { FieldInitializationDraftSchema, SimulationInitializationDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { FileStatus, PublicationStatus } from "../../ports/platform.js";
@@ -39,7 +39,7 @@ export type InitializationResult =
   | Readonly<{ status: InitializationStatus.Failed; phase: InitializationPhase; path: string | null; code: InitializationErrorCode;
     message: string; write_outcome: WriteOutcome; detail: InitializationDetails; close_fault: PlatformFault | null; candidates: readonly CreatedFile[] }>;
 
-const validateDraft = createValidator(SimulationInitializationDraftSchema), validateUuid = createValidator(Uuid);
+const validateSimulation = createValidator(SimulationInitializationDraftSchema), validateField = createValidator(FieldInitializationDraftSchema), validateUuid = createValidator(Uuid);
 const activePath = "journal/initial.jsonl", baselinePath = "journal/baselines/initial.jsonl";
 const generationPath = "journal/generations/initial.json", candidatePath = "journal/.manifest-initial.json";
 const jsonLine = (value: unknown): Buffer => Buffer.from(`${canonicalJson(value)}\n`);
@@ -48,7 +48,8 @@ class InitializationFailure extends Error {
 }
 
 function initializationDraft(input: unknown, service_instance_id: string, segment_id: string): SimulationInitializationDraft {
-  const checked = validateDraft(structuredClone(input));
+  const simulation = validateSimulation(input);
+  const checked = simulation.valid ? simulation : validateField(input);
   if (!checked.valid || !validateUuid(service_instance_id).valid) throw new InitializationFailure(InitializationErrorCode.InvalidInput);
   if (!validateSimulationSnapshotInput(checked.value.payload.snapshot).valid) throw new InitializationFailure(InitializationErrorCode.InvalidInput);
   const prepared = new BusinessCommitState().prepare(snapshotBusinessCommit(checked.value, true));

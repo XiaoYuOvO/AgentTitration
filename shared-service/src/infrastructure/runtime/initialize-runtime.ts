@@ -16,6 +16,7 @@ import { InitializationStatus, initializeSimulationPublication } from "../persis
 import type { InitializationResult } from "../persistence/initial-publication.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import { createInitialRuntimeBundle } from "./initial-runtime-bundle.js";
+import { FIELD_HANDOVER_PATH, readFieldBundle } from "./field-manifest.js";
 import { createInitialCredentialPreparation, INITIAL_CREDENTIAL_PURPOSES } from "./initial-credentials.js";
 import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
 
@@ -34,7 +35,7 @@ class RuntimeInitialization {
   private status = RuntimeInitializationStatus.Failed;
   private code = RuntimeInitializationCode.InitializationFailed;
   private diagnostic: RuntimeInitializationDiagnostic = {};
-  constructor(private readonly runtime: string, private readonly worker_entry: URL | undefined) {}
+  constructor(private readonly runtime: string, private readonly worker_entry: URL | undefined, private readonly fieldManifest?: string) {}
   async run(): Promise<RuntimeInitializationAttempt> {
     if (process.platform !== "win32" || process.arch !== "x64") return this.failed(RuntimeInitializationCode.UnsupportedPlatform);
     try {
@@ -66,12 +67,13 @@ class RuntimeInitialization {
     const started = await startRuntimeFileSession({ ownership: this.ownership, lease: this.lease!, ...(this.worker_entry ? { worker_entry: this.worker_entry } : {}) });
     if (started.status === FileStatus.Fault) throw new RuntimeInitializationFailure(RuntimeInitializationCode.FileSessionFailed, { platform_fault: started.error });
     this.session = started.value;
-    const initialized = await inspectInitializedRuntime(started.value);
+    const manifest = this.fieldManifest ? await readFieldBundle(this.fieldManifest) : undefined;
+    const initialized = await inspectInitializedRuntime(started.value, undefined, Boolean(manifest), manifest?.snapshot.content_hash);
     this.status = initialized ? RuntimeInitializationStatus.AlreadyInitialized : RuntimeInitializationStatus.RecoveryRequired;
     this.code = initialized ? RuntimeInitializationCode.Ok : RuntimeInitializationCode.RecoveryRequired;
   }
   private async initialize(): Promise<void> {
-    const bundle = createInitialRuntimeBundle(), credentials = createInitialCredentialPreparation();
+    const bundle = this.fieldManifest ? await readFieldBundle(this.fieldManifest) : createInitialRuntimeBundle(), credentials = createInitialCredentialPreparation();
     for (const directory of directories) await mkdir(join(this.lease!.identity.canonical_path, directory));
     const started = await startRuntimeWritableFileSession({ ownership: this.ownership, lease: this.lease!, ...(this.worker_entry ? { worker_entry: this.worker_entry } : {}) });
     if (started.status === FileStatus.Fault) throw new RuntimeInitializationFailure(RuntimeInitializationCode.FileSessionFailed, { platform_fault: started.error });
@@ -81,6 +83,7 @@ class RuntimeInitialization {
     await this.prepare(started.value, INITIAL_RUNTIME_PATHS.catalog, bundle.catalog);
     await this.prepare(started.value, INITIAL_RUNTIME_PATHS.inventory, bundle.inventory);
     await this.prepare(started.value, INITIAL_RUNTIME_PATHS.simulation, bundle.snapshot);
+    if ("handover" in bundle && bundle.handover) await this.prepare(started.value, FIELD_HANDOVER_PATH, bundle.handover);
     const preparedCredentials = await credentials(started.value);
     if (preparedCredentials.status === CandidatePreparationStatus.Failed) throw new RuntimeInitializationFailure(RuntimeInitializationCode.CandidateFailed, { candidate_error: preparedCredentials.error });
     const initialized = await initializeSimulationPublication(started.value, randomUUID(), bundle.draft);
@@ -120,6 +123,6 @@ class RuntimeInitialization {
       purposes: this.code === RuntimeInitializationCode.Ok ? [...INITIAL_CREDENTIAL_PURPOSES] : [] }, diagnostic: this.diagnostic };
   }
 }
-export function initializeRuntime(runtime: string, worker_entry?: URL): Promise<RuntimeInitializationAttempt> {
-  return new RuntimeInitialization(resolve(runtime), worker_entry).run();
+export function initializeRuntime(runtime: string, worker_entry?: URL, fieldManifest?: string): Promise<RuntimeInitializationAttempt> {
+  return new RuntimeInitialization(resolve(runtime), worker_entry, fieldManifest).run();
 }

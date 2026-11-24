@@ -82,7 +82,7 @@ export type EntityChange<E extends { entity_kind: string; entity_id: string; ver
     ? Readonly<{ entity_kind: E["entity_kind"]; entity_id: string; expected_version: number; replacement: E }>
     : never;
 export type BusinessEventType =
-  | JournalEventType.SimulationInitialized | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted
+  | JournalEventType.FieldHandover | JournalEventType.FieldInitialized | JournalEventType.SimulationInitialized | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted
   | JournalEventType.VisionContextCommitted | JournalEventType.VisionConclusionCommitted | JournalEventType.BudgetRevisionCommitted
   | JournalEventType.VisionProjectCommitted | JournalEventType.VisionResultCommitted | JournalEventType.ReconciliationCommitted
   | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;

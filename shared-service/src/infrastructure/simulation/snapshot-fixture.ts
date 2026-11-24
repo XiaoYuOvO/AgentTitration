@@ -78,7 +78,7 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = Si
       water_dispense: { delta_steps: 100_000, speed_raw: 1080 },
     };
   }
-  const content: Omit<SimulationSnapshot, "content_hash"> = {
+  const content: Omit<Extract<SimulationSnapshot, { device_mode: DeviceMode.Simulated }>, "content_hash"> = {
     schema_version: 1, device_mode: DeviceMode.Simulated, hardware_verified: false,
     profile_id: fixtureId(selected.profile), profile_version: profile.profile_version,
     config_id: fixtureId(selected.config), config_version: 1,

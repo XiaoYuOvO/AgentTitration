@@ -135,6 +135,9 @@ const resultQuery = closed({ operation: Type.Literal(NativeOperation.Result), re
     queryTarget(NativeOperation.Abort, unsuccessfulAbort.properties.result_code, Type.Omit(unsuccessfulAbort, originalFields)),
     queryTarget(NativeOperation.Abort, Type.Literal(TerminalCode.Rejected), closed(rejectedHead)),
   ]) });
+export const ProbeResultSchema = terminal(NativeOperation.Probe, closed({ state_version: ProtocolVersion, board: BoardSchema, run_state: Type.Enum(ProbeRunState),
+    counter_source: Type.Enum(CounterSource), count0: nullable(Steps), count1: nullable(Steps), count2: nullable(Steps),
+    count3: nullable(Steps), count4: nullable(Steps) }));
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), ...rejectedHead }),
@@ -142,9 +145,7 @@ const terminalResult = Type.Union([
   ValveResultSchema, XyResultSchema,
   terminal(NativeOperation.Ping, closed({ state_version: ProtocolVersion, heartbeat_remaining_ms: NonNegativeInteger })),
   CapabilityResultSchema, IdleHaltResultSchema, stoppedUnit, unknownStop, confirmedPumpHalt, successfulAbort, unsuccessfulAbort, resultQuery,
-  terminal(NativeOperation.Probe, closed({ state_version: ProtocolVersion, board: BoardSchema, run_state: Type.Enum(ProbeRunState),
-    counter_source: Type.Enum(CounterSource), count0: nullable(Steps), count1: nullable(Steps), count2: nullable(Steps),
-    count3: nullable(Steps), count4: nullable(Steps) })),
+  ProbeResultSchema,
   terminal(NativeOperation.State, Type.Union([system, resource, platform])),
   ReferenceResultSchema,
   ArmResultSchema,

@@ -48,7 +48,7 @@ function readyDevice(device: SimulationDeviceEntity, preparation: boolean): Simu
     && current.unresolved_effects.length === 0, StartupArmErrorCode.PreconditionFailed);
   return immutableCopy(device);
 }
-export function reservedStartupDeviceChanges(device: SimulationDeviceEntity, command: StartupPreparationCommand): Partial<SimulationDevice> {
+export function reservedStartupDeviceChanges(device: SimulationDeviceEntity, command: StartupPreparationCommand): Partial<Omit<SimulationDevice, "mock" | "device_mode" | "hardware_verified">> {
   const armed = device.value.armed, version = next(device.value.device_state_version); check(armed.knowledge === StateCertainty.Known);
   const z = device.value.resources.Z;
   const home = command.operation === NativeOperation.Home ? { platform_version: null, resources: { ...device.value.resources, Z: { ...z,

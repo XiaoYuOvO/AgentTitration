@@ -76,7 +76,10 @@ class RuntimeJournalRecovery {
     if (loaded.status === PublicationReadStatus.Rejected) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ReadFailed, { read_error: loaded.error });
     try { publishedLabCatalog(configuration.catalog, reader.readLabCatalog()); }
     catch { throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed); }
-    if (!reader.readDevice(configuration.config.data.simulation_device_id)
+    const device = reader.readDevice(configuration.config.data.simulation_device_id)?.value, snapshot = configuration.snapshot;
+    if (!device || device.mock === snapshot.hardware_verified || (this.input.field !== undefined && this.input.field !== snapshot.hardware_verified)
+      || (!device.mock && (!snapshot.hardware_verified || device.snapshot_hash !== snapshot.content_hash
+        || device.device_id !== snapshot.device_id || snapshot.instance_id !== configuration.config.serial.device_instance_id))
       || !configuration.snapshot.sources.every(source => reader.readInventory(source.source_id)?.value.batch_id === source.batch_id)) {
       throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);
     }

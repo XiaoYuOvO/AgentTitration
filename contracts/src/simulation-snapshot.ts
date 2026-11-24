@@ -1,5 +1,5 @@
 import { ReferenceKind } from "./device-results.js";
-import { Board } from "./device.js";
+import { Board, CapabilityResourceSchema } from "./device.js";
 import { DeviceMode } from "./simulation.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
@@ -11,6 +11,7 @@ import { CalibrationSchema } from "./simulation.js";
 import { SourceContainerSchema } from "./sources.js";
 
 export enum AxisDirection { Positive = 1, Negative = -1 }
+export enum FieldFirmwareVersion { AtField1 = "at-field.1" }
 
 const fields = {
   direction: Type.Enum(AxisDirection),
@@ -59,14 +60,19 @@ export const SimulationActionsSchema = Type.Object({
 export type CleanStrategyConfiguration = Static<typeof CleanStrategyConfigurationSchema>;
 export type SimulationActions = Static<typeof SimulationActionsSchema>;
 
-export const SimulationSnapshotSchema = Type.Object({
+const identityFields = {
   schema_version: SchemaVersion,
-  device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
   profile_id: Uuid, profile_version: ProtocolVersion, config_id: Uuid, config_version: PositiveInteger,
   layout: LayoutGeometrySchema, sources: Type.Array(SourceContainerSchema),
   calibrations: Type.Record(PumpSchema, CalibrationSchema, { additionalProperties: false }),
   actions: SimulationActionsSchema, bindings: SourceBindingsSchema,
   resource_profiles: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema, { additionalProperties: false }),
   content_hash: Sha256,
-}, { additionalProperties: false });
+};
+export const SimulationSnapshotSchema = Type.Union([
+  Type.Object({ ...identityFields, device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false) }, { additionalProperties: false }),
+  Type.Object({ ...identityFields, device_mode: Type.Literal(DeviceMode.PicoField), hardware_verified: Type.Literal(true),
+    instance_id: Type.String({ minLength: 1 }), device_id: Uuid, firmware_version: Type.Literal(FieldFirmwareVersion.AtField1),
+    acceptance: Type.Partial(Type.Record(CapabilityResourceSchema, Sha256)) }, { additionalProperties: false }),
+]);
 export type SimulationSnapshot = DeepReadonly<Static<typeof SimulationSnapshotSchema>>;

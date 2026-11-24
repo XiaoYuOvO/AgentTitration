@@ -3,7 +3,7 @@ import { ReferenceKind, CounterSource, CommunicationState, MotionMode } from "./
 import { DeviceMode } from "./simulation.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
-import { PositiveInteger, SchemaVersion, Uuid } from "./common.js";
+import { PositiveInteger, SchemaVersion, Sha256, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { BoardSchema, CapabilityResourceSchema, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
 import { LiquidPathSchema } from "./liquid-path.js";
@@ -18,9 +18,8 @@ export const ResourcePhysicalStateSchema = Type.Object({
 }, { additionalProperties: false });
 const mode = Type.Enum(MotionMode);
 const protocolVersion = Type.Union([ProtocolVersion, Type.Null()]);
-export const SimulationDeviceSchema = Type.Object({
-  schema_version: SchemaVersion, mock: Type.Literal(true), device_id: Uuid,
-  device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false),
+const identityFields = {
+  schema_version: SchemaVersion, device_id: Uuid,
   device_state_version: PositiveInteger, protocol_state_version: protocolVersion, platform_version: protocolVersion,
   comm_state: Type.Union([Type.Literal(CommunicationState.Unsynced), Type.Literal(CommunicationState.Synced)]),
   communication_generation: Type.Union([Uuid, Type.Null()]),
@@ -30,7 +29,12 @@ export const SimulationDeviceSchema = Type.Object({
   resources: Type.Record(ReferenceResourceSchema, ResourcePhysicalStateSchema, { additionalProperties: false }),
   capabilities: Type.Record(CapabilityResourceSchema, createPhysicalStateSchema(Type.Boolean()), { additionalProperties: false }),
   liquid_path: LiquidPathSchema, unresolved_effects: Type.Array(Uuid, { uniqueItems: true }),
-}, { additionalProperties: false });
+};
+export const SimulationDeviceSchema = Type.Union([
+  Type.Object({ ...identityFields, mock: Type.Literal(true), device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false) }, { additionalProperties: false }),
+  Type.Object({ ...identityFields, mock: Type.Literal(false), device_mode: Type.Literal(DeviceMode.PicoField), hardware_verified: Type.Literal(true),
+    snapshot_hash: Sha256 }, { additionalProperties: false }),
+]);
 export const SimulationDeviceEntitySchema = Type.Object({
   entity_kind: Type.Literal(EntityKind.Device), entity_id: Uuid, version: PositiveInteger, value: SimulationDeviceSchema,
 }, { additionalProperties: false });

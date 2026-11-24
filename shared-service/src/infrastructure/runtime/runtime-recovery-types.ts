@@ -21,7 +21,7 @@ export enum RuntimeRecoveryCode {
   CandidateFailed = "candidate_failed", PublicationFailed = "publication_failed", WriteFailed = "write_failed",
   VerificationFailed = "verification_failed", UnexpectedFailure = "unexpected_failure",
 }
-export type RuntimeRecoveryInput = Readonly<{ authority?: CredentialAuthority; service_instance_id: string; storage_epoch: number; recorded_at?: () => string }>;
+export type RuntimeRecoveryInput = Readonly<{ authority?: CredentialAuthority; field?: boolean; service_instance_id: string; storage_epoch: number; recorded_at?: () => string }>;
 export type RuntimeRecoveryFiles = TailPublicationFiles & Pick<RuntimeWritableFileSession, "ensureDirectory"> & Partial<Pick<RuntimeWritableFileSession, "removeVerified">>;
 export type RuntimeRecoveryDetail = Readonly<{ platform_fault?: PlatformFault; read_fault?: JournalReadError; read_error?: PublicationReadError;
   isolation?: Extract<TailQuarantinePreparation, { status: CandidatePreparationStatus.Failed }>;

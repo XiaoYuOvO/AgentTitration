@@ -134,6 +134,8 @@ class TaskAcceptedReplayHandler extends BusinessReplayHandler<JournalEventType.T
 class TaskControlReplayHandler extends BusinessReplayHandler<JournalEventType.TaskControlCommitted> { override readonly event_type = JournalEventType.TaskControlCommitted; }
 class EffectReplayHandler extends BusinessReplayHandler<JournalEventType.EffectCommitted> { override readonly event_type = JournalEventType.EffectCommitted; }
 class InitializationReplayHandler extends BusinessReplayHandler<JournalEventType.SimulationInitialized> { override readonly event_type = JournalEventType.SimulationInitialized; }
+class FieldInitializationReplayHandler extends BusinessReplayHandler<JournalEventType.FieldInitialized> { override readonly event_type = JournalEventType.FieldInitialized; }
+class FieldHandoverReplayHandler extends BusinessReplayHandler<JournalEventType.FieldHandover> { override readonly event_type = JournalEventType.FieldHandover; }
 class SimulationLiquidResetReplayHandler extends BusinessReplayHandler<JournalEventType.SimulationLiquidReset> { override readonly event_type = JournalEventType.SimulationLiquidReset; }
 class DeviceStateReplayHandler extends BusinessReplayHandler<JournalEventType.DeviceStateCommitted> { override readonly event_type = JournalEventType.DeviceStateCommitted; }
 class TaskPositionRefreshReplayHandler extends BusinessReplayHandler<JournalEventType.TaskPositionRefreshed> { override readonly event_type = JournalEventType.TaskPositionRefreshed; }
@@ -193,6 +195,8 @@ const handlers = Object.freeze({
   [JournalEventType.TaskControlCommitted]: new TaskControlReplayHandler(),
   [JournalEventType.EffectCommitted]: new EffectReplayHandler(),
   [JournalEventType.SimulationInitialized]: new InitializationReplayHandler(),
+  [JournalEventType.FieldInitialized]: new FieldInitializationReplayHandler(),
+  [JournalEventType.FieldHandover]: new FieldHandoverReplayHandler(),
   [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetReplayHandler(),
   [JournalEventType.RecoveryCommitted]: new RecoveryReplayHandler(),
   [JournalEventType.DeviceStateCommitted]: new DeviceStateReplayHandler(),

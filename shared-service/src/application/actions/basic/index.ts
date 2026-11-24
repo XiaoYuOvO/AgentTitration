@@ -6,3 +6,4 @@ export {
 export { inspectStartup, type StartupInspectionDecision, StartupInspectionDecisionKind, startupReadiness } from "./startup-inspection.js";
 export { startupMayResume, startupNextCommand, type StartupPreparationCommand } from "./startup-preparation.js";
 export { WaitAction } from "./wait-action.js";
+export { startupResourceReady } from "./startup-inspection.js";

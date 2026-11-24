@@ -21,7 +21,7 @@ export const TaskBudgetSchema = Type.Object({
 }, { additionalProperties: false });
 const nullableTime = Type.Union([Timestamp, Type.Null()]);
 export const SimulationTaskSchema = Type.Object({
-  schema_version: SchemaVersion, task_id: Uuid, mock: Type.Literal(true), status: TaskStatusSchema,
+  schema_version: SchemaVersion, task_id: Uuid, mock: Type.Boolean(), status: TaskStatusSchema,
   task_version: PositiveInteger, plan_revision: PositiveInteger, progress_seq: NonNegativeInteger,
   plan: FixedPlanSchema, snapshot: SimulationSnapshotSchema,
   acceptance_resources: Type.Optional(TaskAcceptanceResourcesSchema),

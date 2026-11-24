@@ -3,6 +3,7 @@ export enum DeviceMode {
   Simulated = "simulated",
   PicoDiagnostic = "pico_diagnostic",
   PicoBench = "pico_bench",
+  PicoField = "pico_field",
 }
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";

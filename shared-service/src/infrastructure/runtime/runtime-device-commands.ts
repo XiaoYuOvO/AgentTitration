@@ -38,7 +38,8 @@ export type RuntimeDeviceCommandsOptions = Readonly<{ device: DevicePort; policy
 export class RuntimeDeviceCommands {
   private readonly options: RuntimeDeviceCommandsOptions;
   constructor(options: RuntimeDeviceCommandsOptions) { this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; }
-  async execute(command: NativeCommandDescription, project = false, operation = DeviceStateOperation.Observe, trace?: Correlation): Promise<NativeResult> {
+  async execute(command: NativeCommandDescription, project = false, operation = DeviceStateOperation.Observe, trace?: Correlation,
+    inspect?: (saved: Saved) => void): Promise<NativeResult> {
     const operation_id = randomUUID(), correlation = { purpose: ClientPurpose.Management, ...trace, operation_id }, observations: DeviceEvidence[] = [];
     const { device, policy } = this.options;
     const unsubscribe = device.observe(evidence => { if (evidence.operation_id === operation_id) observations.push(evidence); });
@@ -54,6 +55,7 @@ export class RuntimeDeviceCommands {
       for (const observation of observations) {
         const saved = await policy.recordObservation(observation, correlation);
         requireRuntimeDevice(saved.status === SavedObservationStatus.Saved, RuntimeDeviceCode.ObservationNotDurable);
+        inspect?.(saved);
         if (project) applied = (await this.publish(saved, operation)) || applied;
       }
       requireRuntimeDevice(terminal.result.result_code === TerminalCode.Ok, RuntimeDeviceCode.CommandFailed);

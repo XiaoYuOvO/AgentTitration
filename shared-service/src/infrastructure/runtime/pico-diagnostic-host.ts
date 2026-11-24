@@ -42,7 +42,7 @@ class PicoDiagnosticHost extends ReadOnlyApplicationHost {
 
   override snapshot(): ServiceSnapshot {
     const online = this.port?.snapshot().communication_generation;
-    return { ...super.snapshot(), device_ready: false, device_mode: DeviceMode.PicoDiagnostic,
+    return { ...super.snapshot(), device_ready: false, hardware_verified: false, device_mode: DeviceMode.PicoDiagnostic,
       pico_diagnostic: online && online === this.evidence?.communication_generation ? this.evidence : null };
   }
 

@@ -1,3 +1,4 @@
+import { fieldHandoverMatches } from "./field-handover.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { recordedRequestHash, titrationRequestHash, type RequestOperation } from "./titration-request-receipt.js";
 import { isCompact } from "./journal-entity-delta.js";
@@ -619,6 +620,9 @@ export class BusinessCommitState {
   }
   private readonly conflicts = {
     [JournalEventType.TaskAccepted]: () => null,
+    [JournalEventType.FieldHandover]: draft => draft.event_type === JournalEventType.FieldHandover && (this.unfinishedTaskIds().length || !fieldHandoverMatches(this.peekDevice(draft.payload.device_id) ?? undefined, this.facts.get(draft.input_event_ids[0]), draft)) ? reject(WriteRejectionCode.IdentityConflict, "Invalid field handover.") : null,
+    [JournalEventType.FieldInitialized]: (draft: SimulationBusinessDraft) =>
+      draft.event_type === JournalEventType.FieldInitialized && !this.initializationMatches(draft) ? reject(WriteRejectionCode.IdentityConflict, "Invalid field initialization evidence.") : null,
     [JournalEventType.SimulationInitialized]: (draft: SimulationBusinessDraft) =>
       draft.event_type === JournalEventType.SimulationInitialized && !this.initializationMatches(draft) ? reject(WriteRejectionCode.IdentityConflict, "Invalid initialization evidence.") : null,
     [JournalEventType.RecoveryCommitted]: (draft: SimulationBusinessDraft) =>
@@ -707,7 +711,7 @@ export class BusinessCommitState {
     return null;
   }
   private versionConflict(draft: SimulationBusinessDraft): CommitRejection | null {
-    const creation = draft.event_type === JournalEventType.TaskAccepted || draft.event_type === JournalEventType.SimulationInitialized;
+    const creation = draft.event_type === JournalEventType.TaskAccepted || draft.event_type === JournalEventType.SimulationInitialized || draft.event_type === JournalEventType.FieldInitialized;
     for (const change of draft.changes) {
       const current = this.entities.get(entityKey(change));
       if (creation) {
@@ -754,7 +758,7 @@ export class BusinessCommitState {
   }
 
   private publishReconciliationBasis(draft: SimulationBusinessDraft, entities: ReadonlyMap<string, SimulationBusinessEntity>, receipt: DurableReceipt): void {
-    if (draft.event_type === JournalEventType.SimulationInitialized) this.reconciliation.initialize(draft.payload.snapshot);
+    if (draft.event_type === JournalEventType.SimulationInitialized || draft.event_type === JournalEventType.FieldInitialized) this.reconciliation.initialize(draft.payload.snapshot);
     this.reconciliation.remember(entities, receipt);
   }
 
@@ -781,7 +785,8 @@ export class BusinessCommitState {
     };
     return draft.changes.every((change) => {
       const entity = change.replacement;
-      if (!validEvidence(entity.value)) return false;
+      if (entity.value.mock !== draft.payload.mock || draft.payload.snapshot.hardware_verified === draft.payload.mock || !validEvidence(entity.value)) return false;
+      if (entity.entity_kind === EntityKind.Device && !entity.value.mock && entity.value.snapshot_hash !== draft.payload.snapshot.content_hash) return false;
       if (entity.entity_kind === EntityKind.Device) return true;
       return entity.value.knowledge !== StateCertainty.Known || (entity.value.basis === PhysicalBasis.OperatorDeclared
         && entity.value.evidence_ids.includes(declaration));

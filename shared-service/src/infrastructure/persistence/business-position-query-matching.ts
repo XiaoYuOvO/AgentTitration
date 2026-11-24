@@ -68,6 +68,6 @@ export function positionQueryMatches(state: State, draft: TaskPositionRefreshDra
   const deviceDraft: DeviceStateDraft = { event_type: JournalEventType.DeviceStateCommitted, commit_id: draft.commit_id,
     correlation: { operation_id: draft.correlation.operation_id, communication_generation: draft.correlation.communication_generation, pico_request_id: draft.correlation.pico_request_id },
     input_event_ids: draft.input_event_ids, settlement_keys: [], changes: [draft.changes[1]], payload: { operation: DeviceStateOperation.Observe,
-      mock: true, resource: draft.payload.resource, service_instance_id: draft.payload.service_instance_id, communication_generation: draft.payload.communication_generation } };
+      mock: draft.changes[1].replacement.value.mock, resource: draft.payload.resource, service_instance_id: draft.payload.service_instance_id, communication_generation: draft.payload.communication_generation } };
   return deviceStateMatches(state.entities, state.facts, deviceDraft) && terminalMatches(state, draft, observed, registration);
 }

@@ -46,6 +46,9 @@ const policies: { readonly [A in ActionType]: StartupResources<A> } = Object.fre
 });
 function required<A extends ActionType>(kind: A, action: FixedAction<A>): readonly ReferenceResource[] { return policies[kind].required(action); }
 export function startupRequiredResources(plan: FixedPlan): readonly ReferenceResource[] {
-  const resources = new Set(plan.move_list.slice(1).flatMap(action => required(action.action, action)));
+  return requiredActionResources(plan.move_list.slice(1));
+}
+export function requiredActionResources(actions: FixedPlan["move_list"]): readonly ReferenceResource[] {
+  const resources = new Set(actions.flatMap(action => required(action.action, action)));
   return Object.freeze(order.filter(resource => resources.has(resource)));
 }

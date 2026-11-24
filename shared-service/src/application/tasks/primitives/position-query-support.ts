@@ -81,7 +81,7 @@ export abstract class PositionQueryContext<P extends ActionProgress = ActionProg
       input_event_ids: [event_id], settlement_keys: [], changes: [
         { entity_kind: EntityKind.Task, entity_id: task.entity_id, expected_version: task.version, replacement: updatedPositionTask(task, progress, null, now_ms) },
         deviceDraft.changes[0],
-      ], payload: { operation: TaskPositionOperation.Refresh, mock: true, resource: this.resource, service_instance_id: fact.originating_service_instance_id,
+      ], payload: { operation: TaskPositionOperation.Refresh, mock: task.value.mock, resource: this.resource, service_instance_id: fact.originating_service_instance_id,
         communication_generation: fact.originating_communication_generation, position_operation_id: identity.position_operation_id,
         position_commit_id: identity.position_commit_id, now_ms } });
     check(checked.valid); return immutableCopy(checked.value);

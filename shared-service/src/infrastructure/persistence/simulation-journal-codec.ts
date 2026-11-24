@@ -1,3 +1,5 @@
+import { FieldHandoverRecordSchema } from "../../../../contracts/src/field-handover.js";
+import { FieldInitializationRecordSchema } from "../../../../contracts/src/simulation-commit.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import type { SimulationBusinessRecordSchema } from "../../../../contracts/src/simulation-commit.js";
@@ -72,6 +74,16 @@ class EffectCommittedEventValidator extends JournalEventValidator<JournalEventTy
 class SimulationInitializedEventValidator extends JournalEventValidator<JournalEventType.SimulationInitialized> {
   override readonly event_type = JournalEventType.SimulationInitialized;
   private readonly validator = createValidator(SimulationInitializationRecordSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
+class FieldInitializedEventValidator extends JournalEventValidator<JournalEventType.FieldInitialized> {
+  override readonly event_type = JournalEventType.FieldInitialized;
+  private readonly validator = createValidator(FieldInitializationRecordSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
+class FieldHandoverEventValidator extends JournalEventValidator<JournalEventType.FieldHandover> {
+  override readonly event_type = JournalEventType.FieldHandover;
+  private readonly validator = createValidator(FieldHandoverRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 enum SimulationLiquidRecordIssueCode { BindingMismatch = "simulation_liquid_binding_mismatch" }
@@ -287,7 +299,7 @@ class SegmentPublishedEventValidator extends JournalEventValidator<JournalEventT
   override validate(input: unknown) { return this.validator(input); }
 }
 type SimulationJournalEvent = JournalEventType.VisionArtifactCommitted | JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
-  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
+  | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.FieldHandover | JournalEventType.FieldInitialized | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
     ...deviceJournalValidators,
@@ -306,6 +318,8 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.TaskControlCommitted]: new TaskControlCommittedEventValidator(),
     [JournalEventType.EffectCommitted]: new EffectCommittedEventValidator(),
     [JournalEventType.SimulationInitialized]: new SimulationInitializedEventValidator(),
+    [JournalEventType.FieldInitialized]: new FieldInitializedEventValidator(),
+    [JournalEventType.FieldHandover]: new FieldHandoverEventValidator(),
     [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetEventValidator(),
     [JournalEventType.RecoveryCommitted]: new RecoveryCommittedEventValidator(),
     [JournalEventType.DeviceStateCommitted]: new DeviceStateCommittedEventValidator(),

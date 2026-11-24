@@ -19,6 +19,7 @@ import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
 import { RuntimeMotionAndLiquidPreparation } from "./runtime-liquid-preparation.js";
 import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
 import { StorageFaultDeviceHalt } from "./runtime-storage-stop.js";
+import type { RuntimeFieldDevice } from "./field-device.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 type BenchConnection = Pick<PicoOwnership, "open" | "release">;
@@ -40,7 +41,8 @@ export class RuntimeSimulatedDevice {
   private monitorCommands: RuntimeDeviceCommands | undefined;
   private readonly pendingResults = new Set<number>();
   private monitorPulses: RuntimeHeartbeat | undefined;
-  private constructor(private readonly options: RuntimeSimulatedDeviceOptions, transport: ByteTransport, private readonly bench?: BenchConnection) {
+  private constructor(private readonly options: RuntimeSimulatedDeviceOptions, transport: ByteTransport, private readonly bench?: BenchConnection,
+    readonly field?: RuntimeFieldDevice) {
     const { writer, service_instance_id, device_id, snapshot } = options;
     this.policy = new JournalDevicePolicy({ writer, service_instance_id });
     this.port = this.createPort(transport);
@@ -57,19 +59,21 @@ export class RuntimeSimulatedDevice {
     requireRuntimeDevice(instance !== null && instance.length > 0, RuntimeDeviceCode.DeviceNotReady);
     return this.start(options, PicoOwnership.acquire(instance));
   }
-  static async start(options: RuntimeSimulatedDeviceOptions, bench?: BenchConnection): Promise<RuntimeSimulatedDevice> {
+  static async start(options: RuntimeSimulatedDeviceOptions, bench?: BenchConnection, field?: RuntimeFieldDevice): Promise<RuntimeSimulatedDevice> {
+    if (options.snapshot.hardware_verified !== Boolean(field) || (field && !bench)) { bench?.release(); throw new Error("运行目录与设备模式不匹配。"); }
     let transport: ByteTransport;
     try { transport = bench ? await bench.open() : createSimulatedByteTransport(); }
     catch (error) { bench?.release(); throw error; }
-    const session = new RuntimeSimulatedDevice(options, transport, bench);
+    const session = new RuntimeSimulatedDevice(options, transport, bench, field);
     try {
       const sync = await session.port.synchronize();
       requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
-      if (bench) requireRuntimeDevice(sync.snapshot.firmware_version === "at-bench.1" && sync.snapshot.profile_version === 1
+      if (bench && !field) requireRuntimeDevice(sync.snapshot.firmware_version === "at-bench.1" && sync.snapshot.profile_version === 1
         && sync.snapshot.last_received_id === 0 && sync.snapshot.mode === MotionMode.Unarmed && sync.snapshot.active_id === 0
         && sync.snapshot.active_control_id === 0 && sync.snapshot.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
       session.heartbeat = setInterval(() => session.pulse(), 500);
-      await session.prepare();
+      if (field) await field.inspect(session.commands, sync.snapshot);
+      else await session.prepare();
       options.writer.storageFaultSignal.addEventListener("abort", session.stopForStorageFault, { once: true });
       if (options.writer.storageFaultSignal.aborted) session.stopForStorageFault();
       return session;
@@ -131,8 +135,8 @@ export class RuntimeSimulatedDevice {
       await this.monitorPort?.close();
       const port = this.monitorPort = this.createPort(await bench.open());
       const sync = await port.synchronize();
-      requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized && sync.snapshot.firmware_version === "at-bench.1"
-        && sync.snapshot.profile_version === 1, RuntimeDeviceCode.SynchronizationFailed);
+      requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized && sync.snapshot.firmware_version === (this.field?.snapshot.firmware_version ?? "at-bench.1")
+        && sync.snapshot.profile_version === (this.field?.snapshot.profile_version ?? 1), RuntimeDeviceCode.SynchronizationFailed);
       const commands = new RuntimeDeviceCommands({ device: port, policy: this.policy, writer: this.options.writer,
         device_id: this.options.device_id, snapshot_refs: this.snapshot_refs });
       await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });

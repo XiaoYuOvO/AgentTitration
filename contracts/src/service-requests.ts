@@ -70,7 +70,7 @@ export const DeviceListViewSchema = Type.Object({ devices: Type.Array(Type.Objec
   state: SimulationDeviceSchema, locked: Type.Boolean(),
 }, { additionalProperties: false }), { maxItems: 1 }) }, { additionalProperties: false });
 export type DeviceListView = DeepReadonly<Static<typeof DeviceListViewSchema>>;
-export const TaskAcceptedViewSchema = Type.Object({ task_id: Uuid, mock: Type.Literal(true), status: Type.Literal(TaskStatus.Accepted),
+export const TaskAcceptedViewSchema = Type.Object({ task_id: Uuid, mock: Type.Boolean(), status: Type.Literal(TaskStatus.Accepted),
   task_version: Type.Literal(1), plan_revision: Type.Literal(1), progress_seq: Type.Literal(0), created_at: Timestamp },
 { additionalProperties: false });
 export const TaskViewSchema = Type.Object({
@@ -100,6 +100,7 @@ export const PicoDiagnosticEvidenceSchema = Type.Object({ communication_generati
 export type PicoDiagnosticEvidence = Static<typeof PicoDiagnosticEvidenceSchema>;
 export const ServiceSnapshotSchema = Type.Union([
   Type.Object({ ...serviceFields, device_ready: Type.Boolean(), device_mode: Type.Union([Type.Literal(DeviceMode.Simulated), Type.Literal(DeviceMode.PicoBench)]) }, { additionalProperties: false }),
+  Type.Object({ ...serviceFields, hardware_verified: Type.Boolean(), device_ready: Type.Boolean(), device_mode: Type.Literal(DeviceMode.PicoField) }, { additionalProperties: false }),
   Type.Object({ ...serviceFields, device_ready: Type.Literal(false), device_mode: Type.Literal(DeviceMode.PicoDiagnostic),
     pico_diagnostic: Type.Union([PicoDiagnosticEvidenceSchema, Type.Null()]) }, { additionalProperties: false }),
 ]);

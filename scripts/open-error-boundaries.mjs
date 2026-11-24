@@ -23,6 +23,7 @@ export const openErrorBoundaries = {
     "DisarmResultSchema.reason": "DISARM 保留 AT1 原始原因。",
     "HomeResultSchema.reason": "HOME 保留 AT1 原始原因。",
     "ArmResultSchema.reason": "ARM 原始结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
+    "ProbeResultSchema.reason": "PROBE 原始结果头接收控制板查询的 AT1 扩展原因，沿用 ResultHead 边界。",
     "PlatformStateResultSchema.reason": "平台 STATE 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "IdleHaltResultSchema.reason": "无活动 HALT 结果头接收 AT1 扩展原因，沿用 ResultHead 边界。",
     "confirmedPumpHalt.reason": "指定 PMOVE 的 HALT 结果头保留 AT1 扩展原因。",

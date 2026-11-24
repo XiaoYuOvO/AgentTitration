@@ -20,6 +20,8 @@ import { VisionSocket } from "../../service/vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../service/external-vision-process.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
+import { RuntimeFieldDevice } from "./field-device.js";
+import { PicoOwnership } from "../platform/pico-ownership.js";
 import { RequestAdmission } from "../../service/request-admission.js";
 import { PublicationReadCode, PublicationReadPhase } from "../persistence/publication-types.js";
 import { isFileMissingOnOpen } from "../persistence/read-publication-file.js";
@@ -105,7 +107,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   }
   private readonly vision: VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null,
-    private readonly archives: RuntimeJournalArchives, private readonly mode: DeviceMode.Simulated | DeviceMode.PicoBench) {
+    private readonly archives: RuntimeJournalArchives, private readonly mode: DeviceMode.Simulated | DeviceMode.PicoBench | DeviceMode.PicoField) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
     const admissionLimits = () => ({ normal: config.limits.request_records, control: config.limits.emergency_records });
@@ -149,6 +151,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
       capture_reconciliation_state: () => device.captureReconciliationState(), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
+      ...(mode === DeviceMode.PicoField && { field_admission: (plan) => device?.healthy() && device.field ? device.field.missing(plan) : ["device"] }),
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission, store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
@@ -247,24 +250,36 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const state = this.recovery.writer.status(), healthy = !state.fault && !state.recovery_pending, writable = this.writable();
     return { schema_version: 1, runtime_identity: this.context.runtime_identity, startup_status: healthy ? StartupStatus.Ready : StartupStatus.ReadOnly,
       storage_status: healthy ? StorageStatus.Verified : StorageStatus.ReadOnly, storage_epoch: state.storage_epoch,
-      device_ready: this.device?.healthy() ?? false, device_mode: this.mode, hardware_verified: false,
+      device_ready: this.device?.healthy() ?? false, ...(this.mode === DeviceMode.PicoField
+        ? { device_mode: this.mode, hardware_verified: !!this.device?.field } : { device_mode: this.mode, hardware_verified: false as const }),
       capabilities: { plan_preview: true, task_submit: writable, task_read: true, request_read: true, supported_actions: writable ? this.application.supportedActions : [] } };
   }
 }
 export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartup {
-  constructor(private readonly archiveWorkerEntry?: URL, private readonly picoBench = false) { super(); }
+  constructor(private readonly archiveWorkerEntry?: URL, private readonly picoBench = false, private readonly field = false) { super(); }
   override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
     const archives = new RuntimeJournalArchives(context.runtime_identity, this.archiveWorkerEntry);
-    const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority }, archives);
+    const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority, field: this.field }, archives);
     if (recovered.status === RuntimeRecoveryStatus.Ready) {
       const { writer, configuration } = recovered, device_id = configuration.config.data.simulation_device_id;
       const blocked = writer.unfinishedTaskIds().length > 0 || writer.peekDevice(device_id)!.value.unresolved_effects.length > 0
         || configuration.snapshot.sources.some(source => { const inventory = writer.peekInventory(source.source_id)!;
           return inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0; });
       const options = { writer, device_id, service_instance_id: context.service_instance_id, snapshot: configuration.snapshot };
-      const start = () => this.picoBench ? RuntimeSimulatedDevice.startBench(options, configuration.config.serial.device_instance_id) : RuntimeSimulatedDevice.start(options);
+      const snapshot = configuration.snapshot;
+      if (this.field !== snapshot.hardware_verified || writer.peekDevice(device_id)!.value.mock === this.field)
+        throw new Error("运行目录与服务模式不匹配。");
+      const start = () => {
+        if (snapshot.device_mode === DeviceMode.PicoField) {
+          if (configuration.config.serial.device_instance_id !== snapshot.instance_id || device_id !== snapshot.device_id)
+            throw new Error("现场运行目录与绑定设备不符。");
+          const field = new RuntimeFieldDevice(snapshot, writer, context);
+          return RuntimeSimulatedDevice.start(options, PicoOwnership.acquire(snapshot.instance_id), field);
+        }
+        return this.picoBench ? RuntimeSimulatedDevice.startBench(options, configuration.config.serial.device_instance_id) : RuntimeSimulatedDevice.start(options);
+      };
       const device = blocked ? null : await start();
-      try { return new RecoveredServiceApplicationHost(context, recovered, device, archives, this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated); }
+      try { return new RecoveredServiceApplicationHost(context, recovered, device, archives, this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated); }
       catch (cause) { await device?.close(); throw cause; }
     }
     if (!diagnosticOnly(recovered)) throw new RuntimeApplicationStartupError(recovered);

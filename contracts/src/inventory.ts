@@ -25,7 +25,7 @@ export const UnverifiedInventorySchema = Type.Object({
   evidence_ids: knownEvidence, device_state_version: deviceVersion,
 }, { additionalProperties: false });
 const fields = {
-  schema_version: SchemaVersion, mock: Type.Literal(true), source_id: Uuid, batch_id: batch,
+  schema_version: SchemaVersion, mock: Type.Boolean(), source_id: Uuid, batch_id: batch,
   reserved: NonNegativeRationalSchema, device_state_version: deviceVersion,
 };
 export const SimulationInventorySchema = Type.Union([

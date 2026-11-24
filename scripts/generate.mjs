@@ -39,6 +39,9 @@ import { VisionProjectVersionHttpSchema, VisionProjectCommitRecordSchema, Vision
 import { TaskControlHttpSchema, TaskControlViewSchema } from "../dist/contracts/src/task-control.js";
 import { CalibrationSchema, SimulationProfileSchema } from "../dist/contracts/src/simulation.js";
 import { SimulationSnapshotSchema } from "../dist/contracts/src/simulation-snapshot.js";
+import { FieldManifestSchema } from "../dist/contracts/src/field-manifest.js";
+import { FieldHandoverSchema, FieldHandoverDraftSchema, FieldHandoverRecordSchema } from "../dist/contracts/src/field-handover.js";
+import { FieldInitializationDraftSchema, FieldInitializationRecordSchema } from "../dist/contracts/src/simulation-commit.js";
 import { PlanLimitsSchema, SnapshotValidationIssueSchema, SnapshotValidationIssuesSchema } from "../dist/contracts/src/snapshot-validation.js";
 import { PlanIssueSchema, PlanAnalysisSchema, PlanAnalysisResultSchema } from "../dist/contracts/src/plan-analysis.js";
 import { CompactBusinessRecordSchema } from "../dist/contracts/src/journal-entity-delta.js";
@@ -310,6 +313,12 @@ const schemas = {
   Calibration: CalibrationSchema,
   SimulationProfile: SimulationProfileSchema,
   SimulationSnapshot: SimulationSnapshotSchema,
+  FieldManifest: FieldManifestSchema,
+  FieldHandover: FieldHandoverSchema,
+  FieldHandoverDraft: FieldHandoverDraftSchema,
+  FieldHandoverRecord: FieldHandoverRecordSchema,
+  FieldInitializationDraft: FieldInitializationDraftSchema,
+  FieldInitializationRecord: FieldInitializationRecordSchema,
   PlanLimits: PlanLimitsSchema,
   PlanIssue: PlanIssueSchema,
   PlanAnalysis: PlanAnalysisSchema,

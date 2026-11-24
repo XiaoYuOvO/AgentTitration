@@ -1,3 +1,5 @@
+import { FieldHandoverDraftSchema } from "../../../../contracts/src/field-handover.js";
+import { FieldInitializationDraftSchema } from "../../../../contracts/src/simulation-commit.js";
 import { Type } from "@sinclair/typebox";
 import { VisionWindowDraftSchema } from "../../../../contracts/src/vision-window-commit.js";
 import { TitrationBudgetRevisionDraftSchema } from "../../../../contracts/src/titration-budget-revision.js";
@@ -52,6 +54,16 @@ class SimulationEffectValidator extends CommitValidator<JournalEventType.EffectC
 class InitializationValidator extends CommitValidator<JournalEventType.SimulationInitialized> {
   override readonly event_type = JournalEventType.SimulationInitialized;
   private readonly validator = createValidator(SimulationInitializationDraftSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
+class FieldInitializationValidator extends CommitValidator<JournalEventType.FieldInitialized> {
+  override readonly event_type = JournalEventType.FieldInitialized;
+  private readonly validator = createValidator(FieldInitializationDraftSchema);
+  override validate(input: unknown) { return this.validator(input); }
+}
+class FieldHandoverValidator extends CommitValidator<JournalEventType.FieldHandover> {
+  override readonly event_type = JournalEventType.FieldHandover;
+  private readonly validator = createValidator(FieldHandoverDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class RecoveryValidator extends CommitValidator<JournalEventType.RecoveryCommitted> {
@@ -126,6 +138,8 @@ const simulation = Object.freeze({ ...local,
   [JournalEventType.BudgetRevisionCommitted]: new BudgetRevisionValidator(),
   [JournalEventType.EffectCommitted]: new SimulationEffectValidator(),
   [JournalEventType.SimulationInitialized]: new InitializationValidator(),
+  [JournalEventType.FieldInitialized]: new FieldInitializationValidator(),
+  [JournalEventType.FieldHandover]: new FieldHandoverValidator(),
   [JournalEventType.SimulationLiquidReset]: new SimulationLiquidResetValidator(),
   [JournalEventType.RecoveryCommitted]: new RecoveryValidator(),
   [JournalEventType.DeviceStateCommitted]: new DeviceStateValidator(),

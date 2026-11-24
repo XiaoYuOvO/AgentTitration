@@ -12,7 +12,7 @@ const delta = Type.Object({
 
 const businessEvents = [
   JournalEventType.TaskAccepted, JournalEventType.TaskControlCommitted, JournalEventType.EffectCommitted,
-  JournalEventType.SimulationInitialized, JournalEventType.SimulationLiquidReset, JournalEventType.RecoveryCommitted,
+  JournalEventType.FieldHandover, JournalEventType.FieldInitialized, JournalEventType.SimulationInitialized, JournalEventType.SimulationLiquidReset, JournalEventType.RecoveryCommitted,
   JournalEventType.DeviceStateCommitted, JournalEventType.TaskPositionRefreshed, JournalEventType.VisionContextCommitted,
   JournalEventType.BudgetRevisionCommitted, JournalEventType.WaterLifecycleCommitted, JournalEventType.ShakeLifecycleCommitted,
   JournalEventType.AddLifecycleCommitted, JournalEventType.DropwiseLifecycleCommitted, JournalEventType.TitrationLifecycleCommitted,

@@ -112,7 +112,7 @@ function assembleAcceptance(
     input_event_ids: [], settlement_keys: [], changes: [{
       entity_kind: EntityKind.Task, entity_id: context.task_id, expected_version: 0,
       replacement: { entity_kind: EntityKind.Task, entity_id: context.task_id, version: 1, value: {
-        schema_version: 1, task_id: context.task_id, mock: true, status: TaskStatus.Accepted,
+        schema_version: 1, task_id: context.task_id, mock: !input.snapshot.hardware_verified, status: TaskStatus.Accepted,
         task_version: 1, plan_revision: 1, progress_seq: 0, action_index: 0,
         plan: analysis.fixed_plan, snapshot: structuredClone(input.snapshot), action_ids: [...context.action_ids],
         acceptance_resources: resources,

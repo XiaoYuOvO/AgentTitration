@@ -3,9 +3,9 @@ import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
 import { Board, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { CalibrationSchema } from "./simulation.js";
-import { AxisDirection } from "./simulation-snapshot.js";
+import { AxisDirection, ResourceConfigurationSchema } from "./simulation-snapshot.js";
 
-export enum ConfigurationBasis { HistoricalCandidate = "historical_candidate" }
+export enum ConfigurationBasis { HistoricalCandidate = "historical_candidate", FieldAcceptance = "field_acceptance" }
 export const INITIAL_RUNTIME_PATHS = Object.freeze({ config: "config/service.json", layout: "config/layout.json",
   catalog: "data/catalog.json", inventory: "data/inventory.json", simulation: "config/simulation.json", credentials: "credentials/access.json", artifacts: "artifacts/tasks" });
 const nullableInteger = Type.Union([NonNegativeInteger, Type.Null()]);
@@ -32,10 +32,16 @@ export const ServiceConfigSchema = Type.Object({
   data: Type.Object({ layout_path: Type.Literal(INITIAL_RUNTIME_PATHS.layout), catalog_path: Type.Literal(INITIAL_RUNTIME_PATHS.catalog),
     inventory_path: Type.Literal(INITIAL_RUNTIME_PATHS.inventory), simulation_snapshot_path: Type.Literal(INITIAL_RUNTIME_PATHS.simulation), simulation_device_id: Uuid, format_version: SchemaVersion }, { additionalProperties: false }),
   serial: Type.Object({ device_instance_id: nullablePath, baud_rate: Type.Literal(115200) }, { additionalProperties: false }),
-  devices: Type.Object({ basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled,
-    resources: Type.Record(ReferenceResourceSchema, UnverifiedResourceConfigurationSchema, { additionalProperties: false }) }, { additionalProperties: false }),
-  calibration: Type.Record(PumpSchema, Type.Object({ ...CalibrationSchema.properties,
-    basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled }, { additionalProperties: false }), { additionalProperties: false }),
+  devices: Type.Union([
+    Type.Object({ basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled,
+      resources: Type.Record(ReferenceResourceSchema, UnverifiedResourceConfigurationSchema) }, { additionalProperties: false }),
+    Type.Object({ basis: Type.Literal(ConfigurationBasis.FieldAcceptance), hardware_verified: Type.Literal(true),
+      resources: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema) }, { additionalProperties: false }),
+  ]),
+  calibration: Type.Record(PumpSchema, Type.Union([
+    Type.Object({ ...CalibrationSchema.properties, basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled }, { additionalProperties: false }),
+    Type.Object({ ...CalibrationSchema.properties, basis: Type.Literal(ConfigurationBasis.FieldAcceptance), hardware_verified: Type.Literal(true) }, { additionalProperties: false }),
+  ]), { additionalProperties: false }),
   actions: Type.Object({ syringe_capacity_nl: PositiveDecimalInteger, dropwise_portions: PositiveInteger, dropwise_interval_ms: NonNegativeInteger,
     pre_clean: Type.Object({ ...cleanFields, cycles: PositiveInteger }, { additionalProperties: false }), post_clean: clean, standalone_clean: clean,
     shake: Type.Object({ half_stroke_steps: PositiveInteger, speed_raw: NonNegativeInteger, dwell_ms: NonNegativeInteger }, { additionalProperties: false }) }, { additionalProperties: false }),

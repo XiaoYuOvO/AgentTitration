@@ -3,7 +3,7 @@ import type { Static, TProperties } from "@sinclair/typebox";
 import { EntityKind, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { DeviceResource, PumpSchema, RequestId } from "./device.js";
-import { EnableResultSchema, DisarmResultSchema, HomeResultSchema, ReferenceResultSchema, ArmResultSchema, DeviceObservationSchema, CapabilityPayloadSchema, CapabilityResultSchema, IdleHaltPayloadSchema, IdleHaltResultSchema, ValvePayloadSchema, ValveResultSchema, PumpResultSchema, PlatformStateResultSchema, XyResultSchema, ZResultSchema, RackResultSchema } from "./device-observation.js";
+import { ProbeResultSchema, EnableResultSchema, DisarmResultSchema, HomeResultSchema, ReferenceResultSchema, ArmResultSchema, DeviceObservationSchema, CapabilityPayloadSchema, CapabilityResultSchema, IdleHaltPayloadSchema, IdleHaltResultSchema, ValvePayloadSchema, ValveResultSchema, PumpResultSchema, PlatformStateResultSchema, XyResultSchema, ZResultSchema, RackResultSchema } from "./device-observation.js";
 import { Effect, EnableStatus, ReferenceKind, EvidenceBasis, MotionMode, StopState, TerminalCode } from "./device-results.js";
 import { ObservationKind } from "./journal.js";
 import { CorrelationSchema, FactIdentitySchema, JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
@@ -11,9 +11,9 @@ import { SimulationDeviceEntitySchema, type SimulationDeviceEntity } from "./sim
 
 export enum DeviceStateOperation { Observe = "observe", ConfirmPumpStop = "confirm_pump_stop" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
-const positionResource = Type.Union([PumpSchema, Type.Literal(DeviceResource.X), Type.Literal(DeviceResource.Y), Type.Literal(DeviceResource.Z), Type.Literal(DeviceResource.Rack)]);
+const positionResource = Type.Union([PumpSchema, Type.Literal(DeviceResource.X), Type.Literal(DeviceResource.Y), Type.Literal(DeviceResource.Z), Type.Literal(DeviceResource.Rack), Type.Literal(DeviceResource.Camera)]);
 const motionResource = Type.Union([positionResource, Type.Literal(DeviceResource.Platform)]);
-const capabilityResource = Type.Union([motionResource, Type.Literal(DeviceResource.Valve), Type.Literal(DeviceResource.ParSyringeWater)]);
+const capabilityResource = Type.Union([motionResource, Type.Literal(DeviceResource.Valve), Type.Literal(DeviceResource.ParSyringeWater), Type.Literal(DeviceResource.ParMoveWater)]);
 const capabilityObservation = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...CapabilityResultSchema.properties,
   result_code: Type.Literal(TerminalCode.Ok), payload: closed({ ...CapabilityPayloadSchema.properties, resource: capabilityResource }) }) });
 const platformState = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...PlatformStateResultSchema.properties,
@@ -52,10 +52,10 @@ const zMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: c
 const rackMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...RackResultSchema.properties,
   result_code: Type.Union([Type.Literal(TerminalCode.Ok), Type.Literal(TerminalCode.Unknown)]) }) });
 export const DeviceStateObservationSchema = Type.Union([DeviceObservationSchema.anyOf[1],
-  closed({ ...DeviceObservationSchema.anyOf[2].properties, resource: positionResource }), capabilityObservation, ConfirmedIdleHaltSchema, valve, syringeMotion, platformState, xyMotion, zMotion, rackMotion, arm, syringeReference, enable, disarm, home]);
+  closed({ ...DeviceObservationSchema.anyOf[2].properties, resource: positionResource }), closed({ kind: Type.Literal(ObservationKind.Terminal), result: ProbeResultSchema }), capabilityObservation, ConfirmedIdleHaltSchema, valve, syringeMotion, platformState, xyMotion, zMotion, rackMotion, arm, syringeReference, enable, disarm, home]);
 export const DeviceStateEvidenceSchema = closed({ event_id: Uuid,
   fact: closed({ ...FactIdentitySchema.properties, observation: DeviceStateObservationSchema }) });
-const observedPayload = closed({ operation: Type.Literal(DeviceStateOperation.Observe), mock: Type.Literal(true),
+const observedPayload = closed({ operation: Type.Literal(DeviceStateOperation.Observe), mock: Type.Boolean(),
   resource: Type.Union([Type.Literal(DeviceResource.System), capabilityResource]), service_instance_id: Uuid, communication_generation: Uuid });
 const pumpStopPayload = closed({ ...observedPayload.properties, operation: Type.Literal(DeviceStateOperation.ConfirmPumpStop), resource: Type.Literal(DeviceResource.System) });
 export const DeviceStatePayloadSchema = Type.Union([observedPayload, pumpStopPayload]);

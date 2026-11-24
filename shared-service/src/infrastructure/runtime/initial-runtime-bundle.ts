@@ -42,7 +42,7 @@ export function createInitialRuntimeBundle() {
       capabilities: { motion: false, manual_reference: false, home: false, abort: false, stop_feedback: false, counter: false } };
   }
   const calibration = (name: keyof typeof snapshot.calibrations) => ({ ...snapshot.calibrations[name], calibration_id: randomUUID(),
-    basis: ConfigurationBasis.HistoricalCandidate, hardware_verified: false as const });
+    basis: ConfigurationBasis.HistoricalCandidate as const, hardware_verified: false as const });
   const clean = () => ({ waste_id: waste_positions[0]!.waste_id, intake_duty_u16: 1635, dispense_duty_u16: 4918, period_us: 20000,
     valve_settle_ms: 500, before_dispense_wait_ms: 500, aspirate: { delta_steps: 200000, speed_raw: 1500 },
     syringe_dispense: { delta_steps: -200000, speed_raw: 1080 }, water_dispense: { delta_steps: 100000, speed_raw: 1080 } });

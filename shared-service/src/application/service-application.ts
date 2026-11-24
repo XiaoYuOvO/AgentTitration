@@ -1,4 +1,5 @@
 import { publishedEntity } from "../domain/published-entity.js";
+import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
 import { pausedForTitrationReadiness, titrationResumeState, TitrationInspectionError } from "./actions/titration/index.js";
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
 import { ApiErrorCode, RequestStatus } from "../../../contracts/src/runtime.js";
@@ -112,6 +113,7 @@ const taskOperationViews = [
 ] as const;
 
 export type ServiceApplicationOptions = Readonly<{
+  field_admission?: (plan: FixedPlan) => readonly string[];
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit | ServiceCapability.CredentialsManage | ServiceCapability.ConfigManage) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
@@ -658,7 +660,9 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (context.service_instance_id.toLowerCase() !== this.options.service_instance_id.toLowerCase()) return rejected(error(ApiErrorCode.InstanceMismatch, "请求关联的服务实例已变化。"));
     const checked = validateSubmit(input);
     if (!checked.valid) return rejected(error(ApiErrorCode.InvalidRequest, "提交结构无效。", checked.issues));
-    if (checked.value.mock === false) return rejected(error(ApiErrorCode.UnsupportedMode, "当前入口只执行模拟任务。"));
+    const mock = !this.options.field_admission;
+    if ((checked.value.mock ?? true) !== mock) return rejected(error(ApiErrorCode.UnsupportedMode, "任务模式与当前服务不符。"));
+    if (!mock && context.principal.purpose !== ClientPurpose.Management) return rejected(error(ApiErrorCode.PermissionDenied, "现场计划须由管理端提交。"));
     const submitted_plan: Plan = { move_list: checked.value.move_list,
       ...(checked.value.initial_volumes_ml === undefined ? {} : { initial_volumes_ml: checked.value.initial_volumes_ml }) };
     const fixed_plan = fillPlanDefaults(submitted_plan), driver = this.actionRegistry.supports(fixed_plan) ? this.actionRegistry : undefined;
@@ -667,11 +671,13 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     let prepared: PreparedServiceTask | null = null, launch: PreparedServiceTask | null = null;
     const result = await this.serial.run(() => this.options.admission.admit<TaskAcceptedView>({ context, operation: ServiceOperation.TaskSubmit,
-      canonical_content: { ...fixed_plan, mock: true, confirm: true }, control_priority: false }, {
+      canonical_content: { ...fixed_plan, mock, confirm: true }, control_priority: false }, {
       validateCurrentIdentity: (principal) => this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal),
       check: () => {
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
         if (this.activeTaskId !== null) return error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.activeTaskId });
+        const missing = this.options.field_admission?.(fixed_plan);
+        if (missing?.length) return error(ApiErrorCode.DeviceNotReady, "现场计划缺少验收或状态依据。", { missing: [...missing] });
         try { prepared = driver.prepare(context, submitted_plan); return null; }
         catch (failure) {
           if (failure instanceof TaskAcceptanceError) return error(ApiErrorCode.InvalidPlan, "计划未通过准入校验。", failure.issues);
@@ -703,7 +709,7 @@ export class ServiceApplication implements ServiceApplicationPort {
         this.taskInstance = { definition: prepared.definition, task: prepared.draft.changes[0].replacement };
         if (prepared.wait) this.wait = { task_id, runner: prepared.wait };
         launch = prepared;
-        return { status: RequestStatus.Succeeded, task_id, result: { task_id, mock: true, status: TaskStatus.Accepted, task_version: 1,
+        return { status: RequestStatus.Succeeded, task_id, result: { task_id, mock, status: TaskStatus.Accepted, task_version: 1,
           plan_revision: 1, progress_seq: 0, created_at: persisted.value.created_at }, error: null };
       },
     }));

@@ -112,11 +112,11 @@ export enum CliCommandKind {
 }
 const credentialOptions = ["purpose", "expected-credential-version", "service-instance-id", "request-id"] as const;
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
-  [CliCommandKind.Init]: ["mock"],
+  [CliCommandKind.Init]: ["mock", "field-manifest"],
   [CliCommandKind.ConfigReload]: ["service-instance-id", "expected-config-revision", "request-id"],
   [CliCommandKind.ConfigGet]: [],
   [CliCommandKind.ServiceStatus]: [],
-  [CliCommandKind.ServiceRun]: ["mock", "pico-diagnostics", "pico-bench"],
+  [CliCommandKind.ServiceRun]: ["mock", "pico-diagnostics", "pico-bench", "pico-field"],
   [CliCommandKind.CredentialRotate]: credentialOptions,
   [CliCommandKind.CredentialRevoke]: credentialOptions,
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
@@ -139,7 +139,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.VisionProjectVersion]: ["project-id", "expected-project-version", "project", "reason", "authorization-source", "service-instance-id", "request-id"],
   [CliCommandKind.VisionProjectCreate]: ["project", "reason", "authorization-source", "service-instance-id", "request-id"],
   [CliCommandKind.TaskPreview]: ["plan"],
-  [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock"],
+  [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock", "pico-field"],
   [CliCommandKind.TaskStatus]: ["task-id"],
   [CliCommandKind.TaskArtifacts]: ["task-id", "limit", "cursor"],
   [CliCommandKind.TaskVisionResults]: ["task-id", "limit", "cursor"],
@@ -156,7 +156,7 @@ function parseCommand(input: string): CliCommandKind {
 }
 const knownOptions = new Set(["runtime", ...Object.values(commandOptions).flat()]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
-const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "pico-bench", "resume-after-revision"]);
+const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "pico-bench", "pico-field", "resume-after-revision"]);
 class CliError extends Error {
   constructor(readonly code: CliErrorCode) { super(code); this.name = "CliError"; }
 }
@@ -244,18 +244,25 @@ abstract class CliCommand<TInput> {
   protected abstract parseInput(options: ReadonlyMap<string, string>): TInput;
   protected abstract execute(runtime: string, input: TInput): Promise<CliCommandResult>;
 }
-abstract class MockRuntimeCommand extends CliCommand<void> {
-  protected override parseInput(options: ReadonlyMap<string, string>): void { requireMockMode(options); }
-}
-class InitCommand extends MockRuntimeCommand {
-  override async execute(runtime: string): Promise<CliCommandResult> {
+class InitCommand extends CliCommand<string | undefined> {
+  override parseInput(options: ReadonlyMap<string, string>) {
+    const path = options.get("field-manifest");
+    if (!path) requireMockMode(options);
+    else if (options.has("mock")) fail(CliErrorCode.InvalidArguments);
+    return path;
+  }
+  override async execute(runtime: string, path: string | undefined): Promise<CliCommandResult> {
     const { initializeRuntime } = await import("./infrastructure/runtime/initialize-runtime.js");
-    const attempt = await initializeRuntime(runtime);
+    const attempt = await initializeRuntime(runtime, undefined, path);
     return { value: attempt.result, exit_code: attempt.result.code === RuntimeInitializationCode.Ok ? 0 : 1 };
   }
 }
 class ServiceRunCommand extends CliCommand<DeviceMode> {
   protected override parseInput(options: ReadonlyMap<string, string>): DeviceMode {
+    if (options.get("pico-field") === "true") {
+      if (options.has("mock") || options.has("pico-diagnostics") || options.has("pico-bench")) fail(CliErrorCode.InvalidArguments);
+      return DeviceMode.PicoField;
+    }
     if (options.get("pico-bench") === "true") {
       if (options.has("mock") || options.has("pico-diagnostics")) fail(CliErrorCode.InvalidArguments);
       return DeviceMode.PicoBench;
@@ -606,18 +613,20 @@ class TaskPreviewCommand extends ConnectedCliCommand<string | undefined> {
     return client.request({ method: HttpMethod.Post, path: "/plans/preview", body: { ...plan }, response_schema: PlanPreviewResponseSchema, timeout_ms });
   }
 }
-type TaskSubmitOptions = WriteOptions & Readonly<{ plan: string | undefined }>;
+type TaskSubmitOptions = WriteOptions & Readonly<{ plan: string | undefined; mock: boolean }>;
 class TaskSubmitCommand extends ConnectedCliCommand<TaskSubmitOptions> {
   protected override parseInput(options: ReadonlyMap<string, string>): TaskSubmitOptions {
     if (options.get("confirm") !== "true") fail(CliErrorCode.ConfirmationRequired);
-    requireMockMode(options);
-    return { ...writeOptions(options), plan: options.get("plan") };
+    const field = options.get("pico-field") === "true";
+    if (field && options.has("mock")) fail(CliErrorCode.InvalidArguments);
+    if (!field) requireMockMode(options);
+    return { ...writeOptions(options), plan: options.get("plan"), mock: !field };
   }
   override async request({ client, service_instance_id }: CliContext, input: TaskSubmitOptions): Promise<ClientResult<unknown>> {
     requireInstance(uuid(requiredValue(input.instance)), service_instance_id);
     const request_id = requestId(input.request_id);
     const plan = await readPlan(requiredValue(input.plan));
-    return client.request({ method: HttpMethod.Post, path: "/tasks", body: { ...plan, confirm: true, mock: true },
+    return client.request({ method: HttpMethod.Post, path: "/tasks", body: { ...plan, confirm: true, mock: input.mock },
       request_id, response_schema: ApiWriteResponseSchema, timeout_ms });
   }
 }

@@ -1,0 +1,39 @@
+import { DeviceResource } from "../../../../contracts/src/device.js";
+import { MotionMode, ReferenceKind, type ResourceState } from "../../../../contracts/src/device-results.js";
+import type { FieldHandoverDraft } from "../../../../contracts/src/field-handover.js";
+import { EntityKind } from "../../../../contracts/src/common.js";
+import { ObservationKind } from "../../../../contracts/src/journal.js";
+import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
+import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
+import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import { sameValue } from "../../domain/collections.js";
+import type { DurableFact } from "./business-commit-state.js";
+
+type Payload = FieldHandoverDraft["payload"];
+export function buildFieldHandover(device: SimulationDeviceEntity, valve: ResourceState, event_id: string, payload: Payload): FieldHandoverDraft {
+  const { value } = device, d = payload.declaration, syringe = value.resources.SYRINGE;
+  if (value.mock || d.snapshot_hash !== value.snapshot_hash || value.communication_generation !== payload.communication_generation || device.entity_id !== payload.device_id
+    || value.mode !== MotionMode.Unarmed || value.armed.value !== false || value.unresolved_effects.length
+    || syringe.resource_version !== d.syringe_version || syringe.position.value !== 0 || syringe.board_position.value !== d.syringe_counter
+    || syringe.stopped.value !== true || (syringe.reference.value !== ReferenceKind.Manual && syringe.reference.value !== ReferenceKind.Home)
+    || valve.resource_version !== d.valve_version || valve.output_us !== d.outlet_us || valve.busy || valve.fault_code !== "NONE")
+    throw new Error("当前设备状态与现场交接不符。");
+  const v = value.device_state_version + 1, prior = value.liquid_path;
+  const known = { knowledge: StateCertainty.Known as const, device_state_version: v, candidate: null, unknown_reason: null };
+  const replacement = { ...device, version: device.version + 1, value: { ...value, device_state_version: v,
+    liquid_path: { ...prior, knowledge: StateCertainty.Known as const, version: prior.version + 1, last_source: null, last_completed_action: null, skip_basis: null,
+      evidence_ids: [d.declaration_id, event_id], syringe_contents: { ...known, basis: PhysicalBasis.OperatorDeclared, evidence_ids: [d.declaration_id],
+        value: { volume_nl: { numerator: "0", denominator: "1" }, source_id: null, batch_id: null } },
+      valve: { valve_version: valve.resource_version, output_us: { ...known, value: valve.output_us, basis: PhysicalBasis.BoardReported, evidence_ids: [event_id] } } } } };
+  return { event_type: JournalEventType.FieldHandover, commit_id: d.declaration_id, correlation: { operation_id: d.declaration_id,
+    communication_generation: payload.communication_generation }, input_event_ids: [event_id], settlement_keys: [],
+    changes: [{ entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: device.version, replacement }], payload };
+}
+export function fieldHandoverMatches(device: SimulationDeviceEntity | undefined, fact: DurableFact | undefined, draft: FieldHandoverDraft): boolean {
+  if (!device || fact?.draft.event_type !== JournalEventType.DeviceObservation || fact.service_instance_id !== draft.payload.service_instance_id) return false;
+  const saved = fact.draft.payload, obs = saved.observation;
+  if (obs.kind !== ObservationKind.ResourceState || obs.resource !== DeviceResource.Valve
+    || saved.observed_communication_generation !== draft.payload.communication_generation) return false;
+  try { return sameValue(draft, buildFieldHandover(device, obs.state, fact.receipt.event_id, draft.payload)); }
+  catch { return false; }
+}

@@ -1,3 +1,4 @@
+import type { TUnion } from "@sinclair/typebox";
 import { Type } from "@sinclair/typebox";
 import type { Static, TProperties } from "@sinclair/typebox";
 import { EntityKind, PositiveInteger, Uuid, UnixMilliseconds } from "./common.js";
@@ -32,8 +33,8 @@ const completeEnvelope = createJournalRecordSchema(JournalEventType.WaterLifecyc
 export const WaterBatchRecordSchema = closed({ ...prepareEnvelope.properties, correlation });
 export const WaterCompletionRecordSchema = closed({ ...completeEnvelope.properties, correlation });
 export const WaterIntakeRecordSchema = closed({ ...intakeEnvelope.properties, correlation });
-export const WaterLifecycleDraftSchema = Type.Union([WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema]);
-export const WaterLifecycleRecordSchema = Type.Union([WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema]);
+export const WaterLifecycleDraftSchema: TUnion<[typeof WaterBatchDraftSchema, typeof WaterIntakeDraftSchema, typeof WaterCompletionDraftSchema]> = Type.Union([WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema]);
+export const WaterLifecycleRecordSchema: TUnion<[typeof WaterBatchRecordSchema, typeof WaterIntakeRecordSchema, typeof WaterCompletionRecordSchema]> = Type.Union([WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema]);
 export type WaterBatchDraft = DeepReadonly<Static<typeof WaterBatchDraftSchema>>;
 export type WaterCompletionDraft = DeepReadonly<Static<typeof WaterCompletionDraftSchema>>;
 export type WaterIntakeDraft = DeepReadonly<Static<typeof WaterIntakeDraftSchema>>;

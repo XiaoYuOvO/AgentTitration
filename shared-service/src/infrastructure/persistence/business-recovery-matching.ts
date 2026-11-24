@@ -22,10 +22,11 @@ function recoveryInput(entities: ReadonlyMap<string, SimulationBusinessEntity>, 
     tasks: current.filter(entity => entity.entity_kind === EntityKind.Task), inventories: current.filter(entity => entity.entity_kind === EntityKind.Inventory) };
 }
 export function createRecoveryCommit(entities: ReadonlyMap<string, SimulationBusinessEntity>, input: RecoveryCommitRequest, previous: JournalBoundary): RecoveryDraft {
-  const candidate = prepareSimulationRecovery(recoveryInput(entities, input.recovery_event_id, input.now_ms));
+  const current = recoveryInput(entities, input.recovery_event_id, input.now_ms);
+  const candidate = prepareSimulationRecovery(current);
   return { event_type: JournalEventType.RecoveryCommitted, correlation: { operation_id: input.operation_id }, commit_id: input.commit_id,
     input_event_ids: [], settlement_keys: [], changes: candidate.changes,
-    payload: { operation: RecoveryOperation.Recover, mock: true, recovery_event_id: candidate.recovery_event_id,
+    payload: { operation: RecoveryOperation.Recover, mock: current.device.value.mock, recovery_event_id: candidate.recovery_event_id,
       now_ms: input.now_ms, recovered_at: candidate.recovered_at, previous_boundary: { record_seq: previous.record_seq, record_hash: previous.record_hash },
       interrupted_task_ids: candidate.interrupted_task_ids, unresolved_operation_ids: candidate.unresolved_operation_ids } };
 }
