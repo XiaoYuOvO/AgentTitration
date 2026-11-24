@@ -2,6 +2,8 @@ from app.session import RESOURCES
 from app.bench_motion import Axis, fields, require
 from app.execution_session import ExecutionSession, MOTION, arguments
 from app.field_profile import ROUTES
+from app.field_motion import FieldMember, MotionTransaction
+from drivers.axis_cycle import mask
 from drivers.four_axis import BoardError
 
 
@@ -20,6 +22,10 @@ class BoardQuery:
             if value is None:
                 return False
             self.results.append(value)
+            if hasattr(self, "channels"):
+                expected = ((0, 1), (0,), (), (1,))[len(self.results) - 1]
+                if expected and any(value[c] not in expected for c in self.channels):
+                    raise BoardError("BOARD_FAULT")
         if len(self.results) == len(self.commands):
             return True
         self.bus.begin(self.commands[len(self.results)], now, min(250, self.timeout))
@@ -40,7 +46,9 @@ class FieldSession(ExecutionSession):
         self.members = []
         self.query = self.query_rec = None
         self.counts = {}
+        self.raw_counts = {}
         self.enabled = set()
+        self.transaction = None
 
     def retained(self, number):
         if self.query_rec and self.query_rec.id == number:
@@ -113,10 +121,159 @@ class FieldSession(ExecutionSession):
         return self.control_command(rec, args, now)
 
     def control_command(self, rec, args, now):
-        require(False, "UNSUPPORTED")
+        op = rec.op
+        if op == "RESULT":
+            item = self.retained(args[0])
+            require(item and item.op in MOTION + ("ABORT", "HALT"), "RESULT_EXPIRED")
+            if item.reply:
+                phase, code, data = "TERMINAL", item.reply[2], item.reply[3]
+            else:
+                phase, code = self.mode, "NONE"
+                data = self.motion_report(None, "NONE", False, now)[1] if item is self.active else self.stop_report(item, False, now)
+            return "NONE,N,SW;" + fields(item.id, item.op, phase, code) + ";" + data
+        if op in ("ABORT", "HALT"):
+            return self.request_stop(rec, args, now)
+        require(not (self.active or self.control or self.query), "BUSY")
+        if op in MOTION:
+            require(self.armed and self.mode == "IDLE", "NOT_ARMED")
+            if op == "PAR":
+                groups = rec.data.split(";")
+                require(len(groups) == 3 and groups[0] == "2")
+                parts = [group.split(",", 1) for group in groups[1:]]
+                require(all(len(p) == 2 for p in parts) and parts[1][0] == "PMOVE" and parts[1][1].startswith("WATER,"))
+                combo = "PAR_MOVE_WATER" if parts[0][0] == "MXY" else "PAR_SYRINGE_WATER"
+                require(parts[0][0] == "MXY" or parts[0][0] == "PMOVE" and parts[0][1].startswith("SYRINGE,"))
+                require(combo in self.profile["groups"], "UNSUPPORTED")
+            else:
+                parts = ((op, rec.data),)
+            members = [FieldMember(self, name, data) for name, data in parts]
+            self.transaction = MotionTransaction(self, members, now)
+            self.members, self.active, self.mode = members, rec, "RUNNING"
+        elif op == "ENABLE":
+            name = args[0]
+            require(self.mode == "UNARMED" and name in self.buses, "INVALID_STATE")
+            channels = [i for cfg in self.profile["axes"].values() if cfg["board"] == name for i in cfg["channels"]]
+            require(channels, "UNSUPPORTED")
+            self.query = BoardQuery(self.buses[name], 1500, now, (("ALLRunStatus", 0), ("Error_Value", 0),
+                                    ("ENABLE", 0, mask(channels)), ("ALLRunStatus", 0)))
+            self.query.channels = channels
+            self.query_rec = rec
+        elif op == "REF":
+            name, position, version = args
+            cfg = self.profile["axes"].get(name)
+            require(cfg and self.mode == "UNARMED", "INVALID_STATE")
+            require(self.axes[name].version == version, "VERSION_MISMATCH")
+            require(cfg["min"] <= position <= cfg["max"], "OUT_OF_RANGE")
+            self.query = BoardQuery(self.buses[cfg["board"]], 750, now, (("ALLRunStatus", 0), ("ALLPulse", 0)))
+            self.query_rec = rec
+        else:
+            require(op in ("ARM", "DISARM", "RECOVER"), "UNSUPPORTED")
+            require(args[0] == self.version and (op == "DISARM" or args[1] == self.profile_version), "VERSION_MISMATCH")
+            if op == "ARM":
+                require(self.mode == "UNARMED" and self.enabled and self.fault == "NONE", "INVALID_STATE")
+                self.armed, self.mode = True, "IDLE"
+            elif op == "RECOVER":
+                require(self.mode == "HOLD" and self.fault == "NONE", "INVALID_STATE")
+                self.mode = "UNARMED"
+            else:
+                self.revoke()
+            self.version += 1
+            return fields("NONE,F,SW", self.version, self.mode)
+        self.version += 1
+
+    def request_stop(self, rec, args, now):
+        target = self.active
+        require(not self.query, "BUSY")
+        if rec.op == "ABORT":
+            require(not self.control, "BUSY")
+            require(target and target.id == args[0], "TARGET_MISMATCH")
+            require(target.op == "PMOVE" and self.profile["axes"][target.data.split(",")[0]].get("abort_test"), "UNSUPPORTED")
+            self.mode = "ABORTING"
+            self.transaction.stop("PAUSE", now)
+        else:
+            require(all(b.get("stop_all_test") for b in self.profile["boards"].values()), "UNSUPPORTED")
+            require(not self.control or self.control.op == "ABORT", "BUSY")
+            require(args == ([target.id, 0] if target else [0, self.version]), "TARGET_MISMATCH")
+            self.upgraded = self.control
+            self.transaction = self.transaction or MotionTransaction(self, [], now)
+            self.transaction.stop("STOP", now)
+            self.revoke()
+            self.mode = "HALTING"
+        self.control = rec
+        self.version += 1
+
+    def motion_report(self, code, reason, commit, now):
+        parts = [m.report(self.transaction, code, reason, commit, now) for m in self.members]
+        if self.active.op != "PAR":
+            return parts[0]
+        codes = [rc for rc, _ in parts]
+        rc = "UNKNOWN" if "UNKNOWN" in codes else "FAILED" if "FAILED" in codes else code or "OK"
+        effects = [data.split(",")[1] for _, data in parts]
+        effect = "U" if rc == "UNKNOWN" else "N" if all(e == "N" for e in effects) else "F" if rc == "OK" else "P"
+        groups = [fields(i, m.op, "TERMINAL" if commit else self.mode, sub if commit else "NONE", data)
+                  for i, (m, (sub, data)) in enumerate(zip(self.members, parts))]
+        return rc, fields(reason, effect, "UNKNOWN" if effect == "U" else "BOARD") + ";2;" + ";".join(groups)
+
+    def stop_report(self, control, done, now):
+        target = self.active
+        states = []
+        for name in ("B1", "B2"):
+            c = self.transaction.cycles.get(name)
+            states.append("CONFIRMED" if c and c.confirmed else "UNKNOWN" if c and done else "SENT" if c and c.stop_op else "NOT_SENT")
+        unknown = "UNKNOWN" in states
+        head = "STOP_UNCONFIRMED,U,UNKNOWN" if unknown else "NONE,F,BOARD" if done else "NONE,N,SW"
+        code = target.reply[2] if done and target else "NONE"
+        data = (target.reply[3] if done else self.motion_report(None, "NONE", False, now)[1]) if target else "-"
+        phase = ("TERMINAL" if done else self.mode) if target else "NONE"
+        if control.op == "ABORT":
+            slots = data.split(",")
+            return fields(head, target.id, self.version, self.mode, target.data.split(",")[0], slots[3],
+                          *states, slots[4], slots[6], phase, code) + ";" + data
+        return fields(head, target.id if target else 0, self.version, self.mode, *states,
+                      target.op if target else "NONE", phase, code) + ";" + data
+
+    def advance(self, now):
+        txn = self.transaction
+        outcome = txn.step(now)
+        if outcome is None:
+            return []
+        code, reason = outcome
+        self.version += 1
+        if txn.stop_op == "STOP":
+            self.enabled.clear()
+            for a in self.axes.values():
+                if a.reference in ("MANUAL", "HOME"):
+                    a.reference, a.position = "UNKNOWN", None
+                    a.version += 1
+                    a.updated = now
+            self.platform += 1
+        events = []
+        if self.active:
+            code, data = self.motion_report(code, reason, True, now)
+            events.append(self.active.finish(code, data))
+        if code in ("UNKNOWN", "FAILED"):
+            self.revoke()
+            self.fault = reason if reason != "NONE" else "BOARD_FAULT"
+            self.mode = "FAULT"
+        else:
+            self.mode = "IDLE" if self.armed else "HOLD"
+        for ctrl in (self.upgraded, self.control):
+            if ctrl:
+                rc = "UNKNOWN" if code == "UNKNOWN" else "FAILED" if ctrl is self.upgraded else "OK"
+                events.append(ctrl.finish(rc, self.stop_report(ctrl, True, now)))
+        if self.control:
+            self.stop_result = self.control
+        if self.active:
+            self.terminal = self.active
+        self.prior_abort, self.upgraded = self.upgraded, None
+        self.active = self.control = self.transaction = None
+        self.members = []
+        return events if self.synced else []
 
     def tick(self, now):
         events = list(super().tick(now))
+        if self.transaction:
+            events.extend(self.advance(now))
         if self.query is None:
             return events
         rec = self.query_rec
@@ -124,12 +281,37 @@ class FieldSession(ExecutionSession):
         try:
             if not self.query.step(now):
                 return events
-            states, counts = self.query.results
-            state = "FAULT" if 4 in states else "RUNNING" if 2 in states or 3 in states else "IDLE"
-            result = rec.finish("OK", fields("NONE,N,BOARD", self.version, name, state, "COMMAND", *counts, None))
+            if rec.op == "ENABLE":
+                self.enabled.add(name)
+                data = fields("NONE,F,BOARD", self.version, name, "CONFIRMED")
+            else:
+                states, counts = self.query.results
+                if rec.op == "REF":
+                    cfg = self.profile["axes"][name]
+                    if any(states[i] != 1 for i in cfg["channels"]):
+                        raise BoardError("BOARD_FAULT")
+                    axis = self.axes[name]
+                    axis.position = int(rec.data.split(",")[1])
+                    axis.reference, axis.updated = "MANUAL", now
+                    axis.version += 1
+                    if name in ("X", "Y", "Z"):
+                        self.platform += 1
+                    self.counts[name] = counts[cfg["channels"][0]] * cfg["directions"][0]
+                    self.raw_counts[name] = tuple(counts[i] for i in cfg["channels"])
+                    data = fields("NONE,F,OPERATOR", axis.version, axis.reference, axis.position)
+                else:
+                    state = "FAULT" if 4 in states else "RUNNING" if 2 in states or 3 in states else "IDLE"
+                    data = fields("NONE,N,BOARD", self.version, name, state, "COMMAND", *counts, None)
+            result = rec.finish("OK", data)
         except (OSError, ValueError) as err:
-            reason = "BOARD_TIMEOUT" if str(err) == "BOARD_TIMEOUT" else "BOARD_PROTOCOL"
-            result = rec.finish("FAILED", fields(reason, "N,UNKNOWN", self.version, name, "UNKNOWN,UNKNOWN,?,?,?,?,?"))
+            reason = str(err) if str(err) in ("BOARD_TIMEOUT", "BOARD_FAULT") else "BOARD_PROTOCOL"
+            if rec.op == "ENABLE":
+                self.mode, self.fault = "FAULT", reason
+                result = rec.finish("UNKNOWN", fields(reason, "U,UNKNOWN", self.version, name, "UNKNOWN"))
+            elif rec.op == "REF":
+                result = rec.finish("FAILED", fields(reason, "N,UNKNOWN", self.axes[name].version, "NONE", None))
+            else:
+                result = rec.finish("FAILED", fields(reason, "N,UNKNOWN", self.version, name, "UNKNOWN,UNKNOWN,?,?,?,?,?"))
         self.query = None
         if self.synced:
             events.append(result)

@@ -59,7 +59,7 @@ class FourAxisBus:
             raise BoardError("BUSY")
         op, axis = request[:2]
         sent = command_frame(op, self.address, axis, *request[2:])
-        if self.uart.read(512):
+        if self.uart.read(512) and op != "STOP":
             raise BoardError("STALE_REPLY")
         self.op, self.sent, self.start, self.timeout = op, sent, now, timeout
         self.rx = bytearray()

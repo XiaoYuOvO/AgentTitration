@@ -17,8 +17,11 @@ class AxisCycle:
         self.stop_op = None
         self.issued = self.confirmed = self.stop_sent = False
         self.error = None
+        self.move_written = self.homed = self.stop_all = False
 
     def select(self, op):
+        if op == "STOP" and self.stop_all:
+            return (op, 0, "1111")
         axes = list(self.channels)
         return (op, axes[0]) if len(axes) == 1 else (op, 0, mask(axes))
 
@@ -60,7 +63,7 @@ class AxisCycle:
             self.phase = "check_stop"
         elif phase in ("prepare_status", "moving", "check_stop", "check_enabled"):
             self.status = result
-            states = [result[i] for i in self.channels]
+            states = result if phase == "check_stop" and self.stop_all else [result[i] for i in self.channels]
             if 4 in states:
                 raise BoardError("BOARD_FAULT")
             if phase == "check_stop":
@@ -85,8 +88,9 @@ class AxisCycle:
             for axis, (delta, _) in self.channels.items():
                 trigger = self.limits[axis]
                 side = axis * 2 + (1 if delta > 0 else 0)
-                if (result[side] == trigger) != (phase == "home_limits"):
+                if delta and (result[side] == trigger) != (phase == "home_limits"):
                     raise BoardError("BOARD_FAULT")
+            self.homed = phase == "home_limits"
             self.phase = "baseline" if phase == "prepare_limits" else "final"
         elif phase == "baseline":
             self.before = result
@@ -100,6 +104,8 @@ class AxisCycle:
             self.phase = "done"
 
     def step(self, now):
+        if self.error:
+            return
         if self.bus.sent is not None:
             value = self.bus.poll(now)
             if value is None:
@@ -114,4 +120,6 @@ class AxisCycle:
         self.pending_op = request[0]
         if self.phase in ("issue", "enable"):
             self.issued = True
+        if self.phase == "issue":
+            self.move_written = True
         self.bus.begin(request, now)

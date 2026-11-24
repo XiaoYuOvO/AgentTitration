@@ -1,0 +1,106 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.field_profile import ROUTES, checked_profile, read_only_profile
+from app.field_session import FieldSession
+from drivers.four_axis import FourAxisBus
+from drivers.replay_uart import ReplayUart
+
+
+def replay_profile(instance="replay"):
+    p = read_only_profile(instance, "at-replay.1")
+    for cfg in p["boards"].values():
+        cfg.update(sample="fixture", dialect="echo-csv-crlf-v1", stop_all_test="fixture")
+    for name, (board, channels) in ROUTES.items():
+        p["axes"][name] = dict(board=board, channels=list(channels), directions=[1]*len(channels),
+            min=-200000, max=200000, delta=200000, speed=10000, trigger=0, home=-500 if name in ("X", "Y", "Z") else 0,
+            wiring="fixture", direction="fixture", limit_test="fixture", stop_test="fixture", counter_test="fixture",
+            calibration="fixture", abort_test="fixture" if name in ("WATER", "SYRINGE") else None)
+    p.update(safe_z=0, valve={"outputs": [1000, 2000], "settle_ms": 1, "evidence": "fixture"},
+             groups={"PAR_MOVE_WATER": "fixture", "PAR_SYRINGE_WATER": "fixture"})
+    return checked_profile(p, instance, True)
+
+
+class FieldTests(unittest.TestCase):
+    def setUp(self):
+        self.time = 0
+        self.p = replay_profile()
+        elapsed = lambda a, b: a-b
+        self.buses = {b: FourAxisBus(ReplayUart(), 1, elapsed) for b in self.p["boards"]}
+        self.s = FieldSession(elapsed, self.buses, self.p, lambda n: None)
+        self.sync()
+        for b in self.buses:
+            self.ok("ENABLE", b)
+        for name in ROUTES:
+            self.ok("REF", name + ",0,1")
+        self.ok("ARM", "%d,1" % self.s.version)
+
+    def sync(self):
+        return self.s.handle(("Q", 0, "SYNC", "e"*32), self.time)[0]
+
+    def send(self, op, data):
+        return self.s.handle(("Q", self.s.last_id + 1, op, data), self.time)
+
+    def tick(self):
+        self.time += 1
+        return self.s.tick(self.time)
+
+    def end(self, replies):
+        if replies[-1][0] == "R":
+            return replies[-1]
+        for _ in range(1800):
+            events = self.tick()
+            if events:
+                return events[0]
+        self.fail("operation timeout")
+
+    def ok(self, op, data):
+        r = self.end(self.send(op, data))
+        self.assertEqual(r[2], "OK", r)
+        return r[3]
+
+    def test_members_and_two_parallel_routes(self):
+        self.ok("VALVE", "1000,5,1")
+        self.assertTrue(self.ok("PMOVE", "SYRINGE,20,80,2,2,500").endswith(",20,20,20"))
+        for name, op in (("Z", "MZ"), ("CAMERA", "CMOVE"), ("RACK", "RMOVE")):
+            self.ok(op, "2,8,2,500")
+        self.ok("MZ", "-2,8,3,500")
+        self.ok("PAR", "2;MXY,5,9,30,40,%d,600;PMOVE,WATER,20,40,2,0,500" % self.s.platform)
+        self.ok("PAR", "2;PMOVE,SYRINGE,-10,40,3,2,500;PMOVE,WATER,9,40,3,0,500")
+        self.ok("HOME", "Z,30,600")
+        self.assertEqual(self.s.axes["Z"].position, 0)
+        self.assertEqual(self.s.raw_counts["X"], (5, 5))
+        self.assertEqual(self.s.axes["WATER"].position, 29)
+
+    def test_abort_stop_reopen_and_lost_run_ack(self):
+        start = self.send("PMOVE", "WATER,80,40,2,0,1200")[0][1]
+        while self.s.transaction.cycles["B2"].phase != "moving":
+            self.tick()
+        self.send("ABORT", str(start))
+        while self.s.control:
+            self.tick()
+        self.assertEqual(self.s.terminal.reply[2], "ABORTED")
+        self.assertEqual(self.s.axes["WATER"].position, 40)
+        self.assertEqual(self.s.stop_result.reply[2], "OK")
+        self.buses["B2"].uart.drop = "RUN"
+        start = self.send("PMOVE", "WATER,50,40,3,0,1200")[0][1]
+        self.s.disconnect()
+        for _ in range(1400):
+            self.tick()
+        self.sync()
+        self.assertIn("TERMINAL,FAILED;BOARD_TIMEOUT", self.ok("RESULT", str(start)))
+        self.assertEqual(self.s.mode, "FAULT")
+        self.assertEqual(self.s.raw_counts["WATER"], (65,))
+        self.assertIsNone(self.s.axes["WATER"].position)
+        self.assertEqual(self.s.terminal.reply, self.s.handle(("Q", start, "PMOVE", "WATER,50,40,3,0,1200"), self.time)[-1])
+
+    def test_lost_stop_and_wrong_profile_fail_closed(self):
+        with self.assertRaises(ValueError):
+            checked_profile(self.p, "replay", False)
+        self.buses["B1"].uart.drop = "STOP"
+        reply = self.end(self.send("HALT", "0,%d" % self.s.version))
+        self.assertEqual(reply[2], "UNKNOWN")
+        self.assertIn("FAULT,UNKNOWN,CONFIRMED", reply[3])
+        self.assertFalse(self.s.armed)
