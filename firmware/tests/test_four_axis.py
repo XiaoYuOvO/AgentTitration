@@ -23,6 +23,23 @@ class FourAxisTests(unittest.TestCase):
                 maintenance_axis(bus, axis, steps, 360, 2000, 0, None)
             self.assertEqual(bus.uart.writes, 0)
 
+    def test_z_upper_limit_trial_is_specific_to_b1_and_negative_travel(self):
+        from unittest.mock import Mock
+
+        for board, axis, steps, ms in (("B1", 3, -20001, 10000), ("B1", 3, -20000, 10001),
+                                       ("B1", 3, 1001, 5000), ("B1", 3, 1000, 5001),
+                                       ("B1", 2, -20000, 10000), (None, 3, -20000, 10000)):
+            bus = FourAxisBus(ReplayUart(), 1, elapsed, board)
+            with self.assertRaisesRegex(ValueError, "axis commissioning limits"):
+                maintenance_axis(bus, axis, steps, 200, ms, 0, None)
+            self.assertEqual(bus.uart.writes, 0)
+        clock = Mock()
+        clock.ticks_ms.return_value = 0
+        bus = FourAxisBus(ReplayUart(), 1, elapsed, "B1")
+        result = maintenance_axis(bus, 3, -20000, 200, 10000, 0, clock, cancelled=lambda: True)
+        self.assertEqual(result["reason"], "CANCEL_OR_TIMEOUT")
+        self.assertFalse(result["move_written"])
+
     def test_physical_query_frames_and_widths(self):
         for board, op, line, expected in (
                 ("B1", "ALLRunStatus", b"#ALLRunStatus,1,0*0000*82", (0,) * 4),

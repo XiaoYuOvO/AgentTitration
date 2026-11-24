@@ -44,7 +44,7 @@ finally:
        args.axis, args.steps, args.speed, args.timeout_ms, permit["trigger"])
     board.exec_raw_no_follow(source)
     try:
-        output, error = board.follow(10)
+        output, error = board.follow(max(10, (args.timeout_ms + 999) // 1000 + 3))
     except KeyboardInterrupt:
         board.serial.write(b"\x03")
         output, error = board.follow(3)
