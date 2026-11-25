@@ -14,6 +14,8 @@
 
 [首次开窗](<../../src/application/tasks/core/prepare-vision-window.ts>)把就绪事实、当前动作进度和机械准备联系到新的加液轮次。[后续开窗](<../../src/application/tasks/core/prepare-next-vision-window.ts>)要求上一段已结算，重新核对余量、预算与设备。[补取开窗](<../../src/application/tasks/core/prepare-refill-vision-window.ts>)另关联原补取请求和返回目标后的阀操作。[窗口校验](<../../src/infrastructure/persistence/vision-window-journal-validator.ts>)约束窗口记录的结构及身份。为压低段间延迟，[JournalWriter](<../../src/infrastructure/persistence/journal-writer.ts>) 在段尾通过 `appendBatch` 将段观测、可选 ABORT 观测、段结算与下一窗口（或最终判断准备）在单次 `fsync` 中顺序编链写入；端口在推送 `segment_completed` 时一并携带确认计量与 `next_window`（进入补取时推送 `refill_started`、`refill_progress` 与 `refill_completed`）。各内部终点由视觉客户端切换策略，加液请求按同一动作预算累计；可选 `target_flow_ml_min` 由服务换算为合法 `PMOVE speed_raw`。每个窗口允许一个在途段，重试按请求 ID 与逻辑操作 ID 核对。
 
+[排液命令构造](../../src/application/actions/transfer/syringe-dispense-command.ts)用 `reference_steps / reference_nl` 将体积流速换算为脉冲速率，再除以 `steps_per_sec_per_raw` 并取整，最后限幅到设备配置的速度范围。省略速度标度时，计算使用 1。以本机版本 2 的体积标定和原始速度上限 360 为例，0.5 与 1.0 mL/min 在限幅前分别换算为 437 和 875，限幅后均为 360。分段调速验收应选取限幅后仍有不同原始速度的两档，以各段实际发出的 `PMOVE speed_raw` 为依据。现场选档所需的速度标度见[注射泵整程耗时与标定](../../../docs/impl/field-workstation.md#注射泵整程耗时)。
+
 ## 运行控制与失联
 
 Socket 的 `brake_segment` 与 `stop_titration_run` 均匹配原请求 ID、计划修订、视觉会话和加液轮次。后者同时校验并封闭当前逻辑操作 ID。未发送时按撤回或未发送结案。登记已保存后，[急刹派发](<../../src/application/tasks/titration/titration-brake-dispatch.ts>)仅在能力、纪元和发送许可满足时发出针对原段的 ABORT。[急刹结算](<../../src/application/tasks/titration/titration-abort-settlement.ts>)核对原段与 ABORT 的脉冲事实，结算后回送 `brake_completed`。没有在途段的停止直接封闭逻辑操作 ID。
