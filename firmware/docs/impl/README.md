@@ -33,7 +33,7 @@ python firmware/tools/deploy.py --port COM9 --backup artifacts/m3-backups/before
 
 ## 四轴现场入口
 
-[硬件配置](../../config/hardware.json)分别定义模拟与实体资源。本机实体配置接通 B2 电机 0 和阀；B2 电机 1 为停用的蠕动泵。接上控制板后，先用两条只读查询核对接口，再按[本机工作位](../../../docs/impl/field-workstation.md)和[实机验收](../../../docs/impl/hardware-acceptance.md)复核位移、液路和停止效果。AT1 采用相对现场参考的逻辑脉冲，手动直通后须重新建立参考。
+[硬件配置](../../config/hardware.json)分别定义模拟与实体资源。现场配置版本 2 接通 B1 的 XYZ、B2 电机 0 和阀。B2 电机 1 为停用的蠕动泵。部署工具默认保留板载硬件配置，发布经核对的版本时以 `--replace-hardware` 安装包内配置。先核对两板接口和停机，再按[本机工作位](../../../docs/impl/field-workstation.md)复核位移与液路。AT1 位置采用相对现场参考的逻辑脉冲，手动直通后重新建立参考。
 
 现场固件冷启动后由操作者确认针筒实际为空、机构静止、出口可接液。用维护工具和本次现场快照建立空筒参考，设置 A 位输出并撤销运动许可。本机 A 位为 1501 µs。命令输出交接声明，供现场清单的 `handover` 使用。
 
@@ -41,7 +41,9 @@ python firmware/tools/deploy.py --port COM9 --backup artifacts/m3-backups/before
 python firmware/tools/sampling.py --port COM10 --snapshot <现场快照.json> --operator <操作者> --outlet 1501 --prepare-empty-syringe
 ```
 
-该操作仅使能 B2 注射泵、建立当前位置参考并切阀。两板静止、泵计数及阀状态均由维护工具读取。已有参考及出口输出时可省略 `--prepare-empty-syringe`，只读取交接依据。声明绑定业务口实例、快照摘要、资源版本及最后请求编号。生成后关闭维护端，直接交给共享服务；在此期间额外发送业务请求会改变编号。[现场计划交接](../../../shared-service/docs/impl/runtime-service.md#现场计划交接)
+基本准备使能 B2 注射泵、建立当前位置参考并切阀。准备独立清洗时，核对 Z 位于可在 60 秒内完成归零的区域且停靠高度具备横移净空，再加上 `--prepare-xyz`。工具先归零 Z 并停靠，再归零 XY。引用已有的 XYZ、空筒参考及出口输出时可省略两个准备选项，直接生成交接声明。
+
+两板停机、泵计数、归零与阀状态均由维护工具读取。声明绑定业务口实例、快照摘要、资源版本及最后请求编号。生成后关闭维护端，直接启动共享服务接管。额外业务请求会改变编号。[现场计划交接](../../../shared-service/docs/impl/runtime-service.md#现场计划交接)
 
 ## 板端文件备份
 

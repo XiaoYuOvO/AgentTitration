@@ -65,7 +65,9 @@ Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部
 
 在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定现场配置，`remaining_nl` 按来源 ID 给出整数纳升字符串，`evidence_id` 标识库存盘点。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要，恢复时先校验设备、运行模式和快照再写日志。配置或验收范围变化时使用新版本清单和新目录。
 
-按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)完成维护交接后，执行 `service run --pico-field --runtime <目录>`。服务只读取得现场依据，计划由管理端通过 `task submit --pico-field --confirm` 提交。验收项、参考、库存或液路交接缺失时，补齐相应依据后再提交。主机运行 `node scripts/m3-field-host-check.mjs cold` 从正式现场配置冷启动固件，通过维护工具完成空筒、阀位交接，并检查共享服务只读接管与交接日志。该场景注入内存 UART 和阀。另用扩展的模拟资源分别运行 `complete` 和 `drop-result`，覆盖多资源完整计划、泵终态丢失和重连。验收目录位于 `artifacts/m3-field-host-*`。
+本机独立清洗清单可由 `node scripts/m3-field-clean-manifest.mjs <Windows 设备实例 ID> <验收证据文件> <清水库存 nL> <清单路径>` 生成。快照固定归零配置、两个工作位、清洗策略、称量标定和已验循环数。按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)写入交接声明后，使用完整清单初始化并执行 `service run --pico-field --runtime <目录>`。接管复核同一会话内的前后两次 PROBE、XYZ 的 HOME 参考、双 X 两侧计数、空筒和出口阀。管理端从 `start` 开始提交现场清洗计划，服务按每个已确认吸程结算库存。
+
+主机运行 `node scripts/m3-field-host-check.mjs`，用 `cold` 检验空筒与阀位交接，用 `clean`、`clean-drop`、`clean-drift` 检验正式独立清洗准入、排液终态丢失和双 X 计数漂移。扩展模拟资源的 `complete` 和 `drop-result` 场景覆盖多资源完整计划与泵终态恢复。验收目录位于 `artifacts/m3-field-host-*`。
 
 ## 停机与存储故障
 
