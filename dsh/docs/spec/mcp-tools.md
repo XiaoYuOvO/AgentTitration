@@ -4,6 +4,10 @@
 
 MCP 适配器通过 stdio 提供实验工具，通过[本机 API](<../../../docs/spec/client-api.md>)访问共享服务。用途权限由服务端检查，输入遵守[动作对象](<../../../docs/spec/plan-contract.md>)和[数值规则](<../../../docs/spec/numeric-contract.md>)。
 
+## 规划与操作入口
+
+默认 DSH 规划预设只挂载[四项规划工具](plan-workspace.md)。下列操作工具和 HTTP 包装用于操作预设及通用客户端。两个入口分别校验工具调用范围。
+
 ## M1 首批装配
 
 M1 工具复用共享服务的 HTTP 路由。
