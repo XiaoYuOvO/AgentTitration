@@ -42,6 +42,7 @@ Agent 使用服务返回的模型 ID 和标签 ID，不提交模型权重、训�
 | notes | 可选项目说明与浓度计算依据，固定内容中省略值展开为 null |
 | concentration_basis | 可省略的批次适用声明，固定内容中省略值展开为 null |
 | recording | 结构化留存选项，可省略为默认配置 |
+| camera_id | 可选的已登记 USB 摄像头 UUID，权限、绑定与缺省行为见[摄像头契约](usb-cameras.md) |
 | end_points | 非空有序终点对象数组 |
 
 每个终点包含：

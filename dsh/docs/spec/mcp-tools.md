@@ -46,7 +46,7 @@ get_execution_status 默认使用 status，接收 task_id 和可选 wait_timeout
 
 ## 输出格式
 
-每次工具调用只返回一个 JSON 文本结果，使用 MCP text 内容块。结果以[API 响应](<../../../docs/spec/client-api.md>)为基础，包含当前实例、业务数据或固定错误对象。
+工具调用返回一个 JSON 元数据文本，使用 MCP text 内容块。结果以[API 响应](<../../../docs/spec/client-api.md>)为基础，包含当前实例、业务数据或固定错误对象。`view_camera` 成功时同时返回一个 JPEG image 内容块，见[摄像头工具](camera-settings.md)。
 
 文本前后不附加自然语言摘要，不重复提供 structuredContent。任务标识、请求标识、版本、状态、暂停原因和处置要求采用固定字段。
 
