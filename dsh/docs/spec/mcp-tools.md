@@ -6,7 +6,7 @@ MCP 适配器通过 stdio 提供实验工具，通过[本机 API](<../../../docs
 
 ## 规划与操作入口
 
-默认 DSH 规划预设只挂载[四项规划工具](plan-workspace.md)。下列操作工具和 HTTP 包装用于操作预设及通用客户端。两个入口分别校验工具调用范围。
+统一 DSH 预设通过[能力发现](single-agent-experiment-cycle.md)按需公布工具。下列完整工具表适用于通用 stdio 客户端。
 
 ## M1 首批装配
 
