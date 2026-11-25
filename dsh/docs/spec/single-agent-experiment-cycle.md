@@ -18,8 +18,8 @@
 | 目的 | 复用与合并 | 何时披露 |
 |---|---|---|
 | 草稿与运行 | 原 save、query、execute_moves 的预览归首屏。新增按“草稿名＋修订”提交一次模拟运行的小接口，复用 execute_moves 的模拟提交通路 | 用户要求执行时披露。模型引用已复核草稿，适配器读取该修订和初始量，复核当前能力。若用户在面板改了修订则提示重新复核。 |
-| 状态与结果 | get_execution_status 的状态和有界等待归运行查询。其日志、视觉结果、产物索引归按任务读取的分析接口。get_request_status 用于提交结果不确定时查回 | 受理后给任务引用。默认返回状态、已知进度及允许操作。分析先给摘要，再按需分页取日志、视觉结果或产物索引。 |
-| 暂停与恢复 | pause_execution、cancel_execution 可共用简单控制输入并显式选动作。resume_execution、revise_titration_budget 的声明和版本条件保留各自契约 | 当前任务允许对应操作并且用户有此意图时披露。模型只见当前暂停原因所需的业务字段。 |
+| 状态与结果 | get_execution_status 的状态和有界等待归运行查询。其日志、视觉结果、产物索引归按任务读取的分析接口。get_request_status 用于提交结果不确定时查回 | 受理后给任务引用。默认返回状态、已知进度及允许操作。analyze_experiment_run 先给摘要。read_experiment_evidence 按需分页取日志、视觉结果或产物索引，仅返回与分析有关的事件时间、类型、结果及引用。 |
+| 暂停与恢复 | pause_execution、cancel_execution 在统一预设使用 control_experiment_run，显式选 pause 或 cancel。resume_execution、revise_titration_budget 的声明和版本条件保留各自契约 | 发现恢复工具时带上任务编号，按最新允许操作筛选。无任务编号时可发现诊断和核对查询。模型只见当前暂停原因所需的业务字段。 |
 | 资源维护与视觉 | query_lab_layout、query_lab_data 归定向查询。edit_lab_data、import_lab_data、export_lab_data 保留预览、提交、导出的不同效果。save_vision_project 单独披露 | 先选药品、库存、布局、文件或视觉项目，再给选定操作的字段、版本和示例。查询水源时不载入现场编辑或视觉项目定义。 |
 | 诊断与人工核对 | get_lab_diagnostics、get_device_reconciliation 供只读排查。submit_device_reconciliation 保留现场声明与版本检查 | 从具体故障、核对案例或用户的诊断请求进入。读取案例和提交处置分别披露。 |
 
