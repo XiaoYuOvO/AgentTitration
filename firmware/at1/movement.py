@@ -1,0 +1,268 @@
+from at1.wire import fields, require
+from devices.operations import Done, Wait
+
+
+class Travel:
+    def __init__(self, device, op, axes, deltas, speeds):
+        self.device, self.op, self.axes = device, op, axes
+        self.deltas, self.speeds = deltas, speeds
+        self.board = device.boards[axes[0].board]
+        self.started = False
+        self.before = None
+        self.channels = {
+            i: (delta, speed) for a, delta, speed in zip(axes, deltas, speeds) for i in a.channels
+        }
+
+    def packet(self):
+        home = self.op == "HOME"
+        if len(self.channels) == 1:
+            i, (delta, speed) = next(iter(self.channels.items()))
+            return (
+                self.board.write("ORGRST", i, delta, 0, speed)
+                if home
+                else self.board.write("RUN", i, delta, speed)
+            )
+        args = []
+        for i in range(self.board.width):
+            delta, speed = self.channels.get(i, (0, 0))
+            args.extend((delta, 0, speed) if home else (delta, speed))
+        return self.board.write("ALLORGRST" if home else "ALLRUN", 0, *args)
+
+    def snapshot(self):
+        d = self.device
+        prefix = "NONE,U,UNKNOWN" if self.started else "NONE,N,SW"
+        sent = self.deltas if self.started else (0,) * len(self.axes)
+        if self.op == "HOME":
+            return fields(prefix, d.platform, *d.coordinates())
+        if self.op == "MXY":
+            return fields(prefix, d.platform, *self.deltas, *sent, None, None, None)
+        return fields(prefix, self.axes[0].version, self.deltas[0], sent[0], None)
+
+    def consistent_stop(self, after):
+        if after is None:
+            return False
+        if not self.started or self.op == "HOME":
+            return True
+        for axis, delta in zip(self.axes, self.deltas):
+            changes = tuple(after[i] - self.before[i] for i in axis.channels)
+            if len(set(changes)) != 1 or not min(0, delta) <= changes[0] <= max(0, delta):
+                return False
+        return True
+
+    def report(self, after, reason="NONE", halted=False):
+        d = self.device
+        if halted and not self.started and after is not None and self.op != "HOME":
+            if all(a.counts == tuple(after[i] for i in a.channels) for a in self.axes):
+                self.before = after
+        full = after is not None and self.before is not None
+        changes = {}
+        for axis, delta in zip(self.axes, self.deltas):
+            actual = tuple(after[i] for i in axis.channels) if after is not None else None
+            observed = (
+                tuple(after[i] - self.before[i] for i in axis.channels)
+                if full
+                else (None,) * len(axis.channels)
+            )
+            changes[axis.name] = observed
+            if self.op == "HOME":
+                if halted or not full:
+                    axis.reset_reference(d.now)
+                else:
+                    axis.reference, axis.position, axis.counts = "HOME", 0, actual
+                    axis.touch(d.now)
+            elif actual is None or not full or len(set(observed)) != 1:
+                axis.reset_reference(d.now)
+            else:
+                if axis.position is not None:
+                    axis.position += observed[0]
+                axis.counts = actual
+                axis.touch(d.now)
+        if self.op in ("MXY", "MZ", "HOME"):
+            d.platform += 1
+        prefix = fields(
+            reason, ("P" if halted else "F") if full else "U", "BOARD" if full else "UNKNOWN"
+        )
+        if self.op == "HOME":
+            return fields(prefix, d.platform, *d.coordinates())
+        sent = self.deltas if self.started else (0,) * len(self.axes)
+        if self.op == "MXY":
+            return fields(prefix, d.platform, *self.deltas, *sent, *changes["X"], *changes["Y"])
+        axis = self.axes[0]
+        return fields(prefix, axis.version, self.deltas[0], sent[0], changes[axis.name][0])
+
+    def run(self):
+        board = self.board
+        states = yield board.query("ALLRunStatus")
+        faults = yield board.query("Error_Value")
+        limits = yield board.query("SwitchStatus")
+        self.before = yield board.query("ALLPulse")
+        require(all(states[i] == 1 and faults[i] == 0 for i in self.channels), "BOARD_FAULT")
+        require(
+            all(limits[i * 2 + int(delta > 0)] for i, (delta, _) in self.channels.items() if delta),
+            "LIMIT_ACTIVE",
+        )
+        for axis in self.axes:
+            if self.op != "HOME" and axis.counts != tuple(self.before[i] for i in axis.channels):
+                axis.reset_reference(self.device.now)
+                raise ValueError("REFERENCE_CHANGED")
+        if any(self.deltas):
+            self.started = True
+            yield self.packet()
+        if self.op == "HOME":
+            yield from self.confirm_home()
+        else:
+            while True:
+                states = yield board.query("ALLRunStatus")
+                require(all(states[i] in (1, 3) for i in self.channels), "BOARD_FAULT")
+                if all(states[i] == 1 for i in self.channels):
+                    break
+        after = yield board.query("ALLPulse")
+        faults = yield board.query("Error_Value")
+        require(all(faults[i] == 0 for i in self.channels), "BOARD_FAULT")
+        require(
+            all(
+                after[i] == (0 if self.op == "HOME" else self.before[i] + delta)
+                for i, (delta, _) in self.channels.items()
+            ),
+            "COUNT_MISMATCH",
+        )
+        yield Done(self.report(after))
+
+    def confirm_home(self):
+        running, triggered = set(), set()
+        stable = None
+        while True:
+            states = yield self.board.query("ALLRunStatus")
+            switches = yield self.board.query("SwitchStatus")
+            counts = yield self.board.query("ALLPulse")
+            faults = yield self.board.query("Error_Value")
+            settled = True
+            for i, (delta, _) in self.channels.items():
+                require(states[i] in (1, 2) and faults[i] == 0, "BOARD_FAULT")
+                if states[i] == 2:
+                    running.add(i)
+                active = switches[2 * i + int(delta > 0)] == 0
+                if i in running and active:
+                    triggered.add(i)
+                settled &= states[i] == 1 and counts[i] == 0 and not active
+            if not settled or len(triggered) != len(self.channels):
+                stable = None
+            elif stable is None:
+                stable = self.device.now
+            elif self.device.elapsed(self.device.now, stable) >= 350:
+                return
+
+
+def travel(s, r, now, names, deltas, speeds, version, timeout):
+    d = s.device
+    d.permit(timeout)
+    axes = tuple(d.profile.axes.get(name) for name in names)
+    require(all(axes), "UNSUPPORTED")
+    require(all(axis.board in d.enabled for axis in axes), "INVALID_STATE")
+    expected = d.platform if r.op == "MXY" else axes[0].version
+    require(version is None or version == expected, "VERSION_MISMATCH")
+    for axis, delta, speed in zip(axes, deltas, speeds):
+        require(0 < speed <= axis.speed and abs(delta) <= axis.max_delta, "OUT_OF_RANGE")
+        if r.op != "HOME":
+            require(axis.position is not None and axis.counts is not None, "REFERENCE_REQUIRED")
+            require(axis.lower <= axis.position + delta <= axis.upper, "OUT_OF_RANGE")
+    move = Travel(d, r.op, axes, deltas, speeds)
+    d.schedule(r, move.run(), now, timeout, move)
+
+
+def xy(s, r, now, dx, dy, sx, sy, version, timeout):
+    require(s.device.safe_z(), "UNSAFE_Z")
+    travel(s, r, now, ("X", "Y"), (dx, dy), (sx, sy), version, timeout)
+
+
+def z(s, r, now, dz, speed, version, timeout):
+    travel(s, r, now, ("Z",), (dz,), (speed,), version, timeout)
+
+
+def camera(s, r, now, delta, speed, version, timeout):
+    travel(s, r, now, ("CAMERA",), (delta,), (speed,), version, timeout)
+
+
+def rack(s, r, now, delta, speed, version, timeout):
+    travel(s, r, now, ("RACK",), (delta,), (speed,), version, timeout)
+
+
+def pump(s, r, now, name, delta, speed, version, valve, timeout):
+    require(name in ("SYRINGE", "WATER", "UV"))
+    if name == "SYRINGE":
+        require(s.device.output is not None and valve == s.device.valve_version, "VERSION_MISMATCH")
+    travel(s, r, now, (name,), (delta,), (speed,), version, timeout)
+
+
+def home(s, r, now, group, speed, timeout):
+    require(group in ("XY", "Z"))
+    names = ("X", "Y") if group == "XY" else ("Z",)
+    require(group != "XY" or s.device.safe_z(), "UNSAFE_Z")
+    axes = [s.device.profile.axes.get(name) for name in names]
+    require(all(a and a.home for a in axes), "UNSUPPORTED")
+    travel(s, r, now, names, tuple(a.home for a in axes), (speed,) * len(axes), None, timeout)
+
+
+class ValveTravel:
+    axes = ()
+
+    def __init__(self, d, pulse, delay):
+        self.device, self.pulse, self.delay = d, pulse, delay
+        self.applied = None
+
+    def run(self):
+        d = self.device
+        d.valve.write(self.pulse)
+        self.applied = d.now
+        d.output = self.pulse
+        d.valve_version += 1
+        yield Wait(self.delay)
+        yield Done(self.report(None))
+
+    def snapshot(self):
+        d = self.device
+        if self.applied is None:
+            return fields("NONE,N,SW", d.valve_version, None, 0)
+        return fields("NONE,P,OUTPUT", d.valve_version, d.output, d.elapsed(d.now, self.applied))
+
+    def consistent_stop(self, after):
+        if after is None:
+            return False
+        if not self.started or self.op == "HOME":
+            return True
+        for axis, delta in zip(self.axes, self.deltas):
+            changes = tuple(after[i] - self.before[i] for i in axis.channels)
+            if len(set(changes)) != 1 or not min(0, delta) <= changes[0] <= max(0, delta):
+                return False
+        return True
+
+    def report(self, after, reason="NONE", halted=False):
+        d = self.device
+        return fields(
+            reason,
+            "P" if halted else "F",
+            "OUTPUT",
+            d.valve_version,
+            d.output,
+            d.elapsed(d.now, self.applied) if self.applied is not None else 0,
+        )
+
+
+def valve(s, r, now, pulse, delay, version):
+    d = s.device
+    d.permit(60000)
+    require(pulse in d.profile.valves and d.profile.settle <= delay < 60000, "OUT_OF_RANGE")
+    require(version == d.valve_version, "VERSION_MISMATCH")
+    action = ValveTravel(d, pulse, delay)
+    d.schedule(r, action.run(), now, 60000, action)
+
+
+COMMANDS = (
+    ("MXY", "ssuuuu", xy),
+    ("MZ", "suuu", z),
+    ("PMOVE", "tsuuuu", pump),
+    ("CMOVE", "suuu", camera),
+    ("RMOVE", "suuu", rack),
+    ("HOME", "tuu", home),
+    ("VALVE", "uuu", valve),
+)

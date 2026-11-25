@@ -28,11 +28,11 @@ Windows 实测在 COM9 拔下并重新插入同一 RP2040 Pico。服务实例保
 
 ### 裸板实验入口
 
-为联调单独初始化运行目录，将其 `config/service.json` 的 `serial.device_instance_id` 设为 Pico 实例。先启动[RAM 联调固件](../../../firmware/docs/impl/README.md#模拟双板联调)，再运行 `agent-titration service run --pico-bench --runtime <目录>`。服务核对固件标识、配置版本、零接收编号、空执行槽和关闭的运动许可后，才准备模拟资源。服务状态为 `device_mode=pico_bench`、`hardware_verified=false`。任务沿用模拟计划的提交参数与库存日志。
+为联调单独初始化运行目录，将其 `config/service.json` 的 `serial.device_instance_id` 设为 Pico 实例。启用单注射泵清洗快照并软复位到[闪存模拟模式](../../../firmware/docs/impl/README.md#模拟双板联调)，再运行 `agent-titration service run --pico-bench --runtime <目录>`。服务核对固件标识、配置版本、零接收编号、空执行槽和关闭的运动许可后，才准备模拟资源。服务状态为 `device_mode=pico_bench`、`hardware_verified=false`。任务沿用模拟计划的提交参数与库存日志。
 
 初始业务连接失效后，服务按同一实例重开串口。恢复连接仅查询状态、保留结果和保活。原任务保留执行阻断与权威日志，设备返回的模拟计数供核对；恢复连接本身不触发补发、结算或 ARM。
 
-在仓库根目录编译 TypeScript 后，执行 `node scripts/m3-bench-experiment.mjs <新的运行目录> '<实例 ID>' [场景]`，可复验完整任务。场景为 `none`、`cancel`、`drop-ack`、`drop-result` 或 `reopen`。每次先重新装入 RAM 会话。脚本保存任务结果和带时间的串口报文。主机回归可让 [Python 联调对端](../../../firmware/tools/bench_peer.py)独占 com0com 配对的另一端，传入该虚拟端口、实例和新建的报文文件。实板结果见[整机流程验收](../../../docs/impl/hardware-acceptance.md#裸板整机实验与故障验收)。
+正式固件的裸板验收使用闪存模拟模式。编译 TypeScript 后，执行 `node scripts/m3-syringe-clean-check.mjs '<业务接口实例 ID>' complete add`。每个场景从新的模拟会话开始。脚本保存任务结果、串口报文和库存事实。使用 `host` 可在主机复核同一批场景。原双泵整机基线对应 `at-bench.1`，[整机流程验收](../../../docs/impl/hardware-acceptance.md#裸板整机实验与故障验收)记录了该组合的适用范围。[当前固件操作说明](../../../firmware/docs/impl/README.md)
 
 ### 串口仍在时的保活超时恢复
 

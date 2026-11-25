@@ -1,87 +1,147 @@
-from collections import Counter
-from datetime import datetime, timezone
+import argparse
 import hashlib
 import json
-from pathlib import Path
-import re
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-import uuid
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_DEFLATED
 
-from device_files import copy_file, fingerprint
-
-
-def member(path, directory=False):
-    parts = path.split("/")
-    if parts[0] or len(parts) < 2 or any(part in ("", ".", "..") or "\\" in part or ":" in part or
-                                         "\0" in part for part in parts[1:]):
-        raise ValueError("无效的板端绝对路径。")
-    return "files" + path + ("/" if directory else "")
+from file_manager import filesystem, publish, reboot
+from image import application_path
 
 
-def file_ref(stream):
-    digest = hashlib.sha256()
-    length = 0
-    while chunk := stream.read(65536):
-        digest.update(chunk)
-        length += len(chunk)
-    return {"byte_length": length, "sha256": digest.hexdigest()}
+def snapshot(device):
+    tree = {}
 
-
-def verify_backup(path):
-    with ZipFile(path) as archive:
-        manifest = json.loads(archive.read("manifest.json"))
-        if manifest["format"] != "at-pico-backup.1" or not isinstance(manifest["files"], dict):
-            raise ValueError("备份清单格式无效。")
-        identity = manifest["board"]
-        if not all(identity.get(key) for key in ("machine", "implementation", "version", "platform", "instance_id")):
-            raise ValueError("备份缺少设备身份。")
-        files = manifest["files"]
-        expected = ["manifest.json"]
-        for remote, entry in files.items():
-            name = member(remote, entry is None)
-            expected.append(name)
-            parent = remote.rsplit("/", 1)[0]
-            if parent and (parent not in files or files[parent] is not None):
-                raise ValueError("备份缺少父目录。")
-            if entry is None:
-                if archive.getinfo(name).file_size:
-                    raise ValueError("目录条目含有文件内容。")
+    def visit(parent):
+        for item in device.fs_listdir(parent):
+            path = parent.rstrip("/") + "/" + item.name
+            if item.st_mode & 0x4000:
+                tree[path] = None
+                visit(path)
             else:
-                with archive.open(name) as stream:
-                    if file_ref(stream) != entry:
-                        raise ValueError("备份文件摘要或长度不符: " + remote)
-        if Counter(expected) != Counter(archive.namelist()):
-            raise ValueError("备份包含重复、未登记或缺失的成员。")
-        return manifest
+                tree[path] = device.fs_readfile(path)
+
+    visit("/")
+    return tree
 
 
-def backup_board(board, identity, destination):
-    destination = Path(destination)
-    destination.mkdir(parents=True, exist_ok=True)
-    before = fingerprint(board)
-    filename = "pico-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid.uuid4().hex + ".zip"
-    final = destination / filename
-    with TemporaryDirectory(dir=destination) as stage:
-        pending = Path(stage) / filename
-        entries = {}
-        with ZipFile(pending, "x") as archive:
-            for path, digest in sorted(before.items()):
-                name = member(path, digest is None)
-                if digest is None:
-                    archive.writestr(name, b"")
-                    entries[path] = None
-                else:
-                    if not re.fullmatch("[0-9a-f]{64}", digest):
-                        raise ValueError("板端文件摘要无效。")
-                    with archive.open(name, "w") as stream:
-                        copy_file(board, path, stream)
-                    entries[path] = {"byte_length": archive.getinfo(name).file_size, "sha256": digest}
-            manifest = {"format": "at-pico-backup.1", "board": identity, "files": entries}
-            archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode())
-        if fingerprint(board) != before or verify_backup(pending) != manifest:
-            raise ValueError("备份期间板端内容变化或回读不一致。")
-        pending.rename(final)
-    with final.open("rb") as stream:
-        return {"backup": str(final.resolve()), "file_count": sum(x is not None for x in entries.values()),
-                **file_ref(stream)}
+def target(device):
+    machine, version = device.eval(
+        "(__import__('os').uname().machine,list(__import__('sys').implementation.version[:3]))"
+    )
+    return dict(machine=machine, version=version, instance_id=device.instance_id)
+
+
+def metadata(data):
+    return (
+        None
+        if data is None
+        else dict(byte_length=len(data), sha256=hashlib.sha256(data).hexdigest())
+    )
+
+
+def read(path):
+    with ZipFile(path) as archive:
+        header = json.loads(archive.read("manifest.json"))
+        if header["format"] != "at-pico-backup.1":
+            raise ValueError("Unknown backup format")
+        tree = {}
+        expected = {"manifest.json"}
+        for key, definition in header["files"].items():
+            if (
+                not key.startswith("/")
+                or key.startswith("//")
+                or key == "/"
+                or "\\" in key
+                or ".." in PurePosixPath(key).parts
+                or str(PurePosixPath(key)) != key
+            ):
+                raise ValueError("Unsafe backup path")
+            name = "files" + key + ("/" if definition is None else "")
+            expected.add(name)
+            data = None if definition is None else archive.read(name)
+            if metadata(data) != definition:
+                raise ValueError("Backup digest mismatch: " + key)
+            tree[key] = data
+        if expected != set(archive.namelist()) or len(expected) != len(archive.namelist()):
+            raise ValueError("Unexpected backup members")
+        return header["board"], tree
+
+
+def create(device, path):
+    if path.exists():
+        raise FileExistsError(path)
+    tree = snapshot(device)
+    info = target(device)
+    with TemporaryDirectory(dir=path.parent) as folder:
+        temporary = Path(folder) / "snapshot.zip"
+        with ZipFile(temporary, "x", ZIP_DEFLATED) as archive:
+            for name, data in tree.items():
+                archive.writestr("files" + name + ("/" if data is None else ""), data or b"")
+            archive.writestr(
+                "manifest.json",
+                json.dumps(
+                    dict(
+                        format="at-pico-backup.1",
+                        board=info,
+                        files={name: metadata(data) for name, data in tree.items()},
+                    )
+                ),
+            )
+        if read(temporary) != (info, tree) or snapshot(device) != tree:
+            raise OSError("Backup verification failed")
+        with path.open("xb") as out:
+            out.write(temporary.read_bytes())
+
+
+def restore(device, path):
+    info, tree = read(path)
+    if any(info.get(key) != value for key, value in target(device).items()):
+        raise ValueError("Backup does not match this device")
+    current = snapshot(device)
+    extras = set(current) - set(tree)
+    owned_dirs = {"/at1", "/transport", "/devices", "/config"}
+    for item in extras:
+        base = item.removesuffix(".upload")
+        if not (application_path(base[1:]) or item in owned_dirs or base == "/manifest.json"):
+            raise ValueError("Additional user file: " + item)
+    publish(device, "main.py", b"")
+    publish(device, "boot.py", b"")
+    extras.update({"/boot.py", "/main.py"} - set(tree))
+    for name in sorted(extras, key=lambda n: -n.count("/")):
+        if name in ("/boot.py", "/main.py"):
+            continue
+        if current[name] is None:
+            device.fs_rmdir(name)
+        else:
+            device.fs_rmfile(name)
+    for name, data in sorted(tree.items()):
+        if data is None:
+            if not device.fs_exists(name):
+                device.fs_mkdir(name)
+        elif name not in ("/boot.py", "/main.py"):
+            publish(device, name, data)
+    for name in ("/boot.py", "/main.py"):
+        if name in tree:
+            publish(device, name, tree[name])
+        else:
+            device.fs_rmfile(name)
+    if snapshot(device) != tree:
+        raise IOError("Restored tree differs from backup")
+    reboot(device)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=("backup", "verify", "restore"))
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--port")
+    args = parser.parse_args()
+    if args.action == "verify":
+        info, files = read(args.archive)
+        print(info["machine"], info["instance_id"], len(files))
+    else:
+        if not args.port:
+            parser.error("--port required")
+        with filesystem(args.port) as device:
+            (create if args.action == "backup" else restore)(device, args.archive)

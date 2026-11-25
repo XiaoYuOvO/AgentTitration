@@ -1,39 +1,67 @@
-from statistics import linear_regression, mean
+import argparse
+import json
+from pathlib import Path
+from statistics import mean
 
 
-def fit_stroke(samples, start, target, period_us):
-    if start == target:
-        return None
-    stable = []
-    previous_end = None
-    elapsed = longest = 0
-    for begin, end, position in samples:
-        duration = (end - begin) % period_us
-        gap = 0 if previous_end is None else (begin - previous_end) % period_us
-        if max(gap, duration) >= period_us // 2:
-            raise ValueError("采样时差超出时钟半周期。")
-        elapsed += gap
-        if 0.2 <= (position - start) / (target - start) <= 0.8:
-            stable.append(((elapsed + duration / 2) / 1e6, position))
-        elapsed += duration
+def regression(x, y):
+    mx, my = mean(x), mean(y)
+    variance = sum((v - mx) ** 2 for v in x)
+    if variance == 0:
+        raise ValueError("Distinct sample times or speeds required")
+    rate = sum((a - mx) * (b - my) for a, b in zip(x, y)) / variance
+    offset = my - rate * mx
+    residual = sum((b - a * rate - offset) ** 2 for a, b in zip(x, y))
+    spread = sum((v - my) ** 2 for v in y)
+    return rate, offset, 1 - residual / spread if spread else None
+
+
+def fit_stroke(start, target, period, samples):
+    if start == target or period <= 0:
+        raise ValueError("Invalid stroke or clock")
+    times, positions = [], []
+    before = None
+    absolute = longest = 0
+    for left, right, value in samples:
+        duration = (right - left) % period
+        between = 0 if before is None else (left - before) % period
+        if max(between, duration) * 2 >= period:
+            raise ValueError("Ambiguous clock wrap or out-of-order sample")
+        absolute += between
         longest = max(longest, duration)
-        previous_end = end
-    if len({t for t, _ in stable}) < 3:
-        return None
-    times, positions = zip(*stable)
-    center = mean(positions)
-    variance = sum((p - center) ** 2 for p in positions)
-    if not variance:
-        return None
-    slope, offset = linear_regression(times, positions)
-    residual = sum((p - (slope * t + offset)) ** 2 for t, p in stable)
-    return dict(samples=len(stable), slope=slope, r2=1 - residual / variance, max_query_us=longest)
+        if 0.2 <= (value - start) / (target - start) <= 0.8:
+            times.append((absolute + duration / 2) / 1000000)
+            positions.append(value)
+        absolute += duration
+        before = right
+    if len(set(times)) < 3 or len(set(positions)) < 3:
+        raise ValueError("At least three independent samples in the middle 60% required")
+    rate, _, r2 = regression(times, positions)
+    return dict(pulse_rate=rate, r_squared=r2, max_query_us=longest, samples=len(times))
 
 
-def fit_speeds(speed_slopes):
-    speeds, slopes = zip(*speed_slopes)
-    if min(speeds) <= 0:
-        raise ValueError("原始速度必须为正。")
-    rates = [abs(slope) for slope in slopes]
-    coefficient = sum(s * rate for s, rate in zip(speeds, rates)) / sum(s * s for s in speeds)
-    return coefficient, linear_regression(speeds, rates) if len(set(speeds)) > 1 else None
+def fit_series(strokes):
+    details = []
+    for item in strokes:
+        speed = item["speed"]
+        if speed <= 0:
+            raise ValueError("Positive raw speed required")
+        row = fit_stroke(item["start"], item["target"], item["period"], item["samples"])
+        details.append(dict(row, speed=speed, k=abs(row["pulse_rate"]) / speed))
+    if not details:
+        raise ValueError("No strokes supplied")
+    x = [r["speed"] for r in details]
+    y = [abs(r["pulse_rate"]) for r in details]
+    result = dict(strokes=details, k=sum(a * b for a, b in zip(x, y)) / sum(a * a for a in x))
+    if len(set(x)) > 1:
+        slope, intercept, r2 = regression(x, y)
+        result["linear"] = dict(slope=slope, intercept=intercept, r_squared=r2)
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("measurements", type=Path)
+    print(
+        json.dumps(fit_series(json.loads(parser.parse_args().measurements.read_text())), indent=2)
+    )

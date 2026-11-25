@@ -1,0 +1,59 @@
+import unittest
+from paths import FIRMWARE
+from devices.board import Exchange
+from transport.bridge import BoardBridge
+from transport.lines import Lines
+
+
+class Uart:
+    def __init__(self):
+        self.tx = []
+        self.rx = b""
+
+    def read(self, count):
+        data, self.rx = self.rx[:count], self.rx[count:]
+        return data
+
+    def write(self, data):
+        self.tx.append(data)
+        return len(data)
+
+
+class BridgeTests(unittest.TestCase):
+    def setUp(self):
+        self.a, self.b = Uart(), Uart()
+        self.bridge = BoardBridge(
+            {n: Exchange(u, lambda a, b: a - b) for n, u in (("B1", self.a), ("B2", self.b))}
+        )
+
+    def test_routes_original_bytes_and_preserves_raw_reply(self):
+        lines = Lines(64)
+        lines.feed(b"B2:#ALLP")
+        lines.feed(b"ulse,1,0*E8\r\nB1:#ALLPulse,1,0*E8\n")
+        for now, (port, name) in enumerate(((self.b, b"B2"), (self.a, b"B1"))):
+            self.assertEqual(self.bridge.receive(lines.ready.pop(0), now), b"")
+            self.assertEqual(port.tx, [b"#ALLPulse,1,0*E8"])
+            self.assertFalse(self.bridge.can_receive())
+            port.rx = b"#ALLPulse,1"
+            self.assertEqual(self.bridge.poll(now), b"")
+            port.rx = b",0*NG\r\n"
+            self.assertEqual(self.bridge.poll(now), name + b":#ALLPulse,1,0*NG\r\n")
+
+    def test_timeout_does_not_resend_or_associate_late_response(self):
+        line = b"B2:#ALLPulse,1,0*E8"
+        self.bridge.receive(line, 0)
+        self.assertEqual(self.bridge.poll(1000), b"ERR:BOARD_TIMEOUT\r\n")
+        self.assertEqual(self.bridge.receive(line, 1001), b"ERR:BOARD_BUSY\r\n")
+        self.b.rx = b"#ALLPulse,1,0*NG\r\n"
+        self.assertEqual(self.bridge.poll(1002), b"")
+        self.assertEqual(len(self.b.tx), 1)
+        self.assertEqual(self.bridge.receive(line, 1003), b"")
+
+    def test_overflow_and_invalid_prefix_never_touch_uart(self):
+        lines = Lines(4)
+        lines.feed(b"12345\nB3:X\n")
+        self.assertEqual(
+            [self.bridge.receive(s, 0) for s in lines.ready],
+            [b"ERR:FRAME_LIMIT\r\n", b"ERR:BOARD_PREFIX\r\n"],
+        )
+        self.assertFalse(self.a.tx or self.b.tx)

@@ -39,8 +39,8 @@ await writeFile(path, JSON.stringify({ ...snapshot, content_hash: createHash("sh
 const original = PicoOwnership.acquire, rows = [], control = new AbortController();
 let openings = 0, pumpId, injected = false, cleanStrokes = 0;
 const faultStroke = action === "add" && scenario === "drop-result" ? 4 : scenario === "drop-result" ? 2 : 1;
-const peer = host ? spawn(process.env.AT1_TEST_PYTHON ?? "python", ["-B", "-u", "shared-service/tests/fixtures/field-peer.py",
-  "firmware/tests/fixtures/syringe-clean-profile.json"], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true }) : null;
+const peer = host ? spawn(process.env.AT1_TEST_PYTHON ?? "python", ["-B", "-u", "firmware/tools/stdio_peer.py"],
+  { stdio: ["pipe", "pipe", "inherit"], windowsHide: true }) : null;
 const peerClosed = peer && once(peer, "close");
 function hostTransport() {
   const closers = new Set();

@@ -123,7 +123,7 @@ Windows 主机和 COM9 裸 Pico 分别从共享服务任务入口提交一次独
 
 八组结果均按任务逐项核对发送次数、结算键、库存变更和持久日志重读。裸板排液丢回复时查回实际执行 −32000，取液受理后断线时查回 +32000。恢复监视只读取证据。另在电机 0 已报告运行时执行 HALT，40 脉冲请求的停止终态为 HALTED，已执行 20，双板停止均为 CONFIRMED。B2 计数为 `20,2222846,2,3,4`。重新 SYNC 后重读原编号得到同一终态，重复提交原编号的命令未增加 UART 写入。最后在 COM9 核实 `at-diag.1`、UNARMED 和全部 12 个诊断能力页。
 
-复核入口为[清洗任务脚本](../../scripts/m3-syringe-clean-check.mjs)和[五路回放配置](../../firmware/tests/fixtures/syringe-clean-profile.json)。构建项目后执行 `node scripts/m3-syringe-clean-check.mjs host <场景>`，场景取 `complete`、`cancel`、`drop-result` 或 `reopen`。裸板每个场景使用新启动的 RAM 回放会话，将配置副本的 `instance` 填为当前设备实例，以 `replay-start --profile` 装入，并将脚本的 `host` 参数换为该实例。运行目录包含串口帧、任务结果和权威日志。板内在途停止可由 `pico.py replay-check` 复核。实体注射泵、阀出口和清洗残留的联动验收仍在现场清单内。
+当前复核使用[清洗任务脚本](../../scripts/m3-syringe-clean-check.mjs)和[闪存模拟模式](../../firmware/docs/impl/README.md#模拟双板联调)。运行目录包含串口帧、任务结果和权威日志。实体注射泵、阀出口和清洗残留的联动验收仍在现场清单内。
 
 ## 附属单注射泵清洗回放
 
@@ -143,7 +143,7 @@ Windows 主机和 COM9 裸 Pico 分别从共享服务任务入口提交一次独
 
 ## 裸 Pico 归零回放
 
-仓库维护工具 `replay-home` 使用[标准回放配置](../../firmware/tests/fixtures/xyz-home-profile.json)在 COM9 通过 USB 复核。Z、XY 的 HOME 从发令到终态分别耗时 703、640 ms，按编号重读一致。在途 HOME 被 HALT 中断，原指令编号和终态匹配，双板确认停止，X、Y 参考均失效。恢复诊断后独立握手得到 at-diag.1、UNARMED、12 个诊断能力页。原始记录为本机 `artifacts/m3-usb-home-verification-20261125/checked-usb.json` 与同目录的 `checked-status.json`。B2 吸排解析另用[废液位的实板报文](../../firmware/tests/fixtures/b2-syringe-rinse.jsonl)离线验证。
+仓库维护工具 `replay-home` 使用当时的标准归零回放配置在 COM9 通过 USB 复核。Z、XY 的 HOME 从发令到终态分别耗时 703、640 ms，按编号重读一致。在途 HOME 被 HALT 中断，原指令编号和终态匹配，双板确认停止，X、Y 参考均失效。恢复诊断后独立握手得到 at-diag.1、UNARMED、12 个诊断能力页。原始记录为本机 `artifacts/m3-usb-home-verification-20261125/checked-usb.json` 与同目录的 `checked-status.json`。B2 吸排解析另用[废液位的实板报文](../../firmware/tests/fixtures/b2-syringe-rinse.jsonl)离线验证。
 
 COM9 使用 MicroPython 1.24.1 和内存中的双板回包。板内自检从非零计数依次完成 Z、XY 归零；屏蔽第二路 X 的触限后，结果为 EXECUTION_TIMEOUT、UNKNOWN，参考失效并进入 FAULT。首次从自检切回诊断时 Windows 未重新枚举 Pico，现场普通拔插后诊断握手通过。原因尚未确定。
 
