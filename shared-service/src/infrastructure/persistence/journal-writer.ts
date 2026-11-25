@@ -56,15 +56,19 @@ import type { TitrationRefillWriteInput } from "../../../../contracts/src/titrat
 import { isTitrationRefill, prepareTitrationRefillCommit } from "../../application/tasks/titration/titration-refill-commit.js";
 import type { TitrationSegmentRequest, TitrationSegmentWriteInput } from "../../../../contracts/src/titration-segment.js";
 import { TitrationSegmentReservation } from "../../application/tasks/titration/titration-segment-transition.js";
-import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, titrationSegmentEffectDraft } from "../../application/tasks/titration/titration-segment-effect-draft.js";
+import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, isTitrationSegmentSettle, titrationSegmentEffectDraft } from "../../application/tasks/titration/titration-segment-effect-draft.js";
 import { EffectCommitPhase } from "../../../../contracts/src/simulation-commit.js";
-import { WriteRejectionCode, WriteOutcome } from "../../../../contracts/src/journal.js";
-import { WriteStatus } from "../../../../contracts/src/journal.js";
+import { WriteOutcome } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { ValidatedTaskDefinition } from "../../domain/validated-task.js";
 import { FileStatus } from "../../ports/platform.js";
 import { randomUUID } from "node:crypto";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
+import type { TitrationSegmentBatchFact, TitrationSegmentBatchInput, TitrationSegmentBatchResult } from "../../application/tasks/titration/titration-segment-execution.js";
+import { WriteRejectionCode, WriteStatus } from "../../../../contracts/src/journal.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
+import type { SavedPumpObservation } from "../../application/tasks/primitives/index.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
@@ -73,7 +77,8 @@ import type { AtomicFilePort, FileHandle } from "../../ports/platform.js";
 import type { AuthoritativeFactPort, SimulationBusinessPort } from "../../ports/storage.js";
 import { BusinessCommitState, snapshotBusinessCommit, validateSimulationFact } from "./business-commit-state.js";
 import type { BusinessRecordIdentity, CommitSnapshot, DurableFactDraft } from "./business-commit-state.js";
-import type { JournalBoundary } from "./journal-codec.js";
+import type { EncodedRecord, JournalBoundary } from "./journal-codec.js";
+import type { EntityDeltaSources } from "./journal-entity-delta.js";
 import { GENESIS_HASH, JournalCodec, validateBoundary } from "./journal-codec.js";
 import { SimulationJournalReplay } from "./simulation-journal-replay.js";
 import { TailQuarantineJournalState } from "./tail-isolation-journal.js";
@@ -315,10 +320,174 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
         const snapshot = snapshotBusinessCommit(draft, true);
         const guard = () => sameVisionScope(binding, connectedVisionBinding(session, binding_id));
         const result = await this.#appendSnapshot(snapshot, guard, () => sameVisionScope(binding, ownedVisionBinding(session, binding_id)));
-        if (result.status === WriteStatus.Durable) this.#segmentGuards.set(reservation.unit.operation_id, guard);
-        return result;
-      } catch (error) { return this.rejected(error instanceof Error ? error.message : "Invalid finite segment reservation."); }
-    });
+      if (result.status === WriteStatus.Durable) this.#segmentGuards.set(reservation.unit.operation_id, guard);
+      return result;
+    } catch (error) { return this.rejected(error instanceof Error ? error.message : "Invalid finite segment reservation."); }
+  });
+}
+  settleTitrationSegmentBatch(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentBatchInput): Promise<TitrationSegmentBatchResult> {
+    const failed = (failure: Exclude<WriteResult, { status: WriteStatus.Durable }>): TitrationSegmentBatchResult =>
+      ({ status: failure.status, failure });
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(failed(denied));
+    return this.enqueue<TitrationSegmentBatchResult>(async () => this.executeSegmentBatch(session, binding_id, input, failed));
+  }
+
+  private async executeSegmentBatch(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentBatchInput,
+    failed: (failure: Exclude<WriteResult, { status: WriteStatus.Durable }>) => TitrationSegmentBatchResult): Promise<TitrationSegmentBatchResult> {
+    const guard = await this.prepareBatchBoundary(session, binding_id, input);
+    if ("failure" in guard) return guard.failure;
+    const { binding, recorded_at, stamp, previous } = guard;
+    const nextId = this.options.event_id ?? randomUUID;
+
+    let cursor: JournalBoundary = previous;
+    const encodedRecords: EncodedRecord[] = [];
+    const encodeNext = (draft: unknown, event_id: string, sources?: EntityDeltaSources) => {
+      const encoded = this.options.codec.encodeTrusted(draft, {
+        record_seq: cursor.record_seq + 1, prev_record_hash: cursor.record_hash, event_id, recorded_at,
+        service_instance_id: this.options.service_instance_id, segment_id: this.target.segment_id,
+      }, sources);
+      cursor = { record_seq: encoded.record.record_seq, record_hash: encoded.record.record_hash };
+      encodedRecords.push(encoded);
+      return { encoded, receipt: Object.freeze({ event_id: encoded.record.event_id, record_seq: encoded.record.record_seq,
+        record_hash: encoded.record.record_hash, segment_id: encoded.record.segment_id, storage_epoch: this.epoch }) as DurableReceipt };
+    };
+
+    const obs = this.encodeBatchObservations(input, encodeNext, nextId);
+    if ("failure" in obs) return obs.failure;
+
+    const settled = this.prepareBatchSettle(obs, input, encodeNext, nextId);
+    if ("failure" in settled) return settled.failure;
+
+    const nextWin = this.prepareBatchNextWindow(session, binding_id, binding, input, settled.settleSnapshot, settled.settleEntry.receipt, encodeNext, nextId);
+    if (nextWin && "failure" in nextWin) return nextWin.failure;
+
+    const written = await this.writeEncodedBatch(encodedRecords);
+    if (written.status !== WriteStatus.Durable) return failed(written);
+    this.lastRecorded = stamp;
+
+    this.business.rememberDurableFact(obs.originalPrepared.fact, obs.originalEntry.receipt, this.options.service_instance_id);
+    if (obs.controlPrepared && obs.controlEntry) {
+      this.business.rememberDurableFact(obs.controlPrepared.fact, obs.controlEntry.receipt, this.options.service_instance_id);
+    }
+    settled.preparedSettle.publish(settled.settleEntry.receipt);
+    this.#completeSegmentGuard(settled.settleSnapshot);
+
+    if (nextWin) {
+      const preparedNext = this.business.prepareCalculated(nextWin.snapshot);
+      if (preparedNext.status !== BusinessCommitPreparationStatus.Ready) {
+        return failed(this.fail(JournalWriterPhase.Publication, JournalWriterErrorCode.SegmentPublicationFailed, WriteOutcome.Uncertain, nextWin.entry.receipt.event_id));
+      }
+      preparedNext.publish(nextWin.entry.receipt);
+    }
+
+    return { status: WriteStatus.Durable, settle_receipt: settled.settleEntry.receipt, next_window_receipt: nextWin?.entry.receipt ?? null };
+  }
+
+  private async prepareBatchBoundary(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentBatchInput) {
+    const err = (f: Exclude<WriteResult, { status: WriteStatus.Durable }>): { failure: TitrationSegmentBatchResult } =>
+      ({ failure: { status: f.status, failure: f } });
+    if (this.fault) return err(this.fault);
+    if (!this.simulationActive() || this.recoveryPending) return err(this.rejected("Finite segments require an active simulation journal."));
+    if (this.isolation.pending > 0) return err(this.rejected("Tail isolation records are required before recovery."));
+    const binding = ownedVisionBinding(session, binding_id);
+    if (!binding || binding.service_instance_id !== this.options.service_instance_id) {
+      return err(this.rejected("Valid finite segment input and genuine binding are required."));
+    }
+    const recorded_at = this.recordedAt(), clock = new Date(recorded_at);
+    const stamp = { time: clock.getTime(), day: `${clock.getFullYear()}-${clock.getMonth()}-${clock.getDate()}`, offset: clock.getTimezoneOffset() };
+    const rollover = this.rolloverBeforeAppend(stamp, recorded_at);
+    if (rollover) {
+      const publication = await rollover;
+      if (publication.status !== WriteStatus.Durable) return err(publication);
+      this.lastRecorded = stamp;
+    }
+    if (this.fault) return err(this.fault);
+    const previous = this.boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
+    const needed = 2 + (input.control ? 1 : 0) + (input.next_window ? 1 : 0);
+    if (previous.record_seq > Number.MAX_SAFE_INTEGER - needed) {
+      return err(this.fail(JournalWriterPhase.Sequence, JournalWriterErrorCode.RecordSeqExhausted, WriteOutcome.NotStarted, null));
+    }
+    return { binding, recorded_at, stamp, previous };
+  }
+
+  private encodeBatchObservations(input: TitrationSegmentBatchInput,
+    encodeNext: (draft: unknown, event_id: string, sources?: EntityDeltaSources) => { encoded: EncodedRecord; receipt: DurableReceipt }, nextId: () => string) {
+    const err = (f: Exclude<WriteResult, { status: WriteStatus.Durable }>): { failure: TitrationSegmentBatchResult } =>
+      ({ failure: { status: f.status, failure: f } });
+    const prepareFact = (item: TitrationSegmentBatchFact) => {
+      const snapshot = this.options.codec.snapshotDraft(item.draft);
+      const checked = validateSimulationFact(snapshot);
+      return !checked.valid || !this.business.acceptsFact(checked.value) ? null : { snapshot, fact: checked.value, payload: item.payload };
+    };
+    try {
+      const originalPrepared = prepareFact(input.original);
+      const controlPrepared = input.control ? prepareFact(input.control) : undefined;
+      if (!originalPrepared || (input.control && !controlPrepared)) return err(this.rejected("A withdrawn segment cannot have device facts."));
+      return {
+        originalPrepared, controlPrepared,
+        originalEntry: encodeNext(originalPrepared.snapshot, nextId()),
+        controlEntry: controlPrepared ? encodeNext(controlPrepared.snapshot, nextId()) : undefined,
+      };
+    } catch (error) {
+      return err(this.rejected(error instanceof Error ? error.message : "Invalid journal draft."));
+    }
+  }
+
+  private prepareBatchSettle(obs: Exclude<ReturnType<AuthoritativeJournalStore["encodeBatchObservations"]>, { failure: TitrationSegmentBatchResult }>,
+    input: TitrationSegmentBatchInput,
+    encodeNext: (draft: unknown, event_id: string, sources?: EntityDeltaSources) => { encoded: EncodedRecord; receipt: DurableReceipt }, nextId: () => string) {
+    const err = (f: Exclude<WriteResult, { status: WriteStatus.Durable }>): { failure: TitrationSegmentBatchResult } =>
+      ({ failure: { status: f.status, failure: f } });
+    const savedOriginal: SavedPumpObservation = { receipt: obs.originalEntry.receipt, fact: { ...obs.originalPrepared.payload, event_id: obs.originalEntry.receipt.event_id } };
+    const savedControl: SavedPumpObservation | undefined = obs.controlPrepared && obs.controlEntry
+      ? { receipt: obs.controlEntry.receipt, fact: { ...obs.controlPrepared.payload, event_id: obs.controlEntry.receipt.event_id } } : undefined;
+    const rollbacks: (() => void)[] = [];
+    try {
+      rollbacks.push(this.business.stageBatchFact(obs.originalPrepared.fact, obs.originalEntry.receipt, this.options.service_instance_id));
+      if (obs.controlPrepared && obs.controlEntry) {
+        rollbacks.push(this.business.stageBatchFact(obs.controlPrepared.fact, obs.controlEntry.receipt, this.options.service_instance_id));
+      }
+      const settleSnapshot = snapshotBusinessCommit(input.buildSettle({ original: savedOriginal, ...(savedControl ? { control: savedControl } : {}) }), true);
+      const prepared = this.business.prepare(settleSnapshot);
+      if (prepared.status !== BusinessCommitPreparationStatus.Ready) {
+        return err(prepared.status === WriteStatus.AlreadyCommitted ? this.rejected("Finite segment settle already committed.") : prepared);
+      }
+      const settleEntry = encodeNext(prepared.record_draft, prepared.record_identity?.event_id ?? nextId(), this.business);
+      return { settleSnapshot, preparedSettle: prepared, settleEntry };
+    } catch (error) {
+      return err(this.rejected(error instanceof Error ? error.message : "Invalid segment settlement batch."));
+    } finally {
+      for (const rollback of rollbacks.reverse()) rollback();
+    }
+  }
+
+  private prepareBatchNextWindow(session: TitrationVisionSession, binding_id: string, binding: VisionBinding, input: TitrationSegmentBatchInput,
+    settleSnapshot: CommitSnapshot, settleReceipt: DurableReceipt,
+    encodeNext: (draft: unknown, event_id: string, sources?: EntityDeltaSources) => { encoded: EncodedRecord; receipt: DurableReceipt }, nextId: () => string) {
+    if (!input.next_window || (input.allow_next_window && !input.allow_next_window()) || !isTitrationSegmentSettle(settleSnapshot.draft)) return null;
+    const settledDraft = settleSnapshot.draft, nextTask = settledDraft.changes[0].replacement, nextDevice = settledDraft.changes[1].replacement;
+    const savedReserve = this.business.readTitrationSegment(settledDraft.payload.request.request_id)?.reserve;
+    const windowId = input.next_window;
+    if (!savedReserve || nextTask.value.status !== TaskStatus.Running || !this.latestConnectedBinding(session, binding_id, binding)
+      || this.business.hasVisionEpoch(windowId.dose_epoch) || this.business.hasCommit(windowId.commit_id) || windowId.commit_id === settledDraft.commit_id) {
+      return null;
+    }
+    try {
+      const nextDraft = prepareNextVisionWindowCommit({ task: nextTask, device: nextDevice },
+        { reserve: savedReserve, settle: { commit: settledDraft, receipt: settleReceipt } }, windowId);
+      const snapshot = snapshotBusinessCommit(nextDraft, true);
+      if (this.business.hasSettlementKey(snapshot.draft.settlement_keys[0]!)) return null;
+      const overlaySources: EntityDeltaSources = {
+        peekTask: id => id === nextTask.entity_id ? nextTask : this.business.peekTask(id),
+        peekDevice: id => id === nextDevice.entity_id ? nextDevice : this.business.peekDevice(id),
+      };
+      const { event_type, correlation, payload, commit_id, input_event_ids, settlement_keys, changes } = snapshot.draft;
+      return { snapshot, entry: encodeNext({ event_type, correlation, payload: { ...payload, commit_id, input_event_ids, settlement_keys, changes } }, nextId(), overlaySources) };
+    } catch (error) {
+      if (error instanceof TitrationSegmentError) return null;
+      return { failure: { status: WriteStatus.Rejected, failure: this.rejected(error instanceof Error ? error.message : "Invalid next window batch.") } as TitrationSegmentBatchResult };
+    }
   }
   settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, draft: SimulationTitrationSegmentDraft): Promise<CommitResult> {
     const denied = this.admissionError();
@@ -893,7 +1062,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     const draft = snapshot.draft;
     if (isTitrationSegmentEffect(draft) && draft.payload.phase === EffectCommitPhase.Settle) this.#segmentGuards.delete(draft.correlation.operation_id);
   }
-  private admissionError(): WriteResult | null {
+  private admissionError(): Exclude<WriteResult, { status: WriteStatus.Durable }> | null {
     if (this.fault) return this.fault;
     return this.pending >= this.maxPending ? this.rejected("Journal pending limit exceeded.") : null;
   }
@@ -966,39 +1135,45 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     } catch (error) {
       return this.rejected(error instanceof Error ? error.message : "Invalid journal record.");
     }
-    const expectedEnd = this.offset + encoded.bytes.length;
+    return this.writeEncodedBatch([encoded]);
+  }
+
+  private async writeEncodedBatch(records: readonly EncodedRecord[]): Promise<WriteResult> {
+    const last = records[records.length - 1]!;
+    const bytes = records.length === 1 ? records[0]!.bytes : Buffer.concat(records.map(entry => entry.bytes));
+    const expectedEnd = this.offset + bytes.length;
     if (!Number.isSafeInteger(expectedEnd)) {
-      return this.fail(JournalWriterPhase.Append, JournalWriterErrorCode.FileOffsetExhausted, WriteOutcome.NotStarted, encoded.record.event_id);
+      return this.fail(JournalWriterPhase.Append, JournalWriterErrorCode.FileOffsetExhausted, WriteOutcome.NotStarted, last.record.event_id);
     }
     let phase: JournalWriterPhase.Append | JournalWriterPhase.Sync = JournalWriterPhase.Append;
     try {
       const appended = await this.options.files.appendFull(this.target.handle, {
-        expected_offset: this.offset, bytes: encoded.bytes,
+        expected_offset: this.offset, bytes,
       });
       if (appended.status === FileStatus.Fault) {
-        return this.fail(JournalWriterPhase.Append, appended.error.code, appended.error.write_outcome, encoded.record.event_id);
+        return this.fail(JournalWriterPhase.Append, appended.error.code, appended.error.write_outcome, last.record.event_id);
       }
       if (appended.value.start_offset !== this.offset || appended.value.end_offset !== expectedEnd) {
-        return this.fail(JournalWriterPhase.Append, JournalWriterErrorCode.OffsetMismatch, WriteOutcome.Uncertain, encoded.record.event_id);
+        return this.fail(JournalWriterPhase.Append, JournalWriterErrorCode.OffsetMismatch, WriteOutcome.Uncertain, last.record.event_id);
       }
       phase = JournalWriterPhase.Sync;
       const synced = await this.options.files.sync(this.target.handle);
-      if (synced.status === FileStatus.Fault) return this.fail(JournalWriterPhase.Sync, synced.error.code, WriteOutcome.Uncertain, encoded.record.event_id);
+      if (synced.status === FileStatus.Fault) return this.fail(JournalWriterPhase.Sync, synced.error.code, WriteOutcome.Uncertain, last.record.event_id);
     } catch {
-      return this.fail(phase, JournalWriterErrorCode.FilePortThrew, WriteOutcome.Uncertain, encoded.record.event_id);
+      return this.fail(phase, JournalWriterErrorCode.FilePortThrew, WriteOutcome.Uncertain, last.record.event_id);
     }
     this.offset = expectedEnd;
     this.boundary = Object.freeze({
-      event_id: encoded.record.event_id,
-      record_seq: encoded.record.record_seq,
-      record_hash: encoded.record.record_hash,
-      segment_id: encoded.record.segment_id,
+      event_id: last.record.event_id,
+      record_seq: last.record.record_seq,
+      record_hash: last.record.record_hash,
+      segment_id: last.record.segment_id,
       storage_epoch: this.epoch,
     });
     return { status: WriteStatus.Durable, receipt: this.boundary };
   }
 
-  private rejected(message: string): WriteResult {
+  private rejected(message: string): Exclude<WriteResult, { status: WriteStatus.Durable }> {
     return { status: WriteStatus.Rejected, code: WriteRejectionCode.Validation, message };
   }
 

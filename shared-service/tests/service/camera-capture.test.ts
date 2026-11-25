@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { CameraCapture } from "../../src/application/camera-capture.js";
 import { ServiceCameras } from "../../src/application/service-cameras.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
+import { CameraPixelFormat } from "../../../contracts/src/usb-camera.js";
 import { DirectShowCameraSource, directShowDevices, ffmpegFrames, readCameraFrames } from "../../src/infrastructure/platform/ffmpeg-camera.js";
+import { createSharedCameraBuffer } from "../../src/infrastructure/platform/win32-shared-camera.js";
 
 describe("USB 摄像头采集", () => {
   it("以设备身份区分同名相机，并忽略音频输入", () => {
@@ -146,6 +148,52 @@ describe("USB 摄像头采集", () => {
       expect(await cameras.snapshot(cameraId, ClientPurpose.Mcp, () => true)).toMatchObject({ error: { details: { camera_state: "busy" } } });
       lease!.release();
       expect(await cameras.snapshot(cameraId, ClientPurpose.Mcp, () => true)).toMatchObject({ camera_id: cameraId });
+    } finally { await cameras.stop(); }
+  });
+
+  it("共享内存摄像头提供 BGR24 描述符，并按需为快照编码 JPEG", async () => {
+    const format = { width: 4, height: 2, fps: 30 };
+    const shared = createSharedCameraBuffer(format);
+    const sampleFrame = Buffer.alloc(format.width * format.height * 3, 0x2a);
+    const cameraId = randomUUID();
+    const expectedDescriptor = shared.descriptor(cameraId);
+    expect(expectedDescriptor).toMatchObject({ camera_id: cameraId, pixel_format: CameraPixelFormat.Bgr24, width: 4, height: 2, fps: 30, stride: 12, slot_count: 3, slot_bytes: 24, header_bytes: 64 });
+    expect(shared.write(sampleFrame, 1_700_000_000_000)).toBe(1);
+    expect(shared.latest()?.bgr24.equals(sampleFrame)).toBe(true);
+    shared.close();
+
+    let encoded = 0;
+    const cameras = new ServiceCameras({
+      list: async () => [{ key: "raw-cam", name: "Raw USB" }],
+      async openRaw(_key, signal) {
+        return {
+          format,
+          shared: createSharedCameraBuffer(format),
+          frames: (async function* () {
+            while (!signal.aborted) {
+              yield sampleFrame;
+              await delay(5);
+            }
+          })(),
+        };
+      },
+      async encodeJpeg(bgr24) {
+        expect(bgr24.equals(sampleFrame)).toBe(true);
+        encoded++;
+        return Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+      },
+    }, { initial: [], save: async () => true }, () => cameraId);
+
+    try {
+      await cameras.list(ClientPurpose.Management);
+      await cameras.settings(cameraId, { name: "Raw USB", agent_visible: true, expected_version: 1 }, () => true);
+      const lease = await cameras.acquireVision(cameraId);
+      expect(lease?.stream).toMatchObject({ camera_id: cameraId, pixel_format: CameraPixelFormat.Bgr24, width: 4, height: 2 });
+      expect(encoded).toBe(0);
+      lease!.release();
+      const snapshot = await cameras.snapshot(cameraId, ClientPurpose.Mcp, () => true);
+      expect(snapshot).toMatchObject({ camera_id: cameraId });
+      expect(encoded).toBe(1);
     } finally { await cameras.stop(); }
   });
 });

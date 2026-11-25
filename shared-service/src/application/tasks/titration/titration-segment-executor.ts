@@ -37,11 +37,11 @@ export class TitrationSegmentExecutor {
   private blocked: TitrationSegmentCode | null = null;
   constructor(options: TitrationSegmentExecutorOptions) { this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; }
   status() { return { active: this.active, blocked: this.blocked !== null, code: this.blocked }; }
-  async execute(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult> {
+  async execute(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: TitrationBrakeControl, allowNextWindow?: () => boolean): Promise<TitrationSegmentExecutionResult> {
     if (this.blocked !== null) return { status: Status.Blocked, code: Code.ExecutorBlocked };
     if (this.active) return { status: Status.Rejected, code: Code.ExecutorBusy };
     this.active = true;
-    try { return await this.run(session, binding_id, immutableCopy(input), brake); }
+    try { return await this.run(session, binding_id, immutableCopy(input), brake, allowNextWindow); }
     finally { this.active = false; }
   }
   private connected(session: TitrationVisionSession, binding_id: string, binding: VisionBinding): boolean {
@@ -87,7 +87,7 @@ export class TitrationSegmentExecutor {
     const saved = this.options.store.readTitrationSegment(request_id) ?? fallback; if (!saved) return this.block(Code.ReservationInvalidated);
     return { status: saved.settle ? Status.Succeeded : Status.Pending, receipt: structuredClone(saved.settle?.receipt ?? saved.reserve.receipt) };
   }
-  private async run(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult> {
+  private async run(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentExecutionRequest, brake?: TitrationBrakeControl, allowNextWindow?: () => boolean): Promise<TitrationSegmentExecutionResult> {
     const existing = this.options.store.readTitrationSegment(input.request.request_id);
     const write: TitrationSegmentWriteInput = { request: input.request, execution_identity: input.execution_identity, commit_id: input.reserve_commit_id, now_ms: this.options.now() };
     if (existing) {
@@ -116,7 +116,7 @@ export class TitrationSegmentExecutor {
       return brake?.signal.aborted || brake?.stopBeforeSend?.aborted ? this.settleNotSent(session, binding_id, stage, receipt) : null;
     }, new TerminalObservations(stage.transaction.unit.operation_id),
     async (observations, reserve) => {
-      const dispatched = await this.dispatch(stage, observations.values, session.connectionLoss(binding_id), brake);
+      const dispatched = await this.dispatch(session, binding_id, stage, observations.values, session.connectionLoss(binding_id), brake, allowNextWindow);
       return dispatched ?? this.settleNotSent(session, binding_id, stage, reserve);
     });
   }
@@ -180,25 +180,83 @@ export class TitrationSegmentExecutor {
     const terminal = await ticket.terminal;
     const abort = await finishBrake?.();
     await finishWatching?.();
-    const evidence = observations[0];
-    const saved = evidence ? await recorder.recordObservation(evidence, stage.correlation) : null;
-    const control = abort && await recorder.recordObservation(abort.evidence, abort.correlation);
-    return { registration, terminal, evidence, saved, control };
+    return { registration, terminal, evidence: observations[0], abort };
   }
-  private async dispatch(stage: PreparedExecution, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl): Promise<TitrationSegmentExecutionResult | null> {
+  private async dispatch(session: TitrationVisionSession, binding_id: string, stage: PreparedExecution, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl, allowNextWindow?: () => boolean): Promise<TitrationSegmentExecutionResult | null> {
     if (loss?.aborted) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
     const dispatched = await this.observeDispatch(stage, observations, loss, brake);
     if (!dispatched) return null;
-    const { registration, terminal, evidence, saved, control } = dispatched;
+    const { registration, terminal, evidence, abort } = dispatched;
     if (!registration) return this.block(Code.DeviceNotRegistered);
     if (!registration.durable) return this.block(Code.RegistrationNotDurable);
     if (!evidence || !this.terminalMatches(stage, terminal, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
-    if (!saved || saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== stage.epoch || !this.storageHealthy(stage.epoch)) return this.block(Code.ObservationNotDurable);
-    if (!this.savedMatches(stage, saved.fact, saved.receipt, registration.registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
     const code = terminal.status === DeviceTicketStatus.Terminal ? terminal.result.result_code : undefined;
+    return this.settleDispatched(session, binding_id, stage, registration.registered, evidence, code, abort, allowNextWindow);
+  }
+  private async settleDispatched(session: TitrationVisionSession, binding_id: string, stage: PreparedExecution, registered: Registered,
+    evidence: DeviceEvidence, code: TerminalCode | undefined, abort?: { evidence: DeviceEvidence; correlation: Correlation },
+    allowNextWindow?: () => boolean): Promise<TitrationSegmentExecutionResult> {
+    const { store, recorder } = this.options;
+    if (code !== TerminalCode.Unknown && store.settleTitrationSegmentBatch && recorder.prepareObservation) {
+      return this.settleBatch(session, binding_id, stage, registered, evidence, code === TerminalCode.Aborted ? abort : undefined, allowNextWindow);
+    }
+    const saved = await recorder.recordObservation(evidence, stage.correlation);
+    const control = abort && await recorder.recordObservation(abort.evidence, abort.correlation);
+    if (!saved || saved.status !== SavedObservationStatus.Saved || saved.receipt.storage_epoch !== stage.epoch || !this.storageHealthy(stage.epoch)) return this.block(Code.ObservationNotDurable);
+    if (!this.savedMatches(stage, saved.fact, saved.receipt, registered, evidence)) return this.block(Code.DeviceTerminalUnavailable);
     const settledControl = control?.status === SavedObservationStatus.Saved ? control : undefined;
     if (code === TerminalCode.Unknown && this.options.next_id) return this.pauseUnknownDose(stage, saved.fact, this.options.next_id);
-    return this.settle(stage, registration.registered, saved, code === TerminalCode.Aborted ? settledControl : undefined);
+    return this.settle(stage, registered, saved, code === TerminalCode.Aborted ? settledControl : undefined);
+  }
+  private async settleBatch(session: TitrationVisionSession, binding_id: string, stage: PreparedExecution, registered: Registered, evidence: DeviceEvidence,
+    abort?: { evidence: DeviceEvidence; correlation: Correlation }, allowNextWindow?: () => boolean): Promise<TitrationSegmentExecutionResult> {
+    const { store, recorder } = this.options;
+    const preparedOriginal = recorder.prepareObservation!(evidence, stage.correlation);
+    if (!preparedOriginal.prepared) return this.block(Code.ObservationNotDurable);
+    const preparedControl = abort ? recorder.prepareObservation!(abort.evidence, abort.correlation) : undefined;
+    if (preparedControl && !preparedControl.prepared) return this.block(Code.ObservationNotDurable);
+    try {
+      const result = await store.settleTitrationSegmentBatch!(session, binding_id, {
+        original: preparedOriginal.observation,
+        ...(preparedControl ? { control: preparedControl.observation } : {}),
+        ...(stage.input.next_window ? { next_window: stage.input.next_window } : {}),
+        ...(allowNextWindow ? { allow_next_window: allowNextWindow } : {}),
+        buildSettle: ({ original, control }) => this.buildSettleDraft(stage, registered, original, control),
+      });
+      if (result.status !== WriteStatus.Durable) {
+        const drafts = preparedControl ? [preparedOriginal.observation.draft, preparedControl.observation.draft] : [preparedOriginal.observation.draft];
+        recorder.recordObservationWriteFailure?.(result.failure, drafts);
+        const failure = this.resolveDurableReceipt(result.failure, stage, Code.SettleNotDurable);
+        return "status" in failure ? failure : this.block(Code.SettleNotDurable);
+      }
+      if (result.settle_receipt.storage_epoch !== stage.epoch || !this.storageHealthy(stage.epoch)) {
+        return this.block(Code.StorageEpochChanged);
+      }
+      return {
+        status: Status.Succeeded,
+        receipt: structuredClone(result.settle_receipt),
+        ...(result.next_window_receipt ? { next_window_receipt: structuredClone(result.next_window_receipt) } : {}),
+      };
+    } catch (error) {
+      if (error instanceof SegmentGenerationChanged) return this.block(Code.CommunicationGenerationChanged);
+      if (error instanceof PumpContextError || error instanceof TitrationSegmentError) return this.block(error.code);
+      throw error;
+    }
+  }
+  private buildSettleDraft(stage: PreparedExecution, registered: Registered, saved: SavedPumpObservation, control?: SavedPumpObservation) {
+    const { unit_id, operation_id } = stage.transaction.unit;
+    const { device } = this.options;
+    const current = this.current(stage.input);
+    if (!current || device.snapshot().communication_generation !== stage.generation) throw new SegmentGenerationChanged();
+    const binding = { unit_id, operation_id, service_instance_id: this.options.service_instance_id,
+      communication_generation: stage.generation, pico_request_id: registered.pico_request_id };
+    const commit_id = stage.input.settle_commit_id;
+    const transition = control
+      ? stage.transaction.settleAbort(current, binding, { original: saved, control }, commit_id)
+      : stage.transaction.settle(current, binding, saved, commit_id);
+    return titrationSegmentEffectDraft(transition, { commit_id, window_commit_id: stage.draft_input.window_commit_id,
+      binding: stage.binding, request: stage.input.request, execution_identity: stage.input.execution_identity, communication_generation: stage.generation,
+      pico_request_id: registered.pico_request_id, now_ms: current.now_ms });
   }
   private async pauseUnknownDose(stage: PreparedExecution, fact: SavedDeviceFact, next_id: () => string): Promise<TitrationSegmentExecutionResult> {
     const { store, now } = this.options;
@@ -213,23 +271,11 @@ export class TitrationSegmentExecutor {
     return this.block(result.status === WriteStatus.Durable ? TitrationSegmentExecutionCode.UnknownDose : Code.SettleNotDurable);
   }
   private async settle(stage: PreparedExecution, registered: Registered, saved: SavedPumpObservation, control?: SavedPumpObservation): Promise<TitrationSegmentExecutionResult> {
-    const { unit_id, operation_id } = stage.transaction.unit;
-    const { store, device } = this.options;
-    const build = () => {
-      const current = this.current(stage.input);
-      if (!current || device.snapshot().communication_generation !== stage.generation) throw new SegmentGenerationChanged();
-      const binding = { unit_id, operation_id, service_instance_id: this.options.service_instance_id,
-        communication_generation: stage.generation, pico_request_id: registered.pico_request_id };
-      const commit_id = stage.input.settle_commit_id;
-      const transition = control
-        ? stage.transaction.settleAbort(current, binding, { original: saved, control }, commit_id)
-        : stage.transaction.settle(current, binding, saved, commit_id);
-      return titrationSegmentEffectDraft(transition, { commit_id, window_commit_id: stage.draft_input.window_commit_id,
-        binding: stage.binding, request: stage.input.request, execution_identity: stage.input.execution_identity, communication_generation: stage.generation,
-        pico_request_id: registered.pico_request_id, now_ms: current.now_ms });
-    };
+    const { store } = this.options;
     try {
-      const result = store.commitFromCurrent ? await store.commitFromCurrent(build) : await store.commit(build());
+      const result = store.commitFromCurrent
+        ? await store.commitFromCurrent(() => this.buildSettleDraft(stage, registered, saved, control))
+        : await store.commit(this.buildSettleDraft(stage, registered, saved, control));
       const receipt = this.resolveDurableReceipt(result, stage, Code.SettleNotDurable);
       return "status" in receipt ? receipt : { status: Status.Succeeded, receipt: structuredClone(receipt) };
     } catch (error) {

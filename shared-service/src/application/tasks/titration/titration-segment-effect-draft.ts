@@ -1,6 +1,8 @@
 import { JournalEventType } from "../../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema } from "../../../../../contracts/src/simulation-commit.js";
-import type { SimulationBusinessDraft, SimulationTitrationSegmentDraft, SimulationTitrationSegmentReserveDraft } from "../../../../../contracts/src/simulation-commit.js";
+import type {
+  SimulationBusinessDraft, SimulationTitrationSegmentDraft, SimulationTitrationSegmentReserveDraft, SimulationTitrationSegmentSettleDraft,
+} from "../../../../../contracts/src/simulation-commit.js";
 import type { TitrationSegmentIdentity, TitrationSegmentRequest } from "../../../../../contracts/src/titration-segment.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { VisionBinding } from "../../../../../contracts/src/vision-session.js";
@@ -34,4 +36,7 @@ export function isTitrationSegmentNotSent(draft: SimulationBusinessDraft): boole
 }
 export function isTitrationSegmentReserve(draft: SimulationBusinessDraft): draft is SimulationTitrationSegmentReserveDraft {
   return isTitrationSegmentEffect(draft) && draft.payload.phase === EffectCommitPhase.Reserve;
+}
+export function isTitrationSegmentSettle(draft: SimulationBusinessDraft): draft is SimulationTitrationSegmentSettleDraft {
+  return isTitrationSegmentEffect(draft) && draft.payload.phase === EffectCommitPhase.Settle;
 }

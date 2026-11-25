@@ -22,7 +22,7 @@ import { prepareTitrationInspectionCommit } from "./titration-inspection-commit.
 import { prepareTitrationIntakeCommit } from "./titration-intake-commit.js";
 import { prepareTitrationTargetCommit } from "./titration-target-commit.js";
 import { TitrationTransferDriver } from "./titration-transfer-driver.js";
-import { TitrationVisionSession } from "./titration-vision-session.js";
+import { TitrationVisionSession, type VisionCameraProvider } from "./titration-vision-session.js";
 import { DispenseExecutionStatus } from "../transfer/shared/index.js";
 import type { TitrationTransferOptions } from "./titration-transfer-driver.js";
 
@@ -34,7 +34,7 @@ export interface TitrationStartStore extends SimulationBusinessPort {
     identity: AtomicBudgetRevisionIdentity, authorize: () => boolean): Promise<CommitResult>;
 }
 export type TitrationStartOptions = TitrationTransferOptions & Readonly<{
-  store: TitrationStartStore; vision: VisionPort; clock: Clock; vision_ready_timeout_ms: number;
+  store: TitrationStartStore; vision: VisionPort; clock: Clock; vision_ready_timeout_ms: number; cameras?: VisionCameraProvider;
 }>;
 export type TitrationStartRequest = Readonly<{
   task_id: string; expected_task_version: number; action_id: string; action_index: number; parent_node_id: string; correlation: Correlation;
@@ -208,7 +208,8 @@ export class TitrationStartDriver {
     const options = this.options, binding_id = options.next_id();
     signal?.throwIfAborted();
     const session = new TitrationVisionSession({ vision: options.vision, clock: options.clock, service_instance_id: options.service_instance_id,
-      vision_ready_timeout_ms: options.vision_ready_timeout_ms, read: preview ?? (task_id => this.current(task_id)) });
+      vision_ready_timeout_ms: options.vision_ready_timeout_ms, read: preview ?? (task_id => this.current(task_id)),
+      ...(options.cameras ? { cameras: options.cameras } : {}) });
     const cancel = () => { session.release(binding_id); };
     signal?.addEventListener("abort", cancel, { once: true });
     try {

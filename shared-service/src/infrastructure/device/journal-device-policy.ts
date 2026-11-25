@@ -6,7 +6,7 @@ import { WriteStatus, SavedObservationStatus } from "../../../../contracts/src/j
 import { createHash, randomUUID } from "node:crypto";
 import type { Correlation, DurableReceipt, FactDraft, FactIdentity, SendIntentPayload, WriteResult } from "../../../../contracts/src/journal.js";
 import type { SavedActionFact } from "../../application/actions/core/index.js";
-import type { DeviceEvidence, DeviceSendPolicy, Registered, SendAuthorization } from "../../ports/device.js";
+import type { DeviceEvidence, DeviceSendPolicy, PreparedObservationResult, Registered, SendAuthorization } from "../../ports/device.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 
@@ -53,20 +53,34 @@ export class JournalDevicePolicy implements DeviceSendPolicy {
     return result;
   }
 
-  async recordObservation(evidence: DeviceEvidence, correlation: Correlation): Promise<SavedObservationResult> {
+  prepareObservation(evidence: DeviceEvidence, correlation: Correlation): PreparedObservationResult {
     if (evidence.operation_id === null || evidence.originating_communication_generation === null
       || evidence.communication_generation === null || evidence.pico_request_id === null) {
       const failure: Failure = { status: WriteStatus.Rejected, code: WriteRejectionCode.Validation, message: "观测缺少完整操作关联。" };
-      this.failure ??= failure; this.retain(evidence); return failure;
+      this.failure ??= failure; this.retain(evidence); return { prepared: false, failure };
     }
+    const previous = this.failure ?? this.options.writer.status().fault;
+    if (previous) { this.failure ??= previous; return { prepared: false, failure: previous }; }
     const digest = createHash("sha256").update(canonicalJson(evidence.observation)).digest("hex");
     const payload = { ...this.identity(evidence.operation_id, evidence.originating_communication_generation,
       evidence.communication_generation, evidence.pico_request_id, evidence.observed_at, digest), observation: structuredClone(evidence.observation) };
     const draft: FactDraft = { event_type: JournalEventType.DeviceObservation, payload, correlation: this.correlate(correlation,
       evidence.operation_id, evidence.originating_communication_generation, evidence.pico_request_id) };
-    const result = await this.write(draft);
-    if (result.status !== WriteStatus.Durable) { this.retain(draft); return result; }
-    return { status: SavedObservationStatus.Saved, receipt: result.receipt, fact: { ...payload, event_id: result.receipt.event_id } };
+    return { prepared: true, observation: { draft, payload } };
+  }
+
+  recordObservationWriteFailure(failure: Failure, drafts: readonly FactDraft[]): void {
+    this.failure ??= failure;
+    for (const draft of drafts) this.retain(draft);
+  }
+
+  async recordObservation(evidence: DeviceEvidence, correlation: Correlation): Promise<SavedObservationResult> {
+    const result = this.prepareObservation(evidence, correlation);
+    if (!result.prepared) return result.failure;
+    const { draft, payload } = result.observation;
+    const written = await this.write(draft);
+    if (written.status !== WriteStatus.Durable) { this.retain(draft); return written; }
+    return { status: SavedObservationStatus.Saved, receipt: written.receipt, fact: { ...payload, event_id: written.receipt.event_id } };
   }
 
   status() {

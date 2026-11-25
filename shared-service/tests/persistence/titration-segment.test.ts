@@ -11,6 +11,7 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { TaskStatus } from "../../../contracts/src/task-state.js";
 import { createValidator } from "../../../contracts/src/validation.js";
+import { TitrationDoseDriver, TitrationDoseStatus } from "../../src/application/tasks/titration/titration-dose-driver.js";
 import { TitrationSegmentExecutionCode, TitrationSegmentExecutionStatus as Status } from "../../src/application/tasks/titration/titration-segment-execution.js";
 import { titrationSegmentEffectDraft } from "../../src/application/tasks/titration/titration-segment-effect-draft.js";
 import { TitrationSegmentExecutor } from "../../src/application/tasks/titration/titration-segment-executor.js";
@@ -180,10 +181,18 @@ describe("滴定有限段持久化与真实派发", () => {
     const env = await titrationSegmentRuntime(false, "1151", 350), input = env.request(0.0004);
     const controlId = randomUUID(), brake = new AbortController();
     try {
+      let observed = false;
       env.files.beforeSync = async () => {
-        const record = lastRecord(env), correlation = record.correlation as { operation_id?: string };
-        if (correlation.operation_id !== input.execution_identity.operation_id) return;
-        if (record.event_type === (natural ? JournalEventType.DeviceObservation : JournalEventType.ProtocolRegistered)) brake.abort();
+        if (!natural) {
+          const record = lastRecord(env), correlation = record.correlation as { operation_id?: string };
+          if (correlation.operation_id === input.execution_identity.operation_id && record.event_type === JournalEventType.ProtocolRegistered) brake.abort();
+          return;
+        }
+        if (!observed && records(env.files.bytes).some(record => record.event_type === JournalEventType.DeviceObservation
+          && (record.correlation as { operation_id?: string }).operation_id === input.execution_identity.operation_id)) {
+          observed = true;
+          brake.abort();
+        }
       };
       const result = await new TitrationSegmentExecutor({ ...env.options, next_id: () => controlId })
         .execute(env.session, env.binding_id, input, { signal: brake.signal });
@@ -381,10 +390,16 @@ describe("滴定有限段持久化与真实派发", () => {
   it("运动完整完成后视觉断连仍确认实际用量并保持窗口关闭", async () => {
     const env = await titrationSegmentRuntime(false), input = env.request();
     try {
+      let disconnected = false;
       env.files.beforeSync = async () => {
-        const record = lastRecord(env), payload = record.payload as { operation_id?: string; observation?: { kind?: ObservationKind } };
-        if (record.event_type === JournalEventType.DeviceObservation && payload.operation_id === input.execution_identity.operation_id
-          && payload.observation?.kind === ObservationKind.Terminal) env.vision.disconnect();
+        if (!disconnected && records(env.files.bytes).some(record => {
+          const payload = record.payload as { operation_id?: string; observation?: { kind?: ObservationKind } };
+          return record.event_type === JournalEventType.DeviceObservation && payload.operation_id === input.execution_identity.operation_id
+            && payload.observation?.kind === ObservationKind.Terminal;
+        })) {
+          disconnected = true;
+          env.vision.disconnect();
+        }
       };
       const actor = new TitrationSegmentExecutor(env.options), result = await actor.execute(env.session, env.binding_id, input);
       expect(result.status).toBe(Status.Succeeded);
@@ -505,4 +520,20 @@ describe("滴定有限段持久化与真实派发", () => {
     for (const line of files.bytes.toString("utf8").trimEnd().split("\n")) replay.consumeLine(Buffer.from(`${line}\n`), segment);
     expect(replay.readTask(task.entity_id)).toEqual(task); expect(replay.readDevice(device.entity_id)).toEqual(device);
   });
+
+  it("段尾合并写入在同一 sync 内落盘观测、结算与下一窗口，且重放等价", async () => {
+    const env = await titrationSegmentRuntime(false, "1150");
+    try {
+      const driver = new TitrationDoseDriver({ ...env.options, store: env.writer, next_id: randomUUID });
+      const first = env.request(0.0001).request;
+      const beforeCalls = env.files.calls.length;
+      const result = await driver.execute(env, first);
+      if (result.status !== TitrationDoseStatus.Segment) throw new Error(JSON.stringify(result));
+      const addedCalls = env.files.calls.slice(beforeCalls);
+      // reserve (append+sync), send_intent (append+sync), protocol_registered (append+sync), batch [observation, settle, next_window] (append+sync)
+      expect(addedCalls).toEqual(["append", "sync", "append", "sync", "append", "sync", "append", "sync"]);
+      expect(result.window.commit.payload.dose_epoch).not.toBe(first.dose_epoch);
+      expectReplay(env);
+    } finally { env.session.release(env.binding_id); await env.port.close(); }
+  }, 60000);
 });

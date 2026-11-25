@@ -19,7 +19,7 @@ export class ExternalVisionProcess {
       env: { ...process.env, AGENT_TITRATION_RUNTIME_DIRECTORY: this.runtime_directory },
       stdio: "ignore",
       detached: true,
-      windowsHide: true,
+      windowsHide: false,
     });
     const exited = new Promise<never>((_resolve, reject) => {
       child.once("error", reject);

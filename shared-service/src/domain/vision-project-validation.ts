@@ -10,7 +10,7 @@ export enum VisionResourceCode {
 import { ConcentrationUnit } from "../../../contracts/src/task-acceptance-resources.js";
 import type { BatchConcentrationSnapshot, TaskAcceptanceResources } from "../../../contracts/src/task-acceptance-resources.js";
 import { createDefaultVisionRecording } from "../../../contracts/src/vision-project.js";
-import type { VisionModelSnapshot, VisionProjectContent, VisionProjectInput, VisionProjectPreview, VisionProjectSnapshot } from "../../../contracts/src/vision-project.js";
+import type { VisionModelSnapshot, VisionProjectContent, VisionProjectInput, VisionProjectPreview, VisionProjectSnapshot, VisionRecording } from "../../../contracts/src/vision-project.js";
 import type { SchemaIssue, ValidationResult } from "../../../contracts/src/validation.js";
 import { NumericError, secondsToMs, volumeMlToNl } from "./numeric.js";
 
@@ -60,10 +60,14 @@ function validateProjectContent(content: VisionProjectContent, root: string): Sc
   return issues;
 }
 
-export function previewVisionProject(input: VisionProjectInput, models: readonly VisionModelSnapshot[]): ValidationResult<VisionProjectPreview> {
+export function previewVisionProject(
+  input: VisionProjectInput,
+  models: readonly VisionModelSnapshot[],
+  recordingDefaults: VisionRecording = createDefaultVisionRecording(),
+): ValidationResult<VisionProjectPreview> {
   const content: VisionProjectContent = { ...input, notes: input.notes ?? null, concentration_basis: input.concentration_basis ?? null,
     ...(input.camera_id !== undefined && { camera_id: input.camera_id.toLowerCase() }),
-    recording: { ...createDefaultVisionRecording(), ...input.recording } };
+    recording: { ...recordingDefaults, ...input.recording } };
   const issues = validateProjectContent(content, "");
   const indexed = new Map<string, VisionModelSnapshot | null>();
   for (const model of models) {

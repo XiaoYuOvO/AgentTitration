@@ -11,7 +11,8 @@ import { NativeOperation } from "../../../contracts/src/device.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { VisionCompletionReason, VisionCompletedNoticeSchema, VisionRunControlKind, VisionRunNoticeSchema, VisionUnavailableNoticeSchema } from "../../../contracts/src/vision-run-control.js";
 import type { VisionRunNotice } from "../../../contracts/src/vision-run-control.js";
-import type { TitrationRunBrake, TitrationRunVision, TitrationRunWindow } from "../application/tasks/titration/titration-run-driver.js";
+import type { RefillClientNotice, SegmentCompletedNotice, TitrationRunBrake, TitrationRunVision, TitrationRunWindow } from "../application/tasks/titration/titration-run-driver.js";
+import { TitrationRefillEventKind } from "../application/tasks/titration/titration-dose-driver.js";
 import { sameVisionScope } from "../domain/vision-binding.js";
 import { VisionConnectionState } from "../ports/vision.js";
 import type { VisionConnection, VisionPort, VisionProjectDelivery } from "../ports/vision.js";
@@ -28,8 +29,8 @@ type ReportWriters = Readonly<{ result: RecordReport<VisionResultReport, { event
   artifact: RecordReport<VisionArtifactReport, { event_id: string; artifact_id: string }> }>;
 const readyPayload = createValidator(Type.Object({ vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash,
   camera_ready: Type.Boolean(), model_ready: Type.Boolean() }, { additionalProperties: false }));
-const { dose_epoch, logical_operation_id, volume_ml } = TitrationSegmentRequestSchema.properties;
-const segmentPayload = createValidator(Type.Object({ vision_session_id, plan_revision, dose_epoch, logical_operation_id, volume_ml }, { additionalProperties: false }));
+const { dose_epoch, logical_operation_id, volume_ml, target_flow_ml_min } = TitrationSegmentRequestSchema.properties;
+const segmentPayload = createValidator(Type.Object({ vision_session_id, plan_revision, dose_epoch, logical_operation_id, volume_ml, target_flow_ml_min }, { additionalProperties: false }));
 const brakePayload = createValidator(Type.Object({ vision_session_id, plan_revision, dose_epoch, target_request_id: Uuid }, { additionalProperties: false }));
 const stopPayload = createValidator(Type.Object({ vision_session_id, plan_revision, logical_operation_id,
   dose_epoch: Type.Union([dose_epoch, Type.Null()]), target_request_id: Type.Union([Uuid, Type.Null()]) }, { additionalProperties: false }));
@@ -65,7 +66,10 @@ function matchDose(window: TitrationRunWindow, request: VisionSocketRequest) {
   if (!parsed.valid) return undefined;
   const input = parsed.value;
   if (input.vision_session_id !== window.binding.vision_session_id || input.plan_revision !== window.binding.plan_revision || input.dose_epoch !== window.dose_epoch) return undefined;
-  return { request_id: request.request_id, logical_operation_id: input.logical_operation_id, volume_ml: input.volume_ml };
+  return {
+    request_id: request.request_id, logical_operation_id: input.logical_operation_id, volume_ml: input.volume_ml,
+    ...(input.target_flow_ml_min !== undefined ? { target_flow_ml_min: input.target_flow_ml_min } : {}),
+  };
 }
 
 function matchReview(binding: VisionBinding, review: ReviewInput, request: VisionSocketRequest) {
@@ -163,7 +167,7 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
   private occupant: Occupant | null = null;
 
   constructor(private readonly socket: VisionSocket, private readonly prepareDirectory: (binding: VisionBinding) => Promise<string>,
-    private readonly process?: ExternalVisionProcess, private readonly reports?: ReportWriters) {}
+    private readonly process?: ExternalVisionProcess, private readonly reports?: ReportWriters, private readonly launchInMock = false) {}
 
   connections(): readonly VisionConnection[] {
     const connection_id = this.socket.peer()?.stream_id;
@@ -180,7 +184,7 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
       if (this.connections().some(connection => connection.state === VisionConnectionState.Occupied)) throw new Error("Vision connection occupied.");
       return existing.stream_id;
     }
-    const launch = mock ? undefined : this.process?.start();
+    const launch = !mock || this.launchInMock ? this.process?.start() : undefined;
     const waiting = new AbortController();
     try {
       const peer = this.socket.waitForPeer(AbortSignal.any([signal, waiting.signal]));
@@ -230,12 +234,27 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
     release.addEventListener("abort", stop, { once: true });
   }
 
-  nextDose(window: TitrationRunWindow, signal: AbortSignal): ReturnType<TitrationRunVision["nextDose"]> {
+  notifySegmentCompleted(notice: SegmentCompletedNotice): void {
+    const peer = this.socket.peer(), occupant = this.occupant;
+    if (!peer || !occupant || peer.stream_id !== notice.binding.connection_id || !sameVisionScope(occupant.binding, notice.binding)) return;
+    peer.publish(VisionSocketEvent.SegmentCompleted, notice);
+  }
+
+  notifyRefill(notice: RefillClientNotice): void {
+    const peer = this.socket.peer(), occupant = this.occupant;
+    if (!peer || !occupant || peer.stream_id !== notice.binding.connection_id || !sameVisionScope(occupant.binding, notice.binding)) return;
+    const { kind, ...payload } = notice;
+    const event = kind === TitrationRefillEventKind.Started ? VisionSocketEvent.RefillStarted
+      : kind === TitrationRefillEventKind.Progress ? VisionSocketEvent.RefillProgress : VisionSocketEvent.RefillCompleted;
+    peer.publish(event, payload);
+  }
+
+  nextDose(window: TitrationRunWindow, signal: AbortSignal, emitEvent = true): ReturnType<TitrationRunVision["nextDose"]> {
     const peer = this.socket.peer(), occupant = this.occupant, { binding, dose_epoch } = window;
     if (!peer || !occupant || peer.stream_id !== binding.connection_id || !sameVisionScope(occupant.binding, binding)) {
       return Promise.reject(new Error("Vision binding unavailable."));
     }
-    return peer.exchange(VisionSocketEvent.MechanicalReady, window, incoming => {
+    return peer.exchange(emitEvent ? VisionSocketEvent.MechanicalReady : null, emitEvent ? window : null, incoming => {
       const dose = matchDose(window, incoming);
       if (!dose || occupant.closedOperations.has(dose.logical_operation_id)) return;
       const { service_instance_id, task_id, action_id, vision_session_id, plan_revision } = binding;

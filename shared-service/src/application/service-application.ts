@@ -53,6 +53,7 @@ import type { Clock } from "../ports/clock.js";
 import type { ArtifactContent, ReadArtifactContent, ServiceApplicationPort } from "../ports/requests.js";
 import type { SimulationBusinessPort } from "../ports/storage.js";
 import type { TaskLogQueryPort } from "../ports/task-logs.js";
+import type { VisionRecording } from "../../../contracts/src/vision-project.js";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import type { ActionContext } from "./actions/core/index.js";
 import { ActionRegistry } from "./actions/index.js";
@@ -135,6 +136,7 @@ export type ServiceApplicationOptions = Readonly<{
   vision_results?: (task_id: string) => readonly SavedVisionResult[];
   simulation_device_id?: string;
   vision_projects?: VisionProjectWritePort;
+  recording_defaults?: () => VisionRecording;
   reconciliation?: (reconciliation_id?: string) => ReconciliationCase | null;
   list_reconciliations?: (scope: ReconciliationScope) => readonly ReconciliationSummary[];
   check_reconciliation?: (input: ReconciliationSubmitInput) => ApiErrorCode | null;
@@ -271,7 +273,7 @@ class VisionProjectPreviewQuery extends ServiceQuery<ServiceOperation.VisionProj
     if (checked.valid && checked.value.camera_id && !this.options.cameras?.reference(checked.value.camera_id, principal.purpose)) {
       return { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "当前用途无法引用该摄像头。") };
     }
-    const preview = checked.valid ? previewVisionProject(checked.value, this.options.resources().resources.models) : checked;
+    const preview = checked.valid ? previewVisionProject(checked.value, this.options.resources().resources.models, this.options.recording_defaults?.()) : checked;
     return preview.valid ? { status: QueryStatus.Ok, data: preview.value }
       : { status: QueryStatus.Rejected, error: error(ApiErrorCode.ValidationFailed, "视觉项目配置无效。", preview.issues) };
   }

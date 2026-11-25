@@ -16,6 +16,10 @@ export const CalibrationSchema = Type.Object({
   reference_nl: PositiveDecimalInteger,
   reference_steps: PositiveDecimalInteger,
   basis: Type.String({ minLength: 1, maxLength: 256 }),
+  steps_per_sec_per_raw: Type.Optional(Type.Object({
+    numerator: PositiveDecimalInteger,
+    denominator: PositiveDecimalInteger,
+  }, { additionalProperties: false })),
 }, { additionalProperties: false });
 const ResourceProfileSchema = Type.Object({
   min_position: Steps, max_position: Steps, max_delta: PositiveInteger,

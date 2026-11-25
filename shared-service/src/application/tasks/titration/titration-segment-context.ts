@@ -108,7 +108,7 @@ export function titrationSegmentAllowance(input: Pick<TitrationSegmentInput, "de
 function commandFor(input: TitrationSegmentRequestInput, definition: ValidatedTaskDefinition, state: ReturnType<typeof stateFor>, steps: bigint) {
   try {
     check(atDispenseTarget(input.device, definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: state.action.target_tube })), TitrationSegmentErrorCode.PreconditionFailed);
-    return syringeDispenseCommand(definition, input.device, steps);
+    return syringeDispenseCommand(definition, input.device, steps, input.request.target_flow_ml_min);
   } catch (error) { if (error instanceof PumpContextError || error instanceof TransferLocationError) throw new TitrationSegmentError(TitrationSegmentErrorCode.PreconditionFailed); throw error; }
 }
 export class TitrationSegmentRequestContext {

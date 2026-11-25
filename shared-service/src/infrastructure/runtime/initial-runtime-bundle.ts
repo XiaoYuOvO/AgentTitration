@@ -8,6 +8,7 @@ import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../con
 import type { InitialInventoryView, SourceCatalog } from "../../../../contracts/src/runtime-initialization.js";
 import { ConfigurationBasis, INITIAL_RUNTIME_PATHS, ServiceConfigSchema } from "../../../../contracts/src/service-config.js";
 import type { UnverifiedResourceConfiguration, ServiceConfig } from "../../../../contracts/src/service-config.js";
+import { createDefaultVisionRecording } from "../../../../contracts/src/vision-project.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationOperation } from "../../../../contracts/src/simulation-commit.js";
 import type { SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
@@ -56,8 +57,8 @@ export function createInitialRuntimeBundle() {
     calibration: { SYRINGE: calibration(DeviceResource.Syringe), WATER: calibration(DeviceResource.Water), UV: calibration(DeviceResource.Uv) },
     actions: { syringe_capacity_nl: "5000000", dropwise_portions: 10, dropwise_interval_ms: 1000,
       pre_clean: { ...clean(), cycles: 1 }, post_clean: clean(), standalone_clean: clean(), shake: { half_stroke_steps: 100, speed_raw: 4000, dwell_ms: 0 } },
-    vision: { executable: null, working_directory: null, model_directory: null, args: [] },
-    media: { artifacts_path: INITIAL_RUNTIME_PATHS.artifacts, video_encoder: null, image_sampling: null },
+    vision: { executable: null, working_directory: null, model_directory: null, args: [], launch_in_mock: false },
+    media: { artifacts_path: INITIAL_RUNTIME_PATHS.artifacts, video_encoder: null, image_sampling: null, recording_defaults: createDefaultVisionRecording() },
     timeouts: { service_connect_timeout_ms: 10000, vision_ready_timeout_ms: 60000, vision_heartbeat_interval_ms: 1000,
       vision_heartbeat_timeout_ms: 5000, vision_final_review_timeout_ms: 10000, mcp_wait_timeout_ms: 30000, max_client_wait_timeout_ms: 120000 },
     limits: { max_actions: 1000, max_count: 10000, max_wait_ms: 86400000, message_bytes: 1048576, import_bytes: 16777216,

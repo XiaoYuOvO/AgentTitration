@@ -10,6 +10,7 @@ import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { VisionModelSnapshot, VisionProjectSnapshot } from "../../../../../contracts/src/vision-project.js";
 import { VisionBindingSchema } from "../../../../../contracts/src/vision-session.js";
 import type { VisionBinding } from "../../../../../contracts/src/vision-session.js";
+import type { VisionCameraStream } from "../../../../../contracts/src/usb-camera.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
@@ -82,13 +83,14 @@ export class TitrationVisionContext {
       vision_project_id: this.project.vision_project_id, vision_project_version: this.project.vision_project_version, project_hash: this.project.content_hash });
     requireVision(checked.valid, TitrationVisionErrorCode.InvalidInput); return immutableCopy(checked.value);
   }
-  delivery(binding: VisionBinding): VisionProjectDelivery {
+  delivery(binding: VisionBinding, camera_stream: VisionCameraStream | null = null): VisionProjectDelivery {
     requireVision(sameValue(binding, this.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), TitrationVisionErrorCode.InvalidInput);
     const contents = this.device.value.liquid_path.syringe_contents; requireVision(contents.knowledge === StateCertainty.Known);
     const stage = this.progress.stage;
     requireVision(stage === TitrationStage.Source || stage === TitrationStage.Target || stage === TitrationStage.Vision);
     return immutableCopy({ binding, project: this.project, models: this.models, layout: this.task.value.snapshot.layout,
       mechanical_stage: stage, dose_epoch: null, budget_nl: this.progress.budget_nl, used_steps: this.progress.used_steps,
-      reserved_steps: this.progress.reserved_steps, syringe_capacity_nl: this.task.value.snapshot.actions.syringe_capacity_nl, syringe_contents: contents });
+      reserved_steps: this.progress.reserved_steps, syringe_capacity_nl: this.task.value.snapshot.actions.syringe_capacity_nl,
+      syringe_contents: contents, ...(camera_stream !== null ? { camera_stream } : {}) });
   }
 }

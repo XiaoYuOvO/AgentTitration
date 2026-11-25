@@ -19,7 +19,9 @@ export class RuntimeConfigReload {
     const { detail_retention_days, maintenance_interval_ms } = candidate.persistence;
     const limits = { ...this.current.limits, page_default, page_max, request_records, emergency_records, import_bytes, import_records };
     const persistence = { ...this.current.persistence, detail_retention_days, maintenance_interval_ms };
-    if (!isDeepStrictEqual({ ...this.current, limits, persistence }, candidate)) {
+    const { recording_defaults: _dropped, ...mediaBase } = this.current.media;
+    const media = candidate.media.recording_defaults === undefined ? mediaBase : { ...mediaBase, recording_defaults: candidate.media.recording_defaults };
+    if (!isDeepStrictEqual({ ...this.current, limits, persistence, media }, candidate)) {
       return { code: ApiErrorCode.PreconditionFailed, message: "候选配置包含当前无法热重载的设置。", details: null };
     }
     if (!Number.isSafeInteger(this.revision + 1)) return { code: ApiErrorCode.PreconditionFailed, message: "生效配置版本已达上限。", details: null };
@@ -27,6 +29,7 @@ export class RuntimeConfigReload {
       const timerChanged = this.current.persistence.maintenance_interval_ms !== maintenance_interval_ms;
       this.current.limits = limits;
       this.current.persistence = persistence;
+      this.current.media = media;
       this.revision++;
       this.published(timerChanged);
       return { config_revision: this.revision, changed: true };

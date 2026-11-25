@@ -9,6 +9,7 @@ import { findUnique, immutableCopy, sameValue } from "../../../domain/collection
 import type { Clock } from "../../../ports/clock.js";
 import { VisionConnectionState } from "../../../ports/vision.js";
 import type { VisionPort } from "../../../ports/vision.js";
+import type { VisionCameraLease } from "../../service-cameras.js";
 import type { ActionIdentity } from "../../actions/core/index.js";
 import type { ActionType } from "../../../../../contracts/src/plan.js";
 import {
@@ -18,12 +19,17 @@ import {
 
 export enum VisionSessionPhase { Loading = "loading", Ready = "ready", Failed = "failed" }
 export type VisionPreparationRequest = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Titrate>; binding_id: string }>;
+export type VisionCameraProvider = Readonly<{
+  acquireVision(id: string, abort?: AbortSignal): Promise<Pick<VisionCameraLease, "stream" | "release"> | undefined>;
+}>;
 export type TitrationVisionSessionOptions = Readonly<{
   vision: VisionPort; clock: Clock; service_instance_id: string; vision_ready_timeout_ms: number;
   read(task_id: string): TitrationVisionInput | null;
+  cameras?: VisionCameraProvider;
 }>;
 type Session = { request: VisionPreparationRequest; context: TitrationVisionContext; controller: AbortController; deadline_ms: number;
-  binding: VisionBinding | null; phase: VisionSessionPhase; error: TitrationVisionError | null; value: VisionReady | null; promise: Promise<VisionReady> };
+  binding: VisionBinding | null; phase: VisionSessionPhase; error: TitrationVisionError | null; value: VisionReady | null; promise: Promise<VisionReady>;
+  cameraLease: Pick<VisionCameraLease, "stream" | "release"> | null };
 const validId = createValidator(Uuid), validReady = createValidator(VisionReadySchema);
 function errorFor(error: unknown): TitrationVisionError { return error instanceof TitrationVisionError ? error : new TitrationVisionError(Code.Unavailable); }
 export class TitrationVisionSession {
@@ -51,7 +57,7 @@ export class TitrationVisionSession {
         && request.identity.action_index === actionProgress.action_index && request.identity.node_id === actionProgress.node_id
         && request.identity.vision_session_id === actionProgress.vision_session_id, Code.InvalidInput);
       const session: Session = { request, context, controller: new AbortController(), deadline_ms: this.#options.clock.monotonicNow() + this.#options.vision_ready_timeout_ms,
-        binding: null, phase: VisionSessionPhase.Loading, error: null, value: null, promise: Promise.resolve().then(() => this.#run(session)) };
+        binding: null, phase: VisionSessionPhase.Loading, error: null, value: null, promise: Promise.resolve().then(() => this.#run(session)), cameraLease: null };
       this.#session = session; return session.promise;
     } catch (error) { return Promise.reject(errorFor(error)); }
   }
@@ -76,6 +82,8 @@ export class TitrationVisionSession {
   release(binding_id: string): boolean {
     const session = this.#session; if (session === null || session.request.binding_id !== binding_id) return false;
     session.controller.abort(new TitrationVisionError(Code.Cancelled));
+    session.cameraLease?.release();
+    session.cameraLease = null;
     if (session.binding !== null) this.#options.vision.release(session.binding);
     this.#session = null; return true;
   }
@@ -101,14 +109,24 @@ export class TitrationVisionSession {
       && connection.state === VisionConnectionState.Occupied && connection.binding_id === binding.binding_id) !== undefined, Code.Unavailable);
   }
   #fail(session: Session, cause: unknown): TitrationVisionError {
-    const error = errorFor(cause); session.phase = VisionSessionPhase.Failed; session.error = error; session.controller.abort(error); return error;
+    const error = errorFor(cause); session.phase = VisionSessionPhase.Failed; session.error = error; session.controller.abort(error);
+    session.cameraLease?.release(); session.cameraLease = null;
+    return error;
   }
   #checkedReady(session: Session): void {
     try { this.#active(session); this.#unchanged(session); this.#owned(session); } catch (error) { throw this.#fail(session, error); }
   }
   async #perform(session: Session): Promise<VisionReady> {
     this.#active(session); this.#unchanged(session);
-    requireVision(session.context.task.value.mock || session.context.project.content.camera_id === undefined, Code.Unavailable);
+    const cameraId = session.context.project.content.camera_id;
+    let cameraStream = null;
+    if (cameraId !== undefined && (!session.context.task.value.mock || this.#options.cameras !== undefined)) {
+      requireVision(this.#options.cameras !== undefined, Code.Unavailable);
+      const lease = await this.#options.cameras.acquireVision(cameraId, session.controller.signal);
+      requireVision(lease !== undefined, Code.Unavailable);
+      session.cameraLease = lease;
+      cameraStream = lease.stream;
+    }
     const connections = this.#options.vision.connections();
     let connection = connections.find(value => value.state === VisionConnectionState.Available && value.binding_id === null);
     if (connection === undefined) {
@@ -120,7 +138,7 @@ export class TitrationVisionSession {
     }
     this.#unchanged(session); this.#active(session);
     session.binding = session.context.binding(this.#options.service_instance_id, session.request.binding_id, connection.connection_id);
-    const delivery = session.context.delivery(session.binding); this.#active(session);
+    const delivery = session.context.delivery(session.binding, cameraStream); this.#active(session);
     const returned = await this.#options.vision.deliver(delivery, session.controller.signal); this.#active(session);
     const checked = validReady(returned);
     requireVision(checked.valid && checked.value.camera_ready && checked.value.model_ready && sameValue(checked.value.binding, session.binding), Code.InvalidReady);

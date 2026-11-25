@@ -41,6 +41,7 @@ import { RuntimeCredentialUpdates } from "./runtime-credential-updates.js";
 import { RuntimeLabCatalog } from "./runtime-lab-catalog.js";
 import { prepareVisionArtifactDirectory, verifyVisionArtifact } from "./runtime-vision-artifacts.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
+import { createDefaultVisionRecording } from "../../../../contracts/src/vision-project.js";
 import { startRuntimeCameras } from "./runtime-cameras.js";
 import type { ServiceCameras } from "../../application/service-cameras.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
@@ -81,8 +82,10 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       data: { simulation_device_id: data.simulation_device_id, format_version: data.format_version },
       serial: { baud_rate: serial.baud_rate, device_configured: serial.device_instance_id !== null },
       vision: { executable_configured: vision.executable !== null, working_directory_configured: vision.working_directory !== null,
-        model_directory_configured: vision.model_directory !== null },
-      media: { video_encoder_configured: media.video_encoder !== null }, editors: { xlsx_executable_configured: editors.xlsx_executable !== null } };
+        model_directory_configured: vision.model_directory !== null, launch_in_mock: vision.launch_in_mock ?? false },
+      media: { video_encoder_configured: media.video_encoder !== null,
+        recording_defaults: media.recording_defaults ?? createDefaultVisionRecording() },
+      editors: { xlsx_executable_configured: editors.xlsx_executable !== null } };
   }
   override get importBytes(): number { return this.recovery.configuration.config.limits.import_bytes; }
   override readonly application: ServiceApplication;
@@ -129,7 +132,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const visionPort = this.vision ? new SocketVisionPort(this.vision, binding => prepareVisionArtifactDirectory(context.files, binding),
       new ExternalVisionProcess(config.vision, context.runtime_identity.canonical_path), { result: writer.recordVisionResult.bind(writer),
         artifact: (binding, request, report, current) => writer.recordVisionArtifact(binding, request, report, current,
-          () => verifyVisionArtifact(context.files, binding, report.artifact, current)) }) : undefined;
+          () => verifyVisionArtifact(context.files, binding, report.artifact, current)) }, config.vision.launch_in_mock ?? false) : undefined;
     const titration_factory: ServiceApplicationOptions["titration_factory"] = device && visionPort ? input => new TitrationRunDriver({
       store: { ...input.store, status: () => writer.status(),
         recordVisionReady: writer.recordVisionReady.bind(writer), openVisionWindow: writer.openVisionWindow.bind(writer),
@@ -138,6 +141,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         readTitrationRefill: writer.readTitrationRefill.bind(writer),
         reserveTitrationSegment: (...args) => input.serial.run(() => writer.reserveTitrationSegment(...args)),
         settleNotSentTitrationSegment: writer.settleNotSentTitrationSegment.bind(writer),
+        settleTitrationSegmentBatch: writer.settleTitrationSegmentBatch.bind(writer),
         startTitrationRefill: (...args) => input.serial.run(() => writer.startTitrationRefill(...args)),
         openRefillVisionWindow: writer.openRefillVisionWindow.bind(writer),
         openNextVisionWindow: writer.openNextVisionWindow.bind(writer), resolveTitrationFinalReview: writer.resolveTitrationFinalReview.bind(writer),
@@ -145,7 +149,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         completeTitration: writer.completeTitration.bind(writer) },
       device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(), service_instance_id: context.service_instance_id,
       device_id: config.data.simulation_device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID,
-      clock: this.clock, vision: visionPort, client: visionPort, stopIdle: () => device.stopIdle(),
+      clock: this.clock, vision: visionPort, client: visionPort, ...(cameraService ? { cameras: cameraService } : {}), stopIdle: () => device.stopIdle(),
       saveVisionControl: (...args) => input.serial.run(() => writer.saveTitrationVisionControl(...args)),
       ...(input.control_signal ? { control_signal: input.control_signal } : {}),
       ...(input.wait_for_control ? { wait_for_control: input.wait_for_control } : {}),
@@ -177,6 +181,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       vision_artifacts: id => writer.peekVisionArtifacts(id),
       vision_results: id => writer.peekVisionResults(id),
       vision_projects: visionProjects,
+      recording_defaults: () => config.media.recording_defaults ?? createDefaultVisionRecording(),
       ...(cameraService && { cameras: cameraService }),
       reconciliation: id => writer.readReconciliation(id), list_reconciliations: scope => writer.listReconciliations(scope),
       check_reconciliation: input => writer.checkReconciliation(input), record_reconciliation: writer.recordReconciliation.bind(writer),

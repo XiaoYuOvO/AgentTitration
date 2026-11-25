@@ -7,7 +7,8 @@ import type { SimulationTitrationSegmentReserveDraft, SimulationTitrationSegment
 
 export const TitrationSegmentRequestSchema = Type.Object({ service_instance_id: Uuid, request_id: Uuid, task_id: Uuid,
   action_id: Uuid, vision_session_id: Uuid, plan_revision: PositiveInteger, dose_epoch: Uuid, logical_operation_id: Uuid,
-  volume_ml: Type.Number({ exclusiveMinimum: 0 }) }, { additionalProperties: false });
+  volume_ml: Type.Number({ exclusiveMinimum: 0 }),
+  target_flow_ml_min: Type.Optional(Type.Number({ exclusiveMinimum: 0 })) }, { additionalProperties: false });
 export type TitrationSegmentRequest = DeepReadonly<Static<typeof TitrationSegmentRequestSchema>>;
 export type TitrationSegmentIdentity = Readonly<{ unit_id: string; operation_id: string }>;
 export type TitrationSegmentWriteInput = Readonly<{

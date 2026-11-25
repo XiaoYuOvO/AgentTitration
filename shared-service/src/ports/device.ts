@@ -39,7 +39,7 @@ export enum ByteWriteOutcome {
 }
 import type { NativeCommandDescription, NativeOperation, StateResource } from "../../../contracts/src/device.js";
 import type { NativeResult, SyncPayload, SystemState } from "../../../contracts/src/device-results.js";
-import type { Correlation, DeviceObservation, SavedDeviceObservationResult, SendIntentPayload, WriteResult } from "../../../contracts/src/journal.js";
+import type { Correlation, DeviceObservation, FactDraft, SavedDeviceFact, SavedDeviceObservationResult, SendIntentPayload, WriteResult, WriteStatus } from "../../../contracts/src/journal.js";
 
 export type Unsubscribe = () => void;
 export type ByteWriteResult = Readonly<{
@@ -107,9 +107,18 @@ export type SendAuthorization = Readonly<{
   mode: SendAuthorizationMode;
   storage_epoch: number;
 }>;
+export type PreparedDeviceObservation = Readonly<{
+  draft: FactDraft;
+  payload: Omit<SavedDeviceFact, "event_id">;
+}>;
+export type PreparedObservationResult =
+  | Readonly<{ prepared: true; observation: PreparedDeviceObservation }>
+  | Readonly<{ prepared: false; failure: Exclude<WriteResult, { status: WriteStatus.Durable }> }>;
 export interface DeviceFactRecorder {
   recordRegistered(registered: Registered, correlation: Correlation): Promise<WriteResult>;
   recordObservation(evidence: DeviceEvidence, correlation: Correlation): Promise<SavedDeviceObservationResult>;
+  prepareObservation?(evidence: DeviceEvidence, correlation: Correlation): PreparedObservationResult;
+  recordObservationWriteFailure?(failure: Exclude<WriteResult, { status: WriteStatus.Durable }>, drafts: readonly FactDraft[]): void;
 }
 export interface DeviceSendPolicy {
   authorization(operation?: NativeOperation): SendAuthorization;

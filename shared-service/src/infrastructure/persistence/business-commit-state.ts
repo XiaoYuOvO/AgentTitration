@@ -386,6 +386,25 @@ export class BusinessCommitState {
   acceptsFact(draft: DurableFactDraft): boolean {
     return !this.segmentLedger.withdrawnOperation(draft.payload.operation_id);
   }
+  hasVisionEpoch(dose_epoch: string): boolean {
+    return this.visionLedger.hasEpoch(dose_epoch);
+  }
+  hasCommit(commit_id: string): boolean {
+    return this.commits.has(commit_id);
+  }
+  hasSettlementKey(key: string): boolean {
+    return this.retiredSettlements.has(key) || this.settlements.has(key) || this.startupLedger.has(key)
+      || this.visionLedger.has(key) || this.segmentLedger.has(key) || this.refillLedger.has(key);
+  }
+  stageBatchFact(draft: DurableFactDraft, receipt: DurableReceipt, service_instance_id: string): () => void {
+    this.rememberDurableFact(draft, receipt, service_instance_id);
+    const facts = this.factsByOperation.get(draft.payload.operation_id);
+    return () => {
+      this.facts.delete(receipt.event_id);
+      facts?.delete(receipt.event_id);
+      if (facts && facts.size === 0) this.factsByOperation.delete(draft.payload.operation_id);
+    };
+  }
   rememberDurableFact(draft: DurableFactDraft, receipt: DurableReceipt, service_instance_id: string): void {
     if (!this.acceptsFact(draft)) throw new Error("A withdrawn segment cannot have device facts.");
     const fact = { draft, receipt, service_instance_id };

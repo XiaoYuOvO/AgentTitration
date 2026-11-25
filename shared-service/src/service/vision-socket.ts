@@ -13,7 +13,8 @@ import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 export enum VisionFrameType { Snapshot = "snapshot", Heartbeat = "heartbeat", Event = "event", Request = "request", Error = "error" }
 export enum VisionSocketEvent {
   ArtifactRecorded = "vision_artifact_recorded", ResultRecorded = "vision_result_recorded", Context = "context", MechanicalReady = "mechanical_ready", FinalReviewRequired = "final_review_required",
-  SegmentRegistered = "segment_registered", BrakeCompleted = "brake_completed", VisionControlRecorded = "vision_control_recorded",
+  SegmentRegistered = "segment_registered", SegmentCompleted = "segment_completed", BrakeCompleted = "brake_completed", VisionControlRecorded = "vision_control_recorded",
+  RefillStarted = "refill_started", RefillProgress = "refill_progress", RefillCompleted = "refill_completed",
 }
 export type VisionSocketLimits = Readonly<{ message_bytes: number; ws_frames: number; ws_bytes: number; heartbeat_timeout_ms: number }>;
 const heartbeat = createValidator(Type.Object({ type: Type.Literal(VisionFrameType.Heartbeat), service_instance_id: Uuid, stream_id: Uuid }, { additionalProperties: false }));
@@ -23,7 +24,7 @@ export type VisionSocketRequest = Readonly<{ request_id: string; operation: stri
 export interface VisionSocketPeer {
   readonly stream_id: string;
   readonly connection_loss: AbortSignal;
-  exchange<T>(event: VisionSocketEvent, data: object, match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T>;
+  exchange<T>(event: VisionSocketEvent | null, data: object | null, match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T>;
   watch(match: (request: VisionSocketRequest) => boolean): () => void;
   publish(event: VisionSocketEvent, payload: object): void;
   fail(request_id: string, request_registered: boolean): void;
@@ -103,7 +104,7 @@ class VisionSocketConnection implements VisionSocketPeer {
     return false;
   }
 
-  exchange<T>(event: VisionSocketEvent, data: object, match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T> {
+  exchange<T>(event: VisionSocketEvent | null, data: object | null, match: (request: VisionSocketRequest) => T | undefined, signal: AbortSignal): Promise<T> {
     if (!this.ensureActive() || this.pending !== null) return Promise.reject(new Error("Vision exchange unavailable."));
     const control = AbortSignal.any([signal, this.disconnected.signal]);
     return new Promise((resolve, reject) => {
@@ -121,7 +122,7 @@ class VisionSocketConnection implements VisionSocketPeer {
         return true;
       };
       control.addEventListener("abort", abort, { once: true });
-      this.send(VisionFrameType.Event, { event, payload: data });
+      if (event !== null && data !== null) this.send(VisionFrameType.Event, { event, payload: data });
     });
   }
 

@@ -310,7 +310,9 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));
     });
   app.get("/v1/vision/capabilities", { onRequest: guard(Capability.TaskRead), schema: { querystring: Type.Object({}, { additionalProperties: false }) } },
-    (_request, reply) => send(VisionCapabilitiesResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: visionCapabilities() }));
+    (_request, reply) => send(VisionCapabilitiesResponseSchema, reply, 200, {
+      service_instance_id: options.service_instance_id, data: visionCapabilities(options.publicConfig?.()?.media.recording_defaults),
+    }));
   app.get("/v1/cameras", { onRequest: guard(Capability.TaskRead) }, async (request, reply) => {
     const data = await options.cameras?.list(principal(request).purpose) ?? { items: [] };
     const denied = options.authority.authorize(principal(request), Capability.TaskRead);

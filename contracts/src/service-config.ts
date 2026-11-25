@@ -4,6 +4,7 @@ import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVers
 import { Board, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { CalibrationSchema } from "./simulation.js";
 import { AxisDirection, ResourceConfigurationSchema, StandaloneCleanRoute } from "./simulation-snapshot.js";
+import { VisionRecordingSchema } from "./vision-project.js";
 
 export enum ConfigurationBasis { HistoricalCandidate = "historical_candidate", FieldAcceptance = "field_acceptance" }
 export const INITIAL_RUNTIME_PATHS = Object.freeze({ config: "config/service.json", layout: "config/layout.json",
@@ -47,9 +48,11 @@ export const ServiceConfigSchema = Type.Object({
     attached_clean_route: Type.Optional(Type.Enum(StandaloneCleanRoute)),
     pre_clean: Type.Object({ ...cleanFields, cycles: PositiveInteger }, { additionalProperties: false }), post_clean: clean, standalone_clean: clean,
     shake: Type.Object({ half_stroke_steps: PositiveInteger, speed_raw: NonNegativeInteger, dwell_ms: NonNegativeInteger }, { additionalProperties: false }) }, { additionalProperties: false }),
-  vision: Type.Object({ executable: nullablePath, working_directory: nullablePath, model_directory: nullablePath, args }, { additionalProperties: false }),
+  vision: Type.Object({ executable: nullablePath, working_directory: nullablePath, model_directory: nullablePath, args,
+    launch_in_mock: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
   media: Type.Object({ artifacts_path: Type.Literal(INITIAL_RUNTIME_PATHS.artifacts), video_encoder: nullablePath, image_sampling: Type.Null(),
-    camera_ffmpeg_executable: Type.Optional(nullablePath) }, { additionalProperties: false }),
+    camera_ffmpeg_executable: Type.Optional(nullablePath),
+    recording_defaults: Type.Optional(VisionRecordingSchema) }, { additionalProperties: false }),
   timeouts: Type.Object({ service_connect_timeout_ms: PositiveInteger, vision_ready_timeout_ms: PositiveInteger,
     vision_heartbeat_interval_ms: PositiveInteger, vision_heartbeat_timeout_ms: PositiveInteger, vision_final_review_timeout_ms: PositiveInteger,
     mcp_wait_timeout_ms: PositiveInteger, max_client_wait_timeout_ms: PositiveInteger }, { additionalProperties: false }),
@@ -70,8 +73,9 @@ export const PublicServiceConfigSchema = Type.Object({
   config_revision: PositiveInteger,
   data: Type.Pick(ServiceConfigSchema.properties.data, ["simulation_device_id", "format_version"]),
   serial: Type.Object({ baud_rate: ServiceConfigSchema.properties.serial.properties.baud_rate, device_configured: Type.Boolean() }, { additionalProperties: false }),
-  vision: Type.Object({ executable_configured: Type.Boolean(), working_directory_configured: Type.Boolean(), model_directory_configured: Type.Boolean() }, { additionalProperties: false }),
-  media: Type.Object({ video_encoder_configured: Type.Boolean() }, { additionalProperties: false }),
+  vision: Type.Object({ executable_configured: Type.Boolean(), working_directory_configured: Type.Boolean(), model_directory_configured: Type.Boolean(),
+    launch_in_mock: Type.Boolean() }, { additionalProperties: false }),
+  media: Type.Object({ video_encoder_configured: Type.Boolean(), recording_defaults: VisionRecordingSchema }, { additionalProperties: false }),
   editors: Type.Object({ xlsx_executable_configured: Type.Boolean() }, { additionalProperties: false }),
 }, { additionalProperties: false });
 export type PublicServiceConfig = Static<typeof PublicServiceConfigSchema>;

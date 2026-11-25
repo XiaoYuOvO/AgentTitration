@@ -1,11 +1,12 @@
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ApiErrorCode, type ApiError } from "../../../contracts/src/runtime.js";
-import { CameraState, maxPreviewBytes, type CameraFrame, type CameraSettings, type CameraView } from "../../../contracts/src/usb-camera.js";
+import { CameraState, maxPreviewBytes, type CameraFrame, type CameraSettings, type CameraView, type VisionCameraStream } from "../../../contracts/src/usb-camera.js";
 import type { CameraSource } from "../ports/camera.js";
 import { CameraCapture, type CaptureFrame } from "./camera-capture.js";
 
 export type CameraRecord = Readonly<{ camera_id: string; key: string; name: string; version: number; agent_visible: boolean }>;
 export type CameraStore = Readonly<{ initial: readonly CameraRecord[]; save: (records: readonly CameraRecord[]) => Promise<boolean> }>;
+export type VisionCameraLease = Readonly<{ stream: VisionCameraStream | null; next: (after: number) => Promise<CaptureFrame | undefined>; release: () => void }>;
 type CaptureSlot = { capture: CameraCapture; users: number; idle?: NodeJS.Timeout; vision?: symbol };
 type Failure = { error: ApiError };
 const fail = (code: ApiErrorCode, message: string, state?: CameraState): Failure =>
@@ -121,7 +122,11 @@ export class ServiceCameras {
         continue;
       }
       if (!slot) {
-        slot = { capture: new CameraCapture(signal => this.source.frames(endpoint, signal)), users: 0 };
+        const openRaw = this.source.openRaw?.bind(this.source);
+        const frames = this.source.frames?.bind(this.source);
+        if (!openRaw && !frames) return;
+        const capture = openRaw ? new CameraCapture(signal => openRaw(endpoint, signal)) : new CameraCapture(signal => frames!(endpoint, signal));
+        slot = { capture, users: 0 };
         this.active.set(key, slot);
       }
       clearTimeout(slot.idle);
@@ -140,6 +145,16 @@ export class ServiceCameras {
     }, 2000).unref();
   }
 
+  private async captureJpeg(slot: CaptureSlot, signal?: AbortSignal): Promise<CaptureFrame | undefined> {
+    if (this.source.openRaw) {
+      const sample = await slot.capture.nextRaw(0, signal);
+      if (!sample || !this.source.encodeJpeg) return undefined;
+      const jpeg = await this.source.encodeJpeg(sample.bgr24, sample.format, signal);
+      return { sequence: sample.sequence, captured_at: sample.captured_at, received_ms: sample.received_ms, jpeg };
+    }
+    return slot.capture.next(0, signal);
+  }
+
   async snapshot(id: string, purpose: ClientPurpose, authorized: () => boolean, signal?: AbortSignal): Promise<CameraFrame | Failure> {
     await this.refresh();
     const record = this.find(id, purpose);
@@ -149,7 +164,7 @@ export class ServiceCameras {
     const slot = await this.acquire(record.key);
     if (!slot) return unavailable();
     try {
-      const frame = await slot.capture.next(0, signal);
+      const frame = await this.captureJpeg(slot, signal);
       if (!frame && !signal?.aborted) slot.capture.stop();
       return this.previewResult(record, frame, () => authorized() && !!this.find(id, purpose));
     } finally { this.release(record.key, slot); }
@@ -162,18 +177,34 @@ export class ServiceCameras {
     return { camera_id: record.camera_id, sequence: frame.sequence, captured_at: frame.captured_at, jpeg_base64: frame.jpeg.toString("base64") };
   }
 
-  async acquireVision(id: string) {
+  async acquireVision(id: string, abort?: AbortSignal): Promise<VisionCameraLease | undefined> {
     await this.refresh();
     const record = this.find(id, ClientPurpose.Management);
-    if (!record) return;
+    if (!record || !this.online.has(record.key)) return;
     const slot = await this.acquire(record.key);
     if (!slot) return;
     if (slot.vision !== undefined) { this.release(record.key, slot); return; }
     const owner = Symbol();
     const lease = new AbortController();
     slot.vision = owner;
+    const stream = await slot.capture.descriptor(record.camera_id, abort);
+    if (this.source.openRaw && !stream) {
+      lease.abort();
+      delete slot.vision;
+      this.release(record.key, slot);
+      return;
+    }
     return {
-      next: (after: number) => slot.capture.next(after, lease.signal),
+      stream,
+      next: async (after: number) => {
+        if (this.source.openRaw) {
+          const sample = await slot.capture.nextRaw(after, lease.signal);
+          if (!sample || !this.source.encodeJpeg) return undefined;
+          const jpeg = await this.source.encodeJpeg(sample.bgr24, sample.format, lease.signal);
+          return { sequence: sample.sequence, captured_at: sample.captured_at, received_ms: sample.received_ms, jpeg };
+        }
+        return slot.capture.next(after, lease.signal);
+      },
       release: () => {
         if (slot.vision !== owner) return;
         lease.abort();

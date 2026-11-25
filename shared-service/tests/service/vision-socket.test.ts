@@ -10,6 +10,8 @@ import { StorageStatus } from "../../../contracts/src/service-requests.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
 import type { VisionBinding } from "../../../contracts/src/vision-session.js";
+import { SegmentOutcome } from "../../src/application/tasks/titration/titration-run-driver.js";
+import { TitrationRefillEventKind, TitrationRefillStep } from "../../src/application/tasks/titration/titration-dose-driver.js";
 import { UnavailableServiceApplication } from "../../src/application/unavailable-service-application.js";
 import { CredentialAuthority } from "../../src/service/credentials.js";
 import { createHttpService } from "../../src/service/http-service.js";
@@ -209,4 +211,77 @@ describe("模拟视觉 WebSocket", () => {
       await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   }, 10000);
+
+  it("解析 target_flow_ml_min，合并推送 segment_completed 与补取事件并支持 launch_in_mock", async () => {
+    const context = TitrationVisionContext.create(await createTitrationVisionInput());
+    const env = await serverFor(5000);
+    const directory = await mkdtemp(join(tmpdir(), "at-vision-mock-"));
+    try {
+      const started = join(directory, "mock-started");
+      const mockProgram = "const fs = require('node:fs'); fs.appendFileSync(process.argv[1], 'mock'); "
+        + "const ws = new WebSocket(process.argv[2], {headers:{Authorization: 'Bearer ' + 'v'.repeat(43)}}); "
+        + "ws.onopen = () => setTimeout(() => ws.close(), 50);";
+      const listener = env.server.addresses()[0];
+      if (!listener) throw new Error("Vision test server unavailable.");
+      const mockPort = new SocketVisionPort(env.vision, async () => "prepared-directory", new ExternalVisionProcess({
+        executable: process.execPath, working_directory: null, model_directory: null,
+        args: ["-e", mockProgram, started, `ws://${listener.address}:${listener.port}${path}`],
+      }, directory), undefined, true);
+      const signal = AbortSignal.timeout(8000);
+      await mockPort.waitForConnection(signal, true);
+      expect(await readFile(started, "utf8")).toBe("mock");
+      await expect.poll(() => env.vision.available(), { timeout: 2000 }).toBe(true);
+
+      const { socket, snapshot } = await env.connect();
+      const binding = context.binding(env.service_instance_id, randomUUID(), snapshot.stream_id);
+      const delivery = context.delivery(binding);
+      const sent = message(socket), ready = mockPort.deliver(delivery, signal);
+      expect(await sent).toMatchObject({ type: "event", data: { event: "context" } });
+      socket.send(JSON.stringify({
+        type: "request", operation: "vision_ready", service_instance_id: env.service_instance_id, request_id: randomUUID(),
+        payload: {
+          vision_session_id: binding.vision_session_id, plan_revision: binding.plan_revision,
+          vision_project_id: binding.vision_project_id, vision_project_version: binding.vision_project_version,
+          project_hash: binding.project_hash, camera_ready: true, model_ready: true,
+        },
+      }));
+      await ready;
+
+      const win1 = { binding, dose_epoch: randomUUID(), progress_seq: binding.progress_seq + 1, budget_nl: "1000", used_steps: "0", reserved_steps: "0" };
+      const req1 = randomUUID(), op1 = randomUUID();
+      const firstReady = message(socket), firstDosePromise = mockPort.nextDose(win1, signal, true);
+      expect(await firstReady).toMatchObject({ type: "event", data: { event: "mechanical_ready" } });
+      socket.send(JSON.stringify({
+        type: "request", operation: "titration_segment", service_instance_id: env.service_instance_id, request_id: req1,
+        payload: { vision_session_id: binding.vision_session_id, plan_revision: binding.plan_revision, dose_epoch: win1.dose_epoch,
+          logical_operation_id: op1, volume_ml: 0.0002, target_flow_ml_min: 1.5 },
+      }));
+      expect(await firstDosePromise).toMatchObject({ request_id: req1, logical_operation_id: op1, volume_ml: 0.0002, target_flow_ml_min: 1.5 });
+
+      const win2 = { binding, dose_epoch: randomUUID(), progress_seq: win1.progress_seq + 2, budget_nl: "1000", used_steps: "8", reserved_steps: "0" };
+      const completedMsg = message(socket);
+      mockPort.notifySegmentCompleted({
+        binding, request_id: req1, logical_operation_id: op1, outcome: SegmentOutcome.Completed,
+        requested_volume_ml: 0.0002, sent_steps: -8, confirmed_steps: -8, confirmed_nominal_volume_ml: 0.0002,
+        calibration_version: 1, step_confirmed_volume_ml: 0.0002, budget_reserved_ml: 0, progress_seq: win1.progress_seq + 1, next_window: win2,
+      });
+      expect(await completedMsg).toMatchObject({ type: "event", data: { event: "segment_completed", payload: { next_window: win2, confirmed_steps: -8 } } });
+
+      const req2 = randomUUID();
+      const secondDosePromise = mockPort.nextDose(win2, signal, false);
+      const refillStarted = message(socket);
+      mockPort.notifyRefill({ kind: TitrationRefillEventKind.Started, binding, request_id: req1, logical_operation_id: op1, stage: TitrationRefillStep.Intake });
+      expect(await refillStarted).toMatchObject({ type: "event", data: { event: "refill_started", payload: { stage: "intake" } } });
+      socket.send(JSON.stringify({
+        type: "request", operation: "titration_segment", service_instance_id: env.service_instance_id, request_id: req2,
+        payload: { vision_session_id: binding.vision_session_id, plan_revision: binding.plan_revision, dose_epoch: win2.dose_epoch,
+          logical_operation_id: op1, volume_ml: 0.0001 },
+      }));
+      expect(await secondDosePromise).toMatchObject({ request_id: req2, volume_ml: 0.0001 });
+      mockPort.release(binding);
+    } finally {
+      await env.server.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 15000);
 });

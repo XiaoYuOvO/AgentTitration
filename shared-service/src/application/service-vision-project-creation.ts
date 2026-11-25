@@ -59,7 +59,7 @@ export class ServiceVisionProjectCreation {
       validateCurrentIdentity: this.options.validateCurrentIdentity,
       check: () => ready() ?? (cameraAllowed() ? precondition(store) : error(ApiErrorCode.NotFound, "当前用途无法引用该摄像头。")),
       execute: async () => {
-        const preview = previewVisionProject(project, this.options.resources().resources.models);
+        const preview = previewVisionProject(project, this.options.resources().resources.models, this.options.recording_defaults?.());
         if (!preview.valid) return { status: RequestStatus.Failed, task_id: null, result: null,
           error: error(ApiErrorCode.ValidationFailed, "视觉项目配置无效。", preview.issues) };
         const { result, project: saved } = await persist(store, { purpose, request_id: context.request_id.toLowerCase(),

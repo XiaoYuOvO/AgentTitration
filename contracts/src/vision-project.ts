@@ -94,10 +94,10 @@ export const VisionCapabilitiesSchema = Type.Object({
   recording_defaults: VisionRecordingSchema,
 }, { additionalProperties: false });
 
-export function visionCapabilities() {
+export function visionCapabilities(recording_defaults: VisionRecording = createDefaultVisionRecording()) {
   return { project_schema_versions: [SchemaVersion.const], speed_provider_types: [EndPoint.properties.speed_provider.properties.type.const],
     recording_codecs: VisionRecorderSchema.properties.codec.anyOf.map(item => item.const),
-    recording_presets: VisionRecorderSchema.properties.preset.anyOf.map(item => item.const), recording_defaults: createDefaultVisionRecording() };
+    recording_presets: VisionRecorderSchema.properties.preset.anyOf.map(item => item.const), recording_defaults };
 }
 
 export const VisionProjectContentSchema = Type.Object({
