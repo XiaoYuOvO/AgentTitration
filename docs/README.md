@@ -7,7 +7,7 @@ M3 联调使用[本机行程、工作位与清水通路](impl/field-workstation.
 | 跨组件 | [项目目标](intent/project.md) | [系统架构](spec/architecture.md) | [集成与构建](impl/README.md) |
 | 共享上位机服务 | [服务目标](../shared-service/docs/intent/001-shared-device-service.md) | [服务架构](../shared-service/docs/spec/architecture.md) | [运行、动作与持久化](../shared-service/docs/impl/README.md) |
 | DSH 插件 | [使用场景](../dsh/docs/intent/001-dsh-plugin.md) | [插件架构](../dsh/docs/spec/architecture.md) | [MCP 入口](../dsh/docs/impl/README.md) |
-| PicoPython 固件 | [重写目标](../firmware/docs/intent/002-pico-firmware-rewrite.md) | [固件架构](../firmware/docs/spec/pico-firmware.md) | [固件实现状态](../firmware/docs/impl/README.md) |
+| PicoPython 固件 | [重写目标](../firmware/docs/intent/002-pico-firmware-rewrite.md) | [固件架构](../firmware/docs/spec/pico-firmware.md)、[正式固件重写方案](../firmware/docs/spec/firmware-rewrite-plan.md) | [固件实现状态](../firmware/docs/impl/README.md) |
 
 ## 按问题查阅
 
