@@ -4,7 +4,9 @@ import unittest
 import json
 
 from devices.configuration import Profile
+from devices.simulator import MemoryUart, MemoryValve
 from paths import FIRMWARE
+from runtime import at1, buses
 
 
 class StopTests(unittest.TestCase):
@@ -108,8 +110,9 @@ class StopTests(unittest.TestCase):
         return self.session.device.boards["B2"].link.uart
 
     def wait_running(self, uart):
+        deadline = self.time + 1000
         while not uart.moving:
-            self.assertLess(self.time, 1000)
+            self.assertLess(self.time, deadline)
             self.time += 1
             self.session.poll(self.time)
 
@@ -153,6 +156,46 @@ class StopTests(unittest.TestCase):
         candidate = Profile(config, "field")
         self.assertTrue(candidate.can_abort("SYRINGE"))
         self.assertFalse(candidate.can_abort("WATER"))
+
+    def test_field_abort_lost_results_replay_signed_count(self):
+        config = json.loads((FIRMWARE / "config/hardware.json").read_text())
+        config["field"]["syringe_abort"] = True
+        profile = Profile(config, "field")
+        b1, b2 = MemoryUart(4), MemoryUart(5)
+        elapsed = lambda now, start: now - start
+        self.session = at1(profile, buses({"B1": b1, "B2": b2}, elapsed), MemoryValve(), elapsed)
+        self.sync()
+        b1.counts[:] = [-1500, -1500, -36000, 16000]
+        b2.counts[:] = [10000, 2222846, 0, 0, 0]
+        self.command("ENABLE", "B2")
+        self.command("REF", "SYRINGE,12000,1")
+        self.command("ARM", f"{self.session.device.version},{profile.version}")
+        self.command("VALVE", "1501,1200,1")
+        payload = "SYRINGE,-12000,200,2,2,1000"
+        self.start("PMOVE", payload)
+        move_id = self.n
+        self.wait_running(b2)
+        self.start("ABORT", str(move_id))
+        abort_id = self.n
+        self.session.disconnect(self.time)
+        while self.session.device.control:
+            self.time += 1
+            self.assertLess(self.time, 3000)
+            self.assertEqual(self.session.poll(self.time), b"")
+        self.sync()
+        original = self.command("RESULT", str(move_id))
+        self.assertIn(f"{move_id},PMOVE,TERMINAL,ABORTED;", original)
+        self.assertTrue(original.endswith(",-6000"))
+        control = self.command("RESULT", str(abort_id))
+        self.assertIn(f"{abort_id},ABORT,TERMINAL,OK;", control)
+        self.assertIn("NOT_SENT,CONFIRMED,-12000,-6000,TERMINAL,ABORTED", control)
+        repeated = inspect(self.session.receive(harness.query(move_id, "PMOVE", payload), self.time))
+        self.assertEqual(repeated[-1][3], "ABORTED")
+        self.assertEqual(repeated[-1][4], original.split(";", 2)[2])
+        self.assertFalse(self.session.device.armed)
+        self.assertEqual(self.session.device.mode, "HOLD")
+        self.assertEqual(b1.counts, [-1500, -1500, -36000, 16000])
+        self.assertEqual(b2.counts, [4000, 2222846, 0, 0, 0])
 
     def test_abort_with_board_fault_stops_both_boards(self):
         uart = self.start_pump()
