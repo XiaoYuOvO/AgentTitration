@@ -32,6 +32,16 @@ get_execution_status 指定 detail=logs，并提供 task_id；可传 limit 和 c
 
 `query_lab_data` 的 `schemas` 分区把 `name` 送至共享服务的只读字段契约接口。工具沿用服务返回的定义，调用方可据此构造资源记录和库存变更项。[字段契约查询](<../../../docs/spec/lab-data.md#字段契约查询>)。
 
+## 实验工作台验收
+
+2026-11-25 在独立 DSH Web 0.2.0-rc.2 实例通过会话控制接口选择 agent-titration 预设和 deepseek-official 的 deepseek-flash。此次使用源码构建的插件和双管模拟夹具。初始化时扩展模拟目标管为 0、1 号，每管 3 ml。现场目录保留初始化时的 15 支管和未知库存。服务、MCP、Agent 和模型调用均走正式入口。
+
+用户用自然语言要求两支空管分次加水、共同振荡和等待，随后保存并复核。模型加载 at-lab、核对执行布局及现场资源，自主生成六步计划并按名称重新读取修订 1。服务确认两管最大液量分别为 0.6 ml 和 1.0 ml，四次加水绑定同一模拟水源。模型区分了现场水源及其未知余额。会话正常完成，整个验收期间共享服务仅有初始化发布。[用户原话、工具调用及完整草稿](plan-workspace-acceptance.json)
+
+独立 Chromium 测试浏览器通过 DSH 页面打开模型草稿并重新预览，两行容量预算与保存回执一致。另从面板新建等待计划，保存后重开并修改等待时长，得到修订 2。独立界面审查确认在 1280 × 800 画面内可同时核对六步顺序、目标管和逐管预算。[工作台实屏](plan-workspace.png)
+
+本例覆盖清水对照规划、资源核对与人工修订。视觉终点滴定、真实供水余额与现场运行需要各自的验收依据。
+
 ## 软件分发
 
-布局与药品面板通过 Host 访问现场数据。CLI、MCP、Host 和面板从同一份上位机包交付。安装、界面操作与卸载见[本地安装与验证](local-package-installation.md)。原生命令按[工具契约](../spec/mcp-tools.md)开放；文件发布和恢复见[共享服务实现状态](../../../shared-service/docs/impl/README.md)。
+实验工作台通过 Host 访问现场数据与计划草稿。CLI、MCP、Host 和面板从同一份上位机包交付。安装、界面操作与卸载见[本地安装与验证](local-package-installation.md)。原生命令的规划范围见[工具契约](../spec/mcp-tools.md)；文件发布和恢复见[共享服务实现状态](../../../shared-service/docs/impl/README.md)。

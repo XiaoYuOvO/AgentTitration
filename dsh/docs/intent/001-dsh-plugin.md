@@ -15,7 +15,7 @@ DSH 插件通过本地 `.tgz` 同包提供 preset、skill、MCP 入口和共享�
 - async_exec 默认 false，同步等待默认最多 30 秒，暂停时立即返回。
 - 工具只返回 JSON 文本，使用固定业务与错误字段。
 
-真实执行需要显式传入 `confirm=true`、`mock=false`。客户端负责取得用户授权。`confirm=false` 时只校验并预览计划。
+现场任务由管理端在取得用户授权后提交。DSH 的 MCP 用途可预览计划并提交模拟任务。`confirm=false` 时只校验并预览计划。
 
 计划输入与液量约束统一引用[计划输入契约](<../../../docs/spec/plan-contract.md>)。适配器将请求交给共享服务，计划校验和实验编排由服务统一处理。
 

@@ -26,7 +26,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |
 
-输入 Schema 接受完整动作集合。MCP 读取[服务能力](<../../../docs/spec/client-api.md#地址认证与会话>)了解已装配的动作，提交时由服务核对计划与实时条件。`confirm=true` 且 `mock=false` 时返回 `UNSUPPORTED_MODE`。
+输入 Schema 接受完整动作集合。MCP 读取[服务能力](<../../../docs/spec/client-api.md#地址认证与会话>)了解已装配的动作，提交时由服务核对计划与实时条件。`confirm=true` 且 `mock=false` 时，模拟实例返回 `UNSUPPORTED_MODE`，现场实例的 MCP 用途返回 `PERMISSION_DENIED`。现场任务由管理端提交。
 
 get_execution_status 默认使用 status，接收 task_id 和可选 wait_timeout_ms。logs、vision_results 和 artifacts 接收 task_id、必填 detail 和可选 limit、cursor，立即返回[已刷盘任务记录](<../../../shared-service/docs/spec/persistence-and-recovery.md>)或[脱敏的终点结果和产物索引](<../../../docs/spec/vision-projects.md#结构化结果与产物>)。工具 Schema 根为 object，各模式使用闭合参数对象。处理器通过完整静态表分派，共用认证客户端、输入验证和取消检查，返回单个 JSON 文本。plan 与 units 尚待实现。
 
@@ -65,7 +65,7 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 | 工具 | 职责 |
 |---|---|
 | query_lab_layout | 查询当前或指定任务固定的布局 |
-| execute_moves | 校验预览，或提交模拟、真实任务 |
+| execute_moves | 校验预览，或向模拟实例提交任务 |
 | get_execution_status | 按 task_id 查询或等待任务状态，读取明确详情 |
 | save_experiment_plan、query_experiment_plans | 保存和重新打开实验计划草稿 |
 | list_executions（待实现） | 发现任务，默认只列未结束任务 |
@@ -109,7 +109,7 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 |---|---|---|
 | false | true 或 false | 计划校验与预览，不创建任务 |
 | true | true | 受理模拟任务，使用独立模拟硬件适配器 |
-| true | false | 受理真实任务，调用方已取得用户授权 |
+| true | false | 模拟实例拒绝模式不符；现场实例仅受理管理用途，DSH 报告权限边界 |
 
 预览与执行共用计划和容量校验。模拟不向真实串口发命令。第二个执行任务被拒绝，不排队等待实验执行槽位。
 
@@ -125,7 +125,7 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 
 各模式提供任务标识、版本和所选数据的关联位置。状态模式的立即读取与等待返回同一种结构。完整进度、预算与记录字段由对应规格定义。
 
-## list_executions
+## list_executions（待实现）
 
 scope 默认为 active，只列 accepted、running、pausing、paused、cancelling。历史查询显式使用 terminal 或 all，也可按明确状态筛选。
 
@@ -179,7 +179,7 @@ save_vision_project 接收 mode=preview、create 或 new_version，默认 previe
 
 数据工具与[DSH 面板](<lab-data-panel.md>)共用 Host 应用操作。生成正式工具 schema 后，统计默认工具上下文，并检查分页、错误、权限和两种调用方的一致性。
 
-## execute_device_command
+## execute_device_command（待实现）
 
 适配器连接时读取服务能力。MCP 原生命令权限关闭时不注册本工具。权限变更后重新加载 MCP 连接，更新工具列表；服务端即时检查当前权限。
 

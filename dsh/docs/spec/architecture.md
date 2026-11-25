@@ -2,7 +2,7 @@
 
 ## 范围与交付
 
-DSH 插件装配 preset、skill、MCP 适配入口、布局与药品编辑面板，以及同包共享服务。需求见[插件目标](<../intent/001-dsh-plugin.md>)，系统职责见[跨组件架构](<../../../docs/spec/architecture.md>)。
+DSH 插件装配 preset、skill、MCP 适配入口、实验工作台，以及同包共享服务。需求见[插件目标](<../intent/001-dsh-plugin.md>)，系统职责见[跨组件架构](<../../../docs/spec/architecture.md>)。
 
 DSH 插件与共享服务使用 1 个 npm 包。发布物是包含编译后 MCP、设备服务、管理入口和运行依赖的本地 `.tgz`。
 
