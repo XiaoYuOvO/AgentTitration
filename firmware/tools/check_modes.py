@@ -102,9 +102,22 @@ def check(serial_number):
                         assert sent.result() == len(requests)
                     results.append({"backpressure_ping": count, "verified_frames": 2 * count})
         results.append({"mode": mode, "management": admin, "data": port})
-    with serial.Serial(port, 115200, timeout=2) as data:
-        assert send_line(data, packet(1, "PING", "-"))[4].startswith("NEED_SYNC,")
+    for _ in range(20):
+        with serial.Serial(port, 115200, timeout=2, write_timeout=2) as data:
+            assert send_line(data, packet(1, "PING", "-"))[4].startswith("NEED_SYNC,")
+            challenge = secrets.token_hex(16)
+            sync = send_line(data, packet(0, "SYNC", challenge))
+            assert sync[3] == "OK" and sync[4].split(",")[3] == challenge
+    results.append({"immediate_reopen": 20})
+    from sampling import Client
 
+    with serial.Serial(port, 115200, timeout=0.5, write_timeout=2) as data:
+        client = Client(data)
+        client.sync()
+        for _ in range(8):
+            time.sleep(0.5)
+            assert client.query("PING", "-")[:3] == ["NONE", "N", "SW"]
+    results.append({"heartbeat_windows_ms": 4000, "pings": 8})
     with filesystem(wait_port(serial_number, False)) as device:
         device.exec(ONBOARD_CHECK)
         results.append(
@@ -131,6 +144,8 @@ gc.collect()
 free=gc.mem_free()
 frame=encode('Q',1,'UNKNOWN','X'*1002).rstrip()
 reply=app.receive(frame,1)
+largest=encode('R',1,'OK','x'*(1024-len(encode('R',1,'OK',''))))
+assert len(largest)==1024
 loaded=gc.mem_free()
 bus=BoardBridge(buses({'B1':MemoryUart(4),'B2':MemoryUart(5)},time.ticks_diff))
 rows=[]

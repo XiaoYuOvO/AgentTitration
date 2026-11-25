@@ -1,5 +1,8 @@
 import ast
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -107,3 +110,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(row["r_squared"], 1)
         with self.assertRaises(ValueError):
             fit_stroke(100, 0, 1024, samples[:2])
+
+    @unittest.skipUnless(os.name=="nt","Win32 instance ownership")
+    def test_management_and_service_cannot_own_same_interface(self):
+        from ownership import mutex
+        key="usb-test-instance-"+str(os.getpid())
+        script="from ownership import mutex; import sys; cm=mutex(sys.argv[1])\ntry: cm.__enter__()\nexcept OSError: sys.exit(0)\nelse: cm.__exit__(None,None,None);sys.exit(1)"
+        with mutex(key):
+            result=subprocess.run([sys.executable,"-B","-c",script,key],cwd=FIRMWARE/"tools",check=False)
+        self.assertEqual(result.returncode,0)

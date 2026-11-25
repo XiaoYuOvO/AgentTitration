@@ -57,3 +57,42 @@ class BridgeTests(unittest.TestCase):
             [b"ERR:FRAME_LIMIT\r\n", b"ERR:BOARD_PREFIX\r\n"],
         )
         self.assertFalse(self.a.tx or self.b.tx)
+
+
+class ReopeningPort:
+    generation = 1
+    dtr = True
+    sent = 0
+
+    def read(self):
+        self.generation = 2
+        return 2, b"request\n"
+
+
+class SwitchingSession:
+    def __init__(self):
+        self.events = []
+
+    def can_receive(self):
+        return True
+
+    def poll(self, now):
+        return b""
+
+    def disconnect(self, now):
+        self.events.append("disconnect")
+
+    def receive(self, line, now):
+        self.events.append(line)
+        return b"NEED_SYNC"
+
+
+class UsbEpochTests(unittest.TestCase):
+    def test_first_packet_arrives_during_read(self):
+        from transport.lines import Server
+
+        app = SwitchingSession()
+        server = Server(ReopeningPort(), app)
+        server.step(1)
+        self.assertEqual(app.events, ["disconnect", b"request"])
+        self.assertEqual(server.output, b"NEED_SYNC")

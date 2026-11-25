@@ -88,9 +88,10 @@ class DataPort:
 
     def read(self):
         if self.received:
+            epoch = self.received_generation
             block = bytes(memoryview(self.packet)[: self.received])
             self.received = 0
-            return block
+            return epoch, block
         if self.ready and self.dtr and not self.reading:
             self.reading = self.usb.submit_xfer(self.rx_ep, self.packet)
         return b""

@@ -27,23 +27,33 @@ class Server:
         self.epoch = port.generation
         self.output = b""
 
+    def refresh_connection(self, now):
+        port = self.port
+        if self.epoch == port.generation:
+            return
+        self.epoch = port.generation
+        self.lines.clear()
+        self.output = b""
+        port.sent = 0
+        self.app.disconnect(now)
+
     def step(self, now):
         port = self.port
-        if self.epoch != port.generation:
-            self.epoch = port.generation
-            self.lines.clear()
-            self.output = b""
-            if port.received and port.received_generation != self.epoch:
-                port.received = 0
-            port.sent = 0
-            self.app.disconnect(now)
+        self.refresh_connection(now)
         updates = self.app.poll(now)
         if port.dtr:
             self.output += updates
+        self.refresh_connection(now)
         if self.output:
             self.output = self.output[port.write(self.output) :]
-        elif port.dtr and self.app.can_receive():
-            if not self.lines.ready:
-                self.lines.feed(port.read())
-            if self.lines.ready:
-                self.output = self.app.receive(self.lines.ready.pop(0), now)
+            return
+        if not port.dtr or not self.app.can_receive():
+            return
+        if not self.lines.ready:
+            packet = port.read()
+            self.refresh_connection(now)
+            if packet and packet[0] == self.epoch:
+                self.lines.feed(packet[1])
+        self.refresh_connection(now)
+        if self.lines.ready:
+            self.output = self.app.receive(self.lines.ready.pop(0), now)
