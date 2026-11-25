@@ -17,14 +17,24 @@ vi.mock("../../shared-service/src/infrastructure/client/local-service-client.js"
 describe("MCP 工具发现与输入边界", () => {
   const clients: Client[] = [];
   afterEach(async () => { await Promise.all(clients.splice(0).map(client => client.close())); });
-  async function connect() {
+  async function connect(planning = false) {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    const server = createMcpServer("unused-runtime"), client = new Client({ name: "test-client", version: "1" });
+    const server = createMcpServer("unused-runtime", planning), client = new Client({ name: "test-client", version: "1" });
     clients.push(client);
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     return client;
   }
+  it("规划会话仅注册四项工具，直接调用执行工具也会被拒绝", async () => {
+    const client = await connect(true);
+    const { tools } = await client.listTools();
+    expect(tools.map(tool => tool.name)).toEqual([
+      "get_planning_resources", "preview_experiment_plan", "save_experiment_plan", "query_experiment_plans",
+    ]);
+    expect(JSON.stringify(tools)).not.toMatch(/service_instance_id|request_id|device_state_version/);
+    const result = await client.callTool({ name: McpToolName.ExecuteMoves, arguments: {} });
+    expect(result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining("UNKNOWN_TOOL") }] });
+  });
   it("公布已接入工具和可直接校验的参数 Schema", async () => {
     const client = await connect(), { tools } = await client.listTools();
     expect(tools.map(tool => tool.name)).toEqual(Object.values(McpToolName));

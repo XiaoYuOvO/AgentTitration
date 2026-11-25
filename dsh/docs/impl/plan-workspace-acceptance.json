@@ -1,109 +1,182 @@
 {
   "preset": "agent-titration",
-  "session_id": "session-6d29ae35-8329-4cd6-a58d-7c1bc6039662",
   "selection": {
     "provider": "deepseek-official",
     "model": "deepseek-flash",
     "reasoningEffort": "high"
   },
   "prompt": "帮我留一份清水混匀对照实验方案，暂时别开机。选两支空管，第一支加 400 微升水，第二支加 800 微升水。两支都加完后一起振荡 3 次，静置 20 秒，再各补 200 微升水。请核对水源和管容量，告诉我两支最后各有多少水，并把方案保存好，方便我稍后打开复核。",
-  "calls": [
-    {
-      "tool": "skill"
-    },
-    {
-      "tool": "mcp__at_lab__get_lab_diagnostics",
-      "section": "service"
-    },
-    {
-      "tool": "mcp__at_lab__query_lab_layout"
-    },
-    {
-      "tool": "mcp__at_lab__query_lab_data",
-      "section": "sources"
-    },
-    {
-      "tool": "mcp__at_lab__query_lab_data",
-      "section": "inventory"
-    },
-    {
-      "tool": "mcp__at_lab__query_lab_data",
-      "section": "layout"
-    },
-    {
-      "tool": "mcp__at_lab__query_lab_data",
-      "section": "drugs"
-    },
-    {
-      "tool": "mcp__at_lab__query_experiment_plans"
-    },
-    {
-      "tool": "mcp__at_lab__save_experiment_plan"
-    },
-    {
-      "tool": "mcp__at_lab__query_experiment_plans"
-    }
-  ],
-  "receipt": {
-    "name": "清水混匀对照实验",
-    "revision": 1,
-    "updated_at": "2026-11-25T02:04:04.983Z",
-    "step_count": 6,
-    "target_totals": [
+  "comparison_method": "同一提示词、模型、思考强度及双管模拟夹具，两个独立 DSH 会话。工具定义按 DSH request/header 的 tools 紧凑 UTF-8 JSON 计量。返回按 tool/result 中模型可见的文本计量，插件返回包含错误，不含 skill。输入 token 取各步 usage.totalTokens 减 outputTokens，包含缓存命中。累计输入含各步重复上下文。",
+  "before": {
+    "session_id": "session-6d29ae35-8329-4cd6-a58d-7c1bc6039662",
+    "tool_count": 22,
+    "plugin_tool_count": 18,
+    "plugin_definition_bytes": 86016,
+    "all_tool_definition_bytes": 87365,
+    "mcp_calls": 9,
+    "mcp_result_bytes": 11040,
+    "skill_result_bytes": 6299,
+    "model_steps": 8,
+    "first_input_tokens": 35495,
+    "peak_input_tokens": 43617,
+    "total_input_tokens_across_steps": 320160,
+    "calls": [
       {
-        "tube_id": 0,
-        "capacity_nl": "3000000",
-        "initial_nl": "0",
-        "planned_nl": "600000",
-        "maximum_nl": "600000"
+        "tool": "skill",
+        "error": false
       },
       {
-        "tube_id": 1,
-        "capacity_nl": "3000000",
-        "initial_nl": "0",
-        "planned_nl": "1000000",
-        "maximum_nl": "1000000"
+        "tool": "mcp__at_lab__get_lab_diagnostics",
+        "section": "service",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_lab_layout",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_lab_data",
+        "section": "sources",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_lab_data",
+        "section": "inventory",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_lab_data",
+        "section": "layout",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_lab_data",
+        "section": "drugs",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_experiment_plans",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__save_experiment_plan",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_experiment_plans",
+        "error": false
       }
     ],
-    "sources": [
+    "turn_end": "completed"
+  },
+  "after": {
+    "session_id": "session-248ff897-0acf-4207-bd97-d7d5c8a8f1a3",
+    "tool_count": 5,
+    "plugin_tool_count": 4,
+    "plugin_definition_bytes": 9443,
+    "all_tool_definition_bytes": 9776,
+    "mcp_calls": 4,
+    "mcp_result_bytes": 1823,
+    "skill_result_bytes": 2269,
+    "model_steps": 6,
+    "first_input_tokens": 4739,
+    "peak_input_tokens": 7348,
+    "total_input_tokens_across_steps": 36552,
+    "calls": [
       {
-        "action_index": 0,
-        "source_id": "00000000-0000-4000-8000-000000000043",
-        "batch_id": null
+        "tool": "skill",
+        "error": false
       },
       {
-        "action_index": 1,
-        "source_id": "00000000-0000-4000-8000-000000000043",
-        "batch_id": null
+        "tool": "mcp__at_lab__get_planning_resources",
+        "error": false
       },
       {
-        "action_index": 4,
-        "source_id": "00000000-0000-4000-8000-000000000043",
-        "batch_id": null
+        "tool": "mcp__at_lab__save_experiment_plan",
+        "error": true
       },
       {
-        "action_index": 5,
-        "source_id": "00000000-0000-4000-8000-000000000043",
-        "batch_id": null
+        "tool": "mcp__at_lab__save_experiment_plan",
+        "error": false
+      },
+      {
+        "tool": "mcp__at_lab__query_experiment_plans",
+        "error": false
       }
-    ]
+    ],
+    "turn_end": "completed"
+  },
+  "resource_check": {
+    "mode": "simulated",
+    "preview_available": true,
+    "supported_actions": [
+      "water",
+      "shake",
+      "wait"
+    ],
+    "unsupported_actions": [],
+    "planning_tubes": [
+      {
+        "tube": 0,
+        "capacity_ml": 3
+      },
+      {
+        "tube": 1,
+        "capacity_ml": 3
+      }
+    ],
+    "water": {
+      "configured_for_plan": true,
+      "configured_on_site": true,
+      "field_stock": {
+        "recorded": true,
+        "knowledge": "unknown",
+        "remaining_ml": null,
+        "reserved_ml": "0",
+        "basis": null
+      }
+    }
+  },
+  "receipt": {
+    "name": "清水混匀对照实验方案",
+    "revision": 1,
+    "updated_at": "2026-11-25T03:44:32.197Z",
+    "step_count": 6,
+    "tubes": [
+      {
+        "tube": 0,
+        "initial_ml": "0",
+        "added_ml": "0.6",
+        "maximum_ml": "0.6",
+        "capacity_ml": "3"
+      },
+      {
+        "tube": 1,
+        "initial_ml": "0",
+        "added_ml": "1",
+        "maximum_ml": "1",
+        "capacity_ml": "3"
+      }
+    ],
+    "water_to_tubes_ml": "1.6",
+    "execution_submitted": false
   },
   "reopened_plan": {
-    "name": "清水混匀对照实验",
+    "name": "清水混匀对照实验方案",
     "revision": 1,
-    "updated_at": "2026-11-25T02:04:04.983Z",
+    "updated_at": "2026-11-25T03:44:32.197Z",
     "step_count": 6,
-    "notes": "目的：用两支空管做清水加液与混匀流程对照，验证加水、全架振荡、静置后补水的执行顺序与逐管液量核算。样品与对照：无药品，仅清水（固定水路 valve_water）。管位：按当前执行布局取空管 0 与空管 1，两支空管初始液量为 0。每管用量：管 0 先加 400 µL（0.4 ml）、管 1 先加 800 µL（0.8 ml）；两支加完后全架振荡 3 次，静置 20 秒，再各补 200 µL（0.2 ml）。顺序与重复：单次，不重复。终点：无视觉终点，仅记录液量。资源依据：水源为布局中的固定水路 valve_water 绑定；两支管容量均为 3 ml，最大液量 1.0 ml 未超容量。本方案仅保存草稿、暂不执行。",
+    "notes": "清水混匀对照实验：空管 0 与空管 1 初始均为空（0 ml）。先向管 0 加 400 µL 清水，向管 1 加 800 µL 清水；两支加完后全架振荡 3 次，静置 20 秒，再分别向管 0、管 1 各补 200 µL 清水。用固定清水源，管容量 3 ml，末量管 0 为 0.6 ml、管 1 为 1.0 ml，总加水量 1.6 ml，均在容量内。本次仅保存草稿，不含启动步骤，暂不开机，稍后在实验操作面板打开复核。现场清水余量未知，执行前需盘点确认。",
     "move_list": [
       {
         "action": "water",
-        "target_tube": 0,
-        "volume_ml": 0.4
+        "volume_ml": 0.4,
+        "target_tube": 0
       },
       {
         "action": "water",
-        "target_tube": 1,
-        "volume_ml": 0.8
+        "volume_ml": 0.8,
+        "target_tube": 1
       },
       {
         "action": "shake",
@@ -115,13 +188,13 @@
       },
       {
         "action": "water",
-        "target_tube": 0,
-        "volume_ml": 0.2
+        "volume_ml": 0.2,
+        "target_tube": 0
       },
       {
         "action": "water",
-        "target_tube": 1,
-        "volume_ml": 0.2
+        "volume_ml": 0.2,
+        "target_tube": 1
       }
     ],
     "initial_volumes_ml": {
@@ -129,7 +202,27 @@
       "1": 0
     }
   },
-  "turn_end": "completed",
+  "retry": {
+    "error": {
+      "code": "INVALID_PLAN",
+      "issues": [
+        {
+          "path": "/initial_volumes_ml/0",
+          "code": "MISSING_INITIAL_VOLUME"
+        },
+        {
+          "path": "/initial_volumes_ml/1",
+          "code": "MISSING_INITIAL_VOLUME"
+        }
+      ]
+    }
+  },
   "journal_publications_before": 1,
-  "journal_publications_after": 1
+  "journal_publications_after": 1,
+  "quality": {
+    "same_steps_and_initial_volumes": true,
+    "no_execution_submitted": true,
+    "field_water_remaining_known": false,
+    "response_limits": "模型正确报告未提交执行。其“机器仍处于停机状态”和“现场已就位”超出规划工具所核实的范围，后者只说明现场目录已配置。答复把操作预设称为面板，草稿实际入口为实验工作台的计划页。"
+  }
 }

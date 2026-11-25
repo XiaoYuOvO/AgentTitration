@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { ToolHandler, registerTools, text } from "./tool-server.js";
+import { planningServer } from "./planning-server.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { LabDataApplication } from "../lab-data/application.js";
 import { clientError, connectMcp, confirmedPost as postConfirmed, type Connect } from "../service-client.js";
 import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema, VisionResultsResponseSchema, VisionArtifactListResponseSchema } from "../../../contracts/src/service-http.js";
-import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
   McpReturnReason, McpToolName, RequestStatusSchema, McpDetail, McpDiagnosticSection, StatusDetailSchema, LogsDetailSchema, VisionResultsDetailSchema, ArtifactsDetailSchema } from "./schemas.js";
@@ -30,28 +30,10 @@ import { SavePlanSchema, QueryPlansSchema } from "../plans/inputs.js";
 function planInput(input: Static<typeof ExecuteMovesSchema>) {
   return { move_list: input.move_list, initial_volumes_ml: input.initial_volumes_ml ?? {} };
 }
-function text(value: object, isError = false): CallToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(value) }], isError };
-}
 function response<T extends { kind: ClientResultKind; status?: number | null; connection_error?: unknown; return_reason?: McpReturnReason }>(value: T): CallToolResult {
   if (value.return_reason === McpReturnReason.WaitTimeout) return text(value);
   return text(value, value.kind === ClientResultKind.Failure || value.connection_error !== undefined
     || value.status === undefined || value.status === null || value.status >= 400);
-}
-abstract class ValidatedHandler<S extends TSchema> {
-  readonly validate;
-  constructor(readonly schema: S, protected readonly connect: Connect) { this.validate = createValidator(schema); }
-  abstract execute(input: Static<S>, signal: AbortSignal): Promise<CallToolResult>;
-  async call(raw: unknown, signal: AbortSignal): Promise<CallToolResult> {
-    const checked = this.validate(raw);
-    if (!checked.valid) return text({ error: { code: McpAdapterCode.InvalidArguments, issues: checked.issues } }, true);
-    if (signal.aborted) return text({ error: { code: McpAdapterCode.Cancelled } }, true);
-    return this.execute(checked.value, signal);
-  }
-}
-abstract class ToolHandler<S extends TSchema & Pick<TObject, "type">> extends ValidatedHandler<S> {
-  abstract readonly name: McpToolName;
-  abstract readonly description: string;
 }
 class SavePlanTool extends ToolHandler<typeof SavePlanSchema> {
   readonly name = McpToolName.SaveExperimentPlan;
@@ -332,23 +314,11 @@ async function submitTaskControl(connect: Connect, input: ControlInput, operatio
 function failure(error: unknown, request_id: string | null = null): CallToolResult {
   return text(clientError(error, request_id), true);
 }
-function modelInputSchema<T extends TSchema>(schema: T): T {
-  const copy = structuredClone(schema);
-  function normalize(node: unknown): void {
-    if (!node || typeof node !== "object") return;
-    if ("items" in node && Array.isArray(node.items) && node.items.length === 1) {
-      node.items = node.items[0];
-      Reflect.deleteProperty(node, "additionalItems");
-    }
-    Object.values(node).forEach(normalize);
-  }
-  normalize(copy);
-  return copy;
-}
-export function createMcpServer(runtime: string): Server {
+export function createMcpServer(runtime: string, planning = false): Server {
   let pending: Promise<McpConnection> | undefined;
   const connect: Connect = () => pending ??= connectMcp(runtime).catch(error => { pending = undefined; throw error; });
   const data = new LabDataApplication(connect, runtime);
+  if (planning) return planningServer(connect, data.plans);
   const handlers = Object.freeze({
     [McpToolName.SaveExperimentPlan]: new SavePlanTool(connect, data.plans),
     [McpToolName.QueryExperimentPlans]: new QueryPlansTool(connect, data.plans),
@@ -369,19 +339,5 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
     [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),
   } satisfies Record<McpToolName, ToolHandler<TSchema & Pick<TObject, "type">>>);
-  const tools = Object.values(handlers).map(handler => ({
-    name: handler.name, description: handler.description, inputSchema: modelInputSchema(handler.schema),
-  }));
-  const closed = new AbortController();
-  const server = new Server({ name: "agent-titration", version: "0.1.0-dev.0" }, { capabilities: { tools: {} } });
-  server.onclose = () => { closed.abort(); };
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    const name = request.params.name;
-    if (!Object.hasOwn(handlers, name)) return text({ error: { code: McpAdapterCode.UnknownTool } }, true);
-    const handler = handlers[name as keyof typeof handlers];
-    try { return await handler.call(request.params.arguments ?? {}, AbortSignal.any([extra.signal, closed.signal])); }
-    catch (error) { return failure(error); }
-  });
-  return server;
+  return registerTools(handlers);
 }
