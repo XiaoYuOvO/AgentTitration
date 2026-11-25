@@ -32,7 +32,7 @@ get_execution_status 默认使用 status，接收 task_id 和可选 wait_timeout
 
 入口为编译后的 dsh/src/mcp/stdio.js，参数为 --runtime 与运行目录。适配器读取该目录凭据中的 mcp 用途令牌；CLI 继续读取 management 用途。每个适配器进程固定目录身份和服务实例。实例变化时返回错误，写请求不自动重投。stdio 只传 MCP 消息，启动错误写 stderr。
 
-适配器使用现有 MCP SDK 的协议 Server，直接发布 TypeBox JSON Schema。工具由静态完整处理器表装配，输入在调用边界验证。预览 Schema 复用公共计划字段，不隐式填入动作参数。
+适配器使用现有 MCP SDK 的协议 Server，发布与模型兼容的 JSON Schema。定长单项元组以对象形式的 items 和原长度边界公布，输入校验继续使用原 TypeBox 契约。工具由静态完整处理器表装配，输入在调用边界验证。预览 Schema 复用公共计划字段，不隐式填入动作参数。
 
 同步等待使用单调时钟和同一截止点。默认等待 30000 ms，上限为 120000 ms。轮询间隔最多 100 ms，每次 HTTP 查询使用剩余期限，单次连接最多等待 10000 ms。已暂停或终态立即返回。execution_blocked 非空时返回当前状态，return_reason 为 blocked。工具取消或 stdio 断开只结束客户端等待。
 
