@@ -31,6 +31,17 @@ python firmware/tools/deploy.py --port COM9 --backup artifacts/m3-backups/before
 
 直通模式在同一个业务口接受 `B1:` 和 `B2:`。例如输入 `B2:#ALLPulse,1,0*E8` 加换行即可查询 B2 计数。命令行也可执行 `python firmware/tools/passthrough.py --port COM10 B2 ALLPulse,1,0`。工具计算厂商校验码，显示板号与板端原始回包。直通请求超时或端口重开后，显式 STOP 仍会发送。旧帧只按回显排出；新旧 STOP 相同且无法区分时返回 `STOP_UNCONFIRMED`。可用独立的状态或计数查询复核停机。AT1 现场模式的停机采样使用 `python firmware/tools/sampling.py --port COM10`。[原始帧路由](../../transport/bridge.py) · [现场 B2 样本](../../tests/fixtures/b2-syringe-rinse.jsonl)
 
+### 注射泵速度采样
+
+共享服务退出且 Pico 已配置现场模式后，用 [pump_speed_capture.py](../../tools/pump_speed_capture.py) 采集一个取液或排液行程。工具独占 Windows 上的管理口和业务口，按 Pico 硬件序列号核对设备。`start`、`minimum` 和 `maximum` 使用板端绝对计数。`delta` 为取液正向或排液负向。使用板载配置允许的原始速度和本段实际阀位。[采样规格](../spec/pump-speed-calibration.md)
+
+```text
+python firmware/tools/pump_speed_capture.py --management <管理口> --business <业务口> --serial-number <Pico序列号> --start <预期计数> --minimum <允许下界> --maximum <允许上界> --delta <有符号脉冲数> --speed <原始速度> --timeout-ms <行程期限> --valve-us <阀位> <本段.json>
+python firmware/tools/pump_speed_fit.py <取液段.json> <排液段.json>
+```
+
+单程 JSON 保存带查询起止时刻的计数、停机复读和错误。主机中断时向 Pico 发送中断，以便板端尝试停机并返回已采样本。只将完整且确认停机的单程交给拟合工具。工具执行后软复位 Pico。串口经转发时，按重新枚举的端口重绑后再采下一程，恢复实验前重新交接参考。
+
 ## 四轴现场入口
 
 [硬件配置](../../config/hardware.json)分别定义模拟与实体资源。现场配置版本 2 接通 B1 的 XYZ、B2 电机 0 和阀。B2 电机 1 为停用的蠕动泵。部署工具默认保留板载硬件配置，发布经核对的版本时以 `--replace-hardware` 安装包内配置。先核对两板接口和停机，再按[本机工作位](../../../docs/impl/field-workstation.md)复核位移与液路。AT1 位置采用相对现场参考的逻辑脉冲，手动直通后重新建立参考。

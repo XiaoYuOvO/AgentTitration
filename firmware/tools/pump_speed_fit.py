@@ -43,6 +43,8 @@ def fit_stroke(start, target, period, samples):
 def fit_series(strokes):
     details = []
     for item in strokes:
+        if item.get("error") is not None:
+            raise ValueError("Incomplete stroke: " + str(item["error"]))
         speed = item["speed"]
         if speed <= 0:
             raise ValueError("Positive raw speed required")
@@ -61,7 +63,6 @@ def fit_series(strokes):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("measurements", type=Path)
-    print(
-        json.dumps(fit_series(json.loads(parser.parse_args().measurements.read_text())), indent=2)
-    )
+    parser.add_argument("measurements", nargs="+", type=Path)
+    strokes = [stroke for path in parser.parse_args().measurements for stroke in json.loads(path.read_text(encoding="utf-8"))]
+    print(json.dumps(fit_series(strokes), indent=2))
