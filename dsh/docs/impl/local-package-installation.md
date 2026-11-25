@@ -27,5 +27,5 @@ dsh plugin --profile web add $package.FullName
 ## 验证范围
 
 - 独立安装验收从 tgz 安装两个 Windows 命令入口。CLI 查询模拟服务状态，MCP 完成 stdio 握手和工具调用。DSH SDK 验证六项 Remote 方法、文件往返、版本冲突、面板卸载和已受理任务的终态查询。
-- `test:package --dsh-host` 的预设检查仍要求在规划预设中执行模拟任务。分设预设后的规划验收以[实际 DSH 会话](plan-workspace-acceptance.json)为据，通用 MCP 入口通过独立离线包验收。
+- `test:package --dsh-host` 的预设检查仍要求在规划预设中执行模拟任务。该脚本固定查找旧执行工具及参数；统一预设的规划与模拟运行以[实际 DSH 会话](plan-workspace-acceptance.json)为据，通用 MCP 入口通过独立离线包验收。
 - 复核实际桌面界面时，可使用独立配置和模拟运行目录，检查无实验会话时的侧栏入口、明暗主题、Tab 焦点、键盘预览和保存后的表格。在另一份空配置安装、卸载 tgz，可核对 Host、面板和 preset 注册。当前包已运行的自动化验收项目见随包的 `manifest.json`。

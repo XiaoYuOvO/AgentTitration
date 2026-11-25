@@ -17,21 +17,33 @@ vi.mock("../../shared-service/src/infrastructure/client/local-service-client.js"
 describe("MCP 工具发现与输入边界", () => {
   const clients: Client[] = [];
   afterEach(async () => { await Promise.all(clients.splice(0).map(client => client.close())); });
-  async function connect(planning = false) {
+  async function connect(planning = false, all = false) {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    const server = createMcpServer("unused-runtime", planning), client = new Client({ name: "test-client", version: "1" });
+    const server = createMcpServer("unused-runtime", planning, all), client = new Client({ name: "test-client", version: "1" }, { listChanged: { tools: { onChanged: () => {} } } });
     clients.push(client);
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     return client;
   }
-  it("规划会话仅注册四项工具，直接调用执行工具也会被拒绝", async () => {
+  it("统一会话按目的公布能力，各会话独立且全量对照使用同一工具", async () => {
     const client = await connect(true);
     const { tools } = await client.listTools();
     expect(tools.map(tool => tool.name)).toEqual([
-      "get_planning_resources", "preview_experiment_plan", "save_experiment_plan", "query_experiment_plans",
+      "get_planning_resources", "experiment_plan", "query_experiment_plans", "get_experiment_capabilities",
     ]);
     expect(JSON.stringify(tools)).not.toMatch(/service_instance_id|request_id|device_state_version/);
+    const other = await connect(true), full = await connect(true, true);
+    const hidden = await client.callTool({ name: "run_experiment_draft", arguments: {} });
+    expect(hidden.content).toEqual([{ type: "text", text: expect.stringContaining("UNKNOWN_TOOL") }]);
+    const discover = () => client.callTool({ name: "get_experiment_capabilities", arguments: { area: "execution" } });
+    await discover(); await discover();
+    expect((await client.listTools()).tools.map(t => t.name)).toEqual([...tools.map(t => t.name), "run_experiment_draft", "analyze_experiment_run"]);
+    expect((await other.listTools()).tools).toEqual(tools);
+    expect((await full.listTools()).tools).toEqual(expect.arrayContaining((await client.listTools()).tools));
+    await client.callTool({ name: "get_experiment_capabilities", arguments: { area: "resources" } });
+    expect((await client.listTools()).tools.some(t => t.name === "edit_lab_data")).toBe(false);
+    await client.callTool({ name: "get_experiment_capabilities", arguments: { area: "resources", tool: "edit_lab_data" } });
+    expect((await client.listTools()).tools.some(t => t.name === "edit_lab_data")).toBe(true);
     const result = await client.callTool({ name: McpToolName.ExecuteMoves, arguments: {} });
     expect(result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining("UNKNOWN_TOOL") }] });
   });

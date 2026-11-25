@@ -3,13 +3,13 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: agent-titration
-        name: AgentTitration · 实验规划
-        description: 核对实验资源、预览和保存计划草稿。
+        name: AgentTitration · 实验工作台
+        description: 规划实验、模拟运行并分析结果。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: 实验规划先加载 at-lab。新建并保存的顺序为核对本次资源、保存并取得预览回执、按名称读回。向用户用自然语言说明实验步骤、容量和待盘点事项。
+              prefix: 实验规划先加载 at-lab。新建并保存的顺序为核对本次资源、保存并取得预览回执、按名称读回。用户要求模拟时按修订运行，等待并分析；能力尚未显示时使用 get_experiment_capabilities。
           - id: at-skills
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
@@ -25,17 +25,3 @@
             isolate:
               mcpResources: true
             config: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('agent-titration/preset').mcpConfig(true)
-    - id: preset-agent-titration-operations
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: agent-titration-operations
-        name: AgentTitration · 实验操作
-        description: 管理实验资源、模拟任务与现场处置。
-        plugins:
-          - id: persona
-            name: '@deepseek-ai/dsh-persona'
-            config:
-              prefix: 按工具说明管理实验资源和模拟任务。用 query_lab_data 查询当前记录和版本，修改或导入先预览再按授权提交。模拟执行先预览并取得本次执行授权。按 task_id 查询最新状态及允许操作，暂停、恢复、预算修订和人工核对须取得相应现场声明。响应不确定时用原请求标识查询。纯规划请选用实验规划预设。
-          - id: at-mcp
-            name: '@deepseek-ai/dsh-mcp-client'
-            config: !!js process.getBuiltinModule('node:module').createRequire(baseUrl)('agent-titration/preset').mcpConfig()

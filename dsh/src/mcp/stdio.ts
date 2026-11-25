@@ -5,9 +5,9 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createMcpServer } from "./server.js";
 
 export async function runMcp(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
-  const planning = argv.length === 3 && argv[2] === "--planning";
-  if ((!planning && argv.length !== 2) || argv[0] !== "--runtime" || !argv[1]) throw new TypeError("用法：node stdio.js --runtime <运行目录> [--planning]");
-  const server = createMcpServer(resolve(argv[1]), planning);
+  const planning = argv.length === 3 && ["--experiment", "--planning"].includes(argv[2]!);
+  if ((!planning && argv.length !== 2) || argv[0] !== "--runtime" || !argv[1]) throw new TypeError("用法：node stdio.js --runtime <运行目录> [--experiment]");
+  const server = createMcpServer(resolve(argv[1]), planning, process.env.AGENT_TITRATION_TOOL_DISCLOSURE === "all");
   const transport = new StdioServerTransport();
   const onclose = server.onclose;
   server.onclose = () => { onclose?.(); process.stdin.pause(); };

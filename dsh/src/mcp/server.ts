@@ -314,11 +314,10 @@ async function submitTaskControl(connect: Connect, input: ControlInput, operatio
 function failure(error: unknown, request_id: string | null = null): CallToolResult {
   return text(clientError(error, request_id), true);
 }
-export function createMcpServer(runtime: string, planning = false): Server {
+export function createMcpServer(runtime: string, planning = false, all = false): Server {
   let pending: Promise<McpConnection> | undefined;
   const connect: Connect = () => pending ??= connectMcp(runtime).catch(error => { pending = undefined; throw error; });
   const data = new LabDataApplication(connect, runtime);
-  if (planning) return planningServer(connect, data.plans);
   const handlers = Object.freeze({
     [McpToolName.SaveExperimentPlan]: new SavePlanTool(connect, data.plans),
     [McpToolName.QueryExperimentPlans]: new QueryPlansTool(connect, data.plans),
@@ -339,5 +338,5 @@ export function createMcpServer(runtime: string, planning = false): Server {
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
     [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),
   } satisfies Record<McpToolName, ToolHandler<TSchema & Pick<TObject, "type">>>);
-  return registerTools(handlers);
+  return planning ? planningServer(connect, data.plans, runtime, handlers, all) : registerTools(handlers);
 }

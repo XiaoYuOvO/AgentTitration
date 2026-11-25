@@ -14,7 +14,7 @@ M3 联调使用[本机行程、工作位与清水通路](impl/field-workstation.
 | 主题 | 设计依据与入口 |
 |---|---|
 | 连接服务与提交请求 | [发现服务](spec/service-discovery.md)、[客户端权限](spec/client-access.md)、[客户端 API](spec/client-api.md)、[请求一致性](spec/request-consistency.md) |
-| 单 Agent 实验闭环 | [工具合并、按需披露与验收](../dsh/docs/spec/single-agent-experiment-cycle.md) |
+| 单 Agent 实验闭环 | [工具合并与按需披露](../dsh/docs/spec/single-agent-experiment-cycle.md)、[同会话模拟与对照验收](../dsh/docs/impl/experiment-cycle-acceptance.md) |
 | 编写实验计划 | [DSH 计划工作区](../dsh/docs/spec/plan-workspace.md)、[模型与工作台实测](../dsh/docs/impl/README.md#实验工作台验收)、 [计划格式](spec/plan-contract.md)、[实验数据与布局](spec/lab-data.md)、[体积与脉冲](spec/numeric-contract.md)、[任务与动作生命周期](../shared-service/docs/spec/command-and-task-lifecycle.md) |
 | 视觉滴定与人工核对 | [项目与模型](spec/vision-projects.md)、[视觉消息](spec/vision-collaboration.md)、[C# 泵适配](spec/csharp-pump-compatibility.md)、[人工核对](spec/reconciliation.md) |
 | 连接 Pico 与控制板 | [AT1 词汇表](spec/at1-glossary.md)、[传输协议](spec/pico-protocol.md)、[停止与运动许可](spec/at1-control.md)、[工程边界](spec/at1-engineering.md)、[执行时序](spec/pico-execution-sequences.md)、[外围硬件](../firmware/docs/spec/peripheral-hardware.md)、[裸板诊断服务](../shared-service/docs/spec/windows-platform.md#裸板诊断服务) |
