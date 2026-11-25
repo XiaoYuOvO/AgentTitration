@@ -97,6 +97,9 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     cleanValves(clean, path, strategy === "standalone_clean" ? snapshot.actions.standalone_clean_route : snapshot.actions.attached_clean_route);
   }
   if (snapshot.actions.transfer_valve !== undefined) cleanValves(snapshot.actions.transfer_valve, "/actions/transfer_valve");
+  const { needle_transfer_valve, transfer_valve } = snapshot.actions;
+  if (needle_transfer_valve && transfer_valve && needle_transfer_valve.output_us !== transfer_valve.dispense_us)
+    invalid("/actions/needle_transfer_valve/output_us", "针端输出须与固定管路的排液输出一致。");
   shakeAndCounts();
   return issues;
 }

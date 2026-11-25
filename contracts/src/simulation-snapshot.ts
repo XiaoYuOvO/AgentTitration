@@ -9,6 +9,7 @@ import { Identifier, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps
 import { LayoutGeometrySchema, SourceBindingsSchema } from "./layout.js";
 import { CalibrationSchema } from "./simulation.js";
 import { SourceContainerSchema } from "./sources.js";
+import { ActionType } from "./plan.js";
 
 export enum AxisDirection { Positive = 1, Negative = -1 }
 export enum StandaloneCleanRoute { SyringeOnly = "syringe_only" }
@@ -48,6 +49,8 @@ export const CleanStrategyConfigurationSchema = Type.Object({
 export const SimulationActionsSchema = Type.Object({
   transfer_valve: Type.Optional(Type.Object({ intake_us: Type.Integer({ minimum: 500, maximum: 2500 }),
     dispense_us: Type.Integer({ minimum: 500, maximum: 2500 }), settle_ms: Type.Integer({ minimum: 0, maximum: 60000 }) }, { additionalProperties: false })),
+  needle_transfer_valve: Type.Optional(Type.Object({ output_us: Type.Integer({ minimum: 500, maximum: 2500 }),
+    settle_ms: Type.Integer({ minimum: 0, maximum: 60000 }) }, { additionalProperties: false })),
   syringe_capacity_nl: PositiveDecimalInteger,
   dropwise_portions: PositiveInteger, dropwise_interval_ms: NonNegativeInteger,
   pre_clean: Type.Object({ ...CleanStrategyConfigurationSchema.properties, cycles: PositiveInteger }, { additionalProperties: false }),
@@ -72,6 +75,10 @@ const identityFields = {
   resource_profiles: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema, { additionalProperties: false }),
   content_hash: Sha256,
 };
+const attachedAcceptance = Type.Object({
+  evidence_sha256: Sha256, source_id: Uuid, depth_z: Type.Number({ exclusiveMinimum: 0 }),
+  target_tube: NonNegativeInteger, max_volume_nl: PositiveDecimalInteger, max_post_clean_count: NonNegativeInteger,
+}, { additionalProperties: false });
 export const SimulationSnapshotSchema = Type.Union([
   Type.Object({ ...identityFields, device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false) }, { additionalProperties: false }),
   Type.Object({ ...identityFields, device_mode: Type.Literal(DeviceMode.PicoField), hardware_verified: Type.Literal(true),
@@ -79,6 +86,9 @@ export const SimulationSnapshotSchema = Type.Union([
     acceptance: Type.Partial(Type.Record(CapabilityResourceSchema, Sha256)),
     standalone_clean_acceptance: Type.Optional(Type.Object({
       evidence_sha256: Sha256, cycles: PositiveInteger,
+    }, { additionalProperties: false })),
+    attached_clean_acceptance: Type.Optional(Type.Object({
+      [ActionType.Add]: Type.Optional(attachedAcceptance), [ActionType.Dropwise]: Type.Optional(attachedAcceptance),
     }, { additionalProperties: false })) }, { additionalProperties: false }),
 ]);
 export type SimulationSnapshot = DeepReadonly<Static<typeof SimulationSnapshotSchema>>;

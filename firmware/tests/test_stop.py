@@ -1,6 +1,10 @@
 import test_at1 as harness
 from test_at1 import inspect
 import unittest
+import json
+
+from devices.configuration import Profile
+from paths import FIRMWARE
 
 
 class StopTests(unittest.TestCase):
@@ -139,6 +143,25 @@ class StopTests(unittest.TestCase):
         motion, control = self.await_results()
         self.assertEqual((motion[3], control[3]), ("UNKNOWN", "UNKNOWN"))
         self.assertIn("FAULT,SYRINGE", control[4])
+        self.assertIn("CONFIRMED,CONFIRMED", control[4])
+        self.assertFalse(self.session.device.armed)
+
+    def test_field_syringe_abort_requires_profile_capability(self):
+        config = json.loads((FIRMWARE / "config/hardware.json").read_text())
+        self.assertFalse(Profile(config, "field").can_abort("SYRINGE"))
+        config["field"]["syringe_abort"] = True
+        candidate = Profile(config, "field")
+        self.assertTrue(candidate.can_abort("SYRINGE"))
+        self.assertFalse(candidate.can_abort("WATER"))
+
+    def test_abort_with_board_fault_stops_both_boards(self):
+        uart = self.start_pump()
+        self.wait_running(uart)
+        uart.faults[1] = 3
+        self.start("ABORT", str(self.n))
+        motion, control = self.await_results()
+        self.assertEqual((motion[3], control[3]), ("UNKNOWN", "UNKNOWN"))
+        self.assertIn("BOARD_FAULT", motion[4])
         self.assertIn("CONFIRMED,CONFIRMED", control[4])
         self.assertFalse(self.session.device.armed)
 

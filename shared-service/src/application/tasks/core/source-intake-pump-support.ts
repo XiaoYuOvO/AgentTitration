@@ -7,6 +7,7 @@ import type { NonNegativeRationalValue, SimulationInventoryEntity } from "../../
 import type { LiquidPath } from "../../../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { immutableCopy } from "../../../domain/collections.js";
+import { needleTransferValve } from "../../../domain/needle-transfer-valve.js";
 import { pumpDeltaInRange, pumpPositionInRange, pumpTimingInRange } from "../../../domain/pump-motion-limits.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
@@ -56,7 +57,8 @@ function atSource(context: SourceContext): boolean {
   } catch (cause) { if (cause instanceof TransferLocationError) return false; throw cause; }
 }
 export function sourceIntakeCommand(context: SourceContext, path: KnownSourcePath): NativeCommandOf<NativeOperation.PumpMove> {
-  const device = context.device.value, pump = device.resources.SYRINGE, profile = context.definition.snapshot.resource_profiles.SYRINGE, valve = context.definition.snapshot.actions.transfer_valve;
+  const device = context.device.value, pump = device.resources.SYRINGE, profile = context.definition.snapshot.resource_profiles.SYRINGE;
+  const valve = needleTransferValve(context.definition.snapshot.actions);
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
     && device.armed.knowledge === StateCertainty.Known && device.armed.value, Code.PreconditionFailed);
   check(pump.position.knowledge === StateCertainty.Known && pump.resource_version !== null && valve !== undefined

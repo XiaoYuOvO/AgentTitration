@@ -11,6 +11,7 @@ import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { requiredActionResources } from "../../domain/startup-resources.js";
 import { analyzeSimulationPlan } from "../../domain/plan-analysis.js";
+import type { PlanAnalysis } from "../../../../contracts/src/plan-analysis.js";
 import { adjustVolumeNl, nominalVolumeNl, type ExactRational } from "../../domain/numeric.js";
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
 import { startupResourceReady } from "../../application/actions/basic/index.js";
@@ -25,6 +26,8 @@ const pages = [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, Devi
   DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Valve,
   DeviceResource.ParMoveWater, DeviceResource.ParSyringeWater] as const;
 const homeAxes = [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const;
+const noVolume: ExactRational = { numerator: "0", denominator: "1" };
+type FieldLiquids = PlanAnalysis["liquid_actions"];
 export class RuntimeFieldDevice {
   private readonly capabilities = new Map<CapabilityResource, CapabilityPayload>();
   private readonly stopped = new Set<Board>();
@@ -93,10 +96,11 @@ export class RuntimeFieldDevice {
   }
   missing(plan: FixedPlan): string[] {
     const d = this.device.value, needed = requiredActionResources(plan.move_list, this.snapshot.actions.standalone_clean_route, this.snapshot.actions.attached_clean_route), missing: string[] = [];
+    const analysis = analyzeSimulationPlan(plan, this.snapshot, createDefaultPlanLimits());
+    const liquids = analysis.valid ? analysis.value.liquid_actions : [];
     const cleanCycles = this.cleanCycles(plan);
     if (cleanCycles > 0n) this.checkStandaloneClean(cleanCycles, missing);
-    if (this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly && plan.move_list.some(a => a.action === ActionType.Add
-      || ((a.action === ActionType.Dropwise || a.action === ActionType.Titrate) && a.post_clean_count > 0))) missing.push("attached_clean/field_acceptance");
+    if (this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly) this.checkAttachedClean(plan, liquids, missing);
     if (needed.length && d.mode !== MotionMode.Idle && plan.move_list[0]?.action !== ActionType.Start) missing.push("start");
     if (d.unresolved_effects.length || this.stopped.size !== 2) missing.push("stop");
     for (const r of needed) this.checkAxis(r, plan.move_list[0]?.action === ActionType.Start, missing);
@@ -107,21 +111,48 @@ export class RuntimeFieldDevice {
       if (d.liquid_path.knowledge !== StateCertainty.Known) missing.push("liquid_path");
       if (plan.move_list.some(a => a.action === ActionType.Titrate) && !this.capabilities.get(DeviceResource.Syringe)?.can_abort) missing.push("SYRINGE/abort");
     }
-    return [...new Set([...missing, ...this.missingInventory(plan, needed.includes(DeviceResource.Water))])];
+    return [...new Set([...missing, ...this.missingInventory(plan, liquids, needed.includes(DeviceResource.Water))])];
   }
   private cleanCycles(plan: FixedPlan): bigint {
     if (this.snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly) return 0n;
     return plan.move_list.reduce((sum, action) => action.action === ActionType.Clean ? sum + BigInt(action.cycles) : sum, 0n);
   }
   private checkStandaloneClean(cycles: bigint, missing: string[]): void {
-    const { snapshot } = this, d = this.device.value, acceptance = snapshot.standalone_clean_acceptance;
-    if (!acceptance || cycles !== BigInt(acceptance.cycles) || !this.homeGeneration || d.communication_generation !== this.homeGeneration
-      || !homeAxes.every(axis => snapshot.resource_profiles[axis].capabilities.home && this.capabilities.get(axis)?.can_home
-        && d.resources[axis].reference.value === ReferenceKind.Home)) missing.push("standalone_clean/field_acceptance");
+    const acceptance = this.snapshot.standalone_clean_acceptance;
+    if (!acceptance || cycles !== BigInt(acceptance.cycles) || !this.hasHomeReference()) missing.push("standalone_clean/field_acceptance");
+    this.checkCleanReadiness(this.snapshot.actions.standalone_clean.dispense_us, missing);
+  }
+  private checkAttachedClean(plan: FixedPlan, liquids: FieldLiquids, missing: string[]): void {
+    const { snapshot } = this, needle = snapshot.actions.needle_transfer_valve;
+    const transfers = liquids.filter(item => item.action === ActionType.Add || item.action === ActionType.Dropwise);
+    const requested = plan.move_list.filter(action => action.action === ActionType.Add || action.action === ActionType.Dropwise);
+    if (plan.move_list.some(action => action.action === ActionType.Titrate && action.post_clean_count > 0))
+      missing.push("attached_clean/field_acceptance");
+    if (requested.length === 0) return;
+    if (!needle || !this.hasHomeReference() || requested.length !== transfers.length
+      || !transfers.every(item => this.withinAttachedAcceptance(plan, item))) missing.push("attached_clean/field_acceptance");
+    if (needle) this.checkCleanReadiness(needle.output_us, missing);
+  }
+  private withinAttachedAcceptance(plan: FixedPlan, item: FieldLiquids[number]): boolean {
+    const action = plan.move_list[item.action_index];
+    if (action?.action !== ActionType.Add && action?.action !== ActionType.Dropwise) return false;
+    const acceptance = this.snapshot.attached_clean_acceptance?.[action.action];
+    return acceptance !== undefined && item.source_id === acceptance.source_id && action.source.depth_z === acceptance.depth_z
+      && action.target_tube === acceptance.target_tube && BigInt(item.requested_nl) <= BigInt(acceptance.max_volume_nl)
+      && action.post_clean_count <= acceptance.max_post_clean_count;
+  }
+  private hasHomeReference(): boolean {
+    const { snapshot } = this, d = this.device.value;
+    return Boolean(this.homeGeneration && d.communication_generation === this.homeGeneration
+      && homeAxes.every(axis => snapshot.resource_profiles[axis].capabilities.home && this.capabilities.get(axis)?.can_home
+        && d.resources[axis].reference.value === ReferenceKind.Home));
+  }
+  private checkCleanReadiness(outlet: number, missing: string[]): void {
+    const { snapshot } = this, d = this.device.value;
     const { syringe_contents, valve } = d.liquid_path;
     if (syringe_contents.knowledge !== StateCertainty.Known || syringe_contents.value.volume_nl.numerator !== "0"
       || d.resources.SYRINGE.position.value !== 0) missing.push("SYRINGE/empty");
-    if (valve.output_us.knowledge !== StateCertainty.Known || valve.output_us.value !== snapshot.actions.standalone_clean.dispense_us)
+    if (valve.output_us.knowledge !== StateCertainty.Known || valve.output_us.value !== outlet)
       missing.push("VALVE/outlet");
     if (snapshot.calibrations.SYRINGE.basis !== "field_acceptance") missing.push("SYRINGE/calibration");
     const source = snapshot.sources.find(s => s.source_id === snapshot.bindings.syringe_clean);
@@ -145,17 +176,25 @@ export class RuntimeFieldDevice {
       && a.min_position >= c.min_position && a.max_position <= c.max_position && a.max_delta <= c.max_delta
       && a.min_speed >= c.min_speed && a.max_speed <= c.max_speed;
   }
-  private missingInventory(plan: FixedPlan, cleaning: boolean): string[] {
-    const analysis = analyzeSimulationPlan(plan, this.snapshot, createDefaultPlanLimits());
-    if (!analysis.valid) return [];
+  private cleanWaterSteps(plan: FixedPlan): bigint {
+    const { actions } = this.snapshot;
+    const standalone = this.cleanCycles(plan) * BigInt(actions.standalone_clean.aspirate.delta_steps);
+    if (actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly) return standalone;
+    let steps = standalone;
+    for (const action of plan.move_list) {
+      if (action.action === ActionType.Add) steps += BigInt(actions.pre_clean.cycles) * BigInt(actions.pre_clean.aspirate.delta_steps);
+      if (action.action === ActionType.Add || action.action === ActionType.Dropwise)
+        steps += BigInt(action.post_clean_count) * BigInt(actions.post_clean.aspirate.delta_steps);
+    }
+    return steps;
+  }
+  private missingInventory(plan: FixedPlan, liquids: FieldLiquids, cleaning: boolean): string[] {
     const required = new Map<string, ExactRational>();
-    const zero = { numerator: "0", denominator: "1" };
-    const cycles = this.cleanCycles(plan);
-    if (cycles > 0n) required.set(this.snapshot.bindings.syringe_clean, nominalVolumeNl(
-      cycles * BigInt(this.snapshot.actions.standalone_clean.aspirate.delta_steps), this.snapshot.calibrations.SYRINGE));
-    if (cleaning) for (const id of [this.snapshot.bindings.syringe_clean, this.snapshot.bindings.water_pump]) if (!required.has(id)) required.set(id, zero);
-    for (const liquid of analysis.value.liquid_actions) {
-      required.set(liquid.source_id, adjustVolumeNl(required.get(liquid.source_id) ?? zero, liquid.nominal_volume_nl, 1)!);
+    const cleanSteps = this.cleanWaterSteps(plan);
+    if (cleanSteps > 0n) required.set(this.snapshot.bindings.syringe_clean, nominalVolumeNl(cleanSteps, this.snapshot.calibrations.SYRINGE));
+    if (cleaning) for (const id of [this.snapshot.bindings.syringe_clean, this.snapshot.bindings.water_pump]) if (!required.has(id)) required.set(id, noVolume);
+    for (const liquid of liquids) {
+      required.set(liquid.source_id, adjustVolumeNl(required.get(liquid.source_id) ?? noVolume, liquid.nominal_volume_nl, 1)!);
     }
     const missing: string[] = [];
     for (const [id, amount] of required) {

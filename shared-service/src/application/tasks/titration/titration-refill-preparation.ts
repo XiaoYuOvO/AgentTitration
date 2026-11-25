@@ -9,6 +9,7 @@ import type { TitrationSegmentRequest } from "../../../../../contracts/src/titra
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import type { VisionBinding } from "../../../../../contracts/src/vision-session.js";
 import { immutableCopy } from "../../../domain/collections.js";
+import { needleTransferValve } from "../../../domain/needle-transfer-valve.js";
 import { selectIntakeSteps, wholeStepsIn } from "../../../domain/intake-volume.js";
 import { adjustVolumeNl, nominalVolumeNl } from "../../../domain/numeric.js";
 import { atDispenseTarget, intakeDependencyVersions } from "../../actions/transfer/index.js";
@@ -28,7 +29,7 @@ export type TitrationRefillPreparation = Readonly<{ operation: TitrationRefillOp
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
 export function refillSelection(input: TitrationRefillInput, context: TitrationSegmentRequestContext) {
   const { definition, device, path, action } = context, source = titrationIntakeSource(definition, action);
-  requireTitrationIntakeDevice(device); const position = requireTitrationIntakePump(device, definition), valve = definition.snapshot.actions.transfer_valve;
+  requireTitrationIntakeDevice(device); const position = requireTitrationIntakePump(device, definition), valve = needleTransferValve(definition.snapshot.actions);
   check(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
     && path.valve.output_us.value === valve.dispense_us, Code.PreconditionFailed);
   check(atDispenseTarget(device, definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube })), Code.PreconditionFailed);

@@ -101,6 +101,11 @@ class Profile:
         ):
             raise ValueError("invalid Z home parking offset")
         self.z_home_park_steps = park
+        self.syringe_abort = values.get("syringe_abort", False)
+        if type(self.syringe_abort) is not bool or (self.syringe_abort and "SYRINGE" not in self.axes):
+            raise ValueError("invalid syringe abort capability")
 
     def can_abort(self, name):
-        return self.mode == "simulation" and name in ("SYRINGE", "WATER")
+        return (
+            self.mode == "simulation" and name in ("SYRINGE", "WATER")
+        ) or (name == "SYRINGE" and self.syringe_abort)

@@ -13,15 +13,37 @@ import { serviceRunners } from "../dist/shared-service/src/infrastructure/runtim
 import { PicoOwnership } from "../dist/shared-service/src/infrastructure/platform/pico-ownership.js";
 import { canonicalJson } from "../dist/shared-service/src/infrastructure/persistence/canonical-json.js";
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
-import { ApiWriteResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
+import { ApiWriteResponseSchema, DeviceListResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
 import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause"].includes(scenario));
 const cleaning = scenario.startsWith("clean");
+const dropwise = scenario.startsWith("dropwise");
+const attached = scenario.startsWith("add") || dropwise;
+function addTransferFixture(manifest, evidence) {
+  const { snapshot, catalog, remaining_nl, config } = manifest;
+  const drug_id = randomUUID(), batch_id = randomUUID(), source_id = randomUUID();
+  const source = { schema_version: 1, source_id, version: 1, kind: "grid", batch_id, grid: { x: 0, y: 0 }, capacity_ml: 2, active: true };
+  snapshot.sources.push(source);
+  catalog.drugs.push({ drug_id, version: 1, name: "清水", cas_number: null, description: null });
+  catalog.batches.push({ batch_id, version: 1, drug_id, concentration: null, prepared_on: null, notes: null });
+  remaining_nl[source_id] = "1000000";
+  snapshot.layout.source_grid.origin = { x: 10000, y: 30000 };
+  manifest.layout.source_grid = snapshot.layout.source_grid;
+  snapshot.actions.needle_transfer_valve = { output_us: 1501, settle_ms: 1200 };
+  snapshot.actions.dropwise_portions = config.actions.dropwise_portions = 2;
+  snapshot.actions.dropwise_interval_ms = config.actions.dropwise_interval_ms = 1500;
+  snapshot.attached_clean_acceptance = {
+    [dropwise ? "dropwise" : "add"]: { evidence_sha256: evidence,
+      source_id, depth_z: 160000, target_tube: 0, max_volume_nl: "200000", max_post_clean_count: 1 },
+  };
+}
 function fixtureManifest() {
-  if (cleaning) {
-    const manifest = cleanManifest("stdio-fixture", createHash("sha256").update("clean fixture").digest("hex"), "25000000");
+  if (cleaning || attached) {
+    const evidence = createHash("sha256").update("clean fixture").digest("hex");
+    const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
+    if (attached) addTransferFixture(manifest, evidence);
     manifest.snapshot.resource_profiles.SYRINGE.operation_timeout_ms = 2000;
     delete manifest.snapshot.content_hash;
     manifest.snapshot.content_hash = createHash("sha256").update(canonicalJson(manifest.snapshot)).digest("hex");
@@ -65,7 +87,7 @@ const peer = spawn(process.env.AT1_TEST_PYTHON ?? "python", ["-B", "-u", fileURL
 const closed = once(peer, "close"), lines = createInterface({ input: peer.stdout });
 const rows = [], control = new AbortController(), original = PicoOwnership.acquire;
 let running;
-let openings = 0, pumpId, suppressed = false;
+let openings = 0, pumpId, suppressed = false, firstPortionId, heldPortion;
 try {
   const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
   peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
@@ -81,15 +103,20 @@ try {
       const port = ++openings;
       return { onClose: () => () => {}, onBytes(listener) {
         const receive = line => {
-          if (["drop-result", "clean-drop"].includes(scenario) && !suppressed && pumpId && line.startsWith("AT1|R|" + pumpId + "|OK|")) {
+          if (["drop-result", "clean-drop", "add-drop"].includes(scenario) && !suppressed && pumpId && line.startsWith("AT1|R|" + pumpId + "|OK|")) {
             rows.push({ port, dropped: line }); suppressed = true; return;
+          }
+          if (firstPortionId && !heldPortion && line.startsWith(`AT1|R|${firstPortionId}|OK|`)) {
+            heldPortion = () => { rows.push({ port, rx: line }); listener(Buffer.from(line + "\n")); };
+            return;
           }
           rows.push({ port, rx: line }); listener(Buffer.from(line + "\n"));
         };
         lines.on("line", receive); return () => lines.off("line", receive);
       }, async write(bytes) {
         const tx = Buffer.from(bytes).toString().trim();
-        if (!pumpId && tx.includes(scenario === "clean-drop" ? "|PMOVE|SYRINGE,-162000," : "|PMOVE|")) pumpId = tx.split("|")[2];
+        if (!pumpId && tx.includes(["clean-drop", "add-drop"].includes(scenario) ? "|PMOVE|SYRINGE,-162000," : "|PMOVE|")) pumpId = tx.split("|")[2];
+        if (scenario === "dropwise-pause" && !firstPortionId && tx.includes("|PMOVE|SYRINGE,-")) firstPortionId = tx.split("|")[2];
         rows.push({ port, tx });
         await new Promise((resolve, reject) => peer.stdin.write(bytes, e => e ? reject(e) : resolve()));
         return { outcome: "written", code: null, bytes_written: bytes.byteLength };
@@ -128,6 +155,77 @@ try {
     const handovers = (await journal()).filter(event => event.event_type === "field_handover");
     assert.equal(handovers.length, 1);
     assert.deepEqual(handovers[0].payload.declaration, manifest.handover);
+  } else if (attached) {
+    const post = (path, body) => local.client.request({ method: "POST", path, request_id: randomUUID(),
+      response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body });
+    const action = dropwise ? "dropwise" : "add";
+    const step = { action, source: { x: 0, y: 0, depth_z: 160000 }, volume_ml: 0.1, target_tube: 0, post_clean_count: 1 };
+    const submit = step => post("/tasks", { mock: false, confirm: true, initial_volumes_ml: { "0": 0 },
+      move_list: [{ action: "start" }, step] });
+    for (const changed of [{ volume_ml: 0.201 }, { source: { ...step.source, depth_z: 160001 } }, { post_clean_count: 2 },
+      { action: action === "add" ? "dropwise" : "add" }]) {
+      const refused = await submit({ ...step, ...changed });
+      assert(JSON.stringify(refused).includes("attached_clean/field_acceptance"), JSON.stringify(refused));
+    }
+    assert(!rows.some(r => /\|(ARM|MXY|MZ|VALVE|PMOVE)\|/.test(r.tx)));
+    const accepted = await submit(step), id = accepted.value.data?.task_id;
+    assert(id, JSON.stringify(accepted));
+    const steps = Number(100000n * 162000n / 3087307n);
+    const portions = [Math.floor(steps / 2), Math.ceil(steps / 2)];
+    const getTask = () => get("/tasks/" + id, TaskResponseSchema);
+    const requestedMoves = () => rows.filter(r => r.tx?.includes("|PMOVE|")).map(r => Number(r.tx.split("|")[4].split(",")[1]));
+    let task, paused;
+    if (scenario === "dropwise-pause") {
+      do { await delay(30); task = await getTask(); }
+      while (!(heldPortion && task.allowed_operations.includes("pause")) && task.status === "running" && Date.now() < deadline);
+      assert(heldPortion && task.allowed_operations.includes("pause"), JSON.stringify(task));
+      const pause = await post(`/tasks/${id}/pause`, { expected_task_version: task.task_version });
+      heldPortion();
+      assert.equal(pause.value?.data?.status, "succeeded", JSON.stringify(pause));
+      do { await delay(30); paused = await getTask(); }
+      while (paused.status === "running" && Date.now() < deadline);
+      assert.equal(paused.status, "paused", JSON.stringify(paused));
+      assert.equal(paused.pause.reason, "manual_pause");
+      assert.deepEqual(paused.budgets.map(b => [b.used_steps, b.reserved_steps]), [[String(portions[0]), "0"]]);
+      assert.deepEqual(requestedMoves(), [steps, -portions[0]]);
+      const { devices: [{ state }] } = await get("/devices", DeviceListResponseSchema);
+      const retained = state.liquid_path.syringe_contents.value;
+      assert.equal(retained.source_id, manifest.snapshot.attached_clean_acceptance.dropwise.source_id);
+      assert.equal(BigInt(retained.volume_nl.numerator) * 162000n, BigInt(portions[1]) * 3087307n * BigInt(retained.volume_nl.denominator));
+      const resume = await post(`/tasks/${id}/resume`, { expected_task_version: paused.task_version });
+      assert.equal(resume.value?.data?.status, "succeeded", JSON.stringify(resume));
+    }
+    do {
+      await delay(40);
+      task = await getTask();
+    } while (["accepted", "running"].includes(task.status) && !task.execution_blocked && Date.now() < deadline);
+    const moves = requestedMoves();
+    const effects = (await journal()).filter(e => e.event_type === "effect_committed" && e.correlation.task_id === id);
+    const inventory = effects.flatMap(e => e.payload.changes.filter(c => c.entity_kind === "inventory" && e.payload.phase === "settle"));
+    if (scenario === "add-drop") {
+      while (!rows.some(r => r.port > 1 && r.rx?.includes(",PMOVE,TERMINAL,OK")) && Date.now() < deadline) await delay(100);
+      assert(suppressed && rows.some(r => r.port > 1 && r.tx?.includes("|RESULT|" + pumpId + "*")));
+      assert(task.execution_blocked || ["paused", "failed", "interrupted"].includes(task.status));
+      assert.deepEqual(moves, [162000, -162000]);
+    } else {
+      assert.equal(task.status, "succeeded", JSON.stringify(task));
+      assert.deepEqual(moves, action === "add" ? [162000, -162000, steps, -steps, 162000, -162000]
+        : [steps, ...portions.map(n => -n), 162000, -162000]);
+      assert.deepEqual(task.budgets.map(b => [b.used_steps, b.reserved_steps]), [[String(steps), "0"]]);
+    }
+    const cleaningInventory = inventory.filter(change => change.entity_id === manifest.snapshot.bindings.syringe_clean);
+    const expected = scenario === "add" ? [21912693, 18825386] : [21912693];
+    assert.deepEqual(cleaningInventory.map(c => c.replacement.value.remaining.numerator), expected.map(String));
+    const transfer = inventory.filter(change => change.entity_id !== manifest.snapshot.bindings.syringe_clean);
+    assert.equal(transfer.length, scenario === "add-drop" ? 0 : 1);
+    for (const c of transfer) {
+      const { numerator, denominator } = c.replacement.value.remaining;
+      const steps = 100000n * 162000n / 3087307n;
+      assert.equal(BigInt(numerator) * 162000n, (1000000n * 162000n - steps * 3087307n) * BigInt(denominator));
+    }
+    assert(inventory.every(c => c.replacement.value.reserved.numerator === "0"));
+    assert(effects.filter(e => e.payload.operation === "pump").every(e => e.payload.changes.every(c => c.entity_kind !== "inventory")));
+    await writeFile(join(dir, "result.json"), JSON.stringify({ scenario, task, paused, moves, inventory }, null, 2));
   } else if (cleaning) {
     const submit = cycles => local.client.request({ method: "POST", path: "/tasks", request_id: randomUUID(),
       response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body: { mock: false, confirm: true,

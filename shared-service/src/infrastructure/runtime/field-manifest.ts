@@ -7,6 +7,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationOperation, type SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { StandaloneCleanRoute } from "../../../../contracts/src/simulation-snapshot.js";
+import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { initialSourceInventory } from "../../domain/lab-source-validation.js";
@@ -17,6 +18,12 @@ import { createInitialSimulationDevice } from "../simulation/initial-device.js";
 
 const validate = createValidator(FieldManifestSchema);
 export const FIELD_HANDOVER_PATH = "config/field-handover.json";
+
+function cleanStrategy(config: Parameters<typeof cleaningWasteIds>[0]["actions"]["standalone_clean"]) {
+  const { period_us, intake_duty_u16, dispense_duty_u16, ...strategy } = config;
+  return { ...strategy, intake_us: Math.round(intake_duty_u16 * period_us / 65535),
+    dispense_us: Math.round(dispense_duty_u16 * period_us / 65535) };
+}
 
 export async function readFieldBundle(path: string) {
   const checked = validate(JSON.parse(await readFile(path, "utf8")));
@@ -35,18 +42,27 @@ export async function readFieldBundle(path: string) {
     throw new Error("现场设备、布局、来源或库存声明不匹配。");
   for (const [pump, calibration] of Object.entries(config.calibration)) {
     const saved = snapshot.calibrations[pump as keyof typeof snapshot.calibrations];
+    const { hardware_verified, ...configured } = calibration;
     if (snapshot.acceptance[pump as keyof typeof snapshot.acceptance]
-      && (!calibration.hardware_verified || !sameValue(saved, { calibration_id: calibration.calibration_id, version: calibration.version,
-        reference_steps: calibration.reference_steps, reference_nl: calibration.reference_nl, basis: calibration.basis })))
+      && (!hardware_verified || !sameValue(saved, configured)))
       throw new Error("现场泵标定与固定快照不匹配。");
   }
   if (snapshot.standalone_clean_acceptance) {
-    const { period_us, intake_duty_u16, dispense_duty_u16, ...strategy } = config.actions.standalone_clean;
-    const pulse = (duty: number) => Math.round(duty * period_us / 65535);
     if (config.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly
       || snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly
-      || !sameValue(snapshot.actions.standalone_clean, { ...strategy, intake_us: pulse(intake_duty_u16), dispense_us: pulse(dispense_duty_u16) }))
+      || !sameValue(snapshot.actions.standalone_clean, cleanStrategy(config.actions.standalone_clean)))
       throw new Error("独立清洗策略与现场验收快照不匹配。");
+  }
+  if (snapshot.attached_clean_acceptance) {
+    const { cycles, ...pre } = config.actions.pre_clean;
+    if (config.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly
+      || snapshot.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly || !snapshot.actions.needle_transfer_valve
+      || !sameValue(snapshot.actions.pre_clean, { ...cleanStrategy(pre), cycles })
+      || !sameValue(snapshot.actions.post_clean, cleanStrategy(config.actions.post_clean))
+      || Object.values(snapshot.attached_clean_acceptance).some(acceptance => !acceptance
+        || !snapshot.sources.some(source => source.source_id === acceptance.source_id && source.active && source.kind === SourceContainerKind.Grid)
+        || !snapshot.layout.targets.some(target => target.tube_id === acceptance.target_tube)))
+      throw new Error("附属清洗策略或容器范围与现场验收快照不匹配。");
   }
   const empty = createInitialSimulationDevice(snapshot.device_id);
   const device = { ...empty, value: { ...empty.value, mock: false as const, device_mode: DeviceMode.PicoField as const,

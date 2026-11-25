@@ -5,6 +5,7 @@ import type { SimulationTaskEntity } from "../../../../../contracts/src/simulati
 import { immutableCopy } from "../../../domain/collections.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
+import { needleTransferValve } from "../../../domain/needle-transfer-valve.js";
 import { TransferPositionError } from "./position-motion.js";
 import { requireValve, isAxisAtPosition, valveReady, ValveContextError, ValveContextErrorCode as Code } from "./valve-context-support.js";
 
@@ -24,8 +25,8 @@ export abstract class TransferValveContextBase<C extends TransferContext> {
   readonly command: NativeCommandOf<NativeOperation.Valve>;
   protected constructor(protected readonly context: C, output: "intake_us" | "dispense_us") {
     requireValve(context.transfer.stage === TransferStage.Valve);
-    const configuration = context.definition.snapshot.actions.transfer_valve, version = context.device.value.liquid_path.valve.valve_version;
-    requireValve(configuration !== undefined && configuration.intake_us !== configuration.dispense_us, Code.PreconditionFailed);
+    const configuration = needleTransferValve(context.definition.snapshot.actions), version = context.device.value.liquid_path.valve.valve_version;
+    requireValve(configuration !== undefined, Code.PreconditionFailed);
     requireValve(context.preconditionFailure() === null && valveReady(context.device) && version !== null && atTransferPosition(context), Code.PreconditionFailed);
     this.command = immutableCopy({ operation: NativeOperation.Valve, params: { pulse_width_us: configuration[output],
       settle_ms: configuration.settle_ms, valve_version: version } });

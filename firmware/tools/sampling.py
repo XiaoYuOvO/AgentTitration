@@ -93,7 +93,7 @@ def prepare_empty_syringe(client, snapshot, operator, outlet, xyz=False):
     before = stopped_counts(client)
     try:
         if xyz:
-            if not snapshot.get("standalone_clean_acceptance"):
+            if not (snapshot.get("standalone_clean_acceptance") or snapshot.get("attached_clean_acceptance")):
                 raise ValueError("XYZ preparation requires the accepted cleaning snapshot")
             client.query("ENABLE", "B1")
         client.query("ENABLE", "B2")
@@ -124,7 +124,7 @@ def handover(client, snapshot, operator, outlet):
     pump = client.query("STATE", "SYRINGE")
     valve = client.query("STATE", "VALVE")
     platform = None
-    if snapshot.get("standalone_clean_acceptance"):
+    if snapshot.get("standalone_clean_acceptance") or snapshot.get("attached_clean_acceptance"):
         platform = client.query("STATE", "PLATFORM")
         axes = [client.query("STATE", name) for name in ("X", "Y", "Z")]
     after = stopped_counts(client)

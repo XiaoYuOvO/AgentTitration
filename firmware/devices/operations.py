@@ -120,6 +120,10 @@ class BoardStop:
         if not stopped:
             raise BoardFault("STOP_UNCONFIRMED")
         self.confirmation = "CONFIRMED"
+        if pause_axis is not None:
+            faults = yield board.query("Error_Value")
+            if any(faults):
+                raise BoardFault("BOARD_FAULT")
         self.counts = yield board.query("ALLPulse")
         yield Done("")
 

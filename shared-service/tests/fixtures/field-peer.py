@@ -81,7 +81,7 @@ def main():
     elapsed = lambda now, start: now - start
     outlet = snapshot["actions"]["standalone_clean"]["dispense_us"]
     scenario = sys.argv[1]
-    if scenario in ("cold", "clean", "clean-drop", "clean-drift"):
+    if scenario in ("cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause"):
         session = cold_field(config, elapsed)
         client = Client(LocalLink(session))
         prepare_empty_syringe(client, snapshot, "host-fixture", outlet, scenario != "cold")
