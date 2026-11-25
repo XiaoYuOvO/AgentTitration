@@ -102,7 +102,8 @@ const events = Object.freeze({
       volume_ml = controlRequest ? Number(volume) - 1 : 1;
     }
     if (scenario === "revise-budget-and-resume" && binding.plan_revision > 1) volume_ml = 0.5;
-    const request_id = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml });
+    const targetFlow = scenario === "multiple-endpoints" ? { target_flow_ml_min: [0.9, 1.8][confirmedStrategies - 1] } : {};
+    const request_id = request("titration_segment", binding, { dose_epoch, logical_operation_id: randomUUID(), volume_ml, ...targetFlow });
     if (scenario === "brake-before-dispatch" && !brakeTarget) {
       brakeTarget = request_id;
       request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
@@ -127,6 +128,9 @@ const events = Object.freeze({
     if (scenario !== "brake-and-continue" || brakeTarget) return;
     brakeTarget = request_id;
     request("brake_segment", binding, { dose_epoch, target_request_id: request_id });
+  },
+  segment_completed({ next_window }) {
+    if (next_window) events.mechanical_ready(next_window);
   },
   vision_result_recorded({ request_id, progress_seq, event_id }) {
     if (request_id !== resultFrame.request_id || progress_seq !== resultWindow.progress_seq || !event_id) throw new Error("Invalid result receipt.");

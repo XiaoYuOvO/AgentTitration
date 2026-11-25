@@ -11,7 +11,7 @@ import { createSimulationSnapshot, SimulationSnapshotVariant } from "../../src/i
 import { createAcceptanceResourcesFixture } from "./acceptance-resources.js";
 
 export async function stageTitrationRuntime(runtime: string, multipleEndpoints = false) {
-  const snapshot = createSimulationSnapshot(SimulationSnapshotVariant.LargeTarget);
+  let snapshot = createSimulationSnapshot(SimulationSnapshotVariant.LargeTarget);
   const source = snapshot.sources.find(entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === 0 && entry.grid.y === 0);
   if (!source?.batch_id) throw new Error("Titration source unavailable.");
   const resources = createAcceptanceResourcesFixture();
@@ -20,6 +20,10 @@ export async function stageTitrationRuntime(runtime: string, multipleEndpoints =
   if (multipleEndpoints) {
     project.content.end_points.push({ ...project.content.end_points[0]!, name: "第二终点" });
     project.content_hash = createHash("sha256").update(canonicalJson(project.content)).digest("hex");
+    const { content_hash: _hash, calibrations, ...rest } = snapshot;
+    const content = { ...rest, calibrations: { ...calibrations,
+      SYRINGE: { ...calibrations.SYRINGE, steps_per_sec_per_raw: { numerator: "2", denominator: "1" } } } };
+    snapshot = { ...content, content_hash: createHash("sha256").update(canonicalJson(content)).digest("hex") };
   }
   await writeFile(join(runtime, "config/simulation.json"), JSON.stringify(snapshot));
   await writeFile(join(runtime, "data/vision-resources.json"), JSON.stringify(resources));

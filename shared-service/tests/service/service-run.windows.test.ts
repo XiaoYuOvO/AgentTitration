@@ -1303,10 +1303,17 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       await verifyArtifactDownload(recoveredHost, token, credentials.value.entries.vision.token!, file, last.artifact_id);
       await stopped(restarted);
     }
-    if (multiple) expect(saved.vision_results).toMatchObject([
-      { result: { endpoint_index: 0 }, metering: { cumulative_steps: "40000", endpoint_steps: "40000" } },
-      { result: { endpoint_index: 1 }, metering: { cumulative_steps: "80000", endpoint_steps: "40000" } },
-    ]);
+    if (multiple) {
+      const segments = saved.intents.filter(intent => intent.correlation.task_id === task_id && intent.correlation.logical_operation_id !== undefined);
+      expect(segments.map(intent => intent.payload.command)).toMatchObject([
+        { operation: NativeOperation.PumpMove, params: { delta_steps: -40000, speed_raw: 300 } },
+        { operation: NativeOperation.PumpMove, params: { delta_steps: -40000, speed_raw: 600 } },
+      ]);
+      expect(saved.vision_results).toMatchObject([
+        { result: { endpoint_index: 0 }, metering: { cumulative_steps: "40000", endpoint_steps: "40000" } },
+        { result: { endpoint_index: 1 }, metering: { cumulative_steps: "80000", endpoint_steps: "40000" } },
+      ]);
+    }
     const [control] = saved.vision_controls;
     expect(saved.vision_controls).toHaveLength(1);
     expect(control?.payload.control.kind).toBe(unavailable ? VisionRunControlKind.Unavailable : VisionRunControlKind.Completed);
