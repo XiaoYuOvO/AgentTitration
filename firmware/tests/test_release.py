@@ -93,6 +93,12 @@ class ReleaseTests(unittest.TestCase):
             packet, response = bytes.fromhex(tx), bytes.fromhex(rx)
             if packet.startswith(b"#Pulse,"):
                 pump.append(counters(packet, response, 1)[0])
+            elif packet == bytes.fromhex("0103009600016426"):
+                from devices.operations import TravelMode
+
+                check = TravelMode(SimpleNamespace(address=1))
+                self.assertEqual(check.packet, packet)
+                self.assertEqual(check.decode(response), 0)
             elif packet.startswith(b"#RUN,"):
                 _, address, axis, delta, speed = packet[1:-3].decode().split(",")
                 self.assertEqual(
@@ -111,11 +117,14 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fit_stroke(100, 0, 1024, samples[:2])
 
-    @unittest.skipUnless(os.name=="nt","Win32 instance ownership")
+    @unittest.skipUnless(os.name == "nt", "Win32 instance ownership")
     def test_management_and_service_cannot_own_same_interface(self):
         from ownership import mutex
-        key="usb-test-instance-"+str(os.getpid())
-        script="from ownership import mutex; import sys; cm=mutex(sys.argv[1])\ntry: cm.__enter__()\nexcept OSError: sys.exit(0)\nelse: cm.__exit__(None,None,None);sys.exit(1)"
+
+        key = "usb-test-instance-" + str(os.getpid())
+        script = "from ownership import mutex; import sys; cm=mutex(sys.argv[1])\ntry: cm.__enter__()\nexcept OSError: sys.exit(0)\nelse: cm.__exit__(None,None,None);sys.exit(1)"
         with mutex(key):
-            result=subprocess.run([sys.executable,"-B","-c",script,key],cwd=FIRMWARE/"tools",check=False)
-        self.assertEqual(result.returncode,0)
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", script, key], cwd=FIRMWARE / "tools", check=False
+            )
+        self.assertEqual(result.returncode, 0)

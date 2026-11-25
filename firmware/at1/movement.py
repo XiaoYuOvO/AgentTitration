@@ -1,5 +1,5 @@
 from at1.wire import fields, require
-from devices.operations import Done, Wait
+from devices.operations import Done, Wait, TravelMode
 
 
 class Travel:
@@ -105,6 +105,11 @@ class Travel:
             if self.op != "HOME" and axis.counts != tuple(self.before[i] for i in axis.channels):
                 axis.reset_reference(self.device.now)
                 raise ValueError("REFERENCE_CHANGED")
+        syringe = self.axes[0].name == "SYRINGE"
+        if syringe:
+            require(all(state in (0, 1) for state in states[1:]), "BOARD_FAULT")
+            mode = yield TravelMode(board)
+            require(mode == 0, "BOARD_MODE")
         if any(self.deltas):
             self.started = True
             yield self.packet()
@@ -126,6 +131,8 @@ class Travel:
             ),
             "COUNT_MISMATCH",
         )
+        if syringe:
+            require(after[1:] == self.before[1:], "COUNT_MISMATCH")
         yield Done(self.report(after))
 
     def confirm_home(self):

@@ -1,9 +1,10 @@
-from devices.board import checksum, valid_packet
+from devices.board import checksum, valid_packet, rtu_frame
 
 
 class MemoryUart:
     def __init__(self, width):
         self.width = width
+        self.travel_mode = 0
         self.counts = [0] * width
         self.states = [0] * width
         self.switches = [1] * (2 * width)
@@ -69,6 +70,13 @@ class MemoryUart:
         return self.values(self.states)
 
     def write(self, packet):
+        if (
+            len(packet) == 8
+            and packet[1:6] == bytes((3, 0, 150, 0, 1))
+            and packet == rtu_frame(packet[:-2])
+        ):
+            self.reply += rtu_frame(bytes((packet[0], 3, 2, 0, self.travel_mode)))
+            return len(packet)
         if not valid_packet(packet):
             return len(packet)
         head = packet[:-2]

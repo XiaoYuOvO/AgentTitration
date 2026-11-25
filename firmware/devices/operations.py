@@ -1,4 +1,4 @@
-from devices.board import BoardFault, command, counters
+from devices.board import BoardFault, command, counters, rtu_frame
 
 
 class Done:
@@ -12,6 +12,8 @@ class Wait:
 
 
 class Transfer:
+    reply_bytes = 0
+
     def __init__(self, board, op, axis, args, width, compact):
         self.board, self.width, self.compact = board, width, compact
         self.packet = command(op, board.address, axis, *args)
@@ -26,6 +28,19 @@ class Transfer:
             return values
         if reply != self.packet[:-2] + b"OK\r\n":
             raise BoardFault("BOARD_REJECTED" if reply.endswith(b"NG\r\n") else "BOARD_PROTOCOL")
+
+
+class TravelMode(Transfer):
+    reply_bytes = 7
+
+    def __init__(self, board):
+        self.board = board
+        self.packet = rtu_frame(bytes((board.address, 3, 0, 150, 0, 1)))
+
+    def decode(self, reply):
+        if reply[:3] != bytes((self.board.address, 3, 2)) or reply != rtu_frame(reply[:-2]):
+            raise BoardFault("BOARD_PROTOCOL")
+        return (reply[3] << 8) | reply[4]
 
 
 class Controller:
@@ -69,7 +84,10 @@ class Job:
         self.since = now
         if isinstance(self.step, Transfer):
             self.step.board.link.begin(
-                self.step.packet, now, min(250, self.timeout - self.elapsed(now, self.start))
+                self.step.packet,
+                now,
+                min(250, self.timeout - self.elapsed(now, self.start)),
+                self.step.reply_bytes,
             )
         elif isinstance(self.step, Done):
             self.iterator.close()

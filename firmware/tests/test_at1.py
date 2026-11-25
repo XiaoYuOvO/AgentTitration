@@ -130,6 +130,7 @@ class At1Tests(unittest.TestCase):
         self.command("VALVE", "1501,1200,2")
         self.command("PMOVE", "SYRINGE,-32000,360,3,3,1000")
         self.command("HALT", "0," + str(self.session.device.version))
+        self.assertEqual(writes.count(bytes.fromhex("0103009600016426")), 2)
         actuator = [
             f.split(b"*")[0] for f in writes if f.startswith((b"#RUN", b"#STOP", b"#ENABLE"))
         ]
@@ -137,3 +138,17 @@ class At1Tests(unittest.TestCase):
             actuator, [b"#ENABLE,1,0", b"#RUN,1,0,32000,360", b"#RUN,1,0,-32000,360", b"#STOP,1,0"]
         )
         self.assertEqual(b2.counts, [0, 2222846, 2, 3, 4])
+
+    def test_position_mode_never_sends_relative_run(self):
+        self.prepare()
+        self.command("VALVE", "499,1,1")
+        uart = self.session.device.boards["B2"].link.uart
+        uart.travel_mode = 1
+        self.start("PMOVE", "SYRINGE,40,60,2,2,1000")
+        for tick in range(self.time + 1, self.time + 100):
+            reply = inspect(self.session.poll(tick))
+            if reply:
+                break
+        self.assertEqual(uart.counts, [0] * 5)
+        self.assertEqual(reply[-1][3], "UNKNOWN")
+        self.assertIn("BOARD_MODE", reply[-1][4])

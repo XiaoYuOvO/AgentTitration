@@ -23,6 +23,15 @@ def valid_packet(packet):
     )
 
 
+def rtu_frame(body):
+    crc = 65535
+    for octet in body:
+        crc ^= octet
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0xA001 if crc & 1 else 0)
+    return body + bytes((crc & 255, crc >> 8))
+
+
 class Exchange:
     def __init__(self, uart, elapsed):
         self.uart, self.elapsed = uart, elapsed
@@ -37,7 +46,7 @@ class Exchange:
         self.pending = bytearray()
         self.expired = False
 
-    def begin(self, request, now, timeout):
+    def begin(self, request, now, timeout, reply_bytes=0):
         if self.request is not None:
             raise BoardFault("BOARD_BUSY")
         self.pending = bytearray()
@@ -52,11 +61,24 @@ class Exchange:
                 raise BoardFault("STALE_REPLY")
             if expected:
                 self.superseded = None
+        self.reply_bytes = reply_bytes
         self.request, self.start, self.timeout = request, now, timeout
         self.expired = False
         if self.uart.write(request) != len(request):
             self.expired = True
             raise BoardFault("SHORT_WRITE")
+
+    def complete(self):
+        if self.reply_bytes:
+            return self.reply_bytes if len(self.pending) >= self.reply_bytes else 0
+        end = self.pending.find(b"\r\n")
+        if end >= 0 and self.superseded:
+            old = self.pending[:end].startswith(self.superseded)
+            if old and not self.pending[:end].startswith(self.request[:-2]):
+                self.pending = self.pending[end + 2 :]
+                end = self.pending.find(b"\r\n")
+            self.superseded = None
+        return end + 2 if end >= 0 else 0
 
     def poll(self, now):
         if self.request is None:
@@ -64,29 +86,22 @@ class Exchange:
         block = self.uart.read(128)
         if block:
             self.pending.extend(block)
-        end = self.pending.find(b"\r\n")
-        if end >= 0 and self.superseded:
-            if self.pending[:end].startswith(self.superseded) and not self.pending[:end].startswith(
-                self.request[:-2]
-            ):
-                self.pending = self.pending[end + 2 :]
-                end = self.pending.find(b"\r\n")
-            self.superseded = None
         if len(self.pending) > 512:
             self.expired = True
             self.pending = bytearray()
             raise BoardFault("FRAME_LIMIT")
-        if end >= 0:
+        length = self.complete()
+        late = self.elapsed(now, self.start) >= self.timeout
+        if length:
             data = bytes(self.pending)
-            late = self.expired or self.elapsed(now, self.start) >= self.timeout
-            prefix = self.request[:-2]
+            prefix = b"" if self.reply_bytes else self.request[:-2]
             self.request = None
-            if late:
+            if late or self.expired:
                 raise BoardFault("BOARD_TIMEOUT")
-            if end != len(data) - 2 or not data.startswith(prefix):
+            if length != len(data) or not data.startswith(prefix):
                 raise BoardFault("BOARD_PROTOCOL")
             return data
-        if not self.expired and self.elapsed(now, self.start) >= self.timeout:
+        if late and not self.expired:
             self.expired = True
             raise BoardFault("BOARD_TIMEOUT")
         return None
