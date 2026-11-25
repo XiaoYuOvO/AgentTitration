@@ -45,7 +45,7 @@ Client 入口按目标 DSH 的 ModuleLoader 约定注册 `agent-titration` 工�
 
 ## preset 与 skill
 
-bundle 按序应用 Host 补丁和 `dsh/presets/agent-titration.yml`。后者向 DSH 注册用于规划的 `agent-titration` 和用于实验操作的 `agent-titration-operations`，规划预设使用文件系统 skill 提供方发现安装包内的 `at-lab`，通过 DSH 的 skill 工具按需加载。MCP 服务名为 `at_lab`，DSH 以 `mcp__at_lab__` 前缀公布工具。Host 数据服务归根作用域，实验工具和操作指南归所选 preset。
+bundle 按序应用 Host 补丁和 `dsh/presets/agent-titration.yml`。后者向 DSH 注册用于规划的 `agent-titration` 和用于实验操作的 `agent-titration-operations`，规划预设使用文件系统 skill 提供方发现安装包内的 `at-lab`，通过 DSH 的 skill 工具按需加载。MCP 服务名为 `at_lab`，DSH 以 `mcp__at_lab__` 前缀公布工具。规划预设的 MCP 连接隔离宿主的通用 MCP 资源发现服务。该会话的工具为四项实验工具和 skill 加载器，资源核对统一通过 get_planning_resources 完成。Host 数据服务归根作用域，实验工具和操作指南归所选 preset。
 
 preset 启动 MCP 前核对 Host 进程使用 Node.js 24，使用 Host 的 `process.execPath` 及安装包的 `./mcp` 导出。运行目录取自 `AGENT_TITRATION_RUNTIME_DIRECTORY`，须为本机绝对路径；配置错误在装配实验连接时报告。参数按数组传递，工具调用超时设为 150 秒，覆盖同步实验等待上限和服务通信时间。通用 MCP 客户端可自行指定 Node.js、MCP 入口和运行目录。
 
