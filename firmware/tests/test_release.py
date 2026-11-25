@@ -82,8 +82,73 @@ class ReleaseTests(unittest.TestCase):
             device.tree["/config/runtime.json"] = b'{"mode":"field","schema_version":1}'
             install(device, manifest, members)
             self.assertEqual(checked_mode(json.loads(device.tree["/config/runtime.json"])), "field")
+            del device.tree["/config/runtime.json"]
+            custom = json.loads(device.tree["/config/hardware.json"])
+            custom["profile_version"] = 71
+            hardware = json.dumps(custom).encode()
+            device.tree["/config/hardware.json"] = hardware
+            install(device, manifest, members)
+            self.assertEqual(device.tree["/config/hardware.json"], hardware)
+            self.assertEqual(
+                checked_mode(json.loads(device.tree["/config/runtime.json"])), "simulation"
+            )
             restore(device, backup)
             self.assertEqual(device.tree, original)
+
+    def test_passthrough_validates_config_before_initializing_uart(self):
+        from main import main
+
+        config = json.loads((FIRMWARE / "config/hardware.json").read_text())
+        config["boards"]["B2"]["baud"] = 9600
+        with patch.dict(sys.modules, machine=SimpleNamespace()), patch(
+            "devices.configuration.read_mode", return_value="passthrough"
+        ), patch("devices.configuration.read_json", return_value=config), patch(
+            "devices.physical.open_uarts"
+        ) as open_uarts:
+            with self.assertRaisesRegex(ValueError, "board configuration"):
+                main()
+            open_uarts.assert_not_called()
+
+    def test_handover_refuses_drift_during_observation(self):
+        from sampling import handover
+        from unittest.mock import Mock
+
+        client = Mock()
+        client.sync.return_value = [
+            "NONE",
+            "N",
+            "SW",
+            "challenge",
+            "at-field.1",
+            "1",
+            "0",
+            "SYNCED",
+            "UNARMED",
+        ]
+
+        def probe(board, counts):
+            return ["NONE", "N", "BOARD", "1", board, "IDLE", "COMMAND", *counts]
+
+        b1 = probe("B1", ["0", "0", "0", "0", "?"])
+        b2 = probe("B2", ["0"] * 5)
+        client.query.side_effect = [
+            b1,
+            b2,
+            ["NONE", "N", "SW", "1", "2", "MANUAL", "0", "0", "COMMAND", "?", "0", "0", "NONE"],
+            ["NONE", "N", "SW", "1", "2", "NONE", "?", "?", "UNKNOWN", "1501", "0", "0", "NONE"],
+            b1,
+            probe("B2", ["0", "1", "0", "0", "0"]),
+        ]
+        snapshot = dict(
+            profile_version=1,
+            device_mode="pico_field",
+            firmware_version="at-field.1",
+            hardware_verified=True,
+            acceptance={"SYRINGE": "s", "VALVE": "v"},
+            actions={"standalone_clean": {"dispense_us": 1501}},
+        )
+        with self.assertRaisesRegex(ValueError, "counts changed"):
+            handover(client, snapshot, "operator", 1501)
 
     def test_real_b2_fixtures(self):
         records = (FIRMWARE / "tests/fixtures/b2-syringe-rinse.jsonl").read_text().splitlines()

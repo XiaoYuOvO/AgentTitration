@@ -46,20 +46,64 @@ class Client:
         return self.exchange(self.number, op, arguments)
 
 
-def handover(client, snapshot, operator, outlet):
+def check_session(client, snapshot, operator, outlet):
     sync = client.sync()
     if (
         sync[4] != "at-field.1"
+        or sync[4] != snapshot["firmware_version"]
         or sync[8] != "UNARMED"
         or int(sync[5]) != snapshot["profile_version"]
         or snapshot["device_mode"] != "pico_field"
         or not snapshot["hardware_verified"]
         or not all(snapshot["acceptance"].get(k) for k in ("SYRINGE", "VALVE"))
+        or snapshot["actions"]["standalone_clean"]["dispense_us"] != outlet
         or not 1 <= len(operator.strip()) <= 256
     ):
         raise ValueError("Field snapshot or session mismatch")
+    return sync
+
+
+def stopped_counts(client):
+    counts = {}
+    for board in ("B1", "B2"):
+        row = client.query("PROBE", board + ",1000")
+        if row[4:7] != [board, "IDLE", "COMMAND"]:
+            raise ValueError("Board is not confirmed idle: " + board)
+        counts[board] = row[7:]
+    return counts
+
+
+def prepare_empty_syringe(client, snapshot, operator, outlet):
+    sync = check_session(client, snapshot, operator, outlet)
+    if sync[10] != "0" or sync[14] != "0":
+        raise ValueError("Preparation requires an idle field session")
+    stopped_counts(client)
+    try:
+        client.query("ENABLE", "B2")
+        syringe = client.query("STATE", "SYRINGE")
+        client.query("REF", "SYRINGE,0," + syringe[4])
+        system = client.query("STATE", "SYSTEM")
+        client.query("ARM", system[3] + "," + sync[5])
+        valve = client.query("STATE", "VALVE")
+        delay = snapshot["actions"]["standalone_clean"]["valve_settle_ms"]
+        client.query("VALVE", "%d,%d,%s" % (outlet, delay, valve[4]))
+        system = client.query("STATE", "SYSTEM")
+        client.query("DISARM", system[3])
+    except BaseException:
+        current = client.sync()
+        target = current[10]
+        client.query("HALT", target + ",0" if target != "0" else "0," + current[9])
+        raise
+
+
+def handover(client, snapshot, operator, outlet):
+    sync = check_session(client, snapshot, operator, outlet)
+    before = stopped_counts(client)
     pump = client.query("STATE", "SYRINGE")
     valve = client.query("STATE", "VALVE")
+    after = stopped_counts(client)
+    if before != after or pump[7] != after["B2"][0]:
+        raise ValueError("Board counts changed during handover")
     if (
         pump[5] not in ("MANUAL", "HOME")
         or pump[6] != "0"
@@ -91,18 +135,40 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", required=True)
-    parser.add_argument("--snapshot", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--snapshot", type=Path)
+    mode.add_argument(
+        "--session-only", action="store_true", help="Read the AT1 session and capability pages"
+    )
     parser.add_argument("--operator")
     parser.add_argument("--outlet", type=int)
+    parser.add_argument(
+        "--prepare-empty-syringe",
+        action="store_true",
+        help="Declare the physically verified empty syringe as zero and set the outlet",
+    )
     args = parser.parse_args()
+    if args.prepare_empty_syringe and not args.snapshot:
+        parser.error("--prepare-empty-syringe requires --snapshot")
     if args.snapshot and (not args.operator or args.outlet is None):
         parser.error("Empty-syringe handover requires the operator and verified outlet")
     with business_port(args.port, timeout=0.4, write_timeout=2) as (port, identity):
         client = Client(port)
-        if args.snapshot:
+        if args.session_only:
+            print(
+                json.dumps(
+                    {
+                        "sync": client.sync(),
+                        "caps": [client.query("CAPS", str(i)) for i in range(12)],
+                    }
+                )
+            )
+        elif args.snapshot:
             snapshot = json.loads(args.snapshot.read_text(encoding="utf8"))
             if identity != snapshot["instance_id"].upper():
                 raise ValueError("Snapshot belongs to another device")
+            if args.prepare_empty_syringe:
+                prepare_empty_syringe(client, snapshot, args.operator, args.outlet)
             print(json.dumps(handover(client, snapshot, args.operator, args.outlet)))
         else:
             print(

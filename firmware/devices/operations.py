@@ -112,11 +112,15 @@ class BoardStop:
         else:
             yield board.write("PAUSE", pause_axis)
         states = yield board.query("ALLRunStatus")
-        stopped = not any(states) if pause_axis is None else states[pause_axis] == 1
+        stopped = (
+            not any(states)
+            if pause_axis is None
+            else states[pause_axis] == 1 and all(v in (0, 1) for v in states)
+        )
         if not stopped:
             raise BoardFault("STOP_UNCONFIRMED")
-        self.counts = yield board.query("ALLPulse")
         self.confirmation = "CONFIRMED"
+        self.counts = yield board.query("ALLPulse")
         yield Done("")
 
     def advance(self, now):

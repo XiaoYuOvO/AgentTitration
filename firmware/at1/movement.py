@@ -38,11 +38,24 @@ class Travel:
             return fields(prefix, d.platform, *self.deltas, *sent, None, None, None)
         return fields(prefix, self.axes[0].version, self.deltas[0], sent[0], None)
 
+    def matches_reference(self, counts):
+        return all(axis.counts == tuple(counts[i] for i in axis.channels) for axis in self.axes)
+
     def consistent_stop(self, after):
         if after is None:
             return False
-        if not self.started or self.op == "HOME":
+        if self.op == "HOME":
             return True
+        if not all(a.counts is not None and a.position is not None for a in self.axes):
+            return False
+        if self.before is not None and not self.matches_reference(self.before):
+            return False
+        if not self.started and not self.matches_reference(after):
+            return False
+        if self.before is None:
+            return not self.started
+        if self.axes[0].name == "SYRINGE" and after[1:] != self.before[1:]:
+            return False
         for axis, delta in zip(self.axes, self.deltas):
             changes = tuple(after[i] - self.before[i] for i in axis.channels)
             if len(set(changes)) != 1 or not min(0, delta) <= changes[0] <= max(0, delta):
@@ -52,7 +65,7 @@ class Travel:
     def report(self, after, reason="NONE", halted=False):
         d = self.device
         if halted and not self.started and after is not None and self.op != "HOME":
-            if all(a.counts == tuple(after[i] for i in a.channels) for a in self.axes):
+            if self.matches_reference(after):
                 self.before = after
         full = after is not None and self.before is not None
         changes = {}
@@ -101,6 +114,13 @@ class Travel:
             all(limits[i * 2 + int(delta > 0)] for i, (delta, _) in self.channels.items() if delta),
             "LIMIT_ACTIVE",
         )
+        if self.axes[0].name == "X":
+            z = self.device.profile.axes["Z"]
+            i = z.channels[0]
+            if z.counts != (self.before[i],) or states[i] != 1 or faults[i] != 0:
+                z.reset_reference(self.device.now)
+                self.device.platform += 1
+                raise ValueError("UNSAFE_Z")
         for axis in self.axes:
             if self.op != "HOME" and axis.counts != tuple(self.before[i] for i in axis.channels):
                 axis.reset_reference(self.device.now)
@@ -231,17 +251,6 @@ class ValveTravel:
         if self.applied is None:
             return fields("NONE,N,SW", d.valve_version, None, 0)
         return fields("NONE,P,OUTPUT", d.valve_version, d.output, d.elapsed(d.now, self.applied))
-
-    def consistent_stop(self, after):
-        if after is None:
-            return False
-        if not self.started or self.op == "HOME":
-            return True
-        for axis, delta in zip(self.axes, self.deltas):
-            changes = tuple(after[i] - self.before[i] for i in axis.channels)
-            if len(set(changes)) != 1 or not min(0, delta) <= changes[0] <= max(0, delta):
-                return False
-        return True
 
     def report(self, after, reason="NONE", halted=False):
         d = self.device

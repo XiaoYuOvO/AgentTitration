@@ -1,6 +1,6 @@
 def main():
     import time
-    from devices.configuration import read_json, read_mode
+    from devices.configuration import Profile, read_json, read_mode
     from runtime import at1, buses, serve, simulate
     from transport import composite
 
@@ -12,6 +12,7 @@ def main():
     import machine
     from devices.physical import open_uarts, Valve
 
+    profile = Profile(config, "field")
     uarts = open_uarts(machine, config["boards"])
     valve = Valve(machine)
     try:
@@ -21,7 +22,7 @@ def main():
 
             app = BoardBridge(links)
         else:
-            app = at1(config, mode, links, valve, time.ticks_diff)
+            app = at1(profile, links, valve, time.ticks_diff)
         serve(composite.port, app, time)
     finally:
         valve.close()

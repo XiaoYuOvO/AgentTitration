@@ -268,21 +268,23 @@ COM9 裸 Pico 在 RAM 中分别运行 `at-replay.1` 和 `at-field.1`。回放入
 ## 集中硬件联调清单
 
 1. **到场核对。** 记录每块板的铭牌、版本、通信地址、波特率、TTL 或 RS485 接口与实际接线。核对 Pico 实例、固件包、原板备份、供电、共地、引脚和通道。本机 B2 的四个电机中，电机 1 为本版停用的蠕动泵。第五个协议字段保留供只读诊断。核实各轴行程或位置模式、细分、限位和急停失去保持力的影响，尤其是 Z 轴承托。[控制板协议和映射](../../firmware/docs/spec/peripheral-hardware.md)
-2. 确认机构静止，退出占用串口的共享服务。运行 `python firmware/tools/pico.py list` 取得端口与实例。在仓库根目录的 PowerShell 中，按下面示例指定本次现场实际值。逐板采集 status、counter、fault、limits 及已接轴的 axis-counter，分别保存 JSON。核对回包的地址、轴序、校验、结束符和原始时间；出现无应答、短写、截断或与手册冲突时，记录该项待查。
+2. 确认机构停稳，退出占用串口的共享服务。用 `python -m serial.tools.list_ports -v` 核对序列号、管理口和业务口。通过管理口切换至直通模式并软复位。以下 PowerShell 示例按本站已核实的地址 1 逐板采集原始回包。端口按实际枚举结果填写。
 
    ```powershell
-   $deviceArgs = @('--port', '<枚举端口>', '--instance-id', '<枚举实例 ID>')
-   $boardArgs = @('--controller', 'B1', '--address', '<已核地址>', '--baud-rate', '<已核波特率>')
-   $capture = New-Item -ItemType Directory -Path ("artifacts/field-B1-" + (Get-Date -Format yyyyMMdd-HHmmss))
-   foreach ($query in 'status','counter','fault','limits') {
-       python firmware/tools/pico.py board-query @deviceArgs @boardArgs --query $query > "$capture/$query.json"
-       if ($LASTEXITCODE) { throw "采样失败：$query" }
+   python firmware/tools/file_manager.py --port COM9 passthrough
+   $dataPort = 'COM10'
+   $capture = New-Item -ItemType Directory -Path ("artifacts/field-" + (Get-Date -Format yyyyMMdd-HHmmss))
+   foreach ($board in 'B1','B2') {
+       foreach ($query in 'ALLRunStatus,1,0','ALLPulse,1,0','Error_Value,1,0','SwitchStatus,1,0','Pulse,1,0','Pulse,1,1','Pulse,1,2','Pulse,1,3') {
+           $reply = python firmware/tools/passthrough.py --port $dataPort $board $query
+           [pscustomobject]@{time=(Get-Date -Format o); board=$board; query=$query; reply=$reply} |
+               ConvertTo-Json -Compress | Add-Content "$capture/samples.jsonl"
+           if ($LASTEXITCODE) { throw "采样失败 $board $query" }
+       }
    }
-   python firmware/tools/pico.py board-query @deviceArgs @boardArgs --query axis-counter --axis 0 > "$capture/axis-0.json"
-   if ($LASTEXITCODE) { throw '轴 0 采样失败' }
    ```
 
-   轴 0 为示例，其余已接轴逐一采集；B2 使用自身的通信参数和单独目录。核对原始回包的地址、轴序、符号和校验覆盖区间。单轴 Pulse 示例存在校验差异，电机脉冲与编码器计数分别记录。[四轴回包依据](../../firmware/docs/spec/peripheral-hardware.md#接收格式与可查询信息)
+   核对原始回包的地址、轴序、符号、校验与独立量测。返回通用 NG 时核对厂商指令和实板支持项；单轴 Pulse 示例的校验差异见[四轴回包依据](../../firmware/docs/spec/peripheral-hardware.md#接收格式与可查询信息)。
 
 3. 操作者确认机械范围、承托、回包格式及独立停止手段后，按[现场单轴入口](../../firmware/docs/impl/README.md#四轴现场入口)在单板测试台做有限行程与停止实验。使用一个发送端并旁路记录发令、回包及独立测量时间。分别记录命令受理、板报告暂停或急停、机构实际停止。按下表逐资源归档。
 
@@ -298,7 +300,7 @@ COM9 裸 Pico 在 RAM 中分别运行 `at-replay.1` 和 `at-field.1`。回放入
 
 5. **联动与整机恢复。** 先取得单轴结果，再验证双 X 同步及阀与注射泵的分阶段清洗。记录成员终态、部分完成量、组停止和故障锁定。核对在途单元失联或重新 SYNC 后的原截止时间、停止反馈与参考失效。逐项验收通过后按[现场计划交接](../../shared-service/docs/impl/runtime-service.md#现场计划交接)建立现场运行目录，重新确认参考、阀位、空针筒和库存。用管理端提交仅含已验收资源的计划，核对原始回包、独立测量、任务终态与库存结算。
 
-6. **拔插、供电与交接。** 机构已确认停止且在途结算完成后，集中核对现场供电、断开和恢复。既有物理拔插记录早于当前运行时 CDC，在本次现场接线上补测一次，分别记录 Pico 是否复位、设备实例、首次 SYNC 和后续保活。回退使用该设备自己的备份，旧入口涉及实体输出时先取得现场授权。恢复诊断包可执行 `python firmware/tools/pico.py verify-device @deviceArgs --package <本次固件包> --reset`，核对 UNARMED、空活动槽和全部能力页。
+6. **拔插、供电与交接。** 机构已确认停止且在途结算完成后，集中核对现场供电、断开和恢复。既有物理拔插记录早于当前运行时 CDC，在本次现场接线上补测一次，分别记录 Pico 是否复位、设备实例、首次 SYNC 和后续保活。回退使用该设备自己的备份，旧入口涉及实体输出时先取得现场授权。按[备份与回退](../../firmware/docs/impl/README.md#板端文件备份)恢复诊断备份并重新枚举单 CDC。执行 `python firmware/tools/sampling.py --port <诊断端口> --session-only`，核对 at-diag.1、UNARMED、空活动槽和全部能力页。
 
 每个现场结论关联固件提交、控制板版本、轴号及接线、负载和量具、发送与接收原始字节、独立测量及时间。单板测量、整机 AT1 结果和未确认项分别登记，再按资源确定可开放的行程、计量范围与停止期限。
 

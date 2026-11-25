@@ -69,3 +69,89 @@ class StopTests(unittest.TestCase):
         self.assertEqual([row[3] for row in rows], ["ABORTED", "OK"])
         self.assertTrue(rows[0][4].endswith(",-20"))
         self.assertEqual(device.mode, "IDLE")
+
+    def await_results(self):
+        for _ in range(500):
+            self.time += 1
+            reply = inspect(self.session.poll(self.time))
+            if reply:
+                return reply
+        self.fail("missing stop result")
+
+    def start_pump(self):
+        self.prepare()
+        self.command("VALVE", "499,1,1")
+        self.start("PMOVE", "SYRINGE,40,60,2,2,1000")
+        return self.session.device.boards["B2"].link.uart
+
+    def wait_running(self, uart):
+        while not uart.moving:
+            self.assertLess(self.time, 1000)
+            self.time += 1
+            self.session.poll(self.time)
+
+    def test_halt_confirmed_when_pump_count_invalid(self):
+        uart = self.start_pump()
+        self.wait_running(uart)
+        uart.counts[0] += 100
+        self.start("HALT", str(self.n) + ",0")
+        motion, control = self.await_results()
+        self.assertEqual(motion[3], "UNKNOWN")
+        self.assertTrue(motion[4].endswith(",?"))
+        self.assertEqual(control[3], "OK")
+        self.assertIn("FAULT,CONFIRMED,CONFIRMED", control[4])
+        self.assertFalse(self.session.device.armed)
+
+    def test_halt_confirms_stopped_boards_when_final_counter_read_fails(self):
+        uart = self.start_pump()
+        self.wait_running(uart)
+        uart.handlers["ALLPulse"] = lambda axis, args: b"invalid"
+        self.start("HALT", str(self.n) + ",0")
+        motion, control = self.await_results()
+        self.assertTrue(motion[4].startswith("BOARD_PROTOCOL,U,UNKNOWN,"))
+        self.assertEqual((motion[3], control[3]), ("UNKNOWN", "OK"))
+        self.assertIn("FAULT,CONFIRMED,CONFIRMED", control[4])
+
+    def test_abort_with_other_channel_drift_stops_both_boards(self):
+        uart = self.start_pump()
+        self.wait_running(uart)
+        uart.counts[1] += 1
+        self.start("ABORT", str(self.n))
+        motion, control = self.await_results()
+        self.assertEqual((motion[3], control[3]), ("UNKNOWN", "UNKNOWN"))
+        self.assertIn("FAULT,SYRINGE", control[4])
+        self.assertIn("CONFIRMED,CONFIRMED", control[4])
+        self.assertFalse(self.session.device.armed)
+
+    def test_abort_before_baseline_detects_stale_reference(self):
+        uart = self.start_pump()
+        uart.counts[0] += 1
+        self.start("ABORT", str(self.n))
+        motion, control = self.await_results()
+        self.assertEqual((motion[3], control[3]), ("UNKNOWN", "UNKNOWN"))
+        self.assertEqual(self.session.device.mode, "FAULT")
+        self.assertFalse(self.session.device.armed)
+
+    def test_abort_after_natural_end_only_reports_prior_result(self):
+        uart = self.start_pump()
+        target = self.n
+        self.assertEqual(self.await_results()[0][3], "OK")
+
+        def unexpected(packet):
+            self.fail("unexpected UART write: %r" % packet)
+
+        uart.write = unexpected
+        data = self.command("ABORT", str(target))
+        self.assertTrue(data.startswith("ALREADY_TERMINAL,N,SW,"))
+        self.assertIn("NOT_SENT,NOT_SENT,40,40,TERMINAL,OK", data)
+
+    def test_halt_intervenes_in_abort(self):
+        uart = self.start_pump()
+        self.wait_running(uart)
+        target = self.n
+        self.start("ABORT", str(target))
+        self.start("HALT", str(target) + ",0")
+        motion, abort, halt = self.await_results()
+        self.assertEqual([r[3] for r in (motion, abort, halt)], ["HALTED", "FAILED", "OK"])
+        self.assertTrue(abort[4].startswith("HALT_INTERVENED,P,BOARD,"))
+        self.assertFalse(self.session.device.armed)

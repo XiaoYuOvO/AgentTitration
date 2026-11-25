@@ -21,17 +21,27 @@ python firmware/tools/deploy.py --port COM9 --backup artifacts/m3-backups/before
 
 主机运行 `python -B -m unittest discover -s firmware/tests -v`。编译 TypeScript 后，运行 `node scripts/m3-syringe-clean-check.mjs host complete add` 核对单泵添加前后清洗。可将场景换为 `cancel`、`drop-result` 或 `reopen`。裸板运行同一脚本，将 `host` 换为业务接口的 Windows 设备实例 ID，每个独立场景从刚软复位的模拟模式开始。
 
+两板均确认停止时，HALT 可以返回 OK。原运动量仍须通过运动轴参考、起止计数及其他相关通道计数核对；数量未知时，原运动结果保留 UNKNOWN，设备进入 FAULT。单泵 ABORT 的计数或参考异常会撤销运动许可并升级双板停止。XY 横移和 XY 归零在发令前读取 B1 当前状态，Z 实际计数与安全高度参考冲突时清除该参考。[停止控制结果表](../../../docs/spec/at1-engineering.md)
+
 ## 复位与通信同步
 
 业务口重开后须重新 SYNC。同次运行保留请求编号和未核实的结果。解释器软复位启动新会话，服务保留旧会话的未知影响。对仅接 USB 的裸板运行 `python firmware/tools/check_modes.py --serial-number <Pico序列号>`，可核对损坏配置修复、三模式、重开、主机暂停读取、片内模拟对端的双板前缀和可用堆。工具结束时恢复模拟模式。[USB 验收工具](../../tools/check_modes.py)
 
 ## 控制板 UART 采样
 
-直通模式在同一个业务口接受 `B1:` 和 `B2:`。例如输入 `B2:#ALLPulse,1,0*E8` 加换行即可查询 B2 计数。命令行也可执行 `python firmware/tools/passthrough.py --port COM10 B2 ALLPulse,1,0`。工具计算厂商校验码，显示板号与板端原始回包。超时返回本地错误；未归属的迟到回包单独处理。AT1 现场模式的停机采样使用 `python firmware/tools/sampling.py --port COM10`。[原始帧路由](../../transport/bridge.py) · [现场 B2 样本](../../tests/fixtures/b2-syringe-rinse.jsonl)
+直通模式在同一个业务口接受 `B1:` 和 `B2:`。例如输入 `B2:#ALLPulse,1,0*E8` 加换行即可查询 B2 计数。命令行也可执行 `python firmware/tools/passthrough.py --port COM10 B2 ALLPulse,1,0`。工具计算厂商校验码，显示板号与板端原始回包。直通请求超时或端口重开后，显式 STOP 仍会发送。旧帧只按回显排出；新旧 STOP 相同且无法区分时返回 `STOP_UNCONFIRMED`。可用独立的状态或计数查询复核停机。AT1 现场模式的停机采样使用 `python firmware/tools/sampling.py --port COM10`。[原始帧路由](../../transport/bridge.py) · [现场 B2 样本](../../tests/fixtures/b2-syringe-rinse.jsonl)
 
 ## 四轴现场入口
 
 [硬件配置](../../config/hardware.json)分别定义模拟与实体资源。本机实体配置接通 B2 电机 0 和阀；B2 电机 1 为停用的蠕动泵。接上控制板后，先用两条只读查询核对接口，再按[本机工作位](../../../docs/impl/field-workstation.md)和[实机验收](../../../docs/impl/hardware-acceptance.md)复核位移、液路和停止效果。AT1 采用相对现场参考的逻辑脉冲，手动直通后须重新建立参考。
+
+现场固件冷启动后由操作者确认针筒实际为空、机构静止、出口可接液。用维护工具和本次现场快照建立空筒参考，设置 A 位输出并撤销运动许可。本机 A 位为 1501 µs。命令输出交接声明，供现场清单的 `handover` 使用。
+
+```powershell
+python firmware/tools/sampling.py --port COM10 --snapshot <现场快照.json> --operator <操作者> --outlet 1501 --prepare-empty-syringe
+```
+
+该操作仅使能 B2 注射泵、建立当前位置参考并切阀。两板静止、泵计数及阀状态均由维护工具读取。已有参考及出口输出时可省略 `--prepare-empty-syringe`，只读取交接依据。声明绑定业务口实例、快照摘要、资源版本及最后请求编号。生成后关闭维护端，直接交给共享服务；在此期间额外发送业务请求会改变编号。[现场计划交接](../../../shared-service/docs/impl/runtime-service.md#现场计划交接)
 
 ## 板端文件备份
 

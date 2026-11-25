@@ -123,7 +123,13 @@ def check(serial_number):
         results.append(
             dict(
                 zip(
-                    ("free_heap", "free_with_longest_request_and_reply", "bridge_B1", "bridge_B2"),
+                    (
+                        "free_heap",
+                        "free_with_longest_request_and_reply",
+                        "bridge_B1",
+                        "bridge_B2",
+                        "lost_run_stop",
+                    ),
                     device.eval("observations"),
                 )
             )
@@ -154,7 +160,18 @@ for name in (b'B1',b'B2'):
     raw=bus.poll(1)
     assert raw.startswith(name+b':#ALLPulse,1,0*') and raw.endswith(b'\\r\\n')
     rows.append(raw.decode().strip())
-observations=(free,loaded,rows[0],rows[1])
+from devices.board import command
+uart=MemoryUart(5)
+uart.states[0]=1
+bridge=BoardBridge(buses({'B2':uart},time.ticks_diff))
+run=command("RUN",1,0,40,60)
+assert bridge.receive(b'B2:'+run,0)==b''
+uart.reply=b''
+bridge.disconnect(1)
+assert bridge.receive(b'B2:'+command("STOP",1,0),2)==b''
+assert bridge.poll(3).startswith(b'B2:#STOP,1,0*OK')
+assert uart.states[0]==0 and uart.counts[0]==20
+observations=(free,loaded,rows[0],rows[1],uart.counts[0])
 """
 
 

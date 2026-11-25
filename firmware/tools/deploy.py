@@ -19,11 +19,11 @@ def install(device, manifest, files):
     if device.fs_exists("/config/runtime.json"):
         checked_mode(json.loads(device.fs_readfile("/config/runtime.json")))
         preserved.add("config/runtime.json")
-        if device.fs_exists("/config/hardware.json"):
-            config = json.loads(device.fs_readfile("/config/hardware.json"))
-            for mode in ("simulation", "field"):
-                Profile(config, mode)
-            preserved.add("config/hardware.json")
+    if device.fs_exists("/config/hardware.json"):
+        config = json.loads(device.fs_readfile("/config/hardware.json"))
+        for mode in ("simulation", "field"):
+            Profile(config, mode)
+        preserved.add("config/hardware.json")
     # A reset during a partial installation leaves the built-in file manager available.
     publish(device, "main.py", b"")
     publish(device, "boot.py", b"")

@@ -75,7 +75,11 @@ def probe(s, r, now, name, timeout):
 def enable_steps(d, board, channels):
     states = yield board.query("ALLRunStatus")
     faults = yield board.query("Error_Value")
-    require(all(states[i] in (0, 1) and faults[i] == 0 for i in channels), "BOARD_FAULT")
+    if any(faults) or any(
+        state not in ((0, 1) if i in channels else (0,)) for i, state in enumerate(states)
+    ):
+        yield Done(fields("BOARD_FAULT", "N,SW"), "REJECTED")
+        return
     yield board.select("ENABLE", channels)
     states = yield board.query("ALLRunStatus")
     require(all(states[i] == 1 for i in channels), "BOARD_FAULT")

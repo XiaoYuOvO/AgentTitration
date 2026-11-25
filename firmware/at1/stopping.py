@@ -124,9 +124,9 @@ class Stopping:
             return b""
         d = self.device
         job, motion = d.job, d.motion
-        failed, counts = self.feedback(motion)
-        reason = failed or self.reason
-        if failed and self.abort:
+        measurement_error, counts = self.feedback(motion)
+        reason = measurement_error or self.reason
+        if measurement_error and self.abort:
             self.reason = reason
             self.upgrade(None, now)
             return b""
@@ -137,24 +137,36 @@ class Stopping:
             d.fault = reason
         d.mode = "FAULT" if d.fault != "NONE" else ("IDLE" if self.abort and d.armed else "HOLD")
         d.version += 1
+        if self.upgraded is not None and self.reason != "NONE":
+            counts = None
         output, code, data = self.finish_target(job, motion, counts, reason)
         target = job.record if motion else None
         n = target.number if target else 0
         stops = {b.board.name: b.confirmation for b in self.brakes}
         feedback = fields(stops.get("B1", "NOT_SENT"), stops.get("B2", "NOT_SENT"))
+        stop_error = None
+        for brake in self.brakes:
+            if brake.confirmation != "CONFIRMED":
+                stop_error = brake.error or "STOP_UNCONFIRMED"
+                break
         for record in (self.upgraded, self.record):
             if record is None:
                 continue
-            interrupted = record is self.upgraded
-            fault = "HALT_INTERVENED" if interrupted else reason
-            uncertain = bool(failed or interrupted)
-            header = fields(fault, "U,UNKNOWN" if uncertain else "F,BOARD", n, d.version, d.mode)
-            body = self.control_result(record, header, feedback, motion, target, code, data)
-            output += record.finish(Done(body, "UNKNOWN" if uncertain else "OK"))
-            if interrupted:
+            if record is self.upgraded:
+                known = code != "UNKNOWN" and stop_error is None
+                effect = ("N" if data.split(",")[-1] == "0" else "P") if known else "U"
+                control_code = "FAILED" if known else "UNKNOWN"
+                fault = self.reason if self.record is None else "HALT_INTERVENED"
+                evidence = fields(effect, "BOARD" if known else "UNKNOWN")
                 d.prior_control = record
             else:
+                control_code = "UNKNOWN" if stop_error else "OK"
+                fault = stop_error or "NONE"
+                evidence = "U,UNKNOWN" if stop_error else "F,BOARD"
                 d.stopped = record
+            header = fields(fault, evidence, n, d.version, d.mode)
+            body = self.control_result(record, header, feedback, motion, target, code, data)
+            output += record.finish(Done(body, control_code))
         return output
 
 
@@ -183,13 +195,13 @@ def abort(s, r, now, target):
         d.stopped = r
         return (
             fields(
-                "NONE,N,BOARD",
+                "ALREADY_TERMINAL,N,SW",
                 target,
                 d.version,
                 d.mode,
                 axis.name,
                 axis.version,
-                "NOT_SENT,CONFIRMED",
+                "NOT_SENT,NOT_SENT",
                 item.args[1],
                 item.result.data.split(",")[-1],
                 "TERMINAL",

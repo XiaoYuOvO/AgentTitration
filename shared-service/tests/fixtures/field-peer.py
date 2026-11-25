@@ -5,9 +5,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3] / "firmware"
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
-from sampling import Client, handover
+from sampling import Client, handover, prepare_empty_syringe
 from stdio_peer import run
 from runtime import simulate
+from devices.simulator import MemoryUart, MemoryValve
+from unittest.mock import patch
+from contextlib import ExitStack
+from types import SimpleNamespace
+from main import main as boot
 
 
 class LocalLink:
@@ -30,11 +35,33 @@ class LocalLink:
         return first + b"\n"
 
 
-def main():
-    snapshot = json.loads(sys.stdin.buffer.readline())
-    config = json.loads((ROOT / "config/hardware.json").read_text())
+def cold_field(config, elapsed):
+    uarts = {"B1": MemoryUart(4), "B2": MemoryUart(5)}
+    with ExitStack() as stack:
+        stack.enter_context(patch.dict(sys.modules, machine=SimpleNamespace()))
+        stack.enter_context(
+            patch(
+                "devices.configuration.read_json",
+                side_effect=lambda n: config
+                if n == "hardware"
+                else {"mode": "field", "schema_version": 1},
+            )
+        )
+        stack.enter_context(patch("devices.physical.open_uarts", return_value=uarts))
+        stack.enter_context(patch("devices.physical.Valve", return_value=MemoryValve()))
+        stack.enter_context(patch("time.ticks_diff", elapsed, create=True))
+        serve = stack.enter_context(patch("runtime.serve"))
+        for uart in uarts.values():
+            uart.deinit = lambda: None
+        boot()
+        session = serve.call_args.args[1]
+    return session
+
+
+def expanded_service_fixture(config, elapsed):
     config["simulation"]["axes"]["RACK"] = [-1000000, 1000000, 1000000, 10000, 0]
-    session = simulate(config, lambda now, start: now - start)
+    session = simulate(config, elapsed)
+    # The multi-resource service regression predates the syringe-only field profile.
     session.device.profile.identity = "at-field.1"
     client = Client(LocalLink(session))
     client.sync()
@@ -45,7 +72,21 @@ def main():
     client.query("ARM", str(session.device.version) + ",1")
     client.query("VALVE", "1500,1,1")
     client.query("DISARM", str(session.device.version))
-    print(json.dumps(handover(client, snapshot, "host-fixture", 1500)), flush=True)
+    return session, client
+
+
+def main():
+    snapshot = json.loads(sys.stdin.buffer.readline())
+    config = json.loads((ROOT / "config/hardware.json").read_text())
+    elapsed = lambda now, start: now - start
+    outlet = snapshot["actions"]["standalone_clean"]["dispense_us"]
+    if sys.argv[1:] == ["cold"]:
+        session = cold_field(config, elapsed)
+        client = Client(LocalLink(session))
+        prepare_empty_syringe(client, snapshot, "host-fixture", outlet)
+    else:
+        session, client = expanded_service_fixture(config, elapsed)
+    print(json.dumps(handover(client, snapshot, "host-fixture", outlet)), flush=True)
     session.disconnect(LocalLink.now())
     run(session)
 

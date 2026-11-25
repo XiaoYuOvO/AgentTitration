@@ -1,6 +1,7 @@
 import binascii
 import json
 import unittest
+from unittest.mock import Mock
 
 from paths import FIRMWARE
 from runtime import simulate
@@ -84,6 +85,49 @@ class At1Tests(unittest.TestCase):
         self.command("HOME", "XY,30,1000")
         self.assertIn("HOME,0,HOME,0,HOME,0,1", self.command("STATE", "PLATFORM"))
 
+    def test_lateral_move_and_home_detect_external_z_drift(self):
+        for op in ("MXY", "HOME"):
+            with self.subTest(op=op):
+                self.setUp()
+                self.prepare()
+                d = self.session.device
+                board = d.boards["B1"].link.uart
+                board.write = Mock(wraps=board.write)
+                board.counts[3] += 1
+                self.start(op, "1,1,30,30,%d,1000" % d.platform if op == "MXY" else "XY,30,1000")
+                for tick in range(self.time + 1, self.time + 100):
+                    rows = inspect(self.session.poll(tick))
+                    if rows:
+                        break
+                self.assertIn("UNSAFE_Z", rows[0][4])
+                self.assertFalse(d.safe_z())
+                self.assertFalse(
+                    any(
+                        c.args[0].startswith((b"#ALLRUN,", b"#ALLORGRST,"))
+                        for c in board.write.call_args_list
+                    )
+                )
+
+    def test_enable_inspects_unused_b2_channel_before_actuation(self):
+        board = self.session.device.boards["B2"].link.uart
+        board.write = Mock(wraps=board.write)
+        for state, fault in ((3, 0), (0, 1)):
+            board.states[1], board.faults[1] = state, fault
+            self.start("ENABLE", "B2")
+            while True:
+                self.time += 1
+                self.assertLess(self.time, 1000)
+                rows = inspect(self.session.poll(self.time))
+                if rows:
+                    break
+            self.assertEqual(rows[0][3:5], ["REJECTED", "BOARD_FAULT,N,SW"])
+        self.assertTrue(
+            all(
+                c.args[0].startswith((b"#ALLRunStatus,", b"#Error_Value,"))
+                for c in board.write.call_args_list
+            )
+        )
+
     def test_input_integrity(self):
         self.assertEqual(crc16(b"123456789"), 0x29B1)
         self.assertEqual(self.start("BOGUS", "-")[0][3], "REJECTED")
@@ -117,8 +161,10 @@ class At1Tests(unittest.TestCase):
 
         b2.write = sent
         elapsed = lambda now, then: now - then
+        from devices.configuration import Profile
+
         self.session = at1(
-            config, "field", buses({"B1": b1, "B2": b2}, elapsed), MemoryValve(), elapsed
+            Profile(config, "field"), buses({"B1": b1, "B2": b2}, elapsed), MemoryValve(), elapsed
         )
         self.time = self.n = 0
         self.sync()
