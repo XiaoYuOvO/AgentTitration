@@ -16,10 +16,14 @@ type ImportCommit = Extract<ImportSource, { mode: LabEditMode.Commit }>;
 type ImportPreview = Exclude<ImportSource, ImportCommit>;
 type ExportFile = Static<typeof ExportLabDataSchema>;
 
+import { PlanApplication } from "../plans/application.js";
+
 export class LabDataApplication {
   private readonly queries = new LabDataQuery();
 
-  constructor(private readonly connect: Connect) {}
+  readonly plans: PlanApplication;
+
+  constructor(private readonly connect: Connect, directory?: string) { this.plans = new PlanApplication(connect, directory); }
 
   query<S extends LabQuerySection>(input: SectionInput<S>) {
     return withService(this.connect, null, async ({ client }) => httpResult(await this.queries.execute(client, input)));

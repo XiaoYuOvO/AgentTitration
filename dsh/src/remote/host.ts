@@ -9,6 +9,10 @@ import { PanelCommitImportSchema, PanelCommitSchema, PanelExportSchema, PanelImp
 import type { PanelChanges, PanelCommit, PanelCommitImport, PanelExport, PanelExportResult,
   PanelImport, PanelQuery, PanelResult } from "./types.js";
 
+import { QueryPlansSchema, SavePlanSchema } from "../plans/inputs.js";
+import { PlanSchema } from "../../../contracts/src/plan.js";
+import type { PanelPlan, PanelSavePlan, PanelQueryPlans } from "./types.js";
+
 async function checked<S extends TSchema, T>(schema: S, input: Static<S>, run: (valid: Static<S>) => Promise<T>) {
   const result = createValidator(schema)(input);
   if (!result.valid) return { ok: false, value: { error: { code: DshClientCode.InvalidArguments, issues: result.issues } } } as const;
@@ -20,6 +24,18 @@ class LabPanelRemote {
 
   constructor(private readonly lab: LabDataApplication) {}
 
+  @Remote
+  previewPlan(input: PanelPlan): Promise<PanelResult> {
+    return checked(PlanSchema, input, value => this.lab.plans.preview(value));
+  }
+  @Remote
+  savePlan(input: PanelSavePlan, signal: AbortSignal): Promise<PanelResult> {
+    return checked(SavePlanSchema, input, value => this.lab.plans.save(value, signal));
+  }
+  @Remote
+  queryPlans(input: PanelQueryPlans): Promise<PanelResult> {
+    return checked(QueryPlansSchema, input, value => this.lab.plans.query(value));
+  }
   @Remote
   query(input: PanelQuery): Promise<PanelResult> {
     return checked(QueryLabDataSchema, input, value => this.lab.query(value));

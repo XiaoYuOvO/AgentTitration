@@ -12,7 +12,9 @@ import { FilesPanel } from "./files-panel.js";
 import { DrugEditor } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
 
-enum View { Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Files = "files" }
+import { PlanPanel } from "./plan-panel.js";
+
+enum View { Plans = "plans", Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Files = "files" }
 type Drug = DrugPage["items"][number];
 
 const styles = `
@@ -26,7 +28,27 @@ const styles = `
 .at-lab-panel figure{margin:1rem 0}.at-layout-map{padding:1.25rem;border:1px solid var(--dsw-alias-border-l1,currentColor);border-radius:.4rem}
 .at-layout-map>div{position:relative;height:clamp(11rem,33vh,22rem)}.at-layout-map button{position:absolute;transform:translate(-50%,50%);line-height:1;padding:.2rem;border:0}
 .at-layout-map button[aria-pressed=true]{outline:2px solid currentColor;z-index:1}.at-lab-panel figcaption{margin:.5rem 0}
-.at-lab-panel th{font-weight:600}.at-lab-panel nav{justify-content:flex-end}.at-lab-panel label{display:flex;align-items:center;gap:.5rem}
+.at-lab-panel{--at-accent:var(--dsw-alias-brand-primary,#427a87);width:100%;max-width:84rem;padding-block-start:0;align-self:stretch;margin-inline:auto}
+.at-lab-panel h1{margin:0;font-size:1.45rem;letter-spacing:-.025em}.at-lab-panel h2{font-size:1.05rem;margin:.8rem 0 .15rem}
+.at-lab-panel header{margin:1.6rem 0 1.25rem;justify-content:flex-start}.at-lab-panel header h1{margin-inline-end:auto}
+.at-lab-panel nav.at-sections{justify-content:flex-start;gap:.25rem;padding:.25rem;border-bottom:1px solid var(--dsw-alias-border-l1,#78878c)}
+.at-lab-panel .at-sections button{border:0;border-radius:.3rem .3rem 0 0;padding:.65rem .9rem;box-shadow:inset 0 -2px transparent}
+.at-lab-panel .at-sections [aria-current=page]{font-weight:650;box-shadow:inset 0 -3px var(--at-accent);background:color-mix(in srgb,var(--at-accent) 14%,transparent)}
+.at-lab-panel button:focus-visible,.at-lab-panel input:focus-visible,.at-lab-panel select:focus-visible,.at-lab-panel textarea:focus-visible{outline:2px solid var(--at-accent);outline-offset:2px}
+.at-lab-panel button:enabled:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.at-lab-panel .at-primary{font-weight:650;border-color:var(--at-accent);background:color-mix(in srgb,var(--at-accent) 16%,transparent)}
+.at-lab-panel select,.at-lab-panel textarea{font:inherit;color:inherit;background:var(--dsw-alias-bg-base,Canvas);border:1px solid var(--dsw-alias-border-l1,#879499);border-radius:.4rem;padding:.45rem}
+.at-lab-panel fieldset{min-width:0}.at-lab-panel form>fieldset>button{justify-self:start}
+.at-lab-panel .at-step{border:1px solid var(--dsw-alias-border-l1,#879499);border-radius:.5rem;padding:.75rem 1rem;margin:.2rem 0}
+.at-lab-panel .at-step summary{cursor:pointer;padding:.2rem 0}.at-step summary span{margin-inline:.35rem}
+.at-lab-panel .at-step[open]{border-color:var(--at-accent)}.at-lab-panel .at-step fieldset{margin:0;padding:.65rem 0 .2rem}
+.at-lab-panel form textarea{min-height:6rem;field-sizing:content;max-height:16rem}
+.at-lab-panel .at-sections{position:sticky;top:0;padding-block:.65rem;z-index:2;background:var(--dsw-alias-bg-base,Canvas)}
+.at-lab-panel .at-tools{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.at-lab-panel .at-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.6rem}
+.at-lab-panel .at-fields input,.at-lab-panel .at-tools input{width:100%;box-sizing:border-box}.at-lab-panel .at-tools label{max-width:10rem}
+.at-lab-panel [role=alert]{border-inline-start:3px solid #b76640;padding:.6rem .85rem;overflow-wrap:anywhere}
+.at-lab-panel table th{background:color-mix(in srgb,currentColor 5%,transparent)}.at-lab-panel th{font-weight:600}.at-lab-panel nav{justify-content:flex-end}.at-lab-panel label{display:flex;align-items:center;gap:.5rem}
 `;
 
 function DrugRows({ page, filter, edit, addBatch, t }: { page: DrugPage; filter: string; edit(row: Drug): void; addBatch(id: string): void; t: Translate }) {
@@ -44,20 +66,27 @@ export function DrugPanel({ lab, t }: PanelProps) {
   const [source, setSource] = useState<Baseline<SourceContainer>>();
   const [inventory, setInventory] = useState<Baseline<SourceContainer>>();
   function navigate(next: View) { setBatch(undefined); setSource(undefined); setInventory(undefined); setView(next); }
-  const navigation = Object.values(View).filter(next => next !== view).map(next =>
-    <button type="button" key={next} onClick={() => navigate(next)}>{t(next)}</button>);
+  const [visitedPlans, setVisitedPlans] = useState(false);
+  const tabs = Object.values(View).map(next =>
+    <button type="button" key={next} aria-current={view === next ? "page" : undefined} onClick={() => {
+      if (view === next && !inventory) return;
+      if (next === View.Plans) setVisitedPlans(true);
+      navigate(next);
+    }}>{t(next)}</button>);
   const pages = {
-    [View.Drugs]: () => <CatalogList lab={lab} t={t} load={readDrugs} title={t("drugs")} addLabel={t("add")} navigation={navigation}
+    [View.Plans]: () => null,
+    [View.Drugs]: () => <CatalogList lab={lab} t={t} load={readDrugs} title={t("drugs")} addLabel={t("add")}
       create={(): Drug => ({ drug_id: crypto.randomUUID(), version: 0, name: "", cas_number: null, description: null })}
       rows={(page, filter, instance, edit) => <DrugRows page={page} filter={filter} edit={edit} t={t}
         addBatch={id => { setBatch({ record: blankBatch(id), instance }); setView(View.Batches); }}/>}
       editor={(baseline, close, saved) => <DrugEditor baseline={baseline} lab={lab} t={t} close={close} saved={saved}/>}/>,
-    [View.Batches]: () => <BatchDirectory lab={lab} t={t} initial={batch} navigation={navigation}
+    [View.Batches]: () => <BatchDirectory lab={lab} t={t} initial={batch}
       addSource={(id, instance) => { setSource({ record: blankSource(id), instance }); setView(View.Sources); }}/>,
-    [View.Sources]: () => <SourceDirectory lab={lab} t={t} initial={source} navigation={navigation} inspect={setInventory}/>,
-    [View.Layout]: () => <LayoutPanel lab={lab} t={t} navigation={navigation}/>,
-    [View.Files]: () => <FilesPanel lab={lab} t={t} back={() => navigate(View.Drugs)}/>,
+    [View.Sources]: () => <SourceDirectory lab={lab} t={t} initial={source} inspect={setInventory}/>,
+    [View.Layout]: () => <LayoutPanel lab={lab} t={t}/>,
+    [View.Files]: () => <FilesPanel lab={lab} t={t} />,
   };
-  return <section className="at-lab-panel"><style>{styles}</style>{inventory ?
+  return <section className="at-lab-panel"><style>{styles}</style><nav className="at-sections" aria-label={t("panel")}>{tabs}</nav>
+    {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t}/></div>}{inventory ?
     <InventoryDetail lab={lab} t={t} source={inventory} back={() => navigate(View.Sources)}/> : pages[view]()}</section>;
 }

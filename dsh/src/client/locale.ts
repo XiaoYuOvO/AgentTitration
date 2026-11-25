@@ -1,5 +1,13 @@
 const zh = {
-  panel: "布局与药品", drugs: "药品目录", name: "药品名称", cas: "CAS 号", description: "说明", version: "版本",
+  panel: "实验工作台", plans: "实验计划", newPlan: "新建计划", editPlan: "编辑计划", planName: "计划名称",
+  planNotes: "目的与资源说明", stepCount: "步骤数", updated: "保存时间", emptyPlans: "尚无已保存的实验计划。", savedRevision: "已保存修订",
+  initialVolumes: "目标管初始液量", initialMlTube: "初始量（ml）", addTube: "添加管号", planSteps: "实验步骤", step: "步骤",
+  operation: "动作", addStep: "添加步骤", moveUp: "上移", moveDown: "下移", remove: "移除", previewPlan: "校验并预览", savePlan: "保存计划",
+  planBudget: "逐管容量预算", additionMl: "加入量（ml）", maximumMl: "最大液量（ml）", noTubeBudget: "预览通过。本计划没有目标管液量预算。",
+  invalidSteps: "请补全步骤参数，并核对数值、管号和视觉项目。", invalidTubes: "请检查每个管号及初始液量，管号须唯一。",
+  target_tube: "目标管号", volume_ml: "体积（ml）", depth_z: "来源下针深度", post_clean_count: "后清洗次数（选填）",
+  cycles: "循环次数", seconds: "等待时间（秒）", vision_project_id: "视觉项目 ID", vision_project_version: "视觉项目版本",
+  act_start: "启动", act_add: "添加", act_dropwise: "滴加", act_titrate: "滴定", act_water: "加水", act_uv: "UV 输液", act_clean: "清洗", act_shake: "振荡", act_wait: "等待", drugs: "药品目录", name: "药品名称", cas: "CAS 号", description: "说明", version: "版本",
   addSource: "登记来源", editSource: "编辑来源", sourceId: "来源 ID", kind: "容器类型", grid: "网格容器", fixed: "固定容器",
   position: "格位", x: "格位 X", y: "格位 Y", capacity: "容量（ml）", active: "启用", yes: "是", no: "否",
   editGrid: "编辑来源网格", editPosition: "编辑所选位置", addTarget: "新增目标管", addCamera: "新增相机位", addWaste: "新增废液位",
@@ -22,7 +30,15 @@ const zh = {
 };
 export type Translate = (key: keyof typeof zh) => string;
 export const dictionaries = { zh, en: {
-  panel: "Layout and chemicals", drugs: "Chemical catalog", name: "Chemical name", cas: "CAS number", description: "Description", version: "Version",
+  panel: "Experiment workspace", plans: "Experiment plans", newPlan: "New plan", editPlan: "Edit plan", planName: "Plan name",
+  planNotes: "Objective and resources", stepCount: "Steps", updated: "Last saved", emptyPlans: "No experiment plans saved yet.", savedRevision: "Saved revision",
+  initialVolumes: "Initial tube volumes", initialMlTube: "Initial (ml)", addTube: "Add tube", planSteps: "Procedure", step: "Step",
+  operation: "Action", addStep: "Add step", moveUp: "Move up", moveDown: "Move down", remove: "Remove", previewPlan: "Validate and preview", savePlan: "Save plan",
+  planBudget: "Volume budget by tube", additionMl: "Added (ml)", maximumMl: "Maximum (ml)", noTubeBudget: "Preview passed. No target tube volumes in this plan.",
+  invalidSteps: "Check required action parameters, values, tubes and vision references.", invalidTubes: "Enter a unique tube number and an initial volume for each tube.",
+  target_tube: "Target tube", volume_ml: "Volume (ml)", depth_z: "Source needle depth", post_clean_count: "Post-clean cycles (optional)",
+  cycles: "Cycles", seconds: "Duration (seconds)", vision_project_id: "Vision project ID", vision_project_version: "Vision project version",
+  act_start: "Start", act_add: "Add", act_dropwise: "Dropwise", act_titrate: "Titrate", act_water: "Add water", act_uv: "UV delivery", act_clean: "Clean", act_shake: "Shake", act_wait: "Wait", drugs: "Chemical catalog", name: "Chemical name", cas: "CAS number", description: "Description", version: "Version",
   addSource: "Register source", editSource: "Edit source", sourceId: "Source ID", kind: "Container type", grid: "Grid container", fixed: "Fixed container",
   position: "Grid position", x: "Grid X", y: "Grid Y", capacity: "Capacity (ml)", active: "Active", yes: "Yes", no: "No",
   editGrid: "Edit source grid", editPosition: "Edit selected position", addTarget: "Add target tube", addCamera: "Add camera position", addWaste: "Add waste position",

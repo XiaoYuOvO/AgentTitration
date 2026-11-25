@@ -12,6 +12,12 @@ import type { LocalServiceClientCode } from "../../../shared-service/src/infrast
 import type { DshClientCode } from "../service-client-error.js";
 import type { QueryLabDataSchema } from "../lab-data/inputs.js";
 
+import type { Plan } from "../../../contracts/src/plan.js";
+import type { SavePlan, QueryPlans } from "../plans/inputs.js";
+export type PanelPlan = Plan & JsonObject;
+export type PanelSavePlan = SavePlan & JsonObject;
+export type PanelQueryPlans = QueryPlans & JsonObject;
+
 export type PanelQuery = Static<typeof QueryLabDataSchema> & JsonObject;
 export type PanelChanges = Static<typeof LabChangesInputSchema> & JsonObject;
 export type PanelCommit = Static<typeof PanelCommitSchema> & JsonObject;

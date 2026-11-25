@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { SourceContainerKind, type SourceContainer } from "../../../contracts/src/sources.js";
 import type { LabChange } from "../../../contracts/src/lab-data-changes.js";
@@ -69,7 +68,7 @@ function SourceRows({ page, filter, t, edit, inventory }: { page: SourcePage; fi
     </tr>)}</tbody></table>;
 }
 
-export function SourceDirectory(props: PanelProps & { navigation: ReactNode; initial?: Baseline<SourceContainer> | undefined; inspect(base: Baseline<SourceContainer>): void }) {
+export function SourceDirectory(props: PanelProps & { initial?: Baseline<SourceContainer> | undefined; inspect(base: Baseline<SourceContainer>): void }) {
   const { lab, t } = props;
   return <CatalogList {...props} title={t("sources")} addLabel={t("addSource")} load={readSources} create={blankSource}
     rows={(page, filter, instance, edit) => <SourceRows page={page} filter={filter} edit={edit} t={t} inventory={record => props.inspect({ record, instance })}/>}

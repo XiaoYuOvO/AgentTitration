@@ -7,7 +7,7 @@ enum LoadState { Loading = "loading", Ready = "ready", Error = "error" }
 type Result<P> = { state: LoadState.Loading } | { state: LoadState.Ready; page: P; instance: string } | { state: LoadState.Error; message: string };
 
 type ListProps<P, R> = PanelProps & {
-  title: string; addLabel: string; navigation: ReactNode;
+  title: string; addLabel: string;
   load(lab: LabRemote, cursor: string | undefined, t: Translate): Promise<{ page: P; instance: string }>;
   initial?: Baseline<R> | undefined;
   create(): R;
@@ -37,7 +37,7 @@ export function CatalogList<P extends { next_cursor: string | null }, R>(props: 
   }
   if (editor) return props.editor(editor, () => setEditor(undefined), () => { setEditor(undefined); refresh(); });
   const next = result.state === LoadState.Ready && result.page.next_cursor;
-  return <><header><h1>{props.title}</h1>{props.navigation}{result.state === LoadState.Ready &&
+  return <><header><h1>{props.title}</h1>{result.state === LoadState.Ready &&
     <button type="button" onClick={() => setEditor({ instance: result.instance, record: props.create() })}>{props.addLabel}</button>}
     <button type="button" onClick={refresh}>{t("refresh")}</button></header>
     <label>{t("filter")}<input type="search" value={filter} onChange={e => setFilter(e.target.value)}/></label>

@@ -1,5 +1,6 @@
 export enum DshClientCode {
   InvalidArguments = "INVALID_ARGUMENTS", InstanceMismatch = "INSTANCE_MISMATCH", ClientError = "CLIENT_ERROR",
+  PlanRevisionConflict = "PLAN_REVISION_CONFLICT", PlanNotFound = "PLAN_NOT_FOUND", InvalidPlanRecord = "INVALID_PLAN_RECORD",
   UnknownTool = "UNKNOWN_TOOL", Cancelled = "CANCELLED",
 }
 export class DshClientError extends Error {

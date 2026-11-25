@@ -11,6 +11,7 @@ import { ReconciliationGetInputSchema, ReconciliationListInputSchema } from "../
 import { reconciliationSubmissionOptions, ReconciliationSubmitInputSchema } from "../../../contracts/src/reconciliation-submit.js";
 
 export enum McpToolName {
+  SaveExperimentPlan = "save_experiment_plan", QueryExperimentPlans = "query_experiment_plans",
   ExecuteMoves = "execute_moves",
   GetExecutionStatus = "get_execution_status",
   GetRequestStatus = "get_request_status",

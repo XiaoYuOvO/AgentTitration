@@ -4,12 +4,12 @@
       config:
         id: agent-titration
         name: AgentTitration
-        description: 预览实验计划、模拟执行并管理现场数据。
+        description: 创建、复核和保存实验计划，管理实验资源。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: 使用 at-lab 操作指南和实验工具处理用户的实验请求。
+              prefix: 处理实验请求时先加载 at-lab。用实验工具核对现场信息。把用户要求创建的计划保存到实验工作台，报告预览结果和修订号。执行与现场修改分别取得授权。
           - id: at-skills
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:

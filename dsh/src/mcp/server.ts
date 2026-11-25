@@ -6,7 +6,7 @@ import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { LabDataApplication } from "../lab-data/application.js";
 import { clientError, connectMcp, confirmedPost as postConfirmed, type Connect } from "../service-client.js";
-import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema, VisionResultsResponseSchema, VisionArtifactListResponseSchema } from "../../../contracts/src/service-http.js";
+import { DeviceListResponseSchema, LayoutResponseSchema, VisionProjectPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, ApiWriteResponseSchema, TaskLogsResponseSchema, VisionResultsResponseSchema, VisionArtifactListResponseSchema } from "../../../contracts/src/service-http.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { DiagnosticsSchema, ExecuteMovesSchema, ExecutionStatusSchema, McpAdapterCode, McpAdapterError,
@@ -23,6 +23,9 @@ import { ConfigResponseSchema, ReconciliationListResponseSchema, ReconciliationR
 import { DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
+
+import { previewPlan, type PlanApplication } from "../plans/application.js";
+import { SavePlanSchema, QueryPlansSchema } from "../plans/inputs.js";
 
 function planInput(input: Static<typeof ExecuteMovesSchema>) {
   return { move_list: input.move_list, initial_volumes_ml: input.initial_volumes_ml ?? {} };
@@ -50,6 +53,24 @@ abstract class ToolHandler<S extends TSchema & Pick<TObject, "type">> extends Va
   abstract readonly name: McpToolName;
   abstract readonly description: string;
 }
+class SavePlanTool extends ToolHandler<typeof SavePlanSchema> {
+  readonly name = McpToolName.SaveExperimentPlan;
+  readonly description = "创建或修订具名实验计划草稿。按当前布局预览，成功后保存步骤和初始液量，返回版本、逐管预算和各步实际绑定的来源/批次，可在实验工作台打开。仅保存，无需执行授权。";
+  constructor(connect: Connect, private readonly plans: PlanApplication) { super(SavePlanSchema, connect); }
+  override async execute(input: Static<typeof SavePlanSchema>, signal: AbortSignal) {
+    const result = await this.plans.save(input, signal);
+    return text(result.value, !result.ok);
+  }
+}
+class QueryPlansTool extends ToolHandler<typeof QueryPlansSchema> {
+  readonly name = McpToolName.QueryExperimentPlans;
+  readonly description = "列出已保存的计划草稿，或按完整名称读取目的、资源说明、步骤、初始液量和当前修订。";
+  constructor(connect: Connect, private readonly plans: PlanApplication) { super(QueryPlansSchema, connect); }
+  override async execute(input: Static<typeof QueryPlansSchema>) {
+    const result = await this.plans.query(input);
+    return text(result.value, !result.ok);
+  }
+}
 class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
   readonly name = McpToolName.ExecuteMoves;
   readonly description = "预览计划，或确认执行模拟任务；返回任务、请求标识和等待结果。";
@@ -62,8 +83,7 @@ class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
   private async executeConnected(connection: McpConnection, input: Static<typeof ExecuteMovesSchema>, request_id: string | null,
     signal: AbortSignal): Promise<CallToolResult> {
     if (request_id === null) {
-      const result = await connection.client.request({ method: HttpMethod.Post, path: "/plans/preview",
-        body: planInput(input), response_schema: PlanPreviewResponseSchema, timeout_ms: 10000 });
+      const result = await previewPlan(connection, input);
       return response({ ...result, return_reason: McpReturnReason.Preview });
     }
     if (input.service_instance_id?.toLowerCase() !== connection.service_instance_id.toLowerCase()) throw new McpAdapterError(McpAdapterCode.InstanceMismatch);
@@ -144,7 +164,7 @@ class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
 }
 class LayoutTool extends ToolHandler<typeof LayoutGetInputSchema> {
   readonly name = McpToolName.QueryLabLayout;
-  readonly description = "分页读取当前有效布局或指定任务的固定布局。";
+  readonly description = "读取本次执行模式的有效布局（模拟模式为模拟快照）或指定任务的固定布局。规划用这里的管位与固定液源绑定。";
   constructor(connect: Connect) { super(LayoutGetInputSchema, connect); }
   override async execute(input: Static<typeof LayoutGetInputSchema>): Promise<CallToolResult> {
     const { client } = await this.connect(), query = new URLSearchParams();
@@ -224,7 +244,7 @@ class EditLabDataTool extends ToolHandler<typeof EditLabDataSchema> {
 }
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
-  readonly description = "查询药品、批次、来源、现场库存与布局、字段契约、视觉项目固定版本及模型标签。";
+  readonly description = "查询现场药品、批次、来源、库存与布局，或读取字段契约、视觉项目和模型。现场布局与模拟执行快照分别维护。";
   constructor(connect: Connect, private readonly data: LabDataApplication) { super(QueryLabDataSchema, connect); }
   override async execute(input: Static<typeof QueryLabDataSchema>) {
     const result = await this.data.query(input);
@@ -312,11 +332,26 @@ async function submitTaskControl(connect: Connect, input: ControlInput, operatio
 function failure(error: unknown, request_id: string | null = null): CallToolResult {
   return text(clientError(error, request_id), true);
 }
+function modelInputSchema<T extends TSchema>(schema: T): T {
+  const copy = structuredClone(schema);
+  function normalize(node: unknown): void {
+    if (!node || typeof node !== "object") return;
+    if ("items" in node && Array.isArray(node.items) && node.items.length === 1) {
+      node.items = node.items[0];
+      Reflect.deleteProperty(node, "additionalItems");
+    }
+    Object.values(node).forEach(normalize);
+  }
+  normalize(copy);
+  return copy;
+}
 export function createMcpServer(runtime: string): Server {
   let pending: Promise<McpConnection> | undefined;
   const connect: Connect = () => pending ??= connectMcp(runtime).catch(error => { pending = undefined; throw error; });
-  const data = new LabDataApplication(connect);
+  const data = new LabDataApplication(connect, runtime);
   const handlers = Object.freeze({
+    [McpToolName.SaveExperimentPlan]: new SavePlanTool(connect, data.plans),
+    [McpToolName.QueryExperimentPlans]: new QueryPlansTool(connect, data.plans),
     [McpToolName.ExecuteMoves]: new ExecuteMovesTool(connect),
     [McpToolName.GetExecutionStatus]: new ExecutionStatusTool(connect),
     [McpToolName.GetRequestStatus]: new RequestStatusTool(connect),
@@ -334,12 +369,13 @@ export function createMcpServer(runtime: string): Server {
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
     [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),
   } satisfies Record<McpToolName, ToolHandler<TSchema & Pick<TObject, "type">>>);
+  const tools = Object.values(handlers).map(handler => ({
+    name: handler.name, description: handler.description, inputSchema: modelInputSchema(handler.schema),
+  }));
   const closed = new AbortController();
   const server = new Server({ name: "agent-titration", version: "0.1.0-dev.0" }, { capabilities: { tools: {} } });
   server.onclose = () => { closed.abort(); };
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: Object.values(handlers).map(handler => ({
-    name: handler.name, description: handler.description, inputSchema: handler.schema,
-  })) }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const name = request.params.name;
     if (!Object.hasOwn(handlers, name)) return text({ error: { code: McpAdapterCode.UnknownTool } }, true);

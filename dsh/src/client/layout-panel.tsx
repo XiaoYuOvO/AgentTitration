@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { LayoutEditor } from "./layout-editor.js";
 import { bindingsForm, cameraForm, gridForm, targetForm, wasteForm, type LayoutForm } from "./layout-forms.js";
 import { readLayout, type LayoutData } from "./layout-data.js";
@@ -48,7 +48,7 @@ function LayoutOverview({ data, t, edit }: { data: LayoutData; t: Translate; edi
       <tr key={binding}><th scope="row">{binding}</th><td>{id}</td></tr>)}</tbody></table></>;
 }
 
-export function LayoutPanel({ lab, t, navigation }: PanelProps & { navigation: ReactNode }) {
+export function LayoutPanel({ lab, t }: PanelProps) {
   const [data, setData] = useState<LayoutData>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -63,6 +63,6 @@ export function LayoutPanel({ lab, t, navigation }: PanelProps & { navigation: R
   }, [lab, t, reload]);
   function refresh() { setData(undefined); edit(undefined); setReload(n => n + 1); }
   if (data && form) return <LayoutEditor lab={lab} t={t} base={data} form={form} close={() => edit(undefined)} saved={refresh}/>;
-  return <><header><h1>{t("layout")}</h1>{navigation}<button type="button" onClick={refresh}>{t("refresh")}</button></header>
+  return <><header><h1>{t("layout")}</h1><button type="button" onClick={refresh}>{t("refresh")}</button></header>
     {error && <p role="alert">{error}</p>}{!error && !data && <p role="status">{t("loading")}</p>}{data && <LayoutOverview data={data} t={t} edit={edit}/>}</>;
 }

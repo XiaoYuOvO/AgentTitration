@@ -84,7 +84,7 @@ function ExportForm({ lab, t }: PanelProps) {
   </form>;
 }
 
-export function FilesPanel({ lab, t, back }: PanelProps & { back(): void }) {
-  return <><header><h1>{t("files")}</h1><button type="button" onClick={back}>{t("drugs")}</button></header>
+export function FilesPanel({ lab, t }: PanelProps) {
+  return <><header><h1>{t("files")}</h1></header>
     <ImportForm lab={lab} t={t}/><ExportForm lab={lab} t={t}/></>;
 }

@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { batchDraft, BatchFields, batchValue, blankBatch, validBatch } from "./batch-fields.js";
 import { CatalogEditor, type EditorProps } from "./catalog-editor.js";
@@ -34,7 +33,7 @@ function BatchRows({ page, filter, edit, addSource, t }: { page: BatchPage; filt
       <td>{row.drug_id}</td><td>{concentrationText(row) ?? "—"}</td><td>{row.prepared_on ?? "—"}</td><td>{row.notes ?? "—"}</td><td>{row.version}</td><td><button type="button" aria-label={[t("addSource"), row.batch_id].join(" · ")} onClick={() => addSource(row.batch_id)}>{t("addSource")}</button></td></tr>)}</tbody></table>;
 }
 
-export function BatchDirectory(props: PanelProps & { navigation: ReactNode; initial?: Baseline<Batch> | undefined; addSource(id: string, instance: string): void }) {
+export function BatchDirectory(props: PanelProps & { initial?: Baseline<Batch> | undefined; addSource(id: string, instance: string): void }) {
   const { lab, t } = props;
   return <CatalogList {...props} title={t("batches")} addLabel={t("addBatch")} load={readBatches} create={blankBatch}
     rows={(page, filter, instance, edit) => <BatchRows page={page} filter={filter} edit={edit} addSource={id => props.addSource(id, instance)} t={t}/>}

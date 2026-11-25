@@ -29,6 +29,8 @@ describe("MCP 工具发现与输入边界", () => {
     const client = await connect(), { tools } = await client.listTools();
     expect(tools.map(tool => tool.name)).toEqual(Object.values(McpToolName));
     expect(tools.every(tool => tool.inputSchema.additionalProperties === false)).toBe(true);
+    const reconciliation = tools.find(tool => tool.name === McpToolName.SubmitDeviceReconciliation);
+    expect(JSON.stringify(reconciliation?.inputSchema)).not.toContain('"items":[');
     const bytes = Buffer.byteLength(JSON.stringify(tools));
     console.info(`MCP首批工具上下文：${tools.length}个工具，UTF-8 ${bytes}字节。`);
     const validate = createValidator(ExecuteMovesSchema);

@@ -10,5 +10,5 @@ export function apply(ctx: HostContext, config: { runtime_directory?: string } =
   ctx.provide("labData", new LabDataApplication(async () => {
     if (!runtime || !isAbsolute(runtime)) throw new LocalServiceClientError(LocalServiceClientCode.DirectoryUnavailable);
     return connectMcp(runtime);
-  }));
+  }, runtime));
 }

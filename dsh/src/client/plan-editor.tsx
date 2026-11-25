@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { Value } from "@sinclair/typebox/value";
+import type { Static } from "@sinclair/typebox";
+import { ActionType } from "../../../contracts/src/plan.js";
+import { PlanAnalysisSchema } from "../../../contracts/src/plan-analysis.js";
+import { SavedPlanSchema } from "../plans/inputs.js";
+import { blankStep, buildPlan, readStep, stepFields, StepField, type Step, type Tube } from "./plan-fields.js";
+import { responseBody, type PanelProps } from "./response.js";
+import type { Translate } from "./locale.js";
+
+type Budget = Static<typeof PlanAnalysisSchema>["target_totals"];
+type Saved = Static<typeof SavedPlanSchema>;
+function StepRow({ step, index, count, change, remove, shift, t }: { step: Step; index: number; count: number;
+  change(value: Step): void; remove(): void; shift(delta: number): void; t: Translate }) {
+  const [expanded, setExpanded] = useState(step.expanded);
+  const amount = step.fields[StepField.Volume], tube = step.fields[StepField.Target];
+  const cycles = step.fields[StepField.Cycles], seconds = step.fields[StepField.Seconds];
+  const details = [tube && t("target_tube") + " " + tube, amount && amount + " ml",
+    cycles && t("cycles") + " " + cycles, seconds && seconds + " s"].filter(Boolean).join(" · ");
+  return <details className="at-step" open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
+    <summary><span>{t("step")} {index + 1}</span> <strong>{t(`act_${step.action}`)}</strong> <span>{details}</span></summary>
+    <fieldset>
+    <div className="at-tools"><label>{t("operation")}<select aria-label={t("operation")} value={step.action} onChange={e =>
+      change({ ...blankStep(e.target.value as ActionType), key: step.key })}>{Object.values(ActionType).map(action =>
+        <option key={action} value={action}>{t(`act_${action}`)}</option>)}</select></label>
+      <button type="button" disabled={!index} onClick={() => shift(-1)}>{t("moveUp")}</button>
+      <button type="button" disabled={index === count - 1} onClick={() => shift(1)}>{t("moveDown")}</button>
+      <button type="button" onClick={remove}>{t("remove")}</button></div>
+    <div className="at-fields">{stepFields[step.action].map(field => <label key={field}>{t(field)}
+      <input required={field !== StepField.Clean} type={field === StepField.Project ? "text" : "number"} step="any"
+        value={step.fields[field] ?? ""} onChange={e => change({ ...step, fields: { ...step.fields, [field]: e.target.value } })}/></label>)}</div></fieldset></details>;
+}
+
+export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { record?: Saved | undefined; close(): void; saved(name: string, rev: number): void }) {
+  const [name, setName] = useState(record?.name ?? ""), [notes, setNotes] = useState(record?.notes ?? "");
+  const [steps, setSteps] = useState(() => record?.move_list.map(readStep) ?? [blankStep()]);
+  const [tubes, setTubes] = useState<Tube[]>(() => Object.entries(record?.initial_volumes_ml ?? {}).map(([id, ml]) => ({ key: crypto.randomUUID(), id, ml: String(ml) })));
+  const [budget, setBudget] = useState<Budget>(), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  function changed() { setBudget(undefined); setError(""); }
+  function move(index: number, delta: number) {
+    const list = [...steps];
+    list.splice(index + delta, 0, ...list.splice(index, 1)); setSteps(list);
+  }
+  async function submit(save: boolean) {
+    setError(""); setBusy(true);
+    try {
+      const plan = buildPlan(steps, tubes, t);
+      if (save) {
+        const reply = await lab.savePlan({ name: name.trim(), notes: notes.trim(), ...plan, expected_revision: record?.revision ?? 0 });
+        responseBody(reply, t);
+        saved(name.trim(), (record?.revision ?? 0) + 1);
+      } else {
+        setBudget(undefined);
+        const body = responseBody(await lab.previewPlan(plan), t);
+        if (!Value.Check(PlanAnalysisSchema, body.data)) throw new Error(t("invalid"));
+        setBudget(body.data.target_totals);
+      }
+    } catch (issue) { setError(issue instanceof Error ? issue.message : t("unavailable")); }
+    finally { setBusy(false); }
+  }
+  return <><header><h1>{t(record ? "editPlan" : "newPlan")}</h1><button type="button" disabled={busy} onClick={close}>{t("discard")}</button></header>
+    <form onChange={changed} onSubmit={e => { e.preventDefault(); void submit(false); }}>
+    <fieldset disabled={busy}><label>{t("planName")}<input required maxLength={120} disabled={!!record} value={name} onChange={e => setName(e.target.value)}/></label>
+      <label>{t("planNotes")}<textarea required maxLength={8000} value={notes} onChange={e => setNotes(e.target.value)}/></label>
+      <h2>{t("initialVolumes")}</h2>{tubes.map(tube => <div className="at-tools" key={tube.key}>
+        <label>{t("target_tube")}<input type="number" min="0" required value={tube.id} onChange={e =>
+          setTubes(tubes.map(row => row === tube ? { ...row, id: e.target.value } : row))}/></label>
+        <label>{t("initialMlTube")}<input type="number" min="0" step="any" required value={tube.ml} onChange={e =>
+          setTubes(tubes.map(row => row === tube ? { ...row, ml: e.target.value } : row))}/></label>
+        <button type="button" onClick={() => { changed(); setTubes(tubes.filter(row => row !== tube)); }}>{t("remove")}</button></div>)}
+      <button type="button" onClick={() => { changed(); setTubes([...tubes, { key: crypto.randomUUID(), id: "", ml: "" }]); }}>{t("addTube")}</button>
+      <h2>{t("planSteps")}</h2>{steps.map((step, i) => <StepRow key={step.key} step={step} index={i} count={steps.length} t={t}
+        change={value => { changed(); setSteps(steps.map(row => row.key === step.key ? value : row)); }}
+        remove={() => { changed(); setSteps(steps.filter(row => row !== step)); }} shift={delta => { changed(); move(i, delta); }}/>)}
+      <button type="button" onClick={() => { changed(); setSteps([...steps, blankStep()]); }}>{t("addStep")}</button>
+    </fieldset>
+    {error && <p role="alert">{error}</p>}
+    {budget && <section aria-live="polite"><h2>{t("planBudget")}</h2>{budget.length ? <table><thead><tr>
+      {(["target_tube","initialMlTube","additionMl","maximumMl","capacity"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
+      {budget.map(row => <tr key={row.tube_id}><td>{row.tube_id}</td>{[row.initial_nl,row.planned_nl,row.maximum_nl,row.capacity_nl].map((nl,i) =>
+        <td key={i}>{Number(nl) / 1e6}</td>)}</tr>)}</tbody></table> : <p>{t("noTubeBudget")}</p>}</section>}
+    <div className="at-tools"><button disabled={busy || !steps.length}>{t("previewPlan")}</button>
+      <button type="button" className="at-primary" disabled={busy || !budget || !name.trim() || !notes.trim()} onClick={() => void submit(true)}>{t("savePlan")}</button></div></form></>;
+}
