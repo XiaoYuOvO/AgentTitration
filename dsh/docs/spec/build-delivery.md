@@ -16,8 +16,8 @@
 | 公共传输类型 exports["./contracts"] | ./dist/contracts/src/index.js 及声明 |
 | 安装清单 exports["./package.json"] | ./package.json |
 | DSH bundle patch | ./dsh/cordis.patch.yml |
-| preset | ./dsh/presets/agent-titration.yml，稳定标识 agent-titration |
-| 操作 skill | ./dsh/skills/at-lab/SKILL.md |
+| preset | ./dsh/presets/agent-titration.yml，稳定标识 agent-titration 与 agent-titration-operations |
+| 规划 skill | ./dsh/skills/at-lab/SKILL.md |
 | 插件显示名称 | AgentTitration |
 | 显示资源 | locale/en.json、locale/zh.json 与 icon.svg |
 
@@ -45,13 +45,13 @@ Client 入口按目标 DSH 的 ModuleLoader 约定注册 `agent-titration` 工�
 
 ## preset 与 skill
 
-bundle 按序应用 Host 补丁和 `dsh/presets/agent-titration.yml`。后者向 DSH 注册用于规划的 `agent-titration` 和用于实验操作的 `agent-titration-operations`，使用文件系统 skill 提供方发现安装包内的 `at-lab`，通过 DSH 的 skill 工具按需加载。MCP 服务名为 `at_lab`，DSH 以 `mcp__at_lab__` 前缀公布工具。Host 数据服务归根作用域，实验工具和操作指南归所选 preset。
+bundle 按序应用 Host 补丁和 `dsh/presets/agent-titration.yml`。后者向 DSH 注册用于规划的 `agent-titration` 和用于实验操作的 `agent-titration-operations`，规划预设使用文件系统 skill 提供方发现安装包内的 `at-lab`，通过 DSH 的 skill 工具按需加载。MCP 服务名为 `at_lab`，DSH 以 `mcp__at_lab__` 前缀公布工具。Host 数据服务归根作用域，实验工具和操作指南归所选 preset。
 
 preset 启动 MCP 前核对 Host 进程使用 Node.js 24，使用 Host 的 `process.execPath` 及安装包的 `./mcp` 导出。运行目录取自 `AGENT_TITRATION_RUNTIME_DIRECTORY`，须为本机绝对路径；配置错误在装配实验连接时报告。参数按数组传递，工具调用超时设为 150 秒，覆盖同步实验等待上限和服务通信时间。通用 MCP 客户端可自行指定 Node.js、MCP 入口和运行目录。
 
 安装包验收用 DSH Loader 解析实际补丁，通过 DSH 文件系统提供方读取 `at-lab` 正文，用 DSH MCP 客户端连接已安装的 stdio 服务。规划预设验证资源查询、预览、保存与读回，操作预设验证短等待模拟。卸载后检查实验工具注册已释放，使用独立客户端查询已受理任务。
 
-操作 skill 以 `at-lab` 为名称，使用 DSH 文件系统 skill 的 `name`、`description` 元数据。正文按规划顺序说明如何核对资源、试算或保存并读回草稿；操作预设按工具契约维护资源和任务。工具、预算、库存和故障规则分别引用[工具契约](<mcp-tools.md>)、[预算与恢复](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)、[现场数据](<../../../docs/spec/lab-data.md>)和[人工核对](<../../../docs/spec/reconciliation.md>)。发布包保留这四份参考及 skill 的相对路径。
+规划 skill 以 `at-lab` 为名称，使用 DSH 文件系统 skill 的 `name`、`description` 元数据。正文按规划顺序说明如何核对资源、试算或保存并读回草稿；操作预设按工具契约维护资源和任务。工具、预算、库存和故障规则分别引用[工具契约](<mcp-tools.md>)、[预算与恢复](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)、[现场数据](<../../../docs/spec/lab-data.md>)和[人工核对](<../../../docs/spec/reconciliation.md>)。发布包保留这四份参考及 skill 的相对路径。
 
 离线包验收从安装目录读取 skill、校验名称和参考文件，并用已安装的 MCP 入口执行指南中的短等待预览与模拟示例。DSH 会话中的发现和加载随 preset 安装验收。
 
