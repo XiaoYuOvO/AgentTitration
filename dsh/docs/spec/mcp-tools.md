@@ -14,7 +14,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | execute_moves | 预览并按当前服务能力受理模拟任务，同步等待或异步返回 | POST /plans/preview、POST /tasks |
 | get_execution_status | 读取当前状态和允许操作、有界等待、分页读取任务日志、视觉结果或产物索引 | GET /tasks/:task_id、GET /tasks/:task_id/logs、GET /tasks/:task_id/vision-results、GET /tasks/:task_id/artifacts |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
-| get_lab_diagnostics | 查询服务能力、设备、权威存储诊断或指标 | GET /service、GET /devices、GET /diagnostics |
+| get_lab_diagnostics | 查询服务能力、设备、配置、权威存储诊断或指标 | GET /service、GET /devices、GET /config、GET /diagnostics |
 | pause_execution、resume_execution、cancel_execution | 管理当前服务支持的任务，检查已发布状态与控制边界。滴定恢复按[管理契约](<../../../shared-service/docs/spec/titration-budget-and-resume.md>)核对版本、暂停原因及相应声明 | POST /tasks/:task_id/pause、/resume、/cancel |
 | revise_titration_budget | 声明现场液量并追加滴定预算 | POST /tasks/:task_id/budget-revisions |
 | query_lab_layout | 分页读取当前或指定任务固定的布局 | GET /layout |

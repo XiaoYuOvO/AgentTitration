@@ -6,7 +6,7 @@
 
 Host 与 stdio 在配置的运行目录下共用插件专属的 SQLite 草稿库。草稿含唯一名称、实验目的及资源说明、原始动作、初始液量、修订号和保存时间。草稿由 DSH 管理。共享服务负责[计划校验](../../../docs/spec/plan-contract.md)、任务及权威资源数据。
 
-- `save_experiment_plan` 接受 name、notes、move_list、initial_volumes_ml 和 expected_revision。新建时预期修订为 0，已有草稿按打开时的修订更新。服务预览成功后原子保存，返回修订、步骤数、保存时间和逐管容量预算。重名或并发编辑返回冲突，用户重新核对后保存。
+- `save_experiment_plan` 接受 name、notes、move_list、initial_volumes_ml 和 expected_revision。新建时预期修订为 0，已有草稿按打开时的修订更新。服务预览成功后原子保存，返回修订、步骤数、保存时间、逐管容量预算，以及预览为每个液体步骤解析的来源和批次。模拟计划的资源以执行预览为准，现场目录用于现场核查。重名或并发编辑返回冲突，用户重新核对后保存。
 - `query_experiment_plans` 指定 name 读取完整草稿。无名称时按名称排序，默认返回 20 项摘要，最多 50 项。next_after 指示下一页的 after 参数。
 - 计划保存只调用服务的预览接口。执行需按[执行工具契约](mcp-tools.md)再次核对当前资源及授权。预览的容量预算、现场盘点与实际实验结果分别报告。
 
