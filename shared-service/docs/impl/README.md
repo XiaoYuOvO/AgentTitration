@@ -8,6 +8,7 @@
 | 启动、等待、振荡与 UV | [基础动作](basic-actions.md) | [启动与等待](../spec/action-start-and-wait.md)、[振荡与 UV](../spec/action-uv-and-shake.md) |
 | 移液与清洗 | [定位、阀和泵](position-valve-pump.md)、[加水、添加与滴加](liquid-transfer-actions.md)、[共用清洗](cleaning-engine.md) | [定位](../spec/transfer-and-position.md)、[加水](../spec/action-water.md)、[添加](../spec/action-add.md)、[滴加](../spec/action-dropwise.md)、[液路与清洗](../spec/liquid-path-and-cleaning.md) |
 | 滴定与人工核对 | [滴定执行](titration-execution.md)、[视觉会话与加液窗口](titration-vision.md)、[人工核对](manual-reconciliation.md) | [滴定](../spec/action-titrate.md)、[预算与恢复](../spec/titration-budget-and-resume.md)、[视觉协作](../spec/vision-execution.md)、[人工核对契约](../../../docs/spec/reconciliation.md) |
+| USB 摄像头 | [采集、配置与验收](usb-camera-capture.md) | [采集设计](../spec/usb-camera-capture.md) |
 
 字段契约查询由 HTTP 层核对凭据，按名称从公共 Schema 表返回定义。生成脚本从同一张表输出离线 Schema。药品和批次的初始化读取复用表内定义。运行配置分别保存已验证的来源目录和现场库存视图及其内容哈希。服务按分区选择视图，共用详情与分页检查。现场库存与模拟任务的库存实体独立。查询页按精确分子和分母换算毫升展示值，持久化记录只保存原始比例。现场布局查询使用配置中的布局及目录来源，按执行布局查询的顺序分页，各自校验游标。管理 CLI 与 MCP 使用同一 HTTP 查询。[实验数据契约](../../../docs/spec/lab-data.md#来源目录查询)
 

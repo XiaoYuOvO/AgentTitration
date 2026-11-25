@@ -1,4 +1,6 @@
 const zh = {
+  cameraSettings: "摄像头", cameraName: "名称", selectCamera: "选一台摄像头预览", noCameras: "暂无已登记摄像头。",
+  cameraAgent: "允许 Agent 查看与引用", cameraPreview: "摄像头预览", cameraWaiting: "等待画面…", cameraReady: "可用", cameraBusy: "滴定占用", cameraOffline: "离线",
   panel: "实验工作台", plans: "实验计划", newPlan: "新建计划", editPlan: "编辑计划", planName: "计划名称",
   planNotes: "目的与资源说明", stepCount: "步骤数", updated: "保存时间", emptyPlans: "尚无已保存的实验计划。", savedRevision: "已保存修订",
   initialVolumes: "目标管初始液量", initialMlTube: "初始量（ml）", addTube: "添加管号", planSteps: "实验步骤", step: "步骤",
@@ -30,6 +32,9 @@ const zh = {
 };
 export type Translate = (key: keyof typeof zh) => string;
 export const dictionaries = { zh, en: {
+  cameraSettings: "Cameras", cameraName: "Name", selectCamera: "Select a camera to preview", noCameras: "No cameras registered.",
+  cameraAgent: "Allow agents to view and reference", cameraPreview: "Camera preview", cameraWaiting: "Waiting for a frame…",
+  cameraReady: "Available", cameraBusy: "In use for titration", cameraOffline: "Offline",
   panel: "Experiment workspace", plans: "Experiment plans", newPlan: "New plan", editPlan: "Edit plan", planName: "Plan name",
   planNotes: "Objective and resources", stepCount: "Steps", updated: "Last saved", emptyPlans: "No experiment plans saved yet.", savedRevision: "Saved revision",
   initialVolumes: "Initial tube volumes", initialMlTube: "Initial (ml)", addTube: "Add tube", planSteps: "Procedure", step: "Step",

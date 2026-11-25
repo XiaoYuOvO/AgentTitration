@@ -11,6 +11,7 @@ import { UnavailableServiceApplication } from "../../application/unavailable-ser
 import type { ServiceApplicationPort } from "../../ports/requests.js";
 import type { CredentialAuthority } from "../../service/credentials.js";
 import type { VisionSocket } from "../../service/vision-socket.js";
+import type { ServiceCameras } from "../../application/service-cameras.js";
 import type { RuntimeWritableFileSession } from "../platform/runtime-file-session.js";
 import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
 import { RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
@@ -28,6 +29,7 @@ export abstract class RuntimeApplicationHost {
   abstract snapshot(): ServiceSnapshot;
   diagnostics(view: DiagnosticView): StorageDiagnostic { return storageDiagnostics(view); }
   visionSocket(): VisionSocket | undefined { return undefined; }
+  cameras(): ServiceCameras | undefined { return undefined; }
   activate(): void {}
   stop(): void {}
   async drain(): Promise<void> {}

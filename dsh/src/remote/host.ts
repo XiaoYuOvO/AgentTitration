@@ -12,6 +12,9 @@ import type { PanelChanges, PanelCommit, PanelCommitImport, PanelExport, PanelEx
 import { QueryPlansSchema, SavePlanSchema } from "../plans/inputs.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
 import type { PanelPlan, PanelSavePlan, PanelQueryPlans } from "./types.js";
+import { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
+import { PanelCameraSettingsSchema } from "./inputs.js";
+import type { PanelCamera, PanelCameraSettings } from "./types.js";
 
 async function checked<S extends TSchema, T>(schema: S, input: Static<S>, run: (valid: Static<S>) => Promise<T>) {
   const result = createValidator(schema)(input);
@@ -23,6 +26,20 @@ class LabPanelRemote {
   readonly typertRemote = bindTypertRemote(this, "atLabPanel", { namespace: "labData" });
 
   constructor(private readonly lab: LabDataApplication) {}
+
+  @Remote
+  listCameras(_input: Record<string, never>, signal: AbortSignal): Promise<PanelResult> {
+    return this.lab.listCameras(signal);
+  }
+  @Remote
+  cameraFrame(input: PanelCamera, signal: AbortSignal): Promise<PanelResult> {
+    return checked(CameraIdSchema, input, value => this.lab.cameraFrame(value.camera_id, signal));
+  }
+  @Remote
+  saveCamera(input: PanelCameraSettings, signal: AbortSignal): Promise<PanelResult> {
+    return checked(PanelCameraSettingsSchema, input, ({ camera_id, service_instance_id, ...settings }) =>
+      this.lab.saveCamera(camera_id, settings, service_instance_id, signal));
+  }
 
   @Remote
   previewPlan(input: PanelPlan): Promise<PanelResult> {

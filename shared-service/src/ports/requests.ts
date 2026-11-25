@@ -12,6 +12,7 @@ import type { TaskControlInput, TaskControlOperation, TaskControlView } from "..
 import type { ConfigReloadReceipt } from "../../../contracts/src/service-config.js";
 import type { CredentialUpdate, CredentialReceipt } from "../../../contracts/src/credential-update.js";
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
+import type { CameraSettings, CameraView } from "../../../contracts/src/usb-camera.js";
 
 export type ArtifactContent = { status: 416; size: number } | { status: 200 | 206; size: number; start: number; end: number;
   media: string; filename: string; body: AsyncIterable<Uint8Array> };
@@ -20,6 +21,7 @@ export type LabExportFile = { receipt: LabExportReceipt; bytes: Uint8Array };
 export type NormalizedWorkbook = { input: LabImportInput; locate(error: ApiError): ApiError };
 export interface ServiceApplicationPort {
   reloadConfig?(context: RequestContext, expected_config_revision: number): Promise<AdmissionResult<ConfigReloadReceipt>>;
+  updateCamera?(context: RequestContext, camera_id: string, settings: CameraSettings): Promise<AdmissionResult<CameraView>>;
   changeCredential?(context: RequestContext, input: CredentialUpdate): Promise<AdmissionResult<CredentialReceipt>>;
   shutdownService?(context: RequestContext, reason: string): Promise<AdmissionResult<ServiceShutdownAccepted>>;
   submitReconciliation?(context: RequestContext, input: ReconciliationSubmitInput): Promise<AdmissionResult<ReconciliationSubmitted>>;

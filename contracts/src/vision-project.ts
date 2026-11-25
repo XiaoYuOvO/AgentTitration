@@ -106,6 +106,7 @@ export const VisionProjectContentSchema = Type.Object({
   notes: Type.Union([Type.String(), Type.Null()]),
   concentration_basis: ConcentrationBasis,
   recording: VisionRecordingSchema,
+  camera_id: Type.Optional(Uuid),
   end_points: Type.Array(EndPoint, { minItems: 1 }),
 }, { additionalProperties: false });
 
@@ -115,6 +116,7 @@ export const VisionProjectInputSchema = Type.Object({
   notes: Type.Optional(VisionProjectContentSchema.properties.notes),
   concentration_basis: Type.Optional(ConcentrationBasis),
   recording: Type.Optional(Type.Partial(VisionRecordingSchema)),
+  camera_id: VisionProjectContentSchema.properties.camera_id,
   end_points: VisionProjectContentSchema.properties.end_points,
 }, { additionalProperties: false });
 

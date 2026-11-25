@@ -25,7 +25,8 @@ enum Area { Execution = "execution", Results = "results", Resources = "resources
 const areas = {
   [Area.Execution]: [RunTool.Submit, RunTool.Analyze],
   [Area.Results]: [RunTool.Analyze, RunTool.Evidence],
-  [Area.Resources]: [Legacy.QueryLabData, Legacy.QueryLabLayout, Legacy.EditLabData, Legacy.ImportLabData, Legacy.ExportLabData, Legacy.SaveVisionProject, Legacy.GetLabDiagnostics],
+  [Area.Resources]: [Legacy.QueryLabData, Legacy.QueryLabLayout, Legacy.EditLabData, Legacy.ImportLabData, Legacy.ExportLabData, Legacy.SaveVisionProject,
+    Legacy.ViewCamera, Legacy.GetLabDiagnostics],
   [Area.Recovery]: [RunTool.Control, Legacy.ResumeExecution, Legacy.ReviseTitrationBudget,
     Legacy.GetDeviceReconciliation, Legacy.SubmitDeviceReconciliation, Legacy.GetLabDiagnostics, Legacy.GetRequestStatus],
 } satisfies Record<Area, readonly string[]>;

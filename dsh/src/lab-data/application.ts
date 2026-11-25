@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Static } from "@sinclair/typebox";
 import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js";
 import { LabEditMode, type LabImportFile } from "../../../contracts/src/lab-data-import.js";
-import { LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
+import { ApiWriteResponseSchema, CameraDirectoryResponseSchema, CameraFrameResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
+import type { CameraSettings } from "../../../contracts/src/usb-camera.js";
 import { HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { exportLabBytes, exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
 import { importLabFile, type LabImportContent } from "../../../shared-service/src/infrastructure/client/lab-import.js";
@@ -23,7 +24,28 @@ export class LabDataApplication {
 
   readonly plans: PlanApplication;
 
-  constructor(private readonly connect: Connect, directory?: string) { this.plans = new PlanApplication(connect, directory); }
+  constructor(private readonly connect: Connect, directory?: string, private readonly cameras: Connect = connect) {
+    this.plans = new PlanApplication(connect, directory);
+  }
+
+  listCameras(signal?: AbortSignal) {
+    return withService(this.cameras, null, async ({ client }) => httpResult(await client.request({
+      method: HttpMethod.Get, path: "/cameras", response_schema: CameraDirectoryResponseSchema, timeout_ms: 5000,
+    }, signal)), undefined, signal);
+  }
+
+  cameraFrame(id: string, signal?: AbortSignal) {
+    return withService(this.cameras, null, async ({ client }) => httpResult(await client.request({
+      method: HttpMethod.Get, path: `/cameras/${id}/frame`, response_schema: CameraFrameResponseSchema, timeout_ms: 6000,
+    }, signal)), undefined, signal);
+  }
+
+  saveCamera(id: string, body: CameraSettings, instance: string, signal?: AbortSignal) {
+    const request_id = randomUUID();
+    return withService(this.cameras, request_id, async ({ client }) => httpResult(await client.request({
+      method: HttpMethod.Post, path: `/cameras/${id}/settings`, body, request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 6000,
+    }, signal)), instance, signal);
+  }
 
   query<S extends LabQuerySection>(input: SectionInput<S>) {
     return withService(this.connect, null, async ({ client }) => httpResult(await this.queries.execute(client, input)));

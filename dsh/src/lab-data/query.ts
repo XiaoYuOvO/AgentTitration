@@ -1,7 +1,7 @@
 import type { Static } from "@sinclair/typebox";
 import { catalogQueryPath } from "../../../contracts/src/lab-catalog-query.js";
 import { visionListPath } from "../../../contracts/src/vision-project-query.js";
-import { CatalogResponseSchema, LabDataSchemaResponseSchema, LayoutResponseSchema, VisionCapabilitiesResponseSchema,
+import { CameraDirectoryResponseSchema, CatalogResponseSchema, LabDataSchemaResponseSchema, LayoutResponseSchema, VisionCapabilitiesResponseSchema,
   VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectListResponseSchema, VisionProjectResponseSchema } from "../../../contracts/src/service-http.js";
 import { HttpMethod, type ClientResult } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import type { ServiceConnection } from "../service-client.js";
@@ -9,12 +9,17 @@ import { LabQuerySection, type QueryLabDataSchema } from "./inputs.js";
 
 type QueryResult = ClientResult<Static<typeof CatalogResponseSchema | typeof LabDataSchemaResponseSchema | typeof LayoutResponseSchema
   | typeof VisionCapabilitiesResponseSchema | typeof VisionModelListResponseSchema | typeof VisionModelResponseSchema
-  | typeof VisionProjectListResponseSchema | typeof VisionProjectResponseSchema>>;
+  | typeof VisionProjectListResponseSchema | typeof VisionProjectResponseSchema | typeof CameraDirectoryResponseSchema>>;
 type LabDataInput = Static<typeof QueryLabDataSchema>;
 type SectionInputs = { [S in LabQuerySection]: Extract<LabDataInput, { section: S }> };
 export type SectionInput<S extends LabQuerySection> = { [K in S]: SectionInputs[K] & { section: K } }[S];
 abstract class LabDataQueryHandler<S extends LabQuerySection> {
   abstract execute(client: ServiceConnection["client"], input: SectionInputs[S]): Promise<QueryResult>;
+}
+class CameraDirectoryHandler extends LabDataQueryHandler<LabQuerySection.Cameras> {
+  override execute(client: ServiceConnection["client"]) {
+    return client.request({ method: HttpMethod.Get, path: "/cameras", response_schema: CameraDirectoryResponseSchema, timeout_ms: 5000 });
+  }
 }
 class VisionCapabilitiesHandler extends LabDataQueryHandler<LabQuerySection.VisionCapabilities> {
   override async execute(client: ServiceConnection["client"]) {
@@ -60,6 +65,7 @@ class FieldSchemaQueryHandler extends LabDataQueryHandler<LabQuerySection.Schema
 export class LabDataQuery {
   private readonly catalog = new CatalogQueryHandler();
   private readonly sections: { readonly [S in LabQuerySection]: LabDataQueryHandler<S> } = {
+    [LabQuerySection.Cameras]: new CameraDirectoryHandler(),
     [LabQuerySection.VisionCapabilities]: new VisionCapabilitiesHandler(),
     [LabQuerySection.VisionProjects]: new VisionProjectQueryHandler(), [LabQuerySection.VisionModels]: new VisionModelQueryHandler(),
     [LabQuerySection.Layout]: new LabLayoutQueryHandler(),

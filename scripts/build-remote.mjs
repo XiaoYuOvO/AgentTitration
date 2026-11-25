@@ -40,7 +40,8 @@ try {
     references: [{ path: "./packages/protocol" }, { path: "./packages/agent-titration" }] });
   const [generated] = new WorkspaceTypertGenerator(stage).generate([manifest.name], ["host"]);
   assert.ok(generated?.remote, "生成器未发现现场数据 Remote 方法");
-  for (const method of ["query", "previewChanges", "commitChanges", "previewImport", "commitImport", "exportData"]) {
+  const methods = ["query", "previewChanges", "commitChanges", "previewImport", "commitImport", "exportData", "listCameras", "cameraFrame", "saveCamera"];
+  for (const method of methods) {
     assert.ok(generated.remote.js.includes(manifest.name + "#labData/" + method), "缺少生成的方法：" + method);
   }
   const declarationMap = JSON.parse(generated.remote.dtsMap);
@@ -52,7 +53,7 @@ try {
     ["typert.remote-client.d.ts.map", JSON.stringify(declarationMap)]]) {
     await writeFile(join(lib, name), content);
   }
-  console.log("已生成 labData 的 6 个 Remote 方法。");
+  console.log("已生成 labData 的 " + methods.length + " 个 Remote 方法。");
 } finally {
   assert.equal(dirname(stage), artifacts);
   assert.ok(basename(stage).startsWith("typert-") && !relative(artifacts, stage).includes(sep));

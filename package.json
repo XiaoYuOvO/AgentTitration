@@ -19,7 +19,9 @@
     "icon.svg",
     "dsh/skills/at-lab/SKILL.md",
     "dsh/docs/spec/mcp-tools.md",
+    "dsh/docs/spec/camera-settings.md",
     "docs/spec/lab-data.md",
+    "docs/spec/usb-cameras.md",
     "docs/spec/reconciliation.md",
     "shared-service/docs/spec/titration-budget-and-resume.md"
   ],

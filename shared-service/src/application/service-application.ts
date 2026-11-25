@@ -112,8 +112,12 @@ const taskOperationViews = [
   [TaskCommitOperation.Cancel, TaskAllowedOperation.Cancel],
 ] as const;
 
+import { CameraOperation, type CameraSettings, type CameraView } from "../../../contracts/src/usb-camera.js";
+import type { ServiceCameras } from "./service-cameras.js";
+
 export type ServiceApplicationOptions = Readonly<{
   field_admission?: (plan: FixedPlan) => readonly string[];
+  cameras?: ServiceCameras;
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit | ServiceCapability.CredentialsManage | ServiceCapability.ConfigManage) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
@@ -264,6 +268,9 @@ class VisionProjectPreviewQuery extends ServiceQuery<ServiceOperation.VisionProj
     const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
     if (denied) return { status: QueryStatus.Rejected, error: denied };
     const checked = validateVisionProjectInput(input);
+    if (checked.valid && checked.value.camera_id && !this.options.cameras?.reference(checked.value.camera_id, principal.purpose)) {
+      return { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "当前用途无法引用该摄像头。") };
+    }
     const preview = checked.valid ? previewVisionProject(checked.value, this.options.resources().resources.models) : checked;
     return preview.valid ? { status: QueryStatus.Ok, data: preview.value }
       : { status: QueryStatus.Rejected, error: error(ApiErrorCode.ValidationFailed, "视觉项目配置无效。", preview.issues) };
@@ -454,6 +461,23 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   createVisionProject(context: RequestContext, input: VisionProjectCreateInput) {
     return this.visionProjectCreation.execute(context, input);
+  }
+
+  updateCamera(context: RequestContext, id: string, input: CameraSettings): Promise<AdmissionResult<CameraView>> {
+    const cameras = this.options.cameras;
+    if (!cameras) return Promise.resolve(rejected(error(ApiErrorCode.DeviceNotReady, "摄像头采集未配置。")));
+    const camera_id = id.toLowerCase(), settings = { ...input, name: input.name.trim() };
+    const authorize = (actor: Principal) => this.options.authorize(actor, ServiceCapability.ConfigManage);
+    return this.options.admission.admit<CameraView>({ context, operation: CameraOperation.Settings,
+      canonical_content: { camera_id, ...settings }, control_priority: false }, {
+      validateCurrentIdentity: authorize,
+      check: () => cameras.checkSettings(camera_id, input.expected_version),
+      execute: async () => {
+        const saved = await cameras.settings(camera_id, settings, () => authorize(context.principal) === null);
+        return "error" in saved ? { status: RequestStatus.Failed, task_id: null, result: null, error: saved.error }
+          : { status: RequestStatus.Succeeded, task_id: null, result: saved, error: null };
+      },
+    });
   }
 
   async query<K extends QueryOperation>(operation: K, principal: Principal, input: OperationInput<K>): Promise<QueryResult<OperationOutput<K>>> {

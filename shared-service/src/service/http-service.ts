@@ -45,6 +45,9 @@ import { labDataSchemas, LabDataSchemaQuerySchema } from "../../../contracts/src
 import type { ServiceApplicationPort } from "../ports/requests.js";
 import { Capability, type CredentialAuthority } from "./credentials.js";
 import type { VisionSocket } from "./vision-socket.js";
+import type { ServiceCameras } from "../application/service-cameras.js";
+import { CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
+import { CameraIdSchema, CameraSettingsHttpSchema } from "../../../contracts/src/usb-camera.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import type { TaskControlHttp } from "../../../contracts/src/task-control.js";
@@ -63,16 +66,18 @@ const labImportsPath = "/v1/lab-data/imports";
 const labChangesPath = "/v1/lab-data/changes";
 const projectCreatePath = "/v1/vision/projects", projectVersionPath = projectCreatePath + "/:project_id/versions";
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
+const cameraSettingsPath = "/v1/cameras/:camera_id/settings";
 import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
 
 import { CredentialTargetSchema, CredentialUpdateHttpSchema } from "../../../contracts/src/credential-update.js";
 const credentialPath = "/v1/credentials/:purpose/:operation";
 const shutdownPath = `/v1${ServiceShutdownPath}`;
-const writePaths = new Set(["/v1/config/reload", credentialPath, labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, projectVersionPath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
+const writePaths = new Set(["/v1/config/reload", cameraSettingsPath, credentialPath, labImportsPath, labExportsPath, labChangesPath, shutdownPath, "/v1/tasks", projectCreatePath, projectVersionPath, reconciliationSubmitPath, resumePath, budgetPath, ...waitControls.map(waitControlPath)]);
 
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
-  publicConfig?: () => PublicServiceConfig | null; import_bytes?: number; requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic; port?: number; vision?: VisionSocket }>;
+  publicConfig?: () => PublicServiceConfig | null; import_bytes?: number; requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic;
+  port?: number; vision?: VisionSocket; cameras?: ServiceCameras }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -306,6 +311,36 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     });
   app.get("/v1/vision/capabilities", { onRequest: guard(Capability.TaskRead), schema: { querystring: Type.Object({}, { additionalProperties: false }) } },
     (_request, reply) => send(VisionCapabilitiesResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: visionCapabilities() }));
+  app.get("/v1/cameras", { onRequest: guard(Capability.TaskRead) }, async (request, reply) => {
+    const data = await options.cameras?.list(principal(request).purpose) ?? { items: [] };
+    const denied = options.authority.authorize(principal(request), Capability.TaskRead);
+    return denied ? sendError(request, reply, denied) : send(CameraDirectoryResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data });
+  });
+  type CameraParams = Static<typeof CameraIdSchema>;
+  app.get<{ Params: CameraParams }>("/v1/cameras/:camera_id/frame", { onRequest: guard(Capability.TaskRead),
+    schema: { params: CameraIdSchema } }, async (request, reply) => {
+    if (!options.cameras) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "摄像头采集未配置。"));
+    const actor = principal(request);
+    const stopped = new AbortController(), close = () => stopped.abort();
+    reply.raw.once("close", close);
+    try {
+      const result = await options.cameras.snapshot(request.params.camera_id, actor.purpose,
+        () => options.authority.authorize(actor, Capability.TaskRead) === null, stopped.signal);
+      if ("error" in result) return sendError(request, reply, result.error);
+      return send(CameraFrameResponseSchema, reply.header("cache-control", "no-store"), 200, { service_instance_id: options.service_instance_id, data: result });
+    } finally { reply.raw.off("close", close); }
+  });
+  app.post<{ Params: CameraParams; Body: Static<typeof CameraSettingsHttpSchema> }>(cameraSettingsPath, {
+    onRequest: guard(Capability.ConfigManage), schema: { params: CameraIdSchema, body: CameraSettingsHttpSchema },
+  }, async (request, reply) => {
+    const { service_instance_id, request_id, ...settings } = request.body;
+    const result = await options.application.updateCamera?.({ service_instance_id, request_id, principal: principal(request) },
+      request.params.camera_id, settings);
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "摄像头采集未配置。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id,
+      request_id: request_id.toLowerCase(), request_registered: true, data: result.record });
+  });
   app.get<{ Querystring: { limit?: string; cursor?: string } }>("/v1/vision/models", {
     onRequest: guard(Capability.TaskRead), schema: { querystring: Type.Object({ limit: logQuerySchema.properties.limit,
       cursor: Type.Optional(PageCursorSchema) }, { additionalProperties: false }) },

@@ -89,12 +89,12 @@ class RuntimeService {
     }
     this.application = await this.startup.start({ files: this.files, authority, service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity });
     if (this.application.recovery_error) this.diagnostic = { ...this.diagnostic, recovery_error: this.application.recovery_error };
-    const host = this.application, vision = host.visionSocket();
+    const host = this.application, vision = host.visionSocket(), cameras = host.cameras();
     try {
       this.server = await createHttpService({ application: host.application, authority: host.authority,
         service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot(),
         publicConfig: () => host.publicConfig(), get import_bytes() { return host.importBytes; }, requestStop: () => this.managementStop.abort(), diagnostics: view => host.diagnostics(view),
-        ...(vision ? { vision } : {}) });
+        ...(vision ? { vision } : {}), ...(cameras ? { cameras } : {}) });
     } catch { throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed); }
     await this.publish();
     this.application.activate();

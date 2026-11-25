@@ -11,6 +11,10 @@ import type { DiscoveryFailureCode } from "../../../shared-service/src/infrastru
 import type { LocalServiceClientCode } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
 import type { DshClientCode } from "../service-client-error.js";
 import type { QueryLabDataSchema } from "../lab-data/inputs.js";
+import type { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
+import type { PanelCameraSettingsSchema } from "./inputs.js";
+export type PanelCamera = Static<typeof CameraIdSchema> & JsonObject;
+export type PanelCameraSettings = Static<typeof PanelCameraSettingsSchema> & JsonObject;
 
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { SavePlan, QueryPlans } from "../plans/inputs.js";

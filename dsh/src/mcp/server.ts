@@ -23,6 +23,8 @@ import { ConfigResponseSchema, ReconciliationListResponseSchema, ReconciliationR
 import { DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
+import { CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
+import { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
 
 import { previewPlan, type PlanApplication } from "../plans/application.js";
 import { SavePlanSchema, QueryPlansSchema } from "../plans/inputs.js";
@@ -224,6 +226,23 @@ class EditLabDataTool extends ToolHandler<typeof EditLabDataSchema> {
     return text(result.value, !result.ok);
   }
 }
+class ViewCameraTool extends ToolHandler<typeof CameraIdSchema> {
+  readonly name = McpToolName.ViewCamera;
+  readonly description = "查看开放摄像头的近期画面。使用 query_lab_data 的 cameras 分区查询摄像头 ID。";
+  constructor(connect: Connect) { super(CameraIdSchema, connect); }
+  override async execute({ camera_id }: Static<typeof CameraIdSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    try {
+      const { client } = await this.connect();
+      if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+      const result = await client.request({ method: HttpMethod.Get, path: `/cameras/${camera_id}/frame`,
+        response_schema: CameraFrameResponseSchema, timeout_ms: 6000 }, signal);
+      if (result.kind !== ClientResultKind.Response || !("data" in result.value)) return response(result);
+      const { jpeg_base64, ...metadata } = result.value.data;
+      return { content: [{ type: "text", text: JSON.stringify({ service_instance_id: result.value.service_instance_id, ...metadata }) },
+        { type: "image", data: jpeg_base64, mimeType: "image/jpeg" }] };
+    } catch (error) { return failure(error); }
+  }
+}
 class QueryLabDataTool extends ToolHandler<typeof QueryLabDataSchema> {
   readonly name = McpToolName.QueryLabData;
   readonly description = "查询现场药品、批次、来源、库存与布局，或读取字段契约、视觉项目和模型。现场布局与模拟执行快照分别维护。";
@@ -334,6 +353,7 @@ export function createMcpServer(runtime: string, planning = false, all = false):
     [McpToolName.ExportLabData]: new ExportLabDataTool(connect, data),
     [McpToolName.EditLabData]: new EditLabDataTool(connect, data),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect, data),
+    [McpToolName.ViewCamera]: new ViewCameraTool(connect),
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
     [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),

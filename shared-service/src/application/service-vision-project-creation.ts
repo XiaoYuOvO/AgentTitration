@@ -53,16 +53,17 @@ export class ServiceVisionProjectCreation {
     const ready = () => this.options.validateCurrentIdentity(context.principal) ?? this.options.authorize(context.principal, ServiceCapability.DataEdit)
       ?? (this.options.storage().writable ? null : unavailable());
     const { project, reason, authorization_source } = checked.value;
+    const cameraAllowed = () => !project.camera_id || this.options.cameras?.reference(project.camera_id, purpose) === true;
     return this.serial.run(() => this.options.admission.admit<T>({ context, operation,
       canonical_content: checked.value, control_priority: false }, {
       validateCurrentIdentity: this.options.validateCurrentIdentity,
-      check: () => ready() ?? precondition(store),
+      check: () => ready() ?? (cameraAllowed() ? precondition(store) : error(ApiErrorCode.NotFound, "当前用途无法引用该摄像头。")),
       execute: async () => {
         const preview = previewVisionProject(project, this.options.resources().resources.models);
         if (!preview.valid) return { status: RequestStatus.Failed, task_id: null, result: null,
           error: error(ApiErrorCode.ValidationFailed, "视觉项目配置无效。", preview.issues) };
         const { result, project: saved } = await persist(store, { purpose, request_id: context.request_id.toLowerCase(),
-          content: preview.value.content, reason, authorization_source }, () => ready() === null);
+          content: preview.value.content, reason, authorization_source }, () => ready() === null && cameraAllowed());
         if (result.status === WriteStatus.Durable) return { status: RequestStatus.Succeeded, task_id: null, result: saved, error: null };
         return { status: result.status === WriteStatus.StorageFault ? RequestStatus.Unknown : RequestStatus.Failed,
           task_id: null, result: null, error: unavailable() };

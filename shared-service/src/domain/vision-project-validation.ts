@@ -62,6 +62,7 @@ function validateProjectContent(content: VisionProjectContent, root: string): Sc
 
 export function previewVisionProject(input: VisionProjectInput, models: readonly VisionModelSnapshot[]): ValidationResult<VisionProjectPreview> {
   const content: VisionProjectContent = { ...input, notes: input.notes ?? null, concentration_basis: input.concentration_basis ?? null,
+    ...(input.camera_id !== undefined && { camera_id: input.camera_id.toLowerCase() }),
     recording: { ...createDefaultVisionRecording(), ...input.recording } };
   const issues = validateProjectContent(content, "");
   const indexed = new Map<string, VisionModelSnapshot | null>();

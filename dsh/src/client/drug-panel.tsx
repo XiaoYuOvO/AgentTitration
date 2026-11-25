@@ -13,8 +13,9 @@ import { DrugEditor } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
 
 import { PlanPanel } from "./plan-panel.js";
+import { CameraPanel } from "./camera-panel.js";
 
-enum View { Plans = "plans", Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Files = "files" }
+enum View { Plans = "plans", Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Files = "files", Cameras = "cameraSettings" }
 type Drug = DrugPage["items"][number];
 
 const styles = `
@@ -85,6 +86,7 @@ export function DrugPanel({ lab, t }: PanelProps) {
     [View.Sources]: () => <SourceDirectory lab={lab} t={t} initial={source} inspect={setInventory}/>,
     [View.Layout]: () => <LayoutPanel lab={lab} t={t}/>,
     [View.Files]: () => <FilesPanel lab={lab} t={t} />,
+    [View.Cameras]: () => <CameraPanel lab={lab} t={t}/>,
   };
   return <section className="at-lab-panel"><style>{styles}</style><nav className="at-sections" aria-label={t("panel")}>{tabs}</nav>
     {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t}/></div>}{inventory ?

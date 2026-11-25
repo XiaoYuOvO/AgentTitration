@@ -40,6 +40,7 @@ export * from "./field-manifest.js";
 export * from "./snapshot-validation.js";
 export * from "./plan-analysis.js";
 export * from "./vision-project.js";
+export * from "./usb-camera.js";
 export * from "./vision-session.js";
 export * from "./vision-result.js";
 export * from "./vision-artifact.js";

@@ -1,6 +1,6 @@
 # DSH 插件实现状态
 
-MCP 通过 stdio 接入正式独立服务。服务按本次会话装配的 `capabilities.supported_actions` 受理计划，依次调度多动作组合。客户端可预览计划、提交任务、查询进度和分页日志。实验规划 skill 从发布包的 `dsh/skills/at-lab/SKILL.md` 读取。包根的 Host 入口挂载 `labData`。查询、编辑及文件操作共用应用服务，stdio 额外负责工具输入校验与单个 JSON 文本输出。Remote、会话装配及面板按[插件交付](<../spec/build-delivery.md>)验收。见[动作受理与调度](<../../../shared-service/docs/impl/action-sequencing.md#受理与能力>)和[MCP 工具契约](<../spec/mcp-tools.md#m1-首批装配>)。
+MCP 通过 stdio 接入正式独立服务。服务按本次会话装配的 `capabilities.supported_actions` 受理计划，依次调度多动作组合。客户端可预览计划、提交任务、查询进度和分页日志。实验规划 skill 从发布包的 `dsh/skills/at-lab/SKILL.md` 读取。包根的 Host 入口挂载 `labData`。查询、编辑及文件操作共用应用服务。stdio 负责工具输入校验与 JSON 文本输出，摄像头取图同时返回 MCP 图片。Remote、会话装配及面板按[插件交付](<../spec/build-delivery.md>)验收。见[动作受理与调度](<../../../shared-service/docs/impl/action-sequencing.md#受理与能力>)和[MCP 工具契约](<../spec/mcp-tools.md#m1-首批装配>)。
 
 ## MCP 入口
 
@@ -17,6 +17,10 @@ node dist/dsh/src/mcp/stdio.js --runtime "<已初始化且正在运行的服务�
 通用 stdio 入口的[服务器](<../../src/mcp/server.ts>)按[工具契约](../spec/mcp-tools.md)静态装配工具，覆盖模拟任务、任务管理、诊断、布局、视觉资源与人工核对。工具名称、参数 Schema 和默认值在[定义模块](<../../src/mcp/schemas.ts>)维护。滴加或滴定因已知余液暂停时，`resume_execution` 将现场清空声明、计划修订、任务版本和暂停标识一并转交服务。滴加声明另关联当前动作与授权来源，滴定声明关联终点事件。见[MCP 工具契约](<../spec/mcp-tools.md#m1-首批装配>)。
 
 [等待逻辑](<../../src/mcp/task-wait.ts>)使用单调截止点。总期限耗尽返回 wait_timeout，提前连接失败返回 connection_lost。后续 HTTP 错误保留最后任务快照，并标记 fresh=false。已知任务和请求标识继续返回，适配器不重投运动。
+
+## 摄像头设置
+
+实验工作台选择「摄像头」，在列表中选一台查看画面。填写显示名称，勾选「允许 Agent 查看与引用」并确认保存。实时预览和设置经 Host 使用管理端凭据。MCP 通过 `query_lab_data` 的 `cameras` 分区和 `view_camera` 以自身权限读取。服务端 FFmpeg 配置见[摄像头配置](../../../shared-service/docs/impl/usb-camera-capture.md)。
 
 ## 任务日志详情
 

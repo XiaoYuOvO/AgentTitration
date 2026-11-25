@@ -54,6 +54,9 @@ export const VisionModelListResponseSchema: ApiResponseSchema<typeof VisionModel
 export const VisionProjectListResponseSchema: ApiResponseSchema<typeof VisionProjectPageSchema> = response(VisionProjectPageSchema);
 export const VisionProjectResponseSchema: ApiResponseSchema<typeof VisionProjectSnapshotSchema> = response(VisionProjectSnapshotSchema);
 export const VisionProjectPreviewResponseSchema: ApiResponseSchema<typeof VisionProjectPreviewSchema> = response(VisionProjectPreviewSchema);
+import { CameraDirectorySchema, CameraFrameSchema } from "./usb-camera.js";
+export const CameraDirectoryResponseSchema: ApiResponseSchema<typeof CameraDirectorySchema> = response(CameraDirectorySchema);
+export const CameraFrameResponseSchema: ApiResponseSchema<typeof CameraFrameSchema> = response(CameraFrameSchema);
 export const PlanPreviewResponseSchema: ApiResponseSchema<typeof PlanPreviewViewSchema> = response(PlanPreviewViewSchema);
 export const TaskResponseSchema: ApiResponseSchema<typeof TaskQueryViewSchema> = response(TaskQueryViewSchema);
 export const VisionArtifactListResponseSchema: ApiResponseSchema<typeof VisionArtifactPageSchema> = response(VisionArtifactPageSchema);

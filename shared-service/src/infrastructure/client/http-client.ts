@@ -148,7 +148,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     this.validateService = createValidator(options.service_schema);
   }
 
-  async request<R extends ResponseSchema>(options: RequestOptions<R>): Promise<ClientResult<Static<R>>> {
+  async request<R extends ResponseSchema>(options: RequestOptions<R>, cancel?: AbortSignal): Promise<ClientResult<Static<R>>> {
     requireClosed(options.response_schema);
     if (!Number.isSafeInteger(options.timeout_ms) || options.timeout_ms < 1 || options.timeout_ms > this.maxWait) {
       throw new RangeError("请求期限必须为配置上限内的正整数毫秒。");
@@ -174,6 +174,7 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
       request_id: requestId,
     };
     const controller = new AbortController();
+    const signal = cancel ? AbortSignal.any([controller.signal, cancel]) : controller.signal;
     let sent = false;
     const failure = (code: ClientFailureCode, status: number | null = null): ClientResult<never> => ({
       kind: ClientResultKind.Failure, code, status, correlation,
@@ -182,10 +183,10 @@ export class AuthenticatedHttpClient<S extends ResponseSchema> {
     const execute = async (): Promise<ClientResult<Static<R>>> => {
       try {
         if (body !== undefined && Buffer.byteLength(body.bytes) > limits.input) return failure(ClientFailureCode.RequestTooLarge);
-        await this.verifyEndpoint(controller.signal);
+        await this.verifyEndpoint(signal);
         const original = this.options.discovery;
-        controller.signal.throwIfAborted();
-        const response = await this.exchange(url, options.method, body, controller.signal, () => { sent = true; }, limits.output);
+        signal.throwIfAborted();
+        const response = await this.exchange(url, options.method, body, signal, () => { sent = true; }, limits.output);
         const validated = validateResponse(response.value);
         if (!validated.valid) return failure(ClientFailureCode.InvalidResponse, response.status);
         if (validated.value.service_instance_id !== original.service_instance_id) return failure(ClientFailureCode.InstanceMismatch, response.status);

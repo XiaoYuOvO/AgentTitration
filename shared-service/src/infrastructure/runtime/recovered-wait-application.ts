@@ -41,6 +41,8 @@ import { RuntimeCredentialUpdates } from "./runtime-credential-updates.js";
 import { RuntimeLabCatalog } from "./runtime-lab-catalog.js";
 import { prepareVisionArtifactDirectory, verifyVisionArtifact } from "./runtime-vision-artifacts.js";
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
+import { startRuntimeCameras } from "./runtime-cameras.js";
+import type { ServiceCameras } from "../../application/service-cameras.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
 import { storageDiagnostics } from "./storage-fault-diagnostics.js";
@@ -107,7 +109,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   }
   private readonly vision: VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null,
-    private readonly archives: RuntimeJournalArchives, private readonly mode: DeviceMode.Simulated | DeviceMode.PicoBench | DeviceMode.PicoField) {
+    private readonly archives: RuntimeJournalArchives, private readonly mode: DeviceMode.Simulated | DeviceMode.PicoBench | DeviceMode.PicoField,
+    private readonly cameraService?: ServiceCameras) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
     const admissionLimits = () => ({ normal: config.limits.request_records, control: config.limits.emergency_records });
@@ -174,6 +177,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       vision_artifacts: id => writer.peekVisionArtifacts(id),
       vision_results: id => writer.peekVisionResults(id),
       vision_projects: visionProjects,
+      ...(cameraService && { cameras: cameraService }),
       reconciliation: id => writer.readReconciliation(id), list_reconciliations: scope => writer.listReconciliations(scope),
       check_reconciliation: input => writer.checkReconciliation(input), record_reconciliation: writer.recordReconciliation.bind(writer),
       occupied_task_ids: () => writer.unfinishedTaskIds(),
@@ -228,6 +232,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     return this.journalWritable() && (this.device?.healthy() ?? true);
   }
   override visionSocket(): VisionSocket | undefined { return this.vision; }
+  override cameras(): ServiceCameras | undefined { return this.cameraService; }
   private scheduleArchives() {
     const generation = this.recovery.writer.activeGeneration();
     if (generation) this.archives.schedule(generation.closed_segments);
@@ -241,7 +246,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override stop(): void { this.enabled = false; this.archives.stop(); this.shutdown.abort(); clearTimeout(this.maintenance); this.clock.stop(); }
   override async drain(): Promise<void> {
     try { await this.application.drain(); await this.maintaining; }
-    finally { await this.archives.drain(); await this.device?.close(); }
+    finally { await Promise.all([this.archives.drain(), this.device?.close(), this.cameraService?.stop()]); }
   }
   override diagnostics(view: DiagnosticView): StorageDiagnostic {
     return storageDiagnostics(view, this.recovery.writer, this.device?.policy);
@@ -279,7 +284,11 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
         return this.picoBench ? RuntimeSimulatedDevice.startBench(options, configuration.config.serial.device_instance_id) : RuntimeSimulatedDevice.start(options);
       };
       const device = blocked ? null : await start();
-      try { return new RecoveredServiceApplicationHost(context, recovered, device, archives, this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated); }
+      try {
+        const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path, configuration.config.media.camera_ffmpeg_executable);
+        return new RecoveredServiceApplicationHost(context, recovered, device, archives,
+          this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated, cameras);
+      }
       catch (cause) { await device?.close(); throw cause; }
     }
     if (!diagnosticOnly(recovered)) throw new RuntimeApplicationStartupError(recovered);

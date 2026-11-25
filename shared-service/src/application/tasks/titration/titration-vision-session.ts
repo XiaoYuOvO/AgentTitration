@@ -108,6 +108,7 @@ export class TitrationVisionSession {
   }
   async #perform(session: Session): Promise<VisionReady> {
     this.#active(session); this.#unchanged(session);
+    requireVision(session.context.task.value.mock || session.context.project.content.camera_id === undefined, Code.Unavailable);
     const connections = this.#options.vision.connections();
     let connection = connections.find(value => value.state === VisionConnectionState.Available && value.binding_id === null);
     if (connection === undefined) {

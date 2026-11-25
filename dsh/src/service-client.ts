@@ -14,6 +14,9 @@ export type OperationResult<T> = { ok: boolean; value: T };
 export function connectMcp(runtime: string) {
   return createLocalServiceClient(runtime, ClientPurpose.Mcp);
 }
+export function connectManagement(runtime: string) {
+  return createLocalServiceClient(runtime, ClientPurpose.Management);
+}
 
 export function clientError(error: unknown, request_id: string | null) {
   const code = error instanceof DshClientError || error instanceof LocalServiceClientError ? error.code : DshClientCode.ClientError;
