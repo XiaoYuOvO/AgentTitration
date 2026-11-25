@@ -246,7 +246,10 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override stop(): void { this.enabled = false; this.archives.stop(); this.shutdown.abort(); clearTimeout(this.maintenance); this.clock.stop(); }
   override async drain(): Promise<void> {
     try { await this.application.drain(); await this.maintaining; }
-    finally { await Promise.all([this.archives.drain(), this.device?.close(), this.cameraService?.stop()]); }
+    finally {
+      try { await this.archives.drain(); await this.device?.close(); }
+      finally { await this.cameraService?.stop(); }
+    }
   }
   override diagnostics(view: DiagnosticView): StorageDiagnostic {
     return storageDiagnostics(view, this.recovery.writer, this.device?.policy);
