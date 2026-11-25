@@ -2,7 +2,7 @@
 
 服务停止时，在运行目录的 `config/service.json` 的 `media` 中填写 `camera_ffmpeg_executable`，指向带 DirectShow 的 Windows x64 FFmpeg。可使用相对于运行目录的路径。保留 FFmpeg 构建所需的 DLL，再启动服务。离线部署时，准备仓库软件包和通过设备验收的 FFmpeg 分发目录。
 
-[设备适配](../../src/infrastructure/platform/ffmpeg-camera.ts)解析 DirectShow 的设备名和替代名，并从 FFmpeg 的 multipart 输出按长度读取 JPEG。[摄像头服务](../../src/application/service-cameras.ts)以一个活跃采集实例提供最新帧。视觉消费者按序号取帧，预览读取时带采集进程收到帧的时间。预览响应上限为 512 KiB JPEG。采集失败清除缓存，所有消费者释放后回收进程。
+[设备适配](../../src/infrastructure/platform/ffmpeg-camera.ts)解析 DirectShow 设备名和替代名，探测支持模式或采用约定分辨率启动 FFmpeg 输出 `rawvideo`（`bgr24`）帧流，并提供按需单帧 BGR24 转 JPEG 编码。[共享内存模块](../../src/infrastructure/platform/win32-shared-camera.ts)基于 `koffi` 封装 Win32 `CreateFileMappingW`/`MapViewOfFile` 与 `CreateEventW`/`SetEvent` 维护三缓冲 BGR24 槽位。[摄像头服务](../../src/application/service-cameras.ts)为每台活跃摄像头维护一个 [CameraCapture](../../src/application/camera-capture.ts) 实例：`acquireVision` 返回带共享内存描述符 `camera_stream` 的视觉租约供滴定上下文下发；`snapshot` 从活跃槽拷贝单帧编码 JPEG（预览响应上限为 512 KiB），采集失败清除缓存，所有消费者释放后回收进程与共享内存。
 
 摄像头设置通过管理用途按预期版本提交。通用请求登记处理重复与冲突，设置通过运行目录文件会话发布到 `config/cameras-<版本>.json`。MCP 只读开放设备，取图发出前复核授权。图片只在内存和请求响应中传输。
 

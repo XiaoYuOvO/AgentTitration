@@ -10,11 +10,9 @@
 
 SetMoveSpeed 与 CurrentSpeed 使用 mL/min。InjectorVolume 和服务体积请求使用 ml。TimeSpan 表示时长，时间分量方法保留小时、分钟、秒的含义。
 
-C# 将流速与逻辑时长转换为有限 volume_ml 及发送节奏。服务根据固定标定比例换算整数脉冲。新适配器不把旧丝杆倍率重复应用到服务量化结果。
+C# 将流速与逻辑时长转换为有限 `volume_ml` 并附带 `target_flow_ml_min`。服务根据固定标定比例和速度换算比例分别换算整数脉冲和 `speed_raw`。新适配器不把旧丝杆倍率或固定经验系数（如 `0.9`）应用到服务量化结果。
 
-一个 MoveForward 或 MoveBackward 表示一次逻辑泵运行，可包含多个有限请求。单个微分段完成只更新进度和计量，不提前结束整次逻辑调用。
-
-常规速度更新作用于下一段。C# 保留最新目标速度，不积压旧速度请求。需要终止在途段时使用受控急刹。
+一个 `MoveForward` 表示一次逻辑泵运行，按 `AiAutoCommandQueue` 策略以 `stepTime` 周期下发有限段；当推理输出导致目标流速变化超过阈值或 `stepTime`/阶段切换时，队列调用 `StopCommand`（在受管模式下发送 `stop_titration_run` 触发服务急刹并封闭该逻辑操作标识），收到 `brake_completed` 确认量后立即以新速度发起下一逻辑段。常规未超阈值变化作用于下一段，需要单次暂停在途段而不结束外层逻辑运行时使用 `PauseAsync`（发送 `brake_segment`）。
 
 ## 方法映射
 
@@ -51,9 +49,11 @@ PauseAsync 确认停止后返回 VoidResult，原运行的完成任务继续等�
 
 受管滴定与独立运行显式区分。受管运行失去上下文时等待或报告错误，不能自动降级为独立加液。当前有独立运行时先结束该范围，再明确接受新绑定。
 
-## 独立泵运行的 WS 操作
+## 独立泵运行的 WS 操作（后续范围）
 
-独立运行使用 vision 用途的获准泵权限。请求使用[公共封装](<client-api.md>)，量化和结果沿用[视觉有限体积](<vision-collaboration.md>)的数值规则。
+当前版本聚焦受管滴定主流程（项目与上下文由共享服务经 WS `context` 下发，加液走 `titration_segment`）。独立手动控泵 WS 操作（`pump_volume` / `stop_pump_run`）保留为后续扩展范围。
+
+以下保留独立运行契约作为后续实现依据，使用 vision 用途的获准泵权限与[公共封装](<client-api.md>)，量化和结果沿用[视觉有限体积](<vision-collaboration.md>)的数值规则。
 
 | operation | payload | 处理 |
 |---|---|---|

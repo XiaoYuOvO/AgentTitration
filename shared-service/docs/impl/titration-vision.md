@@ -6,13 +6,13 @@
 
 [运行时项目端口](<../../src/infrastructure/runtime/runtime-vision-projects.ts>)合并配置资源与已保存项目。受理任务时固定项目版本、内容哈希和模型索引。[运行宿主](<../../src/infrastructure/runtime/recovered-wait-application.ts>)在设备可用且具有视觉资源时装配 [VisionSocket](<../../src/service/vision-socket.ts>)与 [SocketVisionPort](<../../src/service/socket-vision-port.ts>)。Socket 管理单一连接、用途身份复核、心跳与输出额度。端口维护当前绑定、连接失联通知及释放操作。
 
-[TitrationVisionSession](<../../src/application/tasks/titration/titration-vision-session.ts>)从当前任务读取固定项目，选择可用连接并建立绑定。端口推送项目上下文，校验就绪响应匹配服务实例、任务、动作、计划修订、项目身份和本次视觉会话。绑定经历加载、就绪或失败，每次成功交互仍核对连接当前有效。释放时撤回该绑定的监听。就绪事实由[视觉就绪索引](<../../src/infrastructure/persistence/vision-ready-ledger.ts>)保留，用于开窗与恢复核对。
+[TitrationVisionSession](<../../src/application/tasks/titration/titration-vision-session.ts>)从当前任务读取固定项目，选择可用连接并建立绑定；若项目指定了 `camera_id`，在交付前向 `ServiceCameras.acquireVision` 申请视觉采集租约，随 `context` 下发共享内存流信息 `camera_stream`（在释放或故障时回收租约）。端口推送项目上下文，校验就绪响应匹配服务实例、任务、动作、计划修订、项目身份和本次视觉会话。绑定经历加载、就绪或失败，每次成功交互仍核对连接当前有效。释放时撤回该绑定的监听。就绪事实由[视觉就绪索引](<../../src/infrastructure/persistence/vision-ready-ledger.ts>)保留，用于开窗与恢复核对。
 
-有空闲连接时复用，连接已占用时进入就绪失败。缺少连接时，会话把当前任务的模拟标记交给端口。非模拟分支使用[外部视觉进程](<../../src/service/external-vision-process.ts>)读取已校验的可执行路径、工作目录与参数数组，解析相对路径，以独立进程方式启动。环境变量 `AGENT_TITRATION_RUNTIME_DIRECTORY` 指向本次运行目录。进程启动、连接与项目就绪共用会话的等待期限，超时后仍可复用同一个存活进程。现行任务入口执行模拟任务，模拟连接等待及预览均不启动外部程序。进程分支由真实 Node 子进程和认证 WebSocket 验证，实际 C# 联调随真实任务入口验收。
+有空闲连接时复用，连接已占用时进入就绪失败。缺少连接时，会话把当前任务的模拟标记交给端口；当 `!mock || vision.launch_in_mock` 且配置了可执行文件时，使用[外部视觉进程](<../../src/service/external-vision-process.ts>)解析相对路径并以可见窗口（非 `windowsHide`）启动独立进程。环境变量 `AGENT_TITRATION_RUNTIME_DIRECTORY` 指向本次运行目录。进程启动、连接与项目就绪共用会话的等待期限，超时后仍可复用同一个存活进程。
 
-## 加液窗口与请求身份
+## 加液窗口、合并提交与请求身份
 
-[首次开窗](<../../src/application/tasks/core/prepare-vision-window.ts>)把就绪事实、当前动作进度和机械准备联系到新的加液轮次。[后续开窗](<../../src/application/tasks/core/prepare-next-vision-window.ts>)要求上一段已结算，重新核对余量、预算与设备。[补取开窗](<../../src/application/tasks/core/prepare-refill-vision-window.ts>)另关联原补取请求和返回目标后的阀操作。[窗口校验](<../../src/infrastructure/persistence/vision-window-journal-validator.ts>)约束窗口记录的结构及身份。端口根据已保存的窗口发送 `mechanical_ready` 并核对本次轮次。各内部终点由视觉客户端切换策略，加液请求按同一动作预算累计。每个窗口允许一个在途段，重试按请求 ID 与逻辑操作 ID 核对。
+[首次开窗](<../../src/application/tasks/core/prepare-vision-window.ts>)把就绪事实、当前动作进度和机械准备联系到新的加液轮次。[后续开窗](<../../src/application/tasks/core/prepare-next-vision-window.ts>)要求上一段已结算，重新核对余量、预算与设备。[补取开窗](<../../src/application/tasks/core/prepare-refill-vision-window.ts>)另关联原补取请求和返回目标后的阀操作。[窗口校验](<../../src/infrastructure/persistence/vision-window-journal-validator.ts>)约束窗口记录的结构及身份。为压低段间延迟，[JournalWriter](<../../src/infrastructure/persistence/journal-writer.ts>) 在段尾通过 `appendBatch` 将段观测、可选 ABORT 观测、段结算与下一窗口（或最终判断准备）在单次 `fsync` 中顺序编链写入；端口在推送 `segment_completed` 时一并携带确认计量与 `next_window`（进入补取时推送 `refill_started`、`refill_progress` 与 `refill_completed`）。各内部终点由视觉客户端切换策略，加液请求按同一动作预算累计；可选 `target_flow_ml_min` 由服务换算为合法 `PMOVE speed_raw`。每个窗口允许一个在途段，重试按请求 ID 与逻辑操作 ID 核对。
 
 ## 运行控制与失联
 

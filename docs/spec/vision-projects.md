@@ -79,11 +79,11 @@ concentration_basis 为 null 或闭合的 {batch_id,batch_version}。非 null �
 
 ## 留存默认值
 
-输入 recording 可省略，也可省略 save_video、save_images、image_interval_frames 或 recorder。项目创建时展开服务有效默认，固定内容必须保存全部字段。首版缺省为 save_video=true、save_images=false、image_interval_frames=10。
+输入 `recording` 可省略，也可省略 `save_video`、`save_images`、`image_interval_frames` 或 `recorder`。项目创建时从运行目录 `config/service.json` 的 `media.recording_defaults` 读取生效默认值展开，固定内容必须保存全部字段。若 `media.recording_defaults` 省略，服务回退内置初值：`save_video=true`、`save_images=false`、`image_interval_frames=10`、`recorder` 为 `libx265`、`slow`、`30`、`5000`。新初始化的运行目录写入该默认组以便宿主机按本地硬件编码器调整。`GET /v1/vision/capabilities` 返回当前生效的 `recording_defaults`，随配置热重载同步反映到后续新预览与新项目版本；已有固定版本保持不变。
 
 图像保存间隔以摄像头帧数表示，范围为 1 至 2147483647。图像保存格式为 JPEG 序列。
 
-recorder 一旦提供，必须包含 codec、preset、gop、bitrate_kb。gop 为 0 至 2147483647 的整数；bitrate_kb 为 1 至 2097151 的整数，保证旧桥接乘 1024 后仍在 Int32 范围。首版默认使用 libx265、slow、30 和 5000。
+recorder 一旦提供，必须包含 codec、preset、gop、bitrate_kb。gop 为 0 至 2147483647 的整数；bitrate_kb 为 1 至 2097151 的整数，保证旧桥接乘 1024 后仍在 Int32 范围。
 
 codec 可选值为 libx264、h264_nvenc、h264_qsv、h264_amf、libx265、hevc_nvenc、hevc_qsv、hevc_amf、hevc_mf、librav1e、libaom-av1、libsvtav1、av1_nvenc、av1_qsv、av1_amf、libvpx-vp9、vp9_qsv、libvpx。preset 可选值为 veryfast、faster、fast、medium、slow、slower、veryslow、placebo。候选值不代表本机编码器已就绪。
 
@@ -125,9 +125,9 @@ MCP 与 management 可读写项目，vision 通过视觉协作接口取得当前
 
 ## 加载与启动
 
-真实任务使用配置的 C# 可执行路径、可选工作目录和参数数组。可执行路径和工作目录接受绝对路径或相对于运行目录的路径；缺省工作目录为可执行文件所在目录。服务直接创建独立进程，以 `AGENT_TITRATION_RUNTIME_DIRECTORY` 环境变量传递运行目录。C# 桥接从配置取得视觉凭据，参数数组和服务传递的环境字段均不包含令牌。
+执行任务使用配置的 C# 可执行路径、可选工作目录和参数数组。可执行路径和工作目录接受绝对路径或相对于运行目录的路径；缺省工作目录为可执行文件所在目录。服务以可见窗口创建独立进程（不使用隐藏窗口标志），以 `AGENT_TITRATION_RUNTIME_DIRECTORY` 环境变量传递运行目录。C# 桥接接受命令行参数 `--shared-service --auto-start [--runtime <目录>]`（省略 `--runtime` 时读取上述环境变量），启动后保留 WPF 界面并自动进入滴定进度页；从配置取得视觉凭据，参数数组和服务传递的环境字段均不包含令牌。
 
-已有空闲的已认证连接时直接交付，其他项目占用时暂停等待人工处理。没有连接且配置了可执行文件时，同一服务实例只保留一个已启动且尚未退出的视觉进程。启动失败或连接前退出时进入就绪失败，后续显式恢复可重试。进程启动、连接和加载共用 `vision_ready_timeout_ms`，默认 60000 ms。超时和服务退出均保留已启动的视觉程序。缺少可执行文件时有界等待用户启动后连接。现行服务入口开放模拟执行，模拟与预览不创建外部视觉进程。
+已有空闲的已认证连接时直接交付，其他项目占用时暂停等待人工处理。没有连接且配置了可执行文件时，在真实/裸板模式或 `vision.launch_in_mock=true` 的模拟联调模式下，同一服务实例只保留一个已启动且尚未退出的视觉进程。启动失败或连接前退出时进入就绪失败，后续显式恢复可重试。进程启动、连接和加载共用 `vision_ready_timeout_ms`，默认 60000 ms。超时和服务退出均保留已启动的视觉程序。缺少可执行文件或未启用模拟自动拉起时有界等待用户启动后连接。预览不创建外部视觉进程。现场实机（`mock=false`）任务继续保持仅管理端提交的权限边界。
 
 交付关联任务、动作、项目 ID、版本和项目内容哈希。C# 就绪确认回显这些字段，匹配后再检查目标位置、液路和相机条件。
 

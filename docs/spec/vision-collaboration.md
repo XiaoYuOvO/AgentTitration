@@ -32,7 +32,7 @@ Agent 先创建[视觉项目资源](<vision-projects.md>)，滴定动作引用�
 
 服务完成目标位置与液路准备后发布机械就绪。dose_epoch 标识一次加液窗口。受理一段即消费该窗口，完成后重新允许下一段时发布新值。补取、暂停、预算修订和受控急刹也关闭旧窗口。
 
-段结果可直接携带下一窗口，不增加逐段请求往返。停止请求使用原目标段的窗口标识，目标仍在途时不要求窗口继续开放。
+段结果（`segment_completed` 或 `brake_completed`）在可继续加液时直接内嵌下一窗口 `next_window`（含新 `dose_epoch`、`progress_seq`、`budget_nl`、`used_steps`、`reserved_steps`），不增加逐段往返。停止请求使用原目标段的窗口标识，目标仍在途时不要求窗口继续开放。
 
 加液请求携带当前窗口。旧机械请求不能改写上下文后重发。已登记重复请求先返回原处理记录，不因此产生新的运动。
 
@@ -42,7 +42,7 @@ Agent 先创建[视觉项目资源](<vision-projects.md>)，滴定动作引用�
 
 ## 体积请求
 
-首版 C# 兼容接口使用 ml，字段为 volume_ml。流速在 C# 内使用 mL/min，服务不接收期望流速来替代 C# 分段调度。
+首版 C# 兼容接口使用 ml，字段为 `volume_ml`，并可附带正有限数字 `target_flow_ml_min`（单位 mL/min）。服务按注射泵标定比例和配置的速度换算比例将 `target_flow_ml_min` 映射为设备合法范围 `[min_speed, max_speed]` 内的整数 `PMOVE speed_raw`；省略 `target_flow_ml_min` 时回退默认 `profile.speed_raw`。服务不以持续流速替代有限体积约束。
 
 volume_ml 为正 JSON 数字，遵守 1 nl 输入步长。C# 适配器生成满足该步长的请求，低于一个可执行脉冲的正请求由服务拒绝。
 
@@ -180,8 +180,8 @@ C# 在线且主动报告不可用时，服务阻止新段，等待当前有限�
 
 | operation | 业务 payload |
 |---|---|
-| vision_ready | vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash；应用初始就绪时步骤字段省略 |
-| titration_segment | vision_session_id、plan_revision、dose_epoch、logical_operation_id、volume_ml |
+| vision_ready | vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash、camera_ready、model_ready |
+| titration_segment | vision_session_id、plan_revision、dose_epoch、logical_operation_id、volume_ml、可选 target_flow_ml_min |
 | brake_segment | vision_session_id、plan_revision、dose_epoch、target_request_id |
 | stop_titration_run | vision_session_id、plan_revision、logical_operation_id、dose_epoch、target_request_id；当前逻辑泵运行无在途段时，后两项为 null |
 | vision_completed | vision_session_id、plan_revision、reason=all_endpoints_completed。答复最终判断时附 final_review_id |

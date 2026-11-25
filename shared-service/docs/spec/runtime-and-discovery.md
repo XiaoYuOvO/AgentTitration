@@ -106,10 +106,10 @@ service.json 保存服务设置，布局、药品与库存由数据服务管理�
 | data | 机械布局与药品数据的 JSON 路径及文件格式版本 |
 | serial | Windows 设备实例 ID、115200 波特率及连接参数；当前 COM 口为诊断信息 |
 | devices | 资源绑定、方向、参考、行程、速度范围与已验证能力 |
-| calibration | 每个泵的参考体积、脉冲对、版本与依据 |
+| calibration | 每个泵的参考体积、脉冲对、版本、依据及可选的注射泵速度标度 `steps_per_sec_per_raw`（待实机标定，用于将 `target_flow_ml_min` 换算为 `PMOVE speed_raw`） |
 | actions | 滴加、三类清洗、振荡和废液位置 |
-| vision | C# 可执行路径、工作目录、模型目录和启动参数数组 |
-| media | 视频编码器默认配置、图像采样、产物路径和可选的 [FFmpeg 采集程序](usb-camera-capture.md) |
+| vision | C# 可执行路径、工作目录、模型目录、启动参数数组及可选 `launch_in_mock`（默认 false，开启后允许模拟/联调模式自动拉起外部视觉程序） |
+| media | 视频编码器默认配置（可选 `recording_defaults`，省略时使用内置初值）、图像采样、产物路径和可选的 [FFmpeg 采集程序](usb-camera-capture.md) |
 | timeouts | 本机连接、视觉就绪、心跳及最终判断等待 |
 | limits | 消息、分页、队列、记录数和文件导入上限 |
 | persistence | 保留期、快照、清理与诊断分片开关 |
@@ -215,7 +215,7 @@ XLSX 导入限制解压后内容为 64 MiB。服务按 ZIP 成员实际解压的
 
 心跳、访问权限、队列与保留策略属于服务运行设置，通过明确重载生效。已建立的等待截止点保持原值，新等待采用当前设置。任务的业务与机械快照继续固定。缩小上限低于当前占用时，保留现有记录并阻止新增，不删除在途操作或去重记录。
 
-当前管理入口支持同时重载分页默认值与上限、请求登记容量与控制保留容量、现场数据的字节数与记录数上限，以及详情保留期与维护间隔。对应字段为 `limits.page_default`、`limits.page_max`、`limits.request_records`、`limits.emergency_records`、`limits.import_bytes`、`limits.import_records`、`persistence.detail_retention_days`、`persistence.maintenance_interval_ms`。目录与日志的新分页请求读取生效值。请求登记在启动时读取两类容量，在重载发布时同步更新；既有请求可继续查询和去重，新增请求在各自容量内受理。配置重载本身使用普通登记名额。导入请求开始接收正文时固定本次字节上限，按声明长度及实际累计字节数检查。现场编辑、导入预览与提交按本次业务检查采用的记录数上限校验。新导出按生效上限生成文件，已登记文件按原回执下载。空闲维护计时从新间隔重新开始，正在执行的维护完成后按新间隔安排下一次；每轮维护在写入队列内按当时生效的保留期判定任务。候选配置混入其他尚未接通的变更时，整次请求返回前置条件冲突。格式或字段关系无效时返回配置错误。回执、查询与后续操作使用同一份生效配置。
+当前管理入口支持同时重载分页默认值与上限、请求登记容量与控制保留容量、现场数据的字节数与记录数上限、详情保留期与维护间隔，以及视觉默认录制配置 `media.recording_defaults`。对应字段为 `limits.page_default`、`limits.page_max`、`limits.request_records`、`limits.emergency_records`、`limits.import_bytes`、`limits.import_records`、`persistence.detail_retention_days`、`persistence.maintenance_interval_ms`、`media.recording_defaults`。目录与日志的新分页请求读取生效值。请求登记在启动时读取两类容量，在重载发布时同步更新；既有请求可继续查询和去重，新增请求在各自容量内受理。`media.recording_defaults` 重载后立即作用于后续 `GET /v1/vision/capabilities` 与新建/预览/新版本视觉项目，已有固定版本和已受理任务保持原快照。配置重载本身使用普通登记名额。导入请求开始接收正文时固定本次字节上限，按声明长度及实际累计字节数检查。现场编辑、导入预览与提交按本次业务检查采用的记录数上限校验。新导出按生效上限生成文件，已登记文件按原回执下载。空闲维护计时从新间隔重新开始，正在执行的维护完成后按新间隔安排下一次；每轮维护在写入队列内按当时生效的保留期判定任务。候选配置混入其他尚未接通的变更时，整次请求返回前置条件冲突。格式或字段关系无效时返回配置错误。回执、查询与后续操作使用同一份生效配置。
 
 配置重载仅读取 `config/service.json`。药品、库存、位置和项目修改使用各自有版本的业务操作。
 
