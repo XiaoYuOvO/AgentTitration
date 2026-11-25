@@ -74,4 +74,6 @@ Y(x,y) = round(−36000 − (y − 1) × 30 × 2000 / 13.4)
 
 现场 B2 电机 1 为本版停用的蠕动泵，第五个计数字段只用于查询。共享服务按[清洗策略](../../shared-service/docs/spec/liquid-path-and-cleaning.md)验收独立单泵清洗。现场配置版本 2 从排空点 −32000 建立泵逻辑零，到选用上端的工作上限为 292000 脉冲。本机固定废液位上已通过两轮独立清洗、库存扣减和停机复读。[正式清洗验收](hardware-acceptance.md#现场配置版本-2)
 
+11 月 25 日倍速滴加结算后，固定清洗水的账面余额为 9.563465 mL。随后维护端以原始速度 200 从 B 位取水三次，每次板端确认 +12000 脉冲。三次排液含中断和补排，每次合计 −12000 脉冲，最终泵计数回到 −32000。以速度 360 的既有体积标定估算，维护试验另用水约 0.686 mL。若期间未换水或补水，余量估计约 8.88 mL，供下次现场盘点时核对。原始依据为 `field-5-dropwise-inventory.json` 及 `field-6-abort-real.json`、`field-6-abort-retry.json`、`field-6-abort-complete.json`。[急刹验收](hardware-acceptance.md#附属清洗与载物台定位)
+
 原始采样与裸板归零回放见[实机验收](hardware-acceptance.md)。[B2 吸排报文](../../firmware/tests/fixtures/b2-syringe-rinse.jsonl)保留采集的原始字节，用于持续回归。现场快照中已验收的运动资源须与本机板号及通道相符。其余实板原始记录和原板备份留在指定本机目录；可由仓库命令再生的中间输出与绑定当天停点的临时控制脚本可清理。
