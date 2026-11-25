@@ -12,6 +12,7 @@ class Client:
     def __init__(self, port):
         self.port = port
         self.number = 0
+        self.partial = b""
 
     def send(self, number, op, arguments):
         body = ("AT1|Q|%d|%s|%s" % (number, op, arguments)).encode()
@@ -20,13 +21,16 @@ class Client:
     def exchange(self, number, op, arguments, timeout=4):
         self.send(number, op, arguments)
         deadline = time.monotonic() + timeout
-        next_ping = time.monotonic() + 0.75
+        next_ping = time.monotonic() + 0.5
         while time.monotonic() < deadline:
             if timeout > 4 and time.monotonic() >= next_ping:
                 self.number += 1
                 self.send(self.number, "PING", "-")
-                next_ping = time.monotonic() + 0.75
-            line = self.port.readline().rstrip(b"\r\n")
+                next_ping = time.monotonic() + 0.5
+            self.partial += self.port.readline()
+            if not self.partial.endswith(b"\n"):
+                continue
+            line, self.partial = self.partial.rstrip(b"\r\n"), b""
             if not line:
                 continue
             payload, trailer = line.rsplit(b"*", 1)
@@ -42,6 +46,7 @@ class Client:
         raise TimeoutError(op)
 
     def sync(self):
+        self.partial = b""
         challenge = secrets.token_hex(16)
         result = self.exchange(0, "SYNC", challenge)
         if result[3] != challenge:
