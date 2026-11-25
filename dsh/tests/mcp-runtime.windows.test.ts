@@ -7,6 +7,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Static, TObject } from "@sinclair/typebox";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApiErrorCode, RequestStatus } from "../../contracts/src/runtime.js";
+import { CleanSkipBasisKind } from "../../contracts/src/liquid-path.js";
 import { ActionType } from "../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../contracts/src/sources.js";
 import { ServiceConfigSchema } from "../../contracts/src/service-config.js";
@@ -1170,7 +1171,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     for (const saved of [first, second]) {
       expect(saved.task?.value).toMatchObject({ status: "succeeded", budgets: [], progress: { action: ActionType.Clean, stage: "done", completed: true } });
       expect(saved.device?.value).toMatchObject({ hardware_verified: false, resources: { Z: { position: { value: 0 } }, SYRINGE: { position: { value: 0 } }, WATER: { position: { value: 200000 } } },
-        liquid_path: { last_completed_action: { action: ActionType.Clean, action_id: saved.task!.value.action_ids[0] }, skip_basis: null, syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } } } });
+        liquid_path: { last_completed_action: { action: ActionType.Clean, action_id: saved.task!.value.action_ids[0] },
+          skip_basis: { kind: CleanSkipBasisKind.StandaloneCleanCompleted, action: ActionType.Clean, cycle_count: 2,
+            evidence_ids: [saved.device?.value.liquid_path.last_completed_action?.event_id] }, syringe_contents: { value: { volume_nl: { numerator: "0", denominator: "1" } } } } });
       const event_id = saved.device?.value.liquid_path.last_completed_action?.event_id; expect(event_id).toBeDefined();
       expect((saved.task!.entity_id === task_id ? logs : next_logs).items.map(item => item.event_id)).toContain(event_id);
       expect(saved.water_inventory).toEqual(saved.clean_inventory); expect(saved.clean_inventory?.value.reserved).toEqual({ numerator: "0", denominator: "1" });
