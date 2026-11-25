@@ -12,7 +12,7 @@ DSH 插件与共享服务使用 1 个 npm 包。发布物是包含编译后 MCP�
 |---|---|
 | `mcp/` | MCP 工具、输入转换、同步等待与结果转换 |
 | `bundle/` | DSH 接入、Host 数据桥接及包内资源定位 |
-| `client/` | 布局与药品数据编辑面板 |
+| `client/` | 实验计划、布局与药品数据编辑面板 |
 | `skills/` | 随包发布的操作指引 |
 | `presets/` | MCP 入口与操作指引配置 |
 
@@ -34,7 +34,9 @@ execute_moves 把动作对象数组和初始液量参数转换为服务请求。
 
 同步模式等待至暂停、终态或上限，异步模式立即返回受理信息。两种模式都依赖服务端任务，取消、暂停和恢复使用明确管理请求。任务限制见[生命周期规格](<../../../shared-service/docs/spec/command-and-task-lifecycle.md>)。
 
-## 布局与药品编辑面板
+## 实验计划与资源面板
+
+实验计划草稿归 DSH 插件，按[计划工作区](plan-workspace.md)在 Host 与 MCP 间共享。
 
 面板在 sidebar.panellist 注册独立入口，main 使用同名唯一 key。当前 DSH 已提供这两个 root 作用域插槽，无需绑定某个聊天会话。
 

@@ -10,6 +10,7 @@ M1 工具复用共享服务的 HTTP 路由。
 
 | 工具 | 首批支持范围 | HTTP 路由 |
 |---|---|---|
+| save_experiment_plan、query_experiment_plans | 保存经预览的计划草稿、分页列出摘要或读取完整草稿。名称、版本和返回值见[计划工作区](plan-workspace.md) | 保存前 POST /plans/preview；草稿由 DSH 管理 |
 | execute_moves | 预览并按当前服务能力受理模拟任务，同步等待或异步返回 | POST /plans/preview、POST /tasks |
 | get_execution_status | 读取当前状态和允许操作、有界等待、分页读取任务日志、视觉结果或产物索引 | GET /tasks/:task_id、GET /tasks/:task_id/logs、GET /tasks/:task_id/vision-results、GET /tasks/:task_id/artifacts |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
@@ -66,7 +67,8 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 | query_lab_layout | 查询当前或指定任务固定的布局 |
 | execute_moves | 校验预览，或提交模拟、真实任务 |
 | get_execution_status | 按 task_id 查询或等待任务状态，读取明确详情 |
-| list_executions | 发现任务，默认只列未结束任务 |
+| save_experiment_plan、query_experiment_plans | 保存和重新打开实验计划草稿 |
+| list_executions（待实现） | 发现任务，默认只列未结束任务 |
 | pause_execution | 在单元边界暂停任务 |
 | cancel_execution | 阻止后续节点并进入取消流程 |
 | resume_execution | 检查恢复资格后继续任务 |
@@ -80,7 +82,7 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 | import_lab_data | 预览或提交 JSON/XLSX 编辑差异 |
 | export_lab_data | 导出包含编辑基线的 JSON/XLSX |
 | save_vision_project | 校验预览、创建项目或保存项目新版本 |
-| execute_device_command | 提交获准的原生命令，默认不注册 |
+| execute_device_command（待实现） | 提交获准的原生命令 |
 
 暂停、取消、恢复与预算修订各用独立工具。管理工具返回受理结果和当前任务状态，最终状态通过任务查询取得。
 
