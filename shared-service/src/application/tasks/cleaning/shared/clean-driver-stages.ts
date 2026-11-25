@@ -6,7 +6,7 @@ import type { SimulationCleanCycleDraft } from "../../../../../../contracts/src/
 import { WriteStatus, type Correlation } from "../../../../../../contracts/src/journal.js";
 import type { CleanCycleInput } from "./clean-cycle-context.js";
 import { ActionDecisionKind } from "../../../../../../contracts/src/action-decision.js";
-import { CleanStage } from "../../../../../../contracts/src/action-subprogress.js";
+import { CleanStage, CleanStrategy } from "../../../../../../contracts/src/action-subprogress.js";
 import { ExecutionUnitKind } from "../../../../../../contracts/src/execution-unit.js";
 import type { ActionType } from "../../../../../../contracts/src/plan.js";
 import { PauseReason } from "../../../../../../contracts/src/task-state.js";
@@ -67,8 +67,9 @@ class IntakeHandler<A extends CleanDriverAction> extends CleanStageHandler<A> { 
 class DispenseValveHandler<A extends CleanDriverAction> extends CleanStageHandler<A> { override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) { return published(await services.dispenseValve.execute(effect(context, services)), 2, 2, null); } }
 class DispenseHandler<A extends CleanDriverAction> extends CleanStageHandler<A> {
   override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) {
-    const executor = context.definition.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly && services.singleDispense
-      ? services.singleDispense : services.parallel;
+    const config = context.definition.snapshot.actions;
+    const route = context.clean.strategy === CleanStrategy.Standalone ? config.standalone_clean_route : config.attached_clean_route;
+    const executor = route === StandaloneCleanRoute.SyringeOnly ? services.singleDispense : services.parallel;
     return published(await executor.execute(effect(context, services)), 2, 2, null);
   }
 }

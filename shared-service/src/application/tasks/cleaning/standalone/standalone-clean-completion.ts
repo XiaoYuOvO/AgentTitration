@@ -21,7 +21,7 @@ export function completeStandaloneCleanTaskCommit(input: StandaloneCleanCompleti
   check([identity.commit_id, identity.operation_id, identity.completion_event_id].every(value => validId(value).valid));
   const { snapshot } = definition, { cycles, ...preClean } = snapshot.actions.pre_clean;
   const version = next(path.version);
-  const basis = !before.syringeOnly && actionProgress.cycle_count >= cycles && sameValue(snapshot.actions.standalone_clean, preClean)
+  const basis = !before.syringeOnly && !before.definition.attachedSyringeOnly && actionProgress.cycle_count >= cycles && sameValue(snapshot.actions.standalone_clean, preClean)
     ? { kind: CleanSkipBasisKind.StandaloneCleanCompleted, action: ActionType.Clean, liquid_path_version: version,
       evidence_ids: [identity.completion_event_id], snapshot_hash: snapshot.content_hash, cycle_count: actionProgress.cycle_count } as const : null;
   const completedDevice = { ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),

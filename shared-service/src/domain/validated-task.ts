@@ -1,3 +1,4 @@
+import { StandaloneCleanRoute } from "../../../contracts/src/simulation-snapshot.js";
 import { SimulationTaskEntitySchema } from "../../../contracts/src/simulation-task.js";
 import type { SimulationTask, SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -15,6 +16,7 @@ type FixedTaskData = Pick<SimulationTask, "task_id" | "plan" | "snapshot" | "act
 type CapturedTask = Readonly<{ definition: ValidatedTaskDefinition; task: SimulationTaskEntity }>;
 
 export class ValidatedTaskDefinition {
+  get attachedSyringeOnly() { return this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly; }
   static readonly #views = new WeakMap<object, CapturedTask>();
   static readonly #plans = new WeakMap<object, ValidatedTaskDefinition>();
   readonly axes: Axes;

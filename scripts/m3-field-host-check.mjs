@@ -26,6 +26,7 @@ function fixtureManifest() {
   for (const name of ["X", "Y", "Z", "SYRINGE", "VALVE", "PLATFORM", "RACK"])
     snapshot.acceptance[name] = createHash("sha256").update("test fixture " + name).digest("hex");
   snapshot.actions.standalone_clean_route = config.actions.standalone_clean_route = "syringe_only";
+  snapshot.actions.attached_clean_route = config.actions.attached_clean_route = "syringe_only";
   snapshot.resource_profiles.SYRINGE.operation_timeout_ms = 1000;
   config.devices = { basis: "field_acceptance", hardware_verified: true, resources: snapshot.resource_profiles };
   config.serial.device_instance_id = snapshot.instance_id;
@@ -101,6 +102,14 @@ try {
   const beforeClean = rows.filter(r => r.tx?.match(/\|(ARM|MXY|MZ|VALVE|PMOVE)\|/)).length;
   const clean = await submit({ move_list: [{ action: "clean", cycles: 1 }] }, false);
   assert(JSON.stringify(clean).includes("standalone_clean/field_acceptance"), JSON.stringify(clean));
+  for (const action of ["add", "dropwise", "titrate"]) {
+    const step = { action, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.1, target_tube: 0, post_clean_count: 1,
+      ...(action === "titrate" && { vision_project_id: randomUUID(), vision_project_version: 1 }) };
+    const rejected = await submit({ initial_volumes_ml: { "0": 0 }, move_list: [step] }, false);
+    if (service.capabilities.supported_actions.includes(action))
+      assert(JSON.stringify(rejected).includes("attached_clean/field_acceptance"), JSON.stringify(rejected));
+    else assert.equal(rejected.value.error.code, "UNSUPPORTED_ACTION");
+  }
   assert.equal(rows.filter(r => r.tx?.match(/\|(ARM|MXY|MZ|VALVE|PMOVE)\|/)).length, beforeClean);
   const submitted = await submit(plan, false), id = submitted.value.data?.task_id;
   assert(id, JSON.stringify(submitted));

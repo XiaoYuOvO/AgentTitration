@@ -66,8 +66,8 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
       speed(name, clean[step].speed_raw, `${path}/${step}/speed_raw`);
     }
   }
-  function cleanValves(clean: Pick<CleanStrategyConfiguration, "intake_us" | "dispense_us">, path: string): void {
-    const syringeOnly = path === "/actions/standalone_clean" && snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly;
+  function cleanValves(clean: Pick<CleanStrategyConfiguration, "intake_us" | "dispense_us">, path: string, route?: StandaloneCleanRoute): void {
+    const syringeOnly = route === StandaloneCleanRoute.SyringeOnly;
     for (const field of ["intake_us", "dispense_us"] as const) {
       const minimum = syringeOnly && field === "intake_us" ? 499 : 500;
       if (clean[field] < minimum || clean[field] > 2500) out(`${path}/${field}`, "阀输出超出该路线允许的脉宽范围。");
@@ -91,7 +91,7 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     const clean = snapshot.actions[strategy], path = `/actions/${strategy}`;
     cleanAmounts(clean, path, ratio);
     cleanSegments(clean, path);
-    cleanValves(clean, path);
+    cleanValves(clean, path, strategy === "standalone_clean" ? snapshot.actions.standalone_clean_route : snapshot.actions.attached_clean_route);
   }
   if (snapshot.actions.transfer_valve !== undefined) cleanValves(snapshot.actions.transfer_valve, "/actions/transfer_valve");
   shakeAndCounts();

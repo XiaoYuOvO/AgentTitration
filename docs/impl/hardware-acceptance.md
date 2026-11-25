@@ -125,6 +125,22 @@ Windows 主机和 COM9 裸 Pico 分别从共享服务任务入口提交一次独
 
 复核入口为[清洗任务脚本](../../scripts/m3-syringe-clean-check.mjs)和[五路回放配置](../../firmware/tests/fixtures/syringe-clean-profile.json)。构建项目后执行 `node scripts/m3-syringe-clean-check.mjs host <场景>`，场景取 `complete`、`cancel`、`drop-result` 或 `reopen`。裸板每个场景使用新启动的 RAM 回放会话，将配置副本的 `instance` 填为当前设备实例，以 `replay-start --profile` 装入，并将脚本的 `host` 参数换为该实例。运行目录包含串口帧、任务结果和权威日志。板内在途停止可由 `pico.py replay-check` 复核。实体注射泵、阀出口和清洗残留的联动验收仍在现场清单内。
 
+## 附属单注射泵清洗回放
+
+主机与 COM9 裸 Pico 分别从共享服务任务入口执行下表五个场景。每个场景从 100000000 nL 测试清洗水开始，每次取液 800000 nL。表中脉冲与库存使用模拟标定。复核命令为 `node scripts/m3-syringe-clean-check.mjs <host或设备实例> <场景> <动作>`，裸板使用上节的 RAM 回放准备步骤。
+
+| 场景与动作 | 设备记录 | 清洗水库存与任务结果 |
+|---|---|---|
+| `complete add` | 前置与后置各吸排一轮，中间交付药液一次 | 剩余 98400000 nL，预留归零，任务成功 |
+| `complete dropwise` | 药液交付后吸排一轮 | 剩余 99200000 nL，预留归零，任务成功 |
+| `cancel add` | 前置取液受理后请求取消，已受理取液结算一次 | 剩余 99200000 nL，预留归零，任务取消 |
+| `drop-result add` | 丢弃后置排液终态，重连按原编号查询 | 剩余 98400000 nL，预留归零，任务阻止继续执行 |
+| `reopen dropwise` | 后置取液受理后断线，重连按原编号查询 | 剩余 100000000 nL，其中原预留 800000 nL 待核对 |
+
+十次运行逐项核对串口泵命令、发送意图、结算键、清洗水库存及持久日志重读。故障恢复后恢复保活，未重发吸排。独立板内 HALT 复核得到请求 40、已执行 20 脉冲，双板确认停止。裸板最终握手为 `at-diag.1`、UNARMED、12 页能力。
+
+滴定父动作在主机另行验证。视觉终点确认后因针筒余液暂停，接受显式余液处置后完成两轮后置清洗，原滴定预算保留已用 23 脉冲，顺序执行下一项等待。重读结果与任务、设备投影一致。真实液路的清洗效果和附属清洗联动仍待现场验收。
+
 ## 裸 Pico 归零回放
 
 仓库维护工具 `replay-home` 使用[标准回放配置](../../firmware/tests/fixtures/xyz-home-profile.json)在 COM9 通过 USB 复核。Z、XY 的 HOME 从发令到终态分别耗时 703、640 ms，按编号重读一致。在途 HOME 被 HALT 中断，原指令编号和终态匹配，双板确认停止，X、Y 参考均失效。恢复诊断后独立握手得到 at-diag.1、UNARMED、12 个诊断能力页。原始记录为本机 `artifacts/m3-usb-home-verification-20261125/checked-usb.json` 与同目录的 `checked-status.json`。B2 吸排解析另用[废液位的实板报文](../../firmware/tests/fixtures/b2-syringe-rinse.jsonl)离线验证。

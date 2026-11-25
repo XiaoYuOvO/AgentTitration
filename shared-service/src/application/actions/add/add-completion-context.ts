@@ -73,7 +73,7 @@ export class AddCompletionContext {
     check(path.knowledge === StateCertainty.Known && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n
       && path.valve.valve_version !== null, Code.PreconditionFailed);
     readyPump(copied.device, definition, DeviceResource.Syringe);
-    if (state.actionProgress.clean_progress !== null) readyPump(copied.device, definition, DeviceResource.Water);
+    if (state.actionProgress.clean_progress !== null && !definition.attachedSyringeOnly) readyPump(copied.device, definition, DeviceResource.Water);
     try {
       const target = definition.resolvePosition(request);
       check(isAxisAtPosition(copied.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(copied.device, DeviceResource.Y, target.y_steps)
@@ -85,6 +85,6 @@ export class AddCompletionContext {
   }
   dependencies(device = this.device) {
     const sources = this.actionProgress.dependency_versions.sources;
-    return this.actionProgress.clean_progress === null ? intakeDependencyVersions(device, sources) : parallelPumpDependencyVersions(device, sources);
+    return this.actionProgress.clean_progress === null || this.definition.attachedSyringeOnly ? intakeDependencyVersions(device, sources) : parallelPumpDependencyVersions(device, sources);
   }
 }

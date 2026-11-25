@@ -1,8 +1,9 @@
+import { DeliveredPostCleanContext } from "../../../actions/cleaning/index.js";
 import { dropwisePausedCleanBoundary } from "./dropwise-clean-boundary.js";
-import { CleanStage } from "../../../../../../contracts/src/action-subprogress.js";
+import { CleanStage, CleanStrategy } from "../../../../../../contracts/src/action-subprogress.js";
 import type { ActionType } from "../../../../../../contracts/src/plan.js";
 import type { ValidatedTaskDefinition } from "../../../../domain/validated-task.js";
-import { CleanDriverScope, type CleanDriverOptions as DeliveredPostCleanDriverOptions } from "../shared/index.js";
+import { CleanSyringeDispenseExecutor, CleanDriverScope, type CleanDriverOptions as DeliveredPostCleanDriverOptions } from "../shared/index.js";
 import type { DeliveredPostCleanDriverRequest } from "./delivered-post-clean-driver-execution.js";
 import { DeliveredPostCleanDriverContext } from "./delivered-post-clean-driver-context.js";
 import { deliveredPostCleanStages } from "./delivered-post-clean-driver-stages.js";
@@ -25,6 +26,7 @@ export class DeliveredPostCleanDriverScope extends CleanDriverScope<ActionType.D
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position,
       [CleanStage.PostLift]: new DeliveredPostCleanPostLiftExecutor(options) }), query: new DeliveredPostCleanPositionQueryExecutor(options),
       intakeValve: new DeliveredPostCleanIntakeValveExecutor(options), dispenseValve: new DeliveredPostCleanDispenseValveExecutor(options),
-      intake: new DeliveredPostCleanIntakePumpExecutor(options), parallel: new DeliveredPostCleanParallelPumpExecutor(options), wait: new DeliveredPostCleanWaitExecutor(options) };
+      intake: new DeliveredPostCleanIntakePumpExecutor(options), singleDispense: new CleanSyringeDispenseExecutor<ActionType.Dropwise | ActionType.Titrate>(options, CleanStrategy.Post, DeliveredPostCleanContext.createParallel),
+      parallel: new DeliveredPostCleanParallelPumpExecutor(options), wait: new DeliveredPostCleanWaitExecutor(options) };
   }
 }

@@ -81,6 +81,7 @@ export class CleanParallelContext<C extends CleanContext = AddCleanContext> {
   }
   static create<C extends CleanContext>(input: CleanParallelInput, context: C, configuration: CleanStrategyConfiguration): CleanParallelContext<C> {
     const { definition, device, progress, clean } = context;
+    check(!("syringeOnly" in context ? context.syringeOnly : definition.attachedSyringeOnly));
     check(clean.stage === CleanStage.ParallelDispense && clean.deadline_at === null);
     check(configuration.syringe_dispense.delta_steps === -configuration.aspirate.delta_steps && configuration.water_dispense.delta_steps > 0, Code.PreconditionFailed);
     const capability = device.value.capabilities.PAR_SYRINGE_WATER;

@@ -52,7 +52,7 @@ function completedLocation(state: DropwiseDeliveredContext, device: SimulationDe
   const path = device.value.liquid_path;
   check(path.knowledge === StateCertainty.Known && path.valve.valve_version !== null
     && BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n, Code.PreconditionFailed);
-  readyDevice(device, definition, DeviceResource.Water);
+  if (!definition.attachedSyringeOnly) readyDevice(device, definition, DeviceResource.Water);
   return { path, request: { kind: TransferLocationKind.Waste, waste_id: clean.waste_id } as const };
 }
 export class DropwiseCompletionContext {
@@ -76,6 +76,6 @@ export class DropwiseCompletionContext {
   }
   dependencies(device = this.device) {
     const sources = this.actionProgress.dependency_versions.sources;
-    return this.actionProgress.clean_progress === null ? intakeDependencyVersions(device, sources) : parallelPumpDependencyVersions(device, sources);
+    return this.actionProgress.clean_progress === null || this.definition.attachedSyringeOnly ? intakeDependencyVersions(device, sources) : parallelPumpDependencyVersions(device, sources);
   }
 }

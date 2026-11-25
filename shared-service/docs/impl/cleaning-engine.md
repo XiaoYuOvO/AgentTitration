@@ -6,7 +6,7 @@
 
 | 子包 | 职责 |
 |---|---|
-| `shared` | 驱动会话、阶段表、位置依据、等待、取液与双泵事务、非末轮循环提交。具体策略提供动作身份匹配、预留、草稿与暂停边界。 |
+| `shared` | 驱动会话、阶段表、位置依据、等待、取液、单注射泵排放与双泵事务、非末轮循环提交。具体策略提供动作身份匹配、预留、草稿与暂停边界。 |
 | `standalone` | 独立清洗的受理、设备策略、循环、控制与完成。 |
 | `add` | 添加前后置清洗共用的设备适配与循环进度。前置完成后交回来源准备，后置完成后交回添加收尾。 |
 | `delivered-post` | 滴加与滴定交付后的清洗。滴定保留视觉会话、终点与独立的重放事件，手动暂停边界按原动作判定。 |
@@ -29,11 +29,13 @@
 
 ## 取液和等待
 
-取液准备从固定绑定选择注射泵清洗来源与库存，复核废液位、阀、针筒及已发布版本。设置取液阀，执行注射泵有限取液，按确认结果扣除来源液量并确认针筒内容。取液结算保存稳定等待的绝对截止时间。`CleanWaitExecutor` 在截止前返回余时，到期才提交向排液阀阶段推进。切换排液阀的成功结算确认新的 PWM 输出和阀版本，随后进入双泵排放。暂停与驱动重入沿用已保存时间。[取液准备](../../src/application/tasks/cleaning/shared/clean-intake-preparation.ts) · [稳定等待](../../src/application/tasks/cleaning/shared/clean-wait-executor.ts)
+取液准备从固定绑定选择注射泵清洗来源与库存，复核废液位、阀、针筒及已发布版本。设置取液阀，执行注射泵有限取液，按确认结果扣除来源液量并确认针筒内容。取液结算保存稳定等待的绝对截止时间。`CleanWaitExecutor` 在截止前返回余时，到期才提交向排液阀阶段推进。切换排液阀的成功结算确认新的 PWM 输出和阀版本，随后按任务快照选择排放执行器。暂停与驱动重入沿用已保存时间。[取液准备](../../src/application/tasks/cleaning/shared/clean-intake-preparation.ts) · [稳定等待](../../src/application/tasks/cleaning/shared/clean-wait-executor.ts)
 
-## 双泵排放
+## 废液排放
 
-排液阀就位后，执行器预留组操作，再发送同板 `PAR_SYRINGE_WATER`。成员 0 为注射泵排放，成员 1 为水泵供水。各清洗入口将预留交给同一双泵上下文。上下文匹配两份成员事实、组终态、本次操作、通信纪元、Pico 请求编号及回执，再按固定标定更新设备。水泵绑定的库存引用成员 1 的事实扣减，任务结算同时引用两份成员事实和组事实。成员结果缺失或执行量未知时保留待核对影响。[双泵结算上下文](../../src/application/tasks/cleaning/shared/clean-parallel-context.ts) · [双泵执行器](../../src/application/tasks/cleaning/shared/clean-parallel-pump-executor.ts) · [成员和组观测](../../src/application/tasks/cleaning/shared/clean-parallel-observations.ts)
+单泵路线在废液位复核阀 A、针筒内容、清洗来源版本和排出脉冲。独立清洗与四种附属清洗共用[单泵排放执行器](../../src/application/tasks/cleaning/shared/clean-syringe-dispense.ts)。附属清洗在同一预留中写入父进度与清洗子节点的待执行编号。排液成功后清空针筒，推进清洗并保留父动作的预算与已交付量。清洗水库存已在阀 B 取液时结算。终态缺失时按原操作编号恢复查询，保留已有预留和已确认结算。
+
+双泵路线在排液阀就位后预留组操作，再发送同板 `PAR_SYRINGE_WATER`。成员 0 为注射泵排放，成员 1 为水泵供水。各清洗入口将预留交给同一双泵上下文。上下文匹配两份成员事实、组终态、本次操作、通信纪元、Pico 请求编号及回执，再按固定标定更新设备。水泵绑定的库存引用成员 1 的事实扣减，任务结算同时引用两份成员事实和组事实。成员结果缺失或执行量未知时保留待核对影响。[双泵结算上下文](../../src/application/tasks/cleaning/shared/clean-parallel-context.ts) · [双泵执行器](../../src/application/tasks/cleaning/shared/clean-parallel-pump-executor.ts) · [成员和组观测](../../src/application/tasks/cleaning/shared/clean-parallel-observations.ts)
 
 默认每循环注射泵取液 5 ml，水泵供水 1.75 ml。共用来源的名义消耗为 6.75 ml。两泵联动和这些默认值来自旧固件，实际耗量仍待实机液路核对。[默认值与用途](../spec/liquid-path-and-cleaning.md#三类策略)
 

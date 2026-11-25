@@ -1,3 +1,4 @@
+export { CleanSyringeDispenseExecutor } from "./clean-syringe-dispense.js";
 export { cleanControlledUnit, isCleanBoundaryStage } from "./clean-boundary-stages.js";
 export { CleanCycleContext, type CleanCycleInput } from "./clean-cycle-context.js";
 export {

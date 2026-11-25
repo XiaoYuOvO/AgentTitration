@@ -1,7 +1,9 @@
+import { AddPreCleanContext } from "../../../actions/cleaning/index.js";
+import type { ActionType } from "../../../../../../contracts/src/plan.js";
 import { addPausedCleanBoundary } from "./add-clean-boundary.js";
-import { CleanStage } from "../../../../../../contracts/src/action-subprogress.js";
+import { CleanStage, CleanStrategy } from "../../../../../../contracts/src/action-subprogress.js";
 import type { ValidatedTaskDefinition } from "../../../../domain/validated-task.js";
-import { CleanDriverScope, type CleanDriverOptions, type CleanDriverRequest } from "../shared/index.js";
+import { CleanSyringeDispenseExecutor, CleanDriverScope, type CleanDriverOptions, type CleanDriverRequest } from "../shared/index.js";
 import { preCleanStages } from "./pre-clean-driver-stages.js";
 import { PreCleanDriverContext } from "./pre-clean-driver-context.js";
 import { CleanPositionExecutor, CleanPositionQueryExecutor } from "./position-executors.js";
@@ -19,6 +21,7 @@ export class PreCleanDriverScope extends CleanDriverScope {
     const position = new CleanPositionExecutor(options), valve = new CleanValveExecutor(options);
     return { position: Object.freeze({ [CleanStage.Inspect]: position, [CleanStage.Lift]: position, [CleanStage.Waste]: position, [CleanStage.Lower]: position, [CleanStage.PostLift]: position }),
       query: new CleanPositionQueryExecutor(options), intakeValve: valve, dispenseValve: valve,
-      intake: new CleanIntakePumpExecutor(options), parallel: new CleanParallelPumpExecutor(options), wait: new CleanWaitExecutor(options) };
+      intake: new CleanIntakePumpExecutor(options), singleDispense: new CleanSyringeDispenseExecutor<ActionType.Add>(options, CleanStrategy.Pre, AddPreCleanContext.create),
+      parallel: new CleanParallelPumpExecutor(options), wait: new CleanWaitExecutor(options) };
   }
 }

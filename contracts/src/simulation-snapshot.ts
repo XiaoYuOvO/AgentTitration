@@ -52,6 +52,7 @@ export const SimulationActionsSchema = Type.Object({
   dropwise_portions: PositiveInteger, dropwise_interval_ms: NonNegativeInteger,
   pre_clean: Type.Object({ ...CleanStrategyConfigurationSchema.properties, cycles: PositiveInteger }, { additionalProperties: false }),
   standalone_clean_route: Type.Optional(Type.Enum(StandaloneCleanRoute)),
+  attached_clean_route: Type.Optional(Type.Enum(StandaloneCleanRoute)),
   post_clean: CleanStrategyConfigurationSchema, standalone_clean: CleanStrategyConfigurationSchema,
   shake: Type.Object({
     half_stroke_steps: Type.Integer({ minimum: 1, maximum: 2_147_483_647 }),

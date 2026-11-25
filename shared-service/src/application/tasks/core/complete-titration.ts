@@ -71,7 +71,7 @@ export function completionBasis({ task, device }: Current, endpoint: SavedTitrat
   check(action?.action === ActionType.Titrate && definition !== undefined);
   const count = action.post_clean_count;
   checkCompletionClean(device, actionProgress.clean_progress, count, definition);
-  const dependencies = count > 0 ? parallelPumpDependencyVersions : intakeDependencyVersions;
+  const dependencies = count > 0 && !definition.attachedSyringeOnly ? parallelPumpDependencyVersions : intakeDependencyVersions;
   check(sameValue(actionProgress.dependency_versions, dependencies(device, actionProgress.dependency_versions.sources)));
   check(Number.isSafeInteger(now_ms) && now_ms >= Date.parse(task.value.updated_at));
   return { actionProgress, dependencies, count };

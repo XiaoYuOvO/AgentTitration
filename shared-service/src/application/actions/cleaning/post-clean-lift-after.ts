@@ -4,7 +4,7 @@ import type { SimulationDeviceEntity } from "../../../../../contracts/src/simula
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import { AddCleanPositionContext, type CleanPositionInput } from "./clean-position.js";
 import { AddPostCleanContext } from "./post-clean-position.js";
-import { parallelPumpDependencyVersions } from "../transfer/index.js";
+import { intakeDependencyVersions, parallelPumpDependencyVersions } from "../transfer/index.js";
 
 export class PostCleanPostLiftContext extends AddCleanPositionContext {
   static override create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): PostCleanPostLiftContext {
@@ -15,5 +15,5 @@ export class PostCleanPostLiftContext extends AddCleanPositionContext {
     return new PostCleanPostLiftContext(context.definition, context.task, context.device, context.progress, context.clean, CleanStage.PostLift);
   }
   override get canPostLift(): boolean { return this.clean.cycle_index + 1 === this.clean.cycle_count; }
-  override dependencies(device: SimulationDeviceEntity = this.device) { return parallelPumpDependencyVersions(device, this.progress.dependency_versions.sources); }
+  override dependencies(device: SimulationDeviceEntity = this.device) { return (this.definition.attachedSyringeOnly ? intakeDependencyVersions : parallelPumpDependencyVersions)(device, this.progress.dependency_versions.sources); }
 }

@@ -19,7 +19,7 @@ const validInventory = createValidator(SimulationInventoryEntitySchema);
 export abstract class CleanCycleContext<C extends CleanCycleState> {
   readonly inventory: SimulationInventoryEntity;
   private readonly source: CleanCycleState["progress"]["dependency_versions"]["sources"][number];
-  protected constructor(readonly before: C, input: CleanCycleInput, syringeOnly = false) {
+  protected constructor(readonly before: C, input: CleanCycleInput, syringeOnly = before.definition.attachedSyringeOnly) {
     const { definition, device, progress, clean } = before;
     check(valveReady(device) && sameValue(progress.dependency_versions, (syringeOnly ? intakeDependencyVersions : parallelPumpDependencyVersions)(device, progress.dependency_versions.sources)));
     const contents = device.value.liquid_path.syringe_contents;

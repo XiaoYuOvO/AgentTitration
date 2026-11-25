@@ -1,5 +1,8 @@
 import json
 import sys
+import time
+from queue import Empty, Queue
+from threading import Thread
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "firmware"))
@@ -10,6 +13,37 @@ from drivers.replay_uart import ReplayUart, SyringeReplayBus
 from protocol.framing import FrameDecoder, encode_frame
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "firmware" / "tools"))
 from field_handover import declare_field, prepare_field
+
+
+def replay_loop(session):
+    incoming = Queue()
+    def read_lines():
+        for line in sys.stdin.buffer:
+            incoming.put(line)
+        incoming.put(None)
+
+    Thread(target=read_lines, daemon=True).start()
+    decoder = FrameDecoder(session.frame_limit)
+    while True:
+        try:
+            line = incoming.get(timeout=0.001)
+        except Empty:
+            line = b""
+        if line is None:
+            return
+        if line.strip() == b"DISCONNECT":
+            session.disconnect()
+            decoder = FrameDecoder(session.frame_limit)
+            continue
+        now = time.monotonic_ns() // 1000000
+        replies = []
+        for frame in decoder.push(line):
+            replies.extend(session.handle(frame, now))
+        replies.extend(session.tick(now))
+        for reply in replies:
+            sys.stdout.buffer.write(encode_frame(reply, session.frame_limit))
+        if replies:
+            sys.stdout.buffer.flush()
 
 
 def main():
@@ -32,7 +66,7 @@ def main():
         checked_profile(profile, "replay", True)
         buses["B2"] = SyringeReplayBus(1, elapsed)
     clock = 0
-    session = FieldSession(elapsed, buses, profile, lambda pulse: clock)
+    session = FieldSession(elapsed, buses, profile, lambda pulse: time.monotonic_ns() // 1000000 if replay else clock)
 
     def execute(frame):
         nonlocal clock
@@ -56,18 +90,17 @@ def main():
         def set_valve(self, outlet, settle, version):
             self.query("VALVE", "%d,%d,%s" % (outlet, settle, version))
 
-    if not replay:
-        snapshot = json.loads(sys.stdin.buffer.readline())
-        prepare_field(Maintenance(), "stdio-fixture", profile, {name: 0 for name in profile["axes"]}, 1500)
-        session.disconnect()
-        declaration = declare_field(Maintenance(), "stdio-fixture", snapshot, "host-fixture", 1500)
-        session.disconnect()
-        print(json.dumps(declaration), flush=True)
+    if replay:
+        replay_loop(session)
+        return
+    snapshot = json.loads(sys.stdin.buffer.readline())
+    prepare_field(Maintenance(), "stdio-fixture", profile, {name: 0 for name in profile["axes"]}, 1500)
+    session.disconnect()
+    declaration = declare_field(Maintenance(), "stdio-fixture", snapshot, "host-fixture", 1500)
+    session.disconnect()
+    print(json.dumps(declaration), flush=True)
     decoder = FrameDecoder(session.frame_limit)
     for line in sys.stdin.buffer:
-        if replay and line.strip() == b"DISCONNECT":
-            session.disconnect()
-            continue
         for frame in decoder.push(line):
             for reply in execute(frame):
                 sys.stdout.buffer.write(encode_frame(reply, session.frame_limit))

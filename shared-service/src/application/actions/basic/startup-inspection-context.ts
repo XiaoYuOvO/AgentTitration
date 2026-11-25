@@ -25,7 +25,7 @@ export function initialStartupProgress(definition: ValidatedTaskDefinition, node
   check(definition instanceof ValidatedTaskDefinition && definition.plan.move_list[0]?.action === ActionType.Start && validId(node_id).valid);
   const checked = validProgress({ schema_version: 1, action: ActionType.Start, action_id: definition.action_ids[0], action_index: 0,
     node_id, node_index: 0, stage: StartupStage.Inspect, completed: false, pending_unit_id: null,
-    required_resources: startupRequiredResources(definition.plan, definition.snapshot.actions.standalone_clean_route), resource_index: 0, board_index: 0,
+    required_resources: startupRequiredResources(definition.plan, definition.snapshot.actions.standalone_clean_route, definition.snapshot.actions.attached_clean_route), resource_index: 0, board_index: 0,
     dependency_versions: { device_state_version: null, resource_versions: {}, platform_version: null, valve_version: null, liquid_path_version: null, sources: [] } });
   check(checked.valid && !checked.value.completed); return immutableCopy(checked.value);
 }

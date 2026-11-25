@@ -62,15 +62,17 @@ export class RuntimeSimulatedDevice {
   }
   static async start(options: RuntimeSimulatedDeviceOptions, bench?: BenchConnection, field?: RuntimeFieldDevice): Promise<RuntimeSimulatedDevice> {
     if (options.snapshot.hardware_verified !== Boolean(field) || (field && !bench)) { bench?.release(); throw new Error("运行目录与设备模式不匹配。"); }
+    const actions = options.snapshot.actions;
+    const syringeOnly = [actions.attached_clean_route, actions.standalone_clean_route].includes(StandaloneCleanRoute.SyringeOnly);
     let transport: ByteTransport;
-    try { transport = bench ? await bench.open() : createSimulatedByteTransport({ syringe_only: options.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly }); }
+    try { transport = bench ? await bench.open() : createSimulatedByteTransport({ syringe_only: syringeOnly }); }
     catch (error) { bench?.release(); throw error; }
     const session = new RuntimeSimulatedDevice(options, transport, bench, field);
     try {
       const sync = await session.port.synchronize();
       requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
       const replay = !!bench && !field && sync.snapshot.firmware_version === "at-replay.1"
-        && options.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly;
+        && syringeOnly;
       if (replay) session.benchFirmware = "at-replay.1";
       if (bench && !field) requireRuntimeDevice(sync.snapshot.firmware_version === session.benchFirmware && sync.snapshot.profile_version === 1
         && sync.snapshot.last_received_id === 0 && sync.snapshot.mode === MotionMode.Unarmed && sync.snapshot.active_id === 0

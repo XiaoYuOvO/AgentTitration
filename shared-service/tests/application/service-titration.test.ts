@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { StandaloneCleanRoute } from "../../../contracts/src/simulation-snapshot.js";
+import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
+import { createHash, randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
@@ -80,9 +82,13 @@ async function cancelBudgetPause(app: ServiceApplication, task: SimulationTaskEn
   expect(await app.controlTask(TaskCommitOperation.Cancel, call, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
 }
 
-it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residue"] as const)("滴定动作完成后可接受下一任务，管理路径 %s", async mode => {
-  const residue = mode === "residue" || mode === "unknown_residue", revise = mode !== "unchanged" && !residue;
-  const seed = createTitrationInspectionInput(revise || residue ? "1350" : "1150", "2");
+it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residue", "single_residue"] as const)("滴定动作完成后可接受下一任务，管理路径 %s", async mode => {
+  const residue = mode === "residue" || mode === "unknown_residue" || mode === "single_residue", revise = mode !== "unchanged" && !residue;
+  const base = createTitrationInspectionInput(revise || residue ? "1350" : "1150", "2");
+  const { content_hash: _hash, ...content } = base.task.value.snapshot;
+  const single = { ...content, actions: { ...content.actions, attached_clean_route: StandaloneCleanRoute.SyringeOnly } };
+  const seed = mode === "single_residue" ? { ...base, task: { ...base.task, value: { ...base.task.value,
+    snapshot: { ...single, content_hash: createHash("sha256").update(canonicalJson(single)).digest("hex") } } } } : base;
   const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, ...(residue && { water_position: 0 }), device_only: true }, seed);
   const heartbeat = addDriverHeartbeat(env), clock = new RuntimeClock();
   const instance = env.options.service_instance_id, device_id = seed.device.entity_id;
@@ -192,7 +198,7 @@ it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residu
         budgets: [{ action_index: 0, used_steps: residue ? "23" : "27" }] }
       : { status: TaskStatus.Succeeded, progress: { stage: TitrationStage.Done, used_steps: revise ? "27" : "23" } };
     const view = await app.query(ServiceOperation.TaskGet, principal, { task_id });
-    expect(view, JSON.stringify(view)).toMatchObject({ status: QueryStatus.Ok,
+    expect(view).toMatchObject({ status: QueryStatus.Ok,
       data: { ...expected, execution_blocked: null },
     });
     if (residue) {
@@ -201,7 +207,7 @@ it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residu
       expect(state.resources.SYRINGE.board_position.value).toBe(deviceBeforeCancel!.value.resources.SYRINGE.board_position.value);
       expect(state.liquid_path).toMatchObject({ last_source: null, invalidated_by: null, last_completed_action: { action: ActionType.Titrate, action_id: paused.value.action_ids[0] } });
       const stock = env.writer.readInventory(seed.task.value.snapshot.bindings.syringe_clean)!;
-      expect(stock.value.remaining).toEqual({ numerator: "86500000", denominator: "1" });
+      expect(stock.value.remaining).toEqual({ numerator: mode === "single_residue" ? "90000000" : "86500000", denominator: "1" });
     }
     if (mode === "cancel") expect(env.writer.readDevice(device_id)).toEqual(deviceBeforeCancel);
     const replay = replayVisionObservation(env);

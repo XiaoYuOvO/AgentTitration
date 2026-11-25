@@ -83,10 +83,12 @@ export class RuntimeFieldDevice {
     if (!draft || (await this.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("现场交接证据未提交。");
   }
   missing(plan: FixedPlan): string[] {
-    const d = this.device.value, needed = requiredActionResources(plan.move_list, this.snapshot.actions.standalone_clean_route), missing: string[] = [];
+    const d = this.device.value, needed = requiredActionResources(plan.move_list, this.snapshot.actions.standalone_clean_route, this.snapshot.actions.attached_clean_route), missing: string[] = [];
     if (this.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly && plan.move_list.some(a => a.action === ActionType.Clean)) {
       missing.push("standalone_clean/field_acceptance");
     }
+    if (this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly && plan.move_list.some(a => a.action === ActionType.Add
+      || ((a.action === ActionType.Dropwise || a.action === ActionType.Titrate) && a.post_clean_count > 0))) missing.push("attached_clean/field_acceptance");
     if (needed.length && d.mode !== MotionMode.Idle && plan.move_list[0]?.action !== ActionType.Start) missing.push("start");
     if (d.unresolved_effects.length || this.stopped.size !== 2) missing.push("stop");
     for (const r of needed) this.checkAxis(r, plan.move_list[0]?.action === ActionType.Start, missing);
