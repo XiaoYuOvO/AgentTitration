@@ -80,13 +80,16 @@ def main():
     config = json.loads((ROOT / "config/hardware.json").read_text())
     elapsed = lambda now, start: now - start
     outlet = snapshot["actions"]["standalone_clean"]["dispense_us"]
-    if sys.argv[1:] == ["cold"]:
+    scenario = sys.argv[1]
+    if scenario in ("cold", "clean", "clean-drop", "clean-drift"):
         session = cold_field(config, elapsed)
         client = Client(LocalLink(session))
-        prepare_empty_syringe(client, snapshot, "host-fixture", outlet)
+        prepare_empty_syringe(client, snapshot, "host-fixture", outlet, scenario != "cold")
     else:
         session, client = expanded_service_fixture(config, elapsed)
     print(json.dumps(handover(client, snapshot, "host-fixture", outlet)), flush=True)
+    if scenario == "clean-drift":
+        session.device.boards["B1"].link.uart.counts[1] += 1
     session.disconnect(LocalLink.now())
     run(session)
 

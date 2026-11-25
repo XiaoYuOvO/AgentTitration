@@ -14,10 +14,19 @@ import { PicoOwnership } from "../dist/shared-service/src/infrastructure/platfor
 import { canonicalJson } from "../dist/shared-service/src/infrastructure/persistence/canonical-json.js";
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
 import { ApiWriteResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
+import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift"].includes(scenario));
+const cleaning = scenario.startsWith("clean");
 function fixtureManifest() {
+  if (cleaning) {
+    const manifest = cleanManifest("stdio-fixture", createHash("sha256").update("clean fixture").digest("hex"), "25000000");
+    manifest.snapshot.resource_profiles.SYRINGE.operation_timeout_ms = 2000;
+    delete manifest.snapshot.content_hash;
+    manifest.snapshot.content_hash = createHash("sha256").update(canonicalJson(manifest.snapshot)).digest("hex");
+    return manifest;
+  }
   const { config, snapshot: base } = createInitialRuntimeBundle();
   const { content_hash, ...snapshot } = structuredClone(base);
   Object.assign(snapshot, { device_mode: "pico_field", hardware_verified: true, instance_id: "stdio-fixture",
@@ -28,12 +37,13 @@ function fixtureManifest() {
   snapshot.actions.standalone_clean_route = config.actions.standalone_clean_route = "syringe_only";
   snapshot.actions.attached_clean_route = config.actions.attached_clean_route = "syringe_only";
   if (scenario === "cold") {
+    snapshot.profile_version = 2;
     for (const name of ["pre_clean", "post_clean", "standalone_clean"]) {
       const strokes = { aspirate: { delta_steps: 32000, speed_raw: 360 }, syringe_dispense: { delta_steps: -32000, speed_raw: 360 } };
       Object.assign(snapshot.actions[name], strokes, { intake_us: 499, dispense_us: 1501, valve_settle_ms: 1200 });
       Object.assign(config.actions[name], strokes, { intake_duty_u16: 1635, dispense_duty_u16: 4918, valve_settle_ms: 1200 });
     }
-    Object.assign(snapshot.resource_profiles.SYRINGE, { max_position: 324000, max_delta: 324000, max_speed: 360, speed_raw: 360 });
+    Object.assign(snapshot.resource_profiles.SYRINGE, { max_position: 292000, max_delta: 292000, max_speed: 360, speed_raw: 360 });
     snapshot.resource_profiles.SYRINGE.capabilities.abort = false;
   }
   snapshot.resource_profiles.SYRINGE.operation_timeout_ms = 1000;
@@ -71,7 +81,7 @@ try {
       const port = ++openings;
       return { onClose: () => () => {}, onBytes(listener) {
         const receive = line => {
-          if (scenario === "drop-result" && !suppressed && pumpId && line.startsWith("AT1|R|" + pumpId + "|OK|")) {
+          if (["drop-result", "clean-drop"].includes(scenario) && !suppressed && pumpId && line.startsWith("AT1|R|" + pumpId + "|OK|")) {
             rows.push({ port, dropped: line }); suppressed = true; return;
           }
           rows.push({ port, rx: line }); listener(Buffer.from(line + "\n"));
@@ -79,7 +89,7 @@ try {
         lines.on("line", receive); return () => lines.off("line", receive);
       }, async write(bytes) {
         const tx = Buffer.from(bytes).toString().trim();
-        if (!pumpId && tx.includes("|PMOVE|")) pumpId = tx.split("|")[2];
+        if (!pumpId && tx.includes(scenario === "clean-drop" ? "|PMOVE|SYRINGE,-162000," : "|PMOVE|")) pumpId = tx.split("|")[2];
         rows.push({ port, tx });
         await new Promise((resolve, reject) => peer.stdin.write(bytes, e => e ? reject(e) : resolve()));
         return { outcome: "written", code: null, bytes_written: bytes.byteLength };
@@ -91,25 +101,61 @@ try {
   let local;
   const deadline = Date.now() + 90000;
   while (!local && Date.now() < deadline) {
+    if (scenario === "clean-drift" && exited) break;
     assert(!exited, JSON.stringify(exited));
     try { local = await createLocalServiceClient(runtime); } catch { await delay(50); }
   }
+  if (scenario === "clean-drift") {
+    assert.equal(exited?.result.code, "startup_failed", JSON.stringify(exited));
+    assert(!rows.some(r => /\|(ARM|MXY|MZ|VALVE|PMOVE)\|/.test(r.tx)));
+  } else {
   assert(local);
   const get = async (path, schema) => {
     const reply = await local.client.request({ method: "GET", path, response_schema: schema, timeout_ms: 5000 });
     assert.equal(reply.status, 200, JSON.stringify(reply)); return reply.value.data;
   };
   const service = await get("/service", ServiceResponseSchema);
-  assert.equal(service.device_mode, "pico_field"); assert.equal(service.device_ready, true);
+  assert.equal(service.device_mode, "pico_field"); assert.equal(service.device_ready, true, JSON.stringify(service));
   assert(!rows.some(r => /\|(ARM|REF|ENABLE|VALVE|PMOVE)\|/.test(r.tx)));
-  if (scenario === "cold") {
+  const journal = async () => {
     const records = [];
-    for (const name of await readdir(runtime, { recursive: true })) {
-      if (name.endsWith(".jsonl")) records.push(...(await readFile(join(runtime, name), "utf8")).split("\n"));
+    for (const name of await readdir(join(runtime, "journal"))) {
+      if (name.endsWith(".jsonl")) records.push(...(await readFile(join(runtime, "journal", name), "utf8")).trim().split("\n").filter(Boolean).map(JSON.parse));
     }
-    const handovers = records.filter(Boolean).map(line => JSON.parse(line)).filter(event => event.event_type === "field_handover");
+    return records.sort((a, b) => a.record_seq - b.record_seq);
+  };
+  if (scenario === "cold") {
+    const handovers = (await journal()).filter(event => event.event_type === "field_handover");
     assert.equal(handovers.length, 1);
     assert.deepEqual(handovers[0].payload.declaration, manifest.handover);
+  } else if (cleaning) {
+    const submit = cycles => local.client.request({ method: "POST", path: "/tasks", request_id: randomUUID(),
+      response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body: { mock: false, confirm: true,
+        move_list: [{ action: "start" }, { action: "clean", cycles }] } });
+      const mismatch = await submit(1);
+      assert(JSON.stringify(mismatch).includes("standalone_clean/field_acceptance"), JSON.stringify(mismatch));
+      const accepted = await submit(2), id = accepted.value.data?.task_id;
+      assert(id, JSON.stringify(accepted));
+      let task;
+      do { await delay(50); task = await get("/tasks/" + id, TaskResponseSchema); }
+      while (["accepted", "running"].includes(task.status) && !task.execution_blocked && Date.now() < deadline);
+      if (scenario === "clean-drop") {
+        while (!rows.some(r => r.port > 1 && r.rx?.includes(",PMOVE,TERMINAL,OK")) && Date.now() < deadline) await delay(100);
+        assert(suppressed && rows.some(r => r.port > 1 && r.tx?.includes("|RESULT|" + pumpId + "*")));
+        assert(!rows.some(r => r.port > 1 && r.tx?.includes("|ARM|")));
+        assert(task.execution_blocked || ["paused", "failed", "interrupted"].includes(task.status));
+      } else assert.equal(task.status, "succeeded", JSON.stringify(task));
+      const moves = rows.filter(r => r.tx?.includes("|PMOVE|")).map(r => Number(r.tx.split("|")[4].split(",")[1]));
+      const expected = scenario === "clean" ? [162000, -162000, 162000, -162000] : [162000, -162000];
+      assert.deepEqual(moves, expected);
+      const effects = (await journal()).filter(e => e.event_type === "effect_committed" && e.correlation.task_id === id);
+      const settled = effects.filter(e => e.payload.operation === "intake_pump" && e.payload.phase === "settle");
+      assert.equal(settled.length, expected.length / 2);
+      const latest = settled.at(-1).payload.changes.find(c => c.entity_kind === "inventory").replacement.value;
+      assert.deepEqual(latest.remaining, { numerator: String(25000000 - settled.length * 3087307), denominator: "1" });
+      assert.deepEqual(latest.reserved, { numerator: "0", denominator: "1" });
+      assert(effects.filter(e => e.payload.operation === "pump").every(e => e.payload.changes.every(c => c.entity_kind !== "inventory")));
+      await writeFile(join(dir, "result.json"), JSON.stringify({ scenario, task, moves, inventory: latest }, null, 2));
   } else {
     const submit = (plan, mock) => local.client.request({ method: "POST", path: "/tasks", request_id: randomUUID(),
       response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body: { ...plan, mock, confirm: true } });
@@ -158,6 +204,7 @@ try {
   }
   control.abort();
   assert.equal((await running).result.code, "ok");
+  }
   assert.equal((await initializeRuntime(runtime, undefined, path)).result.status, "already_initialized");
   console.log("主机现场入口验证通过", dir);
 } finally {

@@ -6,6 +6,7 @@ import { InitialInventoryViewSchema } from "../../../../contracts/src/runtime-in
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationOperation, type SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
+import { StandaloneCleanRoute } from "../../../../contracts/src/simulation-snapshot.js";
 import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { initialSourceInventory } from "../../domain/lab-source-validation.js";
@@ -38,6 +39,14 @@ export async function readFieldBundle(path: string) {
       && (!calibration.hardware_verified || !sameValue(saved, { calibration_id: calibration.calibration_id, version: calibration.version,
         reference_steps: calibration.reference_steps, reference_nl: calibration.reference_nl, basis: calibration.basis })))
       throw new Error("现场泵标定与固定快照不匹配。");
+  }
+  if (snapshot.standalone_clean_acceptance) {
+    const { period_us, intake_duty_u16, dispense_duty_u16, ...strategy } = config.actions.standalone_clean;
+    const pulse = (duty: number) => Math.round(duty * period_us / 65535);
+    if (config.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly
+      || snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly
+      || !sameValue(snapshot.actions.standalone_clean, { ...strategy, intake_us: pulse(intake_duty_u16), dispense_us: pulse(dispense_duty_u16) }))
+      throw new Error("独立清洗策略与现场验收快照不匹配。");
   }
   const empty = createInitialSimulationDevice(snapshot.device_id);
   const device = { ...empty, value: { ...empty.value, mock: false as const, device_mode: DeviceMode.PicoField as const,

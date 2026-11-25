@@ -8,6 +8,10 @@ export const FieldHandoverSchema = Type.Object({
   instance_id: Type.String({ minLength: 1 }), snapshot_hash: Sha256, profile_version: PositiveInteger,
   last_received_id: PositiveInteger, syringe_empty: Type.Literal(true), syringe_version: PositiveInteger,
   syringe_counter: Type.Integer(), valve_version: PositiveInteger, outlet_us: Type.Integer({ minimum: 500, maximum: 2500 }),
+  platform: Type.Optional(Type.Object({
+    version: PositiveInteger, x_version: PositiveInteger, y_version: PositiveInteger, z_version: PositiveInteger,
+    z_counter: NonNegativeInteger,
+  }, { additionalProperties: false })),
 }, { additionalProperties: false });
 export type FieldHandover = Static<typeof FieldHandoverSchema>;
 const payload = { declaration: FieldHandoverSchema, device_id: Uuid, service_instance_id: Uuid, communication_generation: Uuid };

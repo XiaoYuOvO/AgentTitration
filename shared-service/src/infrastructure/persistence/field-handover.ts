@@ -5,17 +5,25 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
-import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
+import type { SimulationDevice, SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 
 type Payload = FieldHandoverDraft["payload"];
+export function fieldHomeMatches(device: SimulationDevice, platform: NonNullable<Payload["declaration"]["platform"]>): boolean {
+  const { X, Y, Z } = device.resources;
+  return device.platform_version === platform.version
+    && X.resource_version === platform.x_version && Y.resource_version === platform.y_version && Z.resource_version === platform.z_version
+    && [X, Y, Z].every(axis => axis.reference.value === ReferenceKind.Home && axis.position.value === 0 && axis.stopped.value === true)
+    && X.board_position.value === 0 && Y.board_position.value === 0 && Z.board_position.value === platform.z_counter;
+}
 export function buildFieldHandover(device: SimulationDeviceEntity, valve: ResourceState, event_id: string, payload: Payload): FieldHandoverDraft {
   const { value } = device, d = payload.declaration, syringe = value.resources.SYRINGE;
   if (value.mock || d.snapshot_hash !== value.snapshot_hash || value.communication_generation !== payload.communication_generation || device.entity_id !== payload.device_id
     || value.mode !== MotionMode.Unarmed || value.armed.value !== false || value.unresolved_effects.length
     || syringe.resource_version !== d.syringe_version || syringe.position.value !== 0 || syringe.board_position.value !== d.syringe_counter
     || syringe.stopped.value !== true || (syringe.reference.value !== ReferenceKind.Manual && syringe.reference.value !== ReferenceKind.Home)
+    || (d.platform && !fieldHomeMatches(value, d.platform))
     || valve.resource_version !== d.valve_version || valve.output_us !== d.outlet_us || valve.busy || valve.fault_code !== "NONE")
     throw new Error("当前设备状态与现场交接不符。");
   const v = value.device_state_version + 1, prior = value.liquid_path;

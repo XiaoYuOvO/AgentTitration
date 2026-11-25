@@ -1,5 +1,5 @@
 import { Board, DeviceResource, NativeOperation, type CapabilityResource, type ReferenceResource } from "../../../../contracts/src/device.js";
-import { MotionMode, ProbeRunState, type CapabilityPayload, type SyncPayload } from "../../../../contracts/src/device-results.js";
+import { CounterSource, MotionMode, ProbeRunState, ReferenceKind, type CapabilityPayload, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { FieldHandoverSchema } from "../../../../contracts/src/field-handover.js";
 import { ObservationKind, WriteStatus } from "../../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
@@ -7,6 +7,7 @@ import { ActionType } from "../../../../contracts/src/plan.js";
 import type { FixedPlan } from "../../../../contracts/src/simulation-task.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
+import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { requiredActionResources } from "../../domain/startup-resources.js";
 import { analyzeSimulationPlan } from "../../domain/plan-analysis.js";
@@ -23,9 +24,11 @@ import type { RuntimeDeviceCommands } from "./runtime-device-commands.js";
 const pages = [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe,
   DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Valve,
   DeviceResource.ParMoveWater, DeviceResource.ParSyringeWater] as const;
+const homeAxes = [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const;
 export class RuntimeFieldDevice {
   private readonly capabilities = new Map<CapabilityResource, CapabilityPayload>();
   private readonly stopped = new Set<Board>();
+  private homeGeneration: string | null = null;
   constructor(readonly snapshot: Extract<SimulationSnapshot, { device_mode: DeviceMode.PicoField }>,
     private readonly writer: AuthoritativeJournalStore, private readonly context: RuntimeApplicationContext) {}
   private get device() { return this.writer.peekDevice(this.snapshot.device_id)!; }
@@ -41,7 +44,7 @@ export class RuntimeFieldDevice {
     }
     const after = await this.readProbes(commands, true);
     if (!before.every((count, i) => count === after[i])) throw new Error("读取资源状态期间控制板计数发生变化。");
-    if (this.capabilities.get(DeviceResource.Valve)?.verified) await this.confirmHandover(commands, sync);
+    if (this.capabilities.get(DeviceResource.Valve)?.verified) await this.confirmHandover(commands, sync, after);
   }
   private async readCapabilities(commands: RuntimeDeviceCommands) {
     for (const [page, expected] of pages.entries()) {
@@ -56,14 +59,15 @@ export class RuntimeFieldDevice {
     for (const board of [Board.B1, Board.B2]) {
       const result = await commands.execute({ operation: NativeOperation.Probe, params: { board, timeout_ms: 1000 } }, publish);
       if (result.operation !== NativeOperation.Probe || !("payload" in result) || result.payload.board !== board
-        || result.payload.run_state !== ProbeRunState.Idle) throw new Error("现场控制板静止依据缺失。");
+        || result.payload.run_state !== ProbeRunState.Idle || result.payload.counter_source !== CounterSource.Command)
+        throw new Error("现场控制板静止依据缺失。");
       const p = result.payload;
-      counts.push(p.count0, p.count1, p.count2, p.count3);
+      counts.push(p.count0, p.count1, p.count2, p.count3, p.count4);
       if (publish) this.stopped.add(board);
     }
     return counts;
   }
-  private async confirmHandover(commands: RuntimeDeviceCommands, sync: SyncPayload): Promise<void> {
+  private async confirmHandover(commands: RuntimeDeviceCommands, sync: SyncPayload, counts: readonly (number | null)[]): Promise<void> {
     let bytes: Uint8Array;
     try { bytes = await readPublicationFile(this.context.files, FIELD_HANDOVER_PATH); }
     catch (err) { if (isPublicationFileMissing(err)) return; throw err; }
@@ -72,6 +76,10 @@ export class RuntimeFieldDevice {
     const declaration = parsed.value, age = Date.now() - Date.parse(declaration.observed_at);
     if (declaration.snapshot_hash !== this.snapshot.content_hash || declaration.profile_version !== sync.profile_version
       || declaration.instance_id !== this.snapshot.instance_id || declaration.last_received_id !== sync.last_received_id || age < 0 || age > 600000) return;
+    if (declaration.syringe_counter !== counts[5]) throw new Error("现场空筒计数与控制板不符。");
+    const platform = declaration.platform;
+    if (platform && (counts[0] !== 0 || counts[1] !== 0 || counts[2] !== 0 || counts[3] !== platform.z_counter))
+      throw new Error("现场归零交接计数与控制板不符。");
     let draft: ReturnType<typeof buildFieldHandover> | undefined;
     await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Valve } }, false, undefined, undefined, saved => {
       const { observation } = saved.fact;
@@ -81,12 +89,12 @@ export class RuntimeFieldDevice {
       }
     });
     if (!draft || (await this.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("现场交接证据未提交。");
+    if (platform) this.homeGeneration = draft.payload.communication_generation;
   }
   missing(plan: FixedPlan): string[] {
     const d = this.device.value, needed = requiredActionResources(plan.move_list, this.snapshot.actions.standalone_clean_route, this.snapshot.actions.attached_clean_route), missing: string[] = [];
-    if (this.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly && plan.move_list.some(a => a.action === ActionType.Clean)) {
-      missing.push("standalone_clean/field_acceptance");
-    }
+    const cleanCycles = this.cleanCycles(plan);
+    if (cleanCycles > 0n) this.checkStandaloneClean(cleanCycles, missing);
     if (this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly && plan.move_list.some(a => a.action === ActionType.Add
       || ((a.action === ActionType.Dropwise || a.action === ActionType.Titrate) && a.post_clean_count > 0))) missing.push("attached_clean/field_acceptance");
     if (needed.length && d.mode !== MotionMode.Idle && plan.move_list[0]?.action !== ActionType.Start) missing.push("start");
@@ -100,6 +108,24 @@ export class RuntimeFieldDevice {
       if (plan.move_list.some(a => a.action === ActionType.Titrate) && !this.capabilities.get(DeviceResource.Syringe)?.can_abort) missing.push("SYRINGE/abort");
     }
     return [...new Set([...missing, ...this.missingInventory(plan, needed.includes(DeviceResource.Water))])];
+  }
+  private cleanCycles(plan: FixedPlan): bigint {
+    if (this.snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly) return 0n;
+    return plan.move_list.reduce((sum, action) => action.action === ActionType.Clean ? sum + BigInt(action.cycles) : sum, 0n);
+  }
+  private checkStandaloneClean(cycles: bigint, missing: string[]): void {
+    const { snapshot } = this, d = this.device.value, acceptance = snapshot.standalone_clean_acceptance;
+    if (!acceptance || cycles !== BigInt(acceptance.cycles) || !this.homeGeneration || d.communication_generation !== this.homeGeneration
+      || !homeAxes.every(axis => snapshot.resource_profiles[axis].capabilities.home && this.capabilities.get(axis)?.can_home
+        && d.resources[axis].reference.value === ReferenceKind.Home)) missing.push("standalone_clean/field_acceptance");
+    const { syringe_contents, valve } = d.liquid_path;
+    if (syringe_contents.knowledge !== StateCertainty.Known || syringe_contents.value.volume_nl.numerator !== "0"
+      || d.resources.SYRINGE.position.value !== 0) missing.push("SYRINGE/empty");
+    if (valve.output_us.knowledge !== StateCertainty.Known || valve.output_us.value !== snapshot.actions.standalone_clean.dispense_us)
+      missing.push("VALVE/outlet");
+    if (snapshot.calibrations.SYRINGE.basis !== "field_acceptance") missing.push("SYRINGE/calibration");
+    const source = snapshot.sources.find(s => s.source_id === snapshot.bindings.syringe_clean);
+    if (!source?.active || source.kind !== SourceContainerKind.Fixed) missing.push("inventory/" + snapshot.bindings.syringe_clean);
   }
   private checkCapability(r: CapabilityResource, missing: string[]) {
     const c = this.capabilities.get(r);
@@ -124,11 +150,9 @@ export class RuntimeFieldDevice {
     if (!analysis.valid) return [];
     const required = new Map<string, ExactRational>();
     const zero = { numerator: "0", denominator: "1" };
-    if (this.snapshot.actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly) {
-      const cycles = plan.move_list.reduce((total, action) => action.action === ActionType.Clean ? total + BigInt(action.cycles) : total, 0n);
-      if (cycles > 0n) required.set(this.snapshot.bindings.syringe_clean, nominalVolumeNl(
-        cycles * BigInt(this.snapshot.actions.standalone_clean.aspirate.delta_steps), this.snapshot.calibrations.SYRINGE));
-    }
+    const cycles = this.cleanCycles(plan);
+    if (cycles > 0n) required.set(this.snapshot.bindings.syringe_clean, nominalVolumeNl(
+      cycles * BigInt(this.snapshot.actions.standalone_clean.aspirate.delta_steps), this.snapshot.calibrations.SYRINGE));
     if (cleaning) for (const id of [this.snapshot.bindings.syringe_clean, this.snapshot.bindings.water_pump]) if (!required.has(id)) required.set(id, zero);
     for (const liquid of analysis.value.liquid_actions) {
       required.set(liquid.source_id, adjustVolumeNl(required.get(liquid.source_id) ?? zero, liquid.nominal_volume_nl, 1)!);

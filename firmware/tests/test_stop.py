@@ -30,6 +30,25 @@ class StopTests(unittest.TestCase):
         self.sync()
         self.assertIn("TERMINAL,HALTED", self.command("RESULT", str(target)))
 
+    def test_halt_during_z_home_parking_invalidates_reference(self):
+        self.prepare()
+        device = self.session.device
+        device.profile.z_home_park_steps = 16000
+        board = device.boards["B1"].link.uart
+        self.start("HOME", "Z,200,1000")
+        target = self.n
+        while not board.moving or board.moving[3][2]:
+            self.time += 1
+            self.assertLess(self.time, 900)
+            self.session.poll(self.time)
+        self.start("HALT", str(target) + ",0")
+        motion, control = self.await_results()
+        self.assertEqual([motion[3], control[3]], ["HALTED", "OK"])
+        self.assertIn("UNKNOWN,?", motion[4])
+        self.assertFalse(device.safe_z())
+        self.sync()
+        self.assertIn("TERMINAL,HALTED", self.command("RESULT", str(target)))
+
     def test_stop_second_board_even_when_first_times_out(self):
         device = self.session.device
         writes = []

@@ -85,6 +85,20 @@ class At1Tests(unittest.TestCase):
         self.command("HOME", "XY,30,1000")
         self.assertIn("HOME,0,HOME,0,HOME,0,1", self.command("STATE", "PLATFORM"))
 
+    def test_home_parks_z_before_publishing_reference(self):
+        self.prepare()
+        device = self.session.device
+        device.profile.z_home_park_steps = 16000
+        board = device.boards["B1"].link.uart
+        board.write = Mock(wraps=board.write)
+        self.command("HOME", "Z,200,1000")
+        self.assertIn("HOME,0,16000,COMMAND", self.command("STATE", "Z"))
+        self.assertEqual(board.counts[3], 16000)
+        moves = [call.args[0].split(b"*")[0] for call in board.write.call_args_list
+                 if call.args[0].startswith((b"#ORGRST", b"#RUN"))]
+        self.assertEqual(moves, [b"#ORGRST,1,3,-50,0,200", b"#RUN,1,3,16000,200"])
+        self.command("HOME", "XY,150,1000")
+
     def test_lateral_move_and_home_detect_external_z_drift(self):
         for op in ("MXY", "HOME"):
             with self.subTest(op=op):
@@ -170,7 +184,7 @@ class At1Tests(unittest.TestCase):
         self.sync()
         self.command("ENABLE", "B2")
         self.command("REF", "SYRINGE,0,1")
-        self.command("ARM", str(self.session.device.version) + ",1")
+        self.command("ARM", str(self.session.device.version) + ",2")
         self.command("VALVE", "499,1200,1")
         self.command("PMOVE", "SYRINGE,32000,360,2,2,1000")
         self.command("VALVE", "1501,1200,2")

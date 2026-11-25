@@ -13,8 +13,7 @@ class Travel:
             i: (delta, speed) for a, delta, speed in zip(axes, deltas, speeds) for i in a.channels
         }
 
-    def packet(self):
-        home = self.op == "HOME"
+    def packet(self, home):
         if len(self.channels) == 1:
             i, (delta, speed) = next(iter(self.channels.items()))
             return (
@@ -27,6 +26,23 @@ class Travel:
             delta, speed = self.channels.get(i, (0, 0))
             args.extend((delta, 0, speed) if home else (delta, speed))
         return self.board.write("ALLORGRST" if home else "ALLRUN", 0, *args)
+
+    def wait_for_run(self, channels):
+        while True:
+            states = yield self.board.query("ALLRunStatus")
+            require(all(states[i] in (1, 3) for i in channels), "BOARD_FAULT")
+            if all(states[i] == 1 for i in channels):
+                return
+
+    def park_z(self, steps):
+        board = self.board
+        channel = self.axes[0].channels[0]
+        limits = yield board.query("SwitchStatus")
+        require(all(limits[2 * channel : 2 * channel + 2]), "LIMIT_ACTIVE")
+        yield board.write("RUN", channel, steps, self.speeds[0])
+        yield from self.wait_for_run((channel,))
+        limits = yield board.query("SwitchStatus")
+        require(all(limits[2 * channel : 2 * channel + 2]), "LIMIT_ACTIVE")
 
     def snapshot(self):
         d = self.device
@@ -105,6 +121,7 @@ class Travel:
 
     def run(self):
         board = self.board
+        home = self.op == "HOME"
         states = yield board.query("ALLRunStatus")
         faults = yield board.query("Error_Value")
         limits = yield board.query("SwitchStatus")
@@ -122,7 +139,7 @@ class Travel:
                 self.device.platform += 1
                 raise ValueError("UNSAFE_Z")
         for axis in self.axes:
-            if self.op != "HOME" and axis.counts != tuple(self.before[i] for i in axis.channels):
+            if not home and axis.counts != tuple(self.before[i] for i in axis.channels):
                 axis.reset_reference(self.device.now)
                 raise ValueError("REFERENCE_CHANGED")
         syringe = self.axes[0].name == "SYRINGE"
@@ -132,21 +149,22 @@ class Travel:
             require(mode == 0, "BOARD_MODE")
         if any(self.deltas):
             self.started = True
-            yield self.packet()
-        if self.op == "HOME":
+            yield self.packet(home)
+        park = 0
+        if home:
             yield from self.confirm_home()
+            if self.axes[0].name == "Z":
+                park = self.device.profile.z_home_park_steps
+                if park:
+                    yield from self.park_z(park)
         else:
-            while True:
-                states = yield board.query("ALLRunStatus")
-                require(all(states[i] in (1, 3) for i in self.channels), "BOARD_FAULT")
-                if all(states[i] == 1 for i in self.channels):
-                    break
+            yield from self.wait_for_run(self.channels)
         after = yield board.query("ALLPulse")
         faults = yield board.query("Error_Value")
         require(all(faults[i] == 0 for i in self.channels), "BOARD_FAULT")
         require(
             all(
-                after[i] == (0 if self.op == "HOME" else self.before[i] + delta)
+                after[i] == (park if home else self.before[i] + delta)
                 for i, (delta, _) in self.channels.items()
             ),
             "COUNT_MISMATCH",
@@ -189,8 +207,9 @@ def travel(s, r, now, names, deltas, speeds, version, timeout):
     expected = d.platform if r.op == "MXY" else axes[0].version
     require(version is None or version == expected, "VERSION_MISMATCH")
     for axis, delta, speed in zip(axes, deltas, speeds):
-        require(0 < speed <= axis.speed and abs(delta) <= axis.max_delta, "OUT_OF_RANGE")
+        require(0 < speed <= axis.speed, "OUT_OF_RANGE")
         if r.op != "HOME":
+            require(abs(delta) <= axis.max_delta, "OUT_OF_RANGE")
             require(axis.position is not None and axis.counts is not None, "REFERENCE_REQUIRED")
             require(axis.lower <= axis.position + delta <= axis.upper, "OUT_OF_RANGE")
     move = Travel(d, r.op, axes, deltas, speeds)

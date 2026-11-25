@@ -4,6 +4,7 @@ import type { ReferenceResource } from "../../../contracts/src/device.js";
 import type { PlanLimits, SnapshotValidationIssue } from "../../../contracts/src/snapshot-validation.js";
 import { StandaloneCleanRoute, type SimulationSnapshot, type CleanStrategyConfiguration } from "../../../contracts/src/simulation-snapshot.js";
 import { calibrationRatio } from "./numeric-primitives.js";
+import { DeviceMode } from "../../../contracts/src/simulation.js";
 
 export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: PlanLimits): readonly SnapshotValidationIssue[] {
   const issues: SnapshotValidationIssue[] = [];
@@ -34,9 +35,11 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     if (resource.min_speed > resource.max_speed) invalid(`${path}/max_speed`, "最大速度小于最小速度。");
     speed(name, resource.speed_raw, `${path}/speed_raw`);
     if (resource.operation_timeout_ms > 60_000) out(`${path}/operation_timeout_ms`, "运动期限超过 60000 ms。");
-    if (resource.capabilities.home && name !== DeviceResource.Z) invalid(`${path}/capabilities/home`, "仅模拟 Z 轴具有专用回零能力。");
-    if (resource.home_group !== (name === DeviceResource.Z && resource.capabilities.home ? DeviceResource.Z : null))
-      invalid(`${path}/home_group`, "模拟回零配置须与 Z 轴专用组匹配。");
+    const group = name === DeviceResource.Z ? DeviceResource.Z
+      : snapshot.device_mode === DeviceMode.PicoField && (name === DeviceResource.X || name === DeviceResource.Y) ? "XY" : null;
+    if (resource.capabilities.home && group === null) invalid(`${path}/capabilities/home`, "该资源没有归零组。");
+    if (resource.home_group !== (resource.capabilities.home ? group : null))
+      invalid(`${path}/home_group`, "归零配置与资源归零组不匹配。");
   }
   function zeroTargets(): void {
     for (const name of [DeviceResource.Z, DeviceResource.Syringe] as const) {

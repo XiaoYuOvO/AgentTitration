@@ -76,6 +76,9 @@ export const SimulationSnapshotSchema = Type.Union([
   Type.Object({ ...identityFields, device_mode: Type.Literal(DeviceMode.Simulated), hardware_verified: Type.Literal(false) }, { additionalProperties: false }),
   Type.Object({ ...identityFields, device_mode: Type.Literal(DeviceMode.PicoField), hardware_verified: Type.Literal(true),
     instance_id: Type.String({ minLength: 1 }), device_id: Uuid, firmware_version: Type.Literal(FieldFirmwareVersion.AtField1),
-    acceptance: Type.Partial(Type.Record(CapabilityResourceSchema, Sha256)) }, { additionalProperties: false }),
+    acceptance: Type.Partial(Type.Record(CapabilityResourceSchema, Sha256)),
+    standalone_clean_acceptance: Type.Optional(Type.Object({
+      evidence_sha256: Sha256, cycles: PositiveInteger,
+    }, { additionalProperties: false })) }, { additionalProperties: false }),
 ]);
 export type SimulationSnapshot = DeepReadonly<Static<typeof SimulationSnapshotSchema>>;

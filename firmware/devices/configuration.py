@@ -54,16 +54,18 @@ ROUTES = {
 
 class Profile:
     def __init__(self, config, mode):
+        values = config[mode]
+        version = values.get("profile_version", config["profile_version"])
         if (
             type(config["schema_version"]) is not int
             or config["schema_version"] != 1
-            or type(config["profile_version"]) is not int
-            or config["profile_version"] < 1
+            or type(version) is not int
+            or version < 1
         ):
             raise ValueError("invalid hardware configuration version")
         self.mode = mode
         self.identity = {"field": "at-field.1", "simulation": "at-replay.1"}[mode]
-        self.version = config["profile_version"]
+        self.version = version
         self.boards = config["boards"]
         if set(self.boards) != {"B1", "B2"} or any(
             not (type(b["address"]) is int and 1 <= b["address"] <= 247 and b["baud"] == 115200)
@@ -71,7 +73,6 @@ class Profile:
         ):
             raise ValueError("invalid motor board configuration")
         self.axes = {}
-        values = config[mode]
         self.valves = tuple(values["valves"])
         self.settle = values["settle_ms"]
         if (
@@ -88,11 +89,18 @@ class Profile:
                 or not limits[0] < limits[1]
                 or not 0 < limits[2] <= limits[1] - limits[0]
                 or limits[3] <= 0
-                or abs(limits[4]) > limits[2]
+                or abs(limits[4]) > 2147483647
                 or (mode == "field" and board == "B2" and name != "SYRINGE")
             ):
                 raise ValueError("invalid hardware profile: " + name)
             self.axes[name] = Axis(name, board, channels, limits)
+        park = values.get("z_home_park_steps", 0)
+        z = self.axes.get("Z")
+        if type(park) is not int or (
+            park != 0 and not (z and z.home < 0 and 0 < park <= z.max_delta and z.lower <= 0 <= z.upper)
+        ):
+            raise ValueError("invalid Z home parking offset")
+        self.z_home_park_steps = park
 
     def can_abort(self, name):
         return self.mode == "simulation" and name in ("SYRINGE", "WATER")
