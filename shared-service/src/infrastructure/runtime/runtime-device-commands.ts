@@ -28,6 +28,12 @@ export enum RuntimeDeviceCode {
 export class RuntimeDeviceError extends Error {
   constructor(readonly code: RuntimeDeviceCode, message: string = code) { super(message); this.name = "RuntimeDeviceError"; }
 }
+export class RuntimeDeviceTerminalError extends RuntimeDeviceError {
+  constructor(readonly result: NativeResult) {
+    super(RuntimeDeviceCode.CommandFailed, `${result.operation} ${result.result_code} · ${result.reason}`);
+    this.name = "RuntimeDeviceTerminalError";
+  }
+}
 export function requireRuntimeDevice(condition: boolean, code: RuntimeDeviceCode): asserts condition {
   if (!condition) throw new RuntimeDeviceError(code);
 }
@@ -58,7 +64,7 @@ export class RuntimeDeviceCommands {
         inspect?.(saved);
         if (project) applied = (await this.publish(saved, operation)) || applied;
       }
-      requireRuntimeDevice(terminal.result.result_code === TerminalCode.Ok, RuntimeDeviceCode.CommandFailed);
+      if (terminal.result.result_code !== TerminalCode.Ok) throw new RuntimeDeviceTerminalError(terminal.result);
       requireRuntimeDevice(!project || applied, RuntimeDeviceCode.StateEvidenceUnavailable);
       return terminal.result;
     } finally { unsubscribe(); }

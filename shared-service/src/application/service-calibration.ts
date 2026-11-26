@@ -17,6 +17,9 @@ export interface CalibrationPort {
   checkReconnect?(): ApiError | null;
   reconnect?(ctx: RequestContext, authorized: () => boolean): Promise<CalibrationReconnectReceipt>;
 }
+export class CalibrationMoveRejected extends Error {
+  constructor(cause: Error) { super(cause.message, { cause }); this.name = "CalibrationMoveRejected"; }
+}
 const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 export class ServiceCalibration {
   private moving = false;
@@ -87,9 +90,10 @@ export class ServiceCalibration {
       execute: async () => {
         try { return { status: RequestStatus.Succeeded, task_id: null, result: await run(port), error: null }; }
         catch (e) {
-          const uncertain = operation === CalibrationOperation.Move;
+          const move = operation === CalibrationOperation.Move;
+          const uncertain = move && !(e instanceof CalibrationMoveRejected);
           return { status: uncertain ? RequestStatus.Unknown : RequestStatus.Failed, task_id: null, result: null,
-            error: failure(uncertain ? ApiErrorCode.DeviceNotReady : ApiErrorCode.PreconditionFailed,e instanceof Error ? e.message : "校准操作未完成。") };
+            error: failure(move ? ApiErrorCode.DeviceNotReady : ApiErrorCode.PreconditionFailed,e instanceof Error ? e.message : "校准操作未完成。") };
         }
       },
     }));

@@ -81,9 +81,12 @@ def main():
     config = json.loads((ROOT / "config/hardware.json").read_text())
     elapsed = lambda now, start: now - start
     outlet = snapshot["actions"]["standalone_clean"]["dispense_us"]
-    if scenario in ("calibration-profile", "calibration-heartbeat", "calibration-unknown"):
+    if scenario in ("calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected"):
+        session = cold_field(config, elapsed)
+        if scenario == "calibration-rejected":
+            session.registry.commands["PMOVE"].pattern = "tsuuuu"
         print("null", flush=True)
-        run(cold_field(config, elapsed))
+        run(session)
         return
     if scenario in ("cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause"):
         session = cold_field(config, elapsed)

@@ -14,15 +14,16 @@ import { serviceRunners } from "../dist/shared-service/src/infrastructure/runtim
 import { PicoOwnership } from "../dist/shared-service/src/infrastructure/platform/pico-ownership.js";
 import { canonicalJson } from "../dist/shared-service/src/infrastructure/persistence/canonical-json.js";
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
-import { ApiWriteResponseSchema, DeviceListResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
+import { ApiWriteResponseSchema, DeviceListResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
 import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
 import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected"].includes(scenario));
 const calibration = scenario === "calibration-profile";
 const heartbeat = scenario === "calibration-heartbeat";
 const unknownCalibration = scenario === "calibration-unknown";
+const rejectedCalibration = scenario === "calibration-rejected";
 const cleaning = scenario.startsWith("clean");
 const dropwise = scenario.startsWith("dropwise");
 const attached = scenario.startsWith("add") || dropwise;
@@ -45,7 +46,7 @@ function addTransferFixture(manifest, evidence) {
   };
 }
 function fixtureManifest() {
-  if (cleaning || attached || calibration || heartbeat || unknownCalibration) {
+  if (cleaning || attached || calibration || heartbeat || unknownCalibration || rejectedCalibration) {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
     if (attached) addTransferFixture(manifest, evidence);
@@ -224,6 +225,21 @@ try {
     assert.equal(denied.value.error?.code, "EXPERIMENT_BUSY", JSON.stringify(denied));
     assert.equal(rows.filter(row => row.tx?.includes("|VALVE|")).length, 1);
     assert(!(await journal()).some(row => row.event_type === "device_state_committed" && row.payload.operation === "reconnect"));
+  } else if (rejectedCalibration) {
+    const post = async body => {
+      const { device_state_version } = await get("/calibration", WorkbenchCalibrationResponseSchema);
+      return local.client.request({ method: "POST", path: "/calibration/move", request_id: randomUUID(),
+        timeout_ms: 5000, body: { ...body, expected_device_state_version: device_state_version }, response_schema: ApiWriteResponseSchema });
+    };
+    assert.equal((await post({ valve: "intake" })).value.data?.status, "succeeded");
+    const move = await post({ axis: "SYRINGE", pulses: 1000, speed_raw: 360, clearance_confirmed: true });
+    const submitted = move.value.data;
+    assert.equal(submitted.status, "failed", JSON.stringify(move));
+    assert.equal(submitted.error.message, "PMOVE REJECTED · BAD_ARGUMENT");
+    assert.deepEqual(await get("/requests/management/" + submitted.request_id, RequestResponseSchema), submitted);
+    assert.equal((await get("/calibration", WorkbenchCalibrationResponseSchema)).busy, false);
+    assert.equal(rows.filter(row => row.tx?.includes("|PMOVE|")).length, 1);
+    assert(rows.some(row => row.rx?.includes("|REJECTED|BAD_ARGUMENT,N,SW*")));
   } else if (calibration) {
     const position = async () => (await get("/calibration", WorkbenchCalibrationResponseSchema)).positions.SYRINGE;
     const movement = async (command, request_id = randomUUID()) => {

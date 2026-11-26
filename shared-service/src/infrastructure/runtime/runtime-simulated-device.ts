@@ -4,7 +4,7 @@ import { moveCalibration, prepareCalibrationMove } from "./runtime-calibration-m
 import { CalibrationBlockerKind, type CalibrationBlocker, type CalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, type ApiError } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { Effect, MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
+import { Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
@@ -16,7 +16,8 @@ import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
-import { RuntimeDeviceCode, RuntimeDeviceCommands, RuntimeDeviceError, requireRuntimeDevice } from "./runtime-device-commands.js";
+import { CalibrationMoveRejected } from "../../application/service-calibration.js";
+import { RuntimeDeviceCode, RuntimeDeviceCommands, RuntimeDeviceError, RuntimeDeviceTerminalError, requireRuntimeDevice } from "./runtime-device-commands.js";
 import { confirmResidueReference } from "./runtime-residue-reference.js";
 import { ObservationKind, type Correlation } from "../../../../contracts/src/journal.js";
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
@@ -154,6 +155,8 @@ export class RuntimeSimulatedDevice {
           known = observation.result.result_code === TerminalCode.Ok || observation.result.effect === Effect.None;
       }).catch(cause => {
         if (!known) this.calibrationUnconfirmed = true;
+        if (cause instanceof RuntimeDeviceTerminalError && cause.result.result_code === TerminalCode.Rejected
+          && cause.result.effect === Effect.None && cause.result.basis === EvidenceBasis.Software) throw new CalibrationMoveRejected(cause);
         throw cause;
       });
     } };
