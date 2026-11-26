@@ -31,7 +31,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |
 
-输入 Schema 接受完整动作集合。MCP 读取[服务能力](<../../../docs/spec/client-api.md#地址认证与会话>)了解已装配的动作，提交时由服务核对计划与实时条件。`confirm=true` 且 `mock=false` 时，模拟实例返回 `UNSUPPORTED_MODE`，现场实例的 MCP 用途返回 `PERMISSION_DENIED`。现场任务由管理端提交。
+输入 Schema 接受完整动作集合。MCP 读取[服务能力](<../../../docs/spec/client-api.md#地址认证与会话>)了解已装配的动作，提交时由服务核对计划与实时条件。`confirm=true` 且 `mock=false` 仅用于现场实例。管理用途可提交。MCP 用途须由管理配置启用 `access.mcp_field_submit_enabled`，缺省关闭。预览、库存、归零参考、设备状态和现场验收继续由原接口校验。
 
 get_execution_status 默认使用 status，接收 task_id 和可选 wait_timeout_ms。logs、vision_results 和 artifacts 接收 task_id、必填 detail 和可选 limit、cursor，立即返回[已刷盘任务记录](<../../../shared-service/docs/spec/persistence-and-recovery.md>)或[脱敏的终点结果和产物索引](<../../../docs/spec/vision-projects.md#结构化结果与产物>)。工具 Schema 根为 object，各模式使用闭合参数对象。处理器通过完整静态表分派，共用认证客户端、输入验证和取消检查，返回单个 JSON 文本。plan 与 units 尚待实现。
 
