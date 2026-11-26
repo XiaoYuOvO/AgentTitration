@@ -123,8 +123,8 @@ HALT 与查询共用连续序列。需要停止但上一 A 不明时，先通过
 | `ABORT` | `target_id` | 受控终结获准的单泵 PMOVE |
 | `PROBE` | `board,timeout_ms` | 有界读取电机板状态与计数 |
 | `ENABLE` | `board` | 显式使能 |
-| `HOME` | `group,speed_raw,timeout_ms` | 已验证的专用回零组 |
-| `MXY` | `dx,dy,sx,sy,platform_version,timeout_ms` | 双 X 联动，检查 Z 条件 |
+| `HOME` | `group,speed_raw,timeout_ms[,z_max_steps]` | X（双电机）、Y、XY 或 Z 已配置回零组 |
+| `MXY` | `dx,dy,sx,sy,platform_version,timeout_ms[,z_max_steps]` | 双 X 联动，检查 Z 条件 |
 | `MZ` | `dz,speed_raw,z_version,timeout_ms` | 有限 Z 相对运动 |
 | `PMOVE` | `pump,delta_steps,speed_raw,pump_version,valve_version,timeout_ms` | 有限泵运动 |
 | `CMOVE` | `delta_steps,speed_raw,camera_version,timeout_ms` | 相机滑台运动 |
@@ -272,3 +272,5 @@ AT1|A|9|REGISTERED|-
 Pico 在副作用前再次检查空槽与版本。该请求的控制结果归属编号 9，原普通结果保持不变。
 
 示例只解释字段。实际参数以已验证的资源范围为准。
+
+横移及含横轴的归零可携带 z_max_steps，表示向下为正的 Z 坐标中允许横移的最深绝对脉冲。省略为 0。板端按参考、静止、故障、原始计数和 Z 行程核验该条件，同时核对所选归零组。STATE PLATFORM 的 z_safe 继续表示默认阈值 0 的条件。旧固件只接受原字段数；主机不得把被拒绝的非零阈值视为生效。
