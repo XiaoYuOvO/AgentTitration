@@ -48,7 +48,7 @@ import type { VisionSocket } from "./vision-socket.js";
 import type { ServiceCameras } from "../application/service-cameras.js";
 import { CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
 import { CameraIdSchema, CameraSettingsHttpSchema } from "../../../contracts/src/usb-camera.js";
-import { CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
+import { CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, CalibrationReconnectHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import type { TaskControlHttp } from "../../../contracts/src/task-control.js";
@@ -113,7 +113,7 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     strict: true, coerceTypes: false, useDefaults: false, removeAdditional: false,
   } } });
   const vision = options.vision;
-  for (const operation of ["move", "save", "publish", "settings"]) writePaths.add(calibrationPath + "/" + operation);
+  for (const operation of ["move", "save", "publish", "settings", "reconnect"]) writePaths.add(calibrationPath + "/" + operation);
   if (vision) await app.register(websocket, { options: { maxPayload: vision.limits.message_bytes, perMessageDeflate: false } });
   app.addSchema(JsonValueSchema);
   const principals = new WeakMap<FastifyRequest, Principal>();
@@ -214,6 +214,11 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   app.post<{ Body: Static<typeof CalibrationMoveHttpSchema> }>(calibrationPath + "/move", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationMoveHttpSchema } }, async (request, reply) => {
     const { request_id, service_instance_id, ...input } = request.body;
     const result = await options.application.calibration?.move({ request_id, service_instance_id, principal: principal(request) }, input);
+    return calibrationReceipt(request, reply, request_id, result);
+  });
+  app.post<{ Body: Static<typeof CalibrationReconnectHttpSchema> }>(calibrationPath + "/reconnect", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationReconnectHttpSchema } }, async (request, reply) => {
+    const { request_id, service_instance_id, ...input } = request.body;
+    const result = await options.application.calibration?.reconnect?.({ request_id, service_instance_id, principal: principal(request) }, input);
     return calibrationReceipt(request, reply, request_id, result);
   });
   app.get<{ Querystring: StorageDiagnosticQuery }>("/v1/diagnostics", {

@@ -9,7 +9,7 @@ import { ObservationKind } from "./journal.js";
 import { CorrelationSchema, FactIdentitySchema, JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
 import { SimulationDeviceEntitySchema, type SimulationDeviceEntity } from "./simulation-device.js";
 
-export enum DeviceStateOperation { Observe = "observe", ConfirmPumpStop = "confirm_pump_stop" }
+export enum DeviceStateOperation { Observe = "observe", ConfirmPumpStop = "confirm_pump_stop", Reconnect = "reconnect" }
 const closed = <P extends TProperties>(properties: P) => Type.Object(properties, { additionalProperties: false });
 const positionResource = Type.Union([PumpSchema, Type.Literal(DeviceResource.X), Type.Literal(DeviceResource.Y), Type.Literal(DeviceResource.Z), Type.Literal(DeviceResource.Rack), Type.Literal(DeviceResource.Camera)]);
 const motionResource = Type.Union([positionResource, Type.Literal(DeviceResource.Platform)]);
@@ -58,7 +58,9 @@ export const DeviceStateEvidenceSchema = closed({ event_id: Uuid,
 const observedPayload = closed({ operation: Type.Literal(DeviceStateOperation.Observe), mock: Type.Boolean(),
   resource: Type.Union([Type.Literal(DeviceResource.System), capabilityResource]), service_instance_id: Uuid, communication_generation: Uuid });
 const pumpStopPayload = closed({ ...observedPayload.properties, operation: Type.Literal(DeviceStateOperation.ConfirmPumpStop), resource: Type.Literal(DeviceResource.System) });
-export const DeviceStatePayloadSchema = Type.Union([observedPayload, pumpStopPayload]);
+const reconnectPayload = closed({ ...observedPayload.properties, operation: Type.Literal(DeviceStateOperation.Reconnect),
+  resource: Type.Literal(DeviceResource.System), mock: Type.Literal(false) });
+export const DeviceStatePayloadSchema = Type.Union([observedPayload, pumpStopPayload, reconnectPayload]);
 const fields = { commit_id: Uuid, input_event_ids: Type.Tuple([Uuid]), settlement_keys: Type.Array(Type.String(), { maxItems: 0 }),
   changes: Type.Tuple([closed({ entity_kind: Type.Literal(EntityKind.Device), entity_id: Uuid,
     expected_version: PositiveInteger, replacement: SimulationDeviceEntitySchema })]) };
@@ -68,7 +70,7 @@ export const DeviceStateDraftSchema = closed({ event_type: Type.Literal(JournalE
 const observedRecordPayload = closed({ ...observedPayload.properties, ...fields });
 const envelope = createJournalRecordSchema(JournalEventType.DeviceStateCommitted, observedRecordPayload);
 export const DeviceStateRecordSchema = closed({ ...envelope.properties, correlation,
-  payload: Type.Union([observedRecordPayload, closed({ ...pumpStopPayload.properties, ...fields })]) });
+  payload: Type.Union([observedRecordPayload, closed({ ...pumpStopPayload.properties, ...fields }), closed({ ...reconnectPayload.properties, ...fields })]) });
 export type DeviceStateDraft = DeepReadonly<Static<typeof DeviceStateDraftSchema>>;
 export type DeviceStateEvidence = DeepReadonly<Static<typeof DeviceStateEvidenceSchema>>;
 export type DeviceStatePreparation = Readonly<{ device: SimulationDeviceEntity; evidence: DeviceStateEvidence; commit_id: string }>;

@@ -13,7 +13,7 @@ import type { ConfigReloadReceipt } from "../../../contracts/src/service-config.
 import type { CredentialUpdate, CredentialReceipt } from "../../../contracts/src/credential-update.js";
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 import type { CameraSettings, CameraView } from "../../../contracts/src/usb-camera.js";
-import type { CalibrationSettings, CalibrationMove, CalibrationMoveReceipt, CalibrationPublish, CalibrationSave, WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
+import type { CalibrationSettings, CalibrationMove, CalibrationMoveReceipt, CalibrationPublish, CalibrationSave, CalibrationReconnect, CalibrationReconnectReceipt, WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
 import type { CalibrationAxis } from "../../../contracts/src/calibration-fit.js";
 
 export type ArtifactContent = { status: 416; size: number } | { status: 200 | 206; size: number; start: number; end: number;
@@ -28,6 +28,7 @@ export interface ServiceApplicationPort {
     publish(context: RequestContext, input: CalibrationPublish): Promise<AdmissionResult<WorkbenchCalibrationView["axes"][CalibrationAxis]>>;
     settings(context: RequestContext, input: CalibrationSettings): Promise<AdmissionResult<WorkbenchCalibrationView["geometry"]>>;
     move(context: RequestContext, input: CalibrationMove): Promise<AdmissionResult<CalibrationMoveReceipt>>;
+    reconnect?(context: RequestContext, input: CalibrationReconnect): Promise<AdmissionResult<CalibrationReconnectReceipt>>;
   };
   reloadConfig?(context: RequestContext, expected_config_revision: number): Promise<AdmissionResult<ConfigReloadReceipt>>;
   updateCamera?(context: RequestContext, camera_id: string, settings: CameraSettings): Promise<AdmissionResult<CameraView>>;

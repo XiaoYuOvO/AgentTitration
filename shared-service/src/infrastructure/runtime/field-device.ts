@@ -7,6 +7,7 @@ import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../contracts/src/plan.js";
 import type { FixedPlan } from "../../../../contracts/src/simulation-task.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
+import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
@@ -31,6 +32,7 @@ const pages = [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, Devi
 const homeAxes = [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const;
 const noVolume: ExactRational = { numerator: "0", denominator: "1" };
 type FieldLiquids = PlanAnalysis["liquid_actions"];
+type FieldCommands = Pick<RuntimeDeviceCommands, "execute">;
 export class RuntimeFieldDevice {
   private readonly capabilities = new Map<CapabilityResource, CapabilityPayload>();
   private readonly stopped = new Set<Board>();
@@ -38,29 +40,46 @@ export class RuntimeFieldDevice {
   constructor(public snapshot: Extract<SimulationSnapshot, { device_mode: DeviceMode.PicoField }>,
     private readonly writer: AuthoritativeJournalStore, private readonly context: RuntimeApplicationContext, private readonly verifyAxisLimits = false) {}
   private get device() { return this.writer.peekDevice(this.snapshot.device_id)!; }
-  async inspect(commands: RuntimeDeviceCommands, sync: SyncPayload): Promise<void> {
+  private checkSynchronization(sync: SyncPayload) {
     if (sync.profile_version !== this.snapshot.profile_version)
       throw new FieldProfileError(`Pico 现场配置版本为 ${sync.profile_version}，主机要求 ${this.snapshot.profile_version}。`);
     if (sync.firmware_version !== this.snapshot.firmware_version || sync.mode !== MotionMode.Unarmed || sync.active_id || sync.active_control_id)
       throw new Error("现场固件、许可或在途状态不符。");
-    await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
-    await this.readCapabilities(commands);
-    if (this.verifyAxisLimits) {
-      for (const axis of fieldProfileAxes) {
-        const caps = this.capabilities.get(axis);
-        if (!caps?.verified || !caps.can_move || !this.limitsMatch(axis, caps)) throw new FieldProfileError(`${axis} 的现场范围超出 Pico 能力。`);
-      }
+  }
+  private checkAxisLimits() {
+    for (const axis of fieldProfileAxes) {
+      const caps = this.capabilities.get(axis);
+      if (!caps?.verified || !caps.can_move || !this.limitsMatch(axis, caps)) throw new FieldProfileError(`${axis} 的现场范围超出 Pico 能力。`);
     }
-    const before = await this.readProbes(commands, false);
+  }
+  async inspect(commands: FieldCommands, sync: SyncPayload, reconnect = false): Promise<void> {
+    this.checkSynchronization(sync);
+    const before = reconnect ? await this.readProbes(commands, false) : null;
+    await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true,
+      reconnect ? DeviceStateOperation.Reconnect : DeviceStateOperation.Observe);
+    await this.readCapabilities(commands);
+    if (reconnect || this.verifyAxisLimits) this.checkAxisLimits();
+    const baseline = before ?? await this.readProbes(commands, false);
     for (const name of [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe,
       DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack] as const) {
       if (this.capabilities.get(name)?.verified) await commands.execute({ operation: NativeOperation.State, params: { resource: name } }, true);
     }
     const after = await this.readProbes(commands, true);
-    if (!before.every((count, i) => count === after[i])) throw new Error("读取资源状态期间控制板计数发生变化。");
-    if (this.capabilities.get(DeviceResource.Valve)?.verified) await this.confirmHandover(commands, sync, after);
+    if (!baseline.every((count, i) => count === after[i])) throw new Error("读取资源状态期间控制板计数发生变化。");
+    if (reconnect) await this.confirmUnarmed(commands);
+    else if (this.capabilities.get(DeviceResource.Valve)?.verified) await this.confirmHandover(commands, sync, after);
   }
-  private async readCapabilities(commands: RuntimeDeviceCommands) {
+  private async confirmUnarmed(commands: FieldCommands) {
+    const system = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+    if (system.operation !== NativeOperation.State || !("payload" in system) || !("active_count" in system.payload))
+      throw new Error("缺少现场系统状态。");
+    const p = system.payload;
+    if (p.mode !== MotionMode.Unarmed || p.armed || p.active_count || p.active_control_id || p.active_id || p.fault_code !== "NONE")
+      throw new Error(p.fault_code === "NONE" ? "现场设备不处于停稳且无运动许可状态。" : p.fault_code);
+    const state = this.device.value;
+    this.homeGeneration = homeAxes.every(axis => state.resources[axis].reference.value === ReferenceKind.Home) ? state.communication_generation : null;
+  }
+  private async readCapabilities(commands: FieldCommands) {
     for (const [page, expected] of pages.entries()) {
       const result = await commands.execute({ operation: NativeOperation.Capabilities, params: { page } }, true);
       if (result.operation !== NativeOperation.Capabilities || !("payload" in result) || result.payload.resource !== expected
@@ -68,7 +87,7 @@ export class RuntimeFieldDevice {
       this.capabilities.set(expected, result.payload);
     }
   }
-  private async readProbes(commands: RuntimeDeviceCommands, publish: boolean) {
+  private async readProbes(commands: FieldCommands, publish: boolean) {
     const counts: (number | null)[] = [];
     for (const board of [Board.B1, Board.B2]) {
       const result = await commands.execute({ operation: NativeOperation.Probe, params: { board, timeout_ms: 1000 } }, publish);
@@ -81,7 +100,7 @@ export class RuntimeFieldDevice {
     }
     return counts;
   }
-  private async confirmHandover(commands: RuntimeDeviceCommands, sync: SyncPayload, counts: readonly (number | null)[]): Promise<void> {
+  private async confirmHandover(commands: FieldCommands, sync: SyncPayload, counts: readonly (number | null)[]): Promise<void> {
     let bytes: Uint8Array;
     try { bytes = await readPublicationFile(this.context.files, FIELD_HANDOVER_PATH); }
     catch (err) { if (isPublicationFileMissing(err)) return; throw err; }

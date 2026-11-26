@@ -496,10 +496,14 @@ export function prepareDeviceStateCommit(input: DeviceStatePreparation, operatio
   const { resource, changes } = projectObservation(fixed);
   const replacement = { ...device, version: device.version + 1, value: { ...device.value, ...changes } };
   requireState(validateDevice(replacement).valid);
-  const kind = operation === DeviceStateOperation.ConfirmPumpStop ? { operation, resource: DeviceResource.System as const } : { operation, resource };
+  const payload = operation === DeviceStateOperation.Reconnect
+    ? { operation, resource: DeviceResource.System as const, mock: false as const }
+    : operation === DeviceStateOperation.ConfirmPumpStop
+      ? { operation, resource: DeviceResource.System as const, mock: device.value.mock }
+      : { operation, resource, mock: device.value.mock };
   return { event_type: JournalEventType.DeviceStateCommitted, commit_id,
     correlation: { operation_id: fact.operation_id, communication_generation: fact.observed_communication_generation, pico_request_id: fact.pico_request_id },
-    payload: { ...kind, mock: device.value.mock,
+    payload: { ...payload,
       service_instance_id: fact.originating_service_instance_id, communication_generation: fact.observed_communication_generation },
     input_event_ids: [evidence.event_id], settlement_keys: [],
     changes: [{ entity_kind: EntityKind.Device, entity_id: device.entity_id, expected_version: device.version, replacement }] };

@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { calibrationSnapshotRefs } from "./runtime-calibration-records.js";
 import { moveCalibration, prepareCalibrationMove } from "./runtime-calibration-motion.js";
 import { CalibrationBlockerKind, type CalibrationBlocker, type CalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
-import { ApiErrorCode } from "../../../../contracts/src/runtime.js";
+import { ApiErrorCode, type ApiError } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
+import { Effect, MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
@@ -18,7 +18,7 @@ import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
 import { RuntimeDeviceCode, RuntimeDeviceCommands, RuntimeDeviceError, requireRuntimeDevice } from "./runtime-device-commands.js";
 import { confirmResidueReference } from "./runtime-residue-reference.js";
-import type { Correlation } from "../../../../contracts/src/journal.js";
+import { ObservationKind, type Correlation } from "../../../../contracts/src/journal.js";
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
 import { RuntimeMotionAndLiquidPreparation } from "./runtime-liquid-preparation.js";
 import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
@@ -27,40 +27,49 @@ import type { RuntimeFieldDevice } from "./field-device.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 type BenchConnection = Pick<PicoOwnership, "open" | "release">;
+type RuntimeLink = { port: RuntimeDevicePort; commands: RuntimeDeviceCommands; pulses: RuntimeHeartbeat };
 function checkBenchFirmware(sync: SyncPayload, firmware: string) {
   requireRuntimeDevice(sync.firmware_version === firmware && sync.profile_version === 1 && sync.last_received_id === 0
     && sync.mode === MotionMode.Unarmed && sync.active_id === 0 && sync.active_control_id === 0 && sync.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
 }
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
+const calibrationMotion: ReadonlySet<NativeOperation> = new Set([
+  NativeOperation.Home, NativeOperation.MoveXy, NativeOperation.MoveZ, NativeOperation.PumpMove, NativeOperation.Valve,
+]);
 export class RuntimeSimulatedDevice {
-  readonly port: RuntimeDevicePort;
-  private readonly pulses: RuntimeHeartbeat;
+  private link: RuntimeLink;
+  get port(): RuntimeDevicePort { return this.link.port; }
+  private get pulses(): RuntimeHeartbeat { return this.link.pulses; }
+  private get commands(): RuntimeDeviceCommands { return this.link.commands; }
   readonly policy: JournalDevicePolicy;
   readonly snapshot_refs;
-  private readonly commands: RuntimeDeviceCommands;
-  private readonly storageStop: StorageFaultDeviceHalt;
   private stoppingForFault: Promise<void> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private pending: Promise<void> | null = null;
   private flushing: Promise<void> | null = null;
   private failure: CalibrationBlocker | null = null;
+  private reconnecting: Promise<{ device_state_version: number }> | null = null;
+  private calibrationUnconfirmed = false;
   private closing = false;
   private benchFirmware = "at-bench.1";
-  private monitorPort?: RuntimeDevicePort;
+  private monitorPort: RuntimeDevicePort | undefined;
   private monitorCommands: RuntimeDeviceCommands | undefined;
   private readonly pendingResults = new Set<number>();
   private monitorPulses: RuntimeHeartbeat | undefined;
-  private syringeTop?: { generation: string | null; board_steps: number; upper: number };
+  private syringeTop: { generation: string | null; board_steps: number; upper: number } | undefined;
   private constructor(private readonly options: RuntimeSimulatedDeviceOptions, transport: ByteTransport, private readonly bench?: BenchConnection,
     readonly field?: RuntimeFieldDevice) {
-    const { writer, service_instance_id, device_id, snapshot } = options;
+    const { writer, service_instance_id, snapshot } = options;
     this.policy = new JournalDevicePolicy({ writer, service_instance_id });
-    this.port = this.createPort(transport);
     this.snapshot_refs = Object.freeze({ config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
-    const commands = { device: this.port, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs };
-    this.commands = new RuntimeDeviceCommands(commands);
-    this.pulses = new RuntimeHeartbeat(this.port, writer, this.snapshot_refs);
-    this.storageStop = new StorageFaultDeviceHalt(commands);
+    this.link = this.bindLink(this.createPort(transport));
+  }
+  private commandOptions(device: RuntimeDevicePort) {
+    const { writer, device_id } = this.options;
+    return { device, policy: this.policy, writer, device_id, snapshot_refs: this.snapshot_refs };
+  }
+  private bindLink(port: RuntimeDevicePort): RuntimeLink {
+    return { port, commands: new RuntimeDeviceCommands(this.commandOptions(port)), pulses: new RuntimeHeartbeat(port, this.options.writer, this.snapshot_refs) };
   }
   private createPort(transport: ByteTransport) {
     return createDevicePort({ registry: createNativeCommandRegistry(), policy: this.policy, transport, ...(this.bench ? { ack_timeout_ms: 750 } : {}) });
@@ -122,13 +131,82 @@ export class RuntimeSimulatedDevice {
   }
   async moveCalibration(input: CalibrationMove, snapshot: SimulationSnapshot, trace: Correlation) {
     const commands = new RuntimeDeviceCommands({ ...this.options, device: this.port, policy: this.policy, snapshot_refs: calibrationSnapshotRefs(snapshot) });
-    const result = await moveCalibration(commands, () => this.current(), input, snapshot, trace);
+    const result = await moveCalibration(this.trackCalibrationMotion(commands), () => this.current(), input, snapshot, trace);
     if ("confirm_syringe_zero" in input) {
       const state = this.current();
       this.syringeTop = { generation: state.communication_generation, board_steps: state.resources.SYRINGE.board_position.value!,
         upper: snapshot.resource_profiles.SYRINGE.max_position };
     }
     return result;
+  }
+  private trackCalibrationMotion(commands: RuntimeDeviceCommands): Pick<RuntimeDeviceCommands, "execute"> {
+    return { execute: (command, project, operation, trace) => {
+      if (!calibrationMotion.has(command.operation)) return commands.execute(command, project, operation, trace);
+      let known = false;
+      return commands.execute(command, project, operation, trace, ({ fact }) => {
+        const { observation } = fact;
+        if (observation.kind === ObservationKind.Terminal)
+          known = observation.result.result_code === TerminalCode.Ok || observation.result.effect === Effect.None;
+      }).catch(cause => {
+        if (!known) this.calibrationUnconfirmed = true;
+        throw cause;
+      });
+    } };
+  }
+  checkReconnect(): ApiError | null {
+    if (!this.field || !this.bench || this.closing || this.failure?.kind !== CalibrationBlockerKind.DeviceCommunication)
+      return { code: ApiErrorCode.DeviceNotReady, message: "当前没有需要复核的现场业务连接。", details: null };
+    if (this.reconnecting || this.calibrationUnconfirmed || this.current().unresolved_effects.length || this.options.writer.hasUnsettledDeviceWork())
+      return { code: ApiErrorCode.ExperimentBusy, message: "现有任务、库存占用或校准动作仍待核对。", details: null };
+    if (this.policy.authorization().mode !== SendAuthorizationMode.Normal)
+      return { code: ApiErrorCode.StorageUnavailable, message: "权威日志当前限制设备命令。", details: null };
+    return null;
+  }
+  reconnect(trace: Correlation, authorized: () => boolean) {
+    const denied = this.checkReconnect();
+    if (denied || !authorized()) throw new Error(denied?.message ?? "复核授权已失效。");
+    this.reconnecting = this.verifyConnection(this.field!, this.bench!, trace, authorized).finally(() => { this.reconnecting = null; });
+    return this.reconnecting;
+  }
+  private async verifyConnection(field: RuntimeFieldDevice, bench: BenchConnection, trace: Correlation, authorized: () => boolean) {
+    await Promise.all([this.pending, this.flushing]);
+    const ready = () => {
+      if (this.closing || !authorized() || this.policy.authorization().mode !== SendAuthorizationMode.Normal)
+        throw new Error("现场连接复核已中止。");
+    };
+    ready();
+    await this.pulses.flush();
+    await this.monitorPulses?.flush();
+    await this.port.close();
+    await this.monitorPort?.close();
+    this.monitorCommands = undefined;
+    this.monitorPulses = undefined;
+    const port = this.monitorPort = this.createPort(await bench.open());
+    const candidate = this.bindLink(port);
+    try {
+      const sync = await port.synchronize();
+      if (sync.status !== SynchronizationStatus.Synchronized) throw new Error(sync.code);
+      if (this.pendingResults.size) throw new Error("仍有待查的 Pico 结果，请稍后重试。");
+      const keepalive = async () => { ready(); await candidate.pulses.pulse(); };
+      await keepalive();
+      let lastPing = performance.now();
+      await field.inspect({ execute: async (command, project, operation) => {
+        ready();
+        if (performance.now() - lastPing >= 500) { await keepalive(); lastPing = performance.now(); }
+        return candidate.commands.execute(command, project, operation, trace);
+      } }, sync.snapshot, true);
+      await keepalive();
+      await candidate.pulses.flush();
+      ready();
+      this.link = candidate;
+      this.monitorPort = undefined;
+      this.syringeTop = undefined;
+      this.failure = null;
+      return { device_state_version: this.current().device_state_version };
+    } catch (cause) {
+      await port.close();
+      throw cause;
+    }
   }
   syringeCalibrationPosition(snapshot: SimulationSnapshot) {
     const top = this.syringeTop, state = this.current(), pump = state.resources.SYRINGE;
@@ -153,6 +231,7 @@ export class RuntimeSimulatedDevice {
     this.closing = true;
     if (this.heartbeat !== null) { clearInterval(this.heartbeat); this.heartbeat = null; }
     try {
+      await Promise.allSettled([this.reconnecting]);
       await Promise.all([this.pending, this.flushing]);
       if (!this.options.writer.storageFaultSignal.aborted) await this.pulses.flush();
     } finally {
@@ -166,14 +245,14 @@ export class RuntimeSimulatedDevice {
   }
   private readonly stopForStorageFault = (): void => {
     if (this.stoppingForFault !== null) return;
-    this.stoppingForFault = this.storageStop.run();
+    this.stoppingForFault = new StorageFaultDeviceHalt(this.commandOptions(this.monitorPort ?? this.port)).run();
     void this.stoppingForFault.catch(error => this.rememberFailure(CalibrationBlockerKind.StorageUnavailable, error));
   };
   private rememberFailure(kind: CalibrationBlockerKind, cause: unknown): void {
     this.failure ??= { kind, detail: cause instanceof Error ? cause.message || null : null };
   }
   private pulse(): void {
-    if (this.closing || this.stoppingForFault !== null) return;
+    if (this.closing || this.reconnecting || this.stoppingForFault !== null) return;
     if (this.failure) {
       if (this.bench && !this.pending && !this.options.writer.storageFaultSignal.aborted)
         this.pending = this.monitor(this.bench).catch(() => {}).finally(() => { this.pending = null; });

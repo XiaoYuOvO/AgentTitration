@@ -36,6 +36,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { canonicalJson } from "./canonical-json.js";
 import { effectMatches } from "./business-effect-matching.js";
 import { hasTaskUnitRegistration, uvControlMatches } from "./business-uv-control-matching.js";
+import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { taskFaultMatches } from "./business-task-fault-matching.js";
 import { positionQueryMatches } from "./business-position-query-matching.js";
 import { titrationLifecycleMatches } from "./business-titration-lifecycle-matching.js";
@@ -338,6 +339,10 @@ export class BusinessCommitState {
     return [...this.tasks.values()].filter(entity => entity.value.status !== TaskStatus.Succeeded && entity.value.status !== TaskStatus.Failed && entity.value.status !== TaskStatus.Cancelled
       && !this.reconciliation.isResolvedTask(entity.entity_id))
       .map(entity => entity.entity_id).sort();
+  }
+  hasUnsettledDeviceWork(): boolean {
+    return this.inflightTasks.size > 0 || this.unfinishedTaskIds().length > 0 || [...this.inventories.values()]
+      .some(({ value }) => value.reserved.numerator !== "0" || value.unresolved_effects.length > 0);
   }
   peekTask(task_id: string) { return this.tasks.get(task_id) ?? null; }
   peekDevice(device_id: string) { return this.devices.get(device_id) ?? null; }
@@ -655,7 +660,8 @@ export class BusinessCommitState {
       draft.event_type === JournalEventType.TaskPositionRefreshed && !positionQueryMatches({entities: this.entities, facts: this.operationFacts(draft.correlation.operation_id), anchors: this.positionAnchors}, draft)
         ? reject(WriteRejectionCode.IdentityConflict, "Position query does not match its evidence.") : null,
     [JournalEventType.DeviceStateCommitted]: (draft: SimulationBusinessDraft) =>
-      draft.event_type === JournalEventType.DeviceStateCommitted && !deviceStateMatches(this.entities, this.operationFacts(draft.correlation.operation_id), draft)
+      draft.event_type === JournalEventType.DeviceStateCommitted && ((draft.payload.operation === DeviceStateOperation.Reconnect && this.hasUnsettledDeviceWork())
+        || !deviceStateMatches(this.entities, this.operationFacts(draft.correlation.operation_id), draft))
         ? reject(WriteRejectionCode.IdentityConflict, "Device state does not match its evidence.") : null,
     [JournalEventType.StartupLifecycleCommitted]: (draft: SimulationBusinessDraft) => this.startupLifecycleConflict(draft),
     [JournalEventType.TitrationLifecycleCommitted]: (draft: SimulationBusinessDraft) => this.titrationLifecycleConflict(draft),

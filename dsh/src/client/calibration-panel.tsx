@@ -30,6 +30,13 @@ function describe(result: JsonValue | null, t: Translate) {
 function calibrationStatus(data: WorkbenchCalibrationView, t: Translate) {
   return data.blocker?.detail ?? data.blocker?.kind ?? t(data.busy ? "calBusy" : "calIdle");
 }
+function ReconnectPanel({ locked, reconnect, t }: { locked: boolean; reconnect(): void; t: Translate }) {
+  const [confirmed, setConfirmed] = useState(false);
+  return <fieldset className="at-cal-actions" disabled={locked}>
+    <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> {t("calReconnectStopped")}</label>
+    <button type="button" disabled={!confirmed} onClick={() => { setConfirmed(false); reconnect(); }}>{t("calReconnect")}</button>
+  </fieldset>;
+}
 function PositionPanel({ data, t }: { data: WorkbenchCalibrationView; t: Translate }) {
   return <section className="at-cal-jog"><h2>{t("calPositions")}</h2><table>
     <thead><tr><th>{t("calAxis")}</th><th>{t("calPulses")}</th><th>{t("calBoardPosition")}</th><th>{t("calReference")}</th></tr></thead>
@@ -146,6 +153,9 @@ export function CalibrationPanel({ lab, t }: PanelProps) {
     {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
       <button type="button" disabled={sending || reading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
     {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
+    {baseline?.data.can_reconnect && <ReconnectPanel key={baseline.instance + baseline.data.device_state_version} locked={locked}
+      reconnect={() => submit(id => lab.reconnectCalibration({ ...id, confirmed_stopped: true,
+        expected_device_state_version: baseline.data.device_state_version }))} t={t}/>}
     {baseline && <><PositionPanel data={baseline.data} t={t}/>
       <ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
       <GeometryPanel key={baseline.instance + baseline.data.geometry.revision} value={baseline.data.geometry} locked={locked || baseline.data.busy}

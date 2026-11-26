@@ -73,7 +73,7 @@ function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
 }
 function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: string, device_id: string): Pick<ServiceApplicationOptions,
   "uv_factory" | "water_factory" | "add_factory" | "dropwise_factory" | "start_factory" | "shake_factory" | "clean_factory"> {
-  const options = { device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
+  const options = { get device() { return device.port; }, recorder: device.policy, authorization: () => device.policy.authorization(),
     service_instance_id, device_id, now: Date.now, next_id: randomUUID };
   return {
     uv_factory: ({ store, serial, snapshot }) => new UvTaskExecutor({ ...options, store, serial, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
@@ -215,6 +215,12 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         },
         checkMove: input => device?.checkCalibration(input, calibrationRecords.snapshot) ?? (device ? null : { code: ApiErrorCode.DeviceNotReady, message: "设备未连接。", details: null }),
         move: (input, ctx) => device!.moveCalibration(input, calibrationRecords.snapshot, { request_id: ctx.request_id, purpose: ctx.principal.purpose }),
+        ...(device?.field && {
+          checkReconnect: () => this.journalWritable() && calibrationRecords.usable ? device.checkReconnect()
+            : { code: ApiErrorCode.StorageUnavailable, message: "权威日志或校准记录当前不可用。", details: null },
+          reconnect: (ctx, authorized) => device.reconnect({ request_id: ctx.request_id, purpose: ctx.principal.purpose },
+            () => this.journalWritable() && calibrationRecords.usable && authorized()),
+        }),
       },
       read_artifact_content: artifacts.read.bind(artifacts),
       vision_artifacts: id => writer.peekVisionArtifacts(id),

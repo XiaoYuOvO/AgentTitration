@@ -19,9 +19,10 @@ import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbe
 import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown"].includes(scenario));
 const calibration = scenario === "calibration-profile";
 const heartbeat = scenario === "calibration-heartbeat";
+const unknownCalibration = scenario === "calibration-unknown";
 const cleaning = scenario.startsWith("clean");
 const dropwise = scenario.startsWith("dropwise");
 const attached = scenario.startsWith("add") || dropwise;
@@ -44,7 +45,7 @@ function addTransferFixture(manifest, evidence) {
   };
 }
 function fixtureManifest() {
-  if (cleaning || attached || calibration || heartbeat) {
+  if (cleaning || attached || calibration || heartbeat || unknownCalibration) {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
     if (attached) addTransferFixture(manifest, evidence);
@@ -92,7 +93,7 @@ const closed = once(peer, "close"), lines = createInterface({ input: peer.stdout
 const rows = [], control = new AbortController(), original = PicoOwnership.acquire;
 let running;
 let openings = 0, pumpId, suppressed = false, firstPortionId, heldPortion;
-let suppressNextHeartbeat = false, heartbeatRequest;
+let suppressNextHeartbeat = false, heartbeatRequest, calibrationRequest;
 try {
   const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
   peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
@@ -109,7 +110,8 @@ try {
       const port = ++openings;
       return { onClose: () => () => {}, onBytes(listener) {
         const receive = line => {
-          if (port === 1 && heartbeatRequest && new RegExp(`^AT1\\|[AR]\\|${heartbeatRequest}\\|`).test(line)) {
+          const [, kind, number] = line.split("|", 3);
+          if (port === 1 && (number === heartbeatRequest || number === calibrationRequest) && (kind === "A" || kind === "R")) {
             rows.push({ port, dropped: line }); return;
           }
           if (["drop-result", "clean-drop", "add-drop"].includes(scenario) && !suppressed && pumpId && line.startsWith("AT1|R|" + pumpId + "|OK|")) {
@@ -125,6 +127,7 @@ try {
       }, async write(bytes) {
         const tx = Buffer.from(bytes).toString().trim();
         if (suppressNextHeartbeat && !heartbeatRequest && tx.includes("|PING|")) heartbeatRequest = tx.split("|")[2];
+        if (unknownCalibration && tx.includes("|VALVE|")) calibrationRequest = tx.split("|")[2];
         if (!pumpId && tx.includes(["clean-drop", "add-drop"].includes(scenario) ? "|PMOVE|SYRINGE,-162000," : "|PMOVE|")) pumpId = tx.split("|")[2];
         if (scenario === "dropwise-pause" && !firstPortionId && tx.includes("|PMOVE|SYRINGE,-")) firstPortionId = tx.split("|")[2];
         rows.push({ port, tx });
@@ -177,7 +180,50 @@ try {
     assert.deepEqual(blocked.blocker, { kind: "device_communication", detail: "ACK_TIMEOUT" });
     assert.equal((await get("/devices", DeviceListResponseSchema)).devices[0].locked, false);
     assert.equal((await get("/service", ServiceResponseSchema)).device_ready, false);
+    assert.equal(blocked.can_reconnect, true);
+    const instance = local.service_instance_id;
+    const reconnect = { method: "POST", path: "/calibration/reconnect", request_id: randomUUID(), response_schema: ApiWriteResponseSchema,
+      body: { confirmed_stopped: true, expected_device_state_version: blocked.device_state_version }, timeout_ms: 12000 };
+    const unconfirmed = await local.client.request({ ...reconnect, request_id: randomUUID(), body: { ...reconnect.body, confirmed_stopped: false } });
+    assert.equal(unconfirmed.status, 400);
+    const stale = await local.client.request({ ...reconnect, request_id: randomUUID(),
+      body: { ...reconnect.body, expected_device_state_version: blocked.device_state_version - 1 } });
+    assert.equal(stale.value.error?.code, "PRECONDITION_FAILED");
+    const reply = await local.client.request(reconnect);
+    assert.equal(reply.value.data?.status, "succeeded", JSON.stringify(reply));
+    assert.deepEqual((await local.client.request(reconnect)).value.data, reply.value.data);
+    assert.equal((await get("/service", ServiceResponseSchema)).device_ready, true);
+    assert.equal((await get("/devices", DeviceListResponseSchema)).devices[0].state.mode, "UNARMED");
+    assert.equal((await createLocalServiceClient(runtime)).service_instance_id, instance);
+    const reconnected = await readCalibration();
+    assert.equal(reconnected.busy, false);
+    assert.equal(reconnected.can_reconnect, false);
+    assert.equal(reconnected.device_state_version, reply.value.data.result.device_state_version);
     assert(!rows.some(r => /\|(ARM|REF|ENABLE|VALVE|PMOVE)\|/.test(r.tx)));
+    const records = (await journal()).filter(row => row.event_type === "device_state_committed" && row.payload.operation === "reconnect");
+    assert.equal(records.length, 1);
+    const explicit = await local.client.request({ method: "POST", path: "/calibration/move", request_id: randomUUID(), response_schema: ApiWriteResponseSchema,
+      body: { valve: "intake", expected_device_state_version: reconnected.device_state_version }, timeout_ms: 10000 });
+    assert.equal(explicit.value.data?.status, "succeeded", JSON.stringify(explicit));
+    assert.equal(rows.filter(r => r.tx?.includes("|VALVE|")).length, 1);
+  } else if (unknownCalibration) {
+    const readCalibration = () => get("/calibration", WorkbenchCalibrationResponseSchema);
+    const first = await readCalibration();
+    const post = (path, body) => local.client.request({ method: "POST", path: `/calibration/${path}`, request_id: randomUUID(),
+      response_schema: ApiWriteResponseSchema, body, timeout_ms: 12000 });
+    const motion = await post("move", { valve: "intake", expected_device_state_version: first.device_state_version });
+    assert.equal(motion.value.data?.status, "unknown", JSON.stringify(motion));
+    const until = Date.now() + 10000;
+    let blocked = await readCalibration();
+    while (blocked.blocker?.kind !== "device_communication" && Date.now() < until) {
+      await delay(50); blocked = await readCalibration();
+    }
+    assert.equal(blocked.blocker?.kind, "device_communication");
+    assert.equal(blocked.can_reconnect, false);
+    const denied = await post("reconnect", { confirmed_stopped: true, expected_device_state_version: blocked.device_state_version });
+    assert.equal(denied.value.error?.code, "EXPERIMENT_BUSY", JSON.stringify(denied));
+    assert.equal(rows.filter(row => row.tx?.includes("|VALVE|")).length, 1);
+    assert(!(await journal()).some(row => row.event_type === "device_state_committed" && row.payload.operation === "reconnect"));
   } else if (calibration) {
     const position = async () => (await get("/calibration", WorkbenchCalibrationResponseSchema)).positions.SYRINGE;
     const movement = async (command, request_id = randomUUID()) => {

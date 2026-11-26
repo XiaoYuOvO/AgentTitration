@@ -1,5 +1,6 @@
 import { fitCalibration } from "../../../contracts/src/calibration-fit.js";
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationSave, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
+  type CalibrationReconnect, type CalibrationReconnectReceipt,
   type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, RequestStatus, type ApiError, type Principal, type RequestContext, type JsonValue } from "../../../contracts/src/runtime.js";
 import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
@@ -13,6 +14,8 @@ export interface CalibrationPort {
   publish(input: CalibrationPublish): Promise<void>;
   checkMove(input: CalibrationMove): ApiError | null;
   move(input: CalibrationMove, ctx: RequestContext): Promise<CalibrationMoveReceipt>;
+  checkReconnect?(): ApiError | null;
+  reconnect?(ctx: RequestContext, authorized: () => boolean): Promise<CalibrationReconnectReceipt>;
 }
 const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 export class ServiceCalibration {
@@ -25,7 +28,8 @@ export class ServiceCalibration {
     const view = port.view();
     const kind = this.moving ? CalibrationBlockerKind.CalibrationInProgress : this.occupied() ? CalibrationBlockerKind.TaskOccupied : null;
     const blocker = view.blocker?.detail || kind === null ? view.blocker ?? null : { kind, detail: null };
-    return { status: QueryStatus.Ok as const, data: { ...view, busy: view.busy || kind !== null, blocker } };
+    const can_reconnect = kind === null && !!port.reconnect && port.checkReconnect?.() === null;
+    return { status: QueryStatus.Ok as const, data: { ...view, busy: view.busy || kind !== null, blocker, can_reconnect } };
   }
   save(ctx: RequestContext, input: CalibrationSave) {
     return this.write(ctx, CalibrationOperation.Save, input, port => {
@@ -56,6 +60,16 @@ export class ServiceCalibration {
       try { return await port.move(input,ctx); } finally { this.moving = false; }
     });
   }
+  reconnect(ctx: RequestContext, input: CalibrationReconnect) {
+    const requestedDuringMotion = this.moving;
+    const authorized = () => this.options.authorize(ctx.principal, ServiceCapability.ConfigManage) === null;
+    return this.write(ctx, CalibrationOperation.Reconnect, input, port => {
+      if (requestedDuringMotion || this.occupied()) return failure(ApiErrorCode.ExperimentBusy, "任务或校准操作仍在进行。");
+      if (!port.reconnect || !port.checkReconnect) return failure(ApiErrorCode.DeviceNotReady, "当前设备不支持现场连接复核。");
+      if (port.view().device_state_version !== input.expected_device_state_version) return failure(ApiErrorCode.PreconditionFailed, "设备状态版本已改变，请刷新。");
+      return port.checkReconnect();
+    }, port => port.reconnect!(ctx, authorized));
+  }
   private revision(port: CalibrationPort, input: CalibrationPublish) {
     return port.view().axes[input.axis].saved_revision === input.expected_revision ? null : failure(ApiErrorCode.PreconditionFailed,"校准版本已改变，请刷新。");
   }
@@ -68,7 +82,8 @@ export class ServiceCalibration {
     if (!port) return Promise.resolve({ status: AdmissionStatus.Rejected, request_registered: false, error: failure(ApiErrorCode.DeviceNotReady,"当前实例未配置校准服务。") });
     return this.serial.run(() => this.options.admission.admit<T>({ context, operation, canonical_content: input, control_priority: false }, {
       validateCurrentIdentity: principal => this.options.authorize(principal, ServiceCapability.ConfigManage),
-      check: () => this.options.storage().writable ? check(port) : failure(ApiErrorCode.StorageUnavailable,"设备或存储不可写。"),
+      check: () => operation === CalibrationOperation.Reconnect || this.options.storage().writable
+        ? check(port) : failure(ApiErrorCode.StorageUnavailable,"设备或存储不可写。"),
       execute: async () => {
         try { return { status: RequestStatus.Succeeded, task_id: null, result: await run(port), error: null }; }
         catch (e) {

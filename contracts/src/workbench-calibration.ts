@@ -7,7 +7,7 @@ import { Steps } from "./device.js";
 import { response } from "./service-http.js";
 import { DeviceMode } from "./simulation.js";
 
-export enum CalibrationOperation { Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move" }
+export enum CalibrationOperation { Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move", Reconnect = "calibration_reconnect" }
 export enum ValveSetting { Intake = "intake", Dispense = "dispense" }
 export enum CalibrationBlockerKind {
   TaskOccupied = "task_occupied", CalibrationInProgress = "calibration_in_progress", DeviceUnavailable = "device_unavailable",
@@ -34,6 +34,7 @@ export const CalibrationGeometrySchema = Type.Object({ revision: NonNegativeInte
 export const WorkbenchCalibrationViewSchema = Type.Object({
   mode: Type.Enum(DeviceMode), device_id: Uuid, device_state_version: PositiveInteger, busy: Type.Boolean(), axes: CalibrationAxesSchema,
   blocker: Type.Optional(Type.Union([calibrationBlocker, Type.Null()])),
+  can_reconnect: Type.Optional(Type.Boolean()),
   geometry: CalibrationGeometrySchema, positions: Type.Record(Type.Enum(CalibrationAxis), axisPosition, closed),
 }, closed);
 export type WorkbenchCalibrationView = Static<typeof WorkbenchCalibrationViewSchema>;
@@ -55,6 +56,10 @@ export type CalibrationSave = Static<typeof CalibrationSaveSchema>;
 export type CalibrationPublish = Static<typeof CalibrationPublishSchema>;
 export type CalibrationMove = Static<typeof CalibrationMoveSchema>;
 const identity = { service_instance_id: Uuid, request_id: Uuid };
+export const CalibrationReconnectSchema = Type.Object({ ...version, confirmed_stopped: Type.Literal(true) }, closed);
+export const CalibrationReconnectHttpSchema = Type.Object({ ...identity, ...CalibrationReconnectSchema.properties }, closed);
+export type CalibrationReconnect = Static<typeof CalibrationReconnectSchema>;
+export type CalibrationReconnectReceipt = { device_state_version: number };
 export const CalibrationSaveHttpSchema = Type.Object({ ...identity, ...CalibrationSaveSchema.properties }, closed);
 export const CalibrationPublishHttpSchema = Type.Object({ ...identity, ...CalibrationPublishSchema.properties }, closed);
 export const CalibrationSettingsHttpSchema = Type.Object({ ...identity, ...CalibrationSettingsSchema.properties }, closed);

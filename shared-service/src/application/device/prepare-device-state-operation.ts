@@ -3,6 +3,9 @@ import { ConfirmedIdleHaltSchema, DeviceStateOperation } from "../../../../contr
 import type { DeviceStateDraft, DeviceStatePreparation } from "../../../../contracts/src/device-state-commit.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { DeviceStatePreparationError, observedDeviceState, prepareDeviceStateCommit } from "./prepare-device-state.js";
+import { MotionMode } from "../../../../contracts/src/device-results.js";
+import { ObservationKind } from "../../../../contracts/src/journal.js";
+import { recoverDevice } from "../recovery/device-recovery.js";
 
 const validatePumpStop = createValidator(ConfirmedIdleHaltSchema);
 abstract class DeviceStatePreparer {
@@ -10,6 +13,20 @@ abstract class DeviceStatePreparer {
 }
 class ObservationPreparer extends DeviceStatePreparer {
   override project(input: DeviceStatePreparation) { return observedDeviceState(input); }
+}
+class ReconnectPreparer extends DeviceStatePreparer {
+  override project(input: DeviceStatePreparation) {
+    const { device, evidence } = input, { observation } = evidence.fact;
+    if (device.value.mock || device.value.unresolved_effects.length || observation.kind !== ObservationKind.SystemState
+      || device.value.communication_generation === evidence.fact.observed_communication_generation)
+      throw new DeviceStatePreparationError("Unsettled device or missing reconnect evidence.");
+    const { state } = observation;
+    if (state.mode !== MotionMode.Unarmed || state.armed || state.active_id || state.active_control_id || state.active_count || state.fault_code !== "NONE")
+      throw new DeviceStatePreparationError("Reconnect requires idle, unarmed device evidence.");
+    const recovered = recoverDevice(device, evidence.event_id, []);
+    const { changes } = observedDeviceState({ ...input, device: recovered }, device);
+    return { resource: DeviceResource.System as const, changes: { ...recovered.value, ...changes, board_enables: {} } };
+  }
 }
 class PumpStopPreparer extends DeviceStatePreparer {
   override project(input: DeviceStatePreparation) {
@@ -24,6 +41,7 @@ class PumpStopPreparer extends DeviceStatePreparer {
 }
 const preparers: Readonly<Record<DeviceStateOperation, DeviceStatePreparer>> = Object.freeze({
   [DeviceStateOperation.Observe]: new ObservationPreparer(), [DeviceStateOperation.ConfirmPumpStop]: new PumpStopPreparer(),
+  [DeviceStateOperation.Reconnect]: new ReconnectPreparer(),
 });
 export function deviceObservationProjection(operation: DeviceStateOperation, input: DeviceStatePreparation) {
   return preparers[operation].project(input);
