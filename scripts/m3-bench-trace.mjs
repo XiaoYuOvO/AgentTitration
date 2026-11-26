@@ -1,6 +1,6 @@
 import { SerialPort } from "serialport";
 
-export function traceSerial(fault) {
+export function traceSerial(fault, selectMotion = () => true) {
   const emit = SerialPort.prototype.emit, write = SerialPort.prototype.write;
   const rows = [], ports = new Map();
   let target = null, injected = false;
@@ -8,7 +8,7 @@ export function traceSerial(fault) {
     const frame = Buffer.from(chunk).toString("ascii").trimEnd();
     rows.push({ t: Date.now(), port: ports.get(this)?.id, tx: frame });
     const match = /^AT1\|Q\|(\d+)\|PMOVE\|/.exec(frame);
-    if (match && !target) target = match[1];
+    if (match && !target && selectMotion(frame)) target = match[1];
     return write.call(this, chunk, ...args);
   };
   SerialPort.prototype.emit = function (event, ...args) {
