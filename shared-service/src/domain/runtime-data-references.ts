@@ -1,6 +1,6 @@
 import { sourceReferenceIssue } from "./lab-source-validation.js";
 import type { Layout } from "../../../contracts/src/layout.js";
-import { validHoleArrays } from "../../../contracts/src/layout-fixtures.js";
+import { fieldHoleArrays, validHoleArrays } from "../../../contracts/src/layout-fixtures.js";
 import type { InitialInventoryView, SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import type { ServiceConfig } from "../../../contracts/src/service-config.js";
 
@@ -17,6 +17,16 @@ export function validLayoutPositions(layout: Layout, requiredWasteIds: readonly 
   if (layout.hole_arrays && !validHoleArrays(layout.hole_arrays, targets)) return false;
   if (cameras.size !== layout.camera_positions.length || wastes.size !== layout.waste_positions.length || targets.size !== layout.targets.length) return false;
   if (layout.targets.some(target => !cameras.has(target.camera_position_id.toLowerCase()))) return false;
+  const use = layout.fixture_use;
+  if (use) {
+    const { platform, rack } = layout.hole_arrays ?? fieldHoleArrays;
+    const inPlatform = (h: { x: number; y: number }) => h.x < platform.rows && h.y < platform.columns;
+    const keys = new Set(use.liquids.map(h => h.x + "," + h.y));
+    const notes = new Set(use.tube_notes.map(row => row.tube_id));
+    if (keys.size !== use.liquids.length || !use.liquids.every(inPlatform) ||
+      (use.waste && (!inPlatform(use.waste) || keys.has(use.waste.x + "," + use.waste.y))) ||
+      notes.size !== use.tube_notes.length || !use.tube_notes.every(row => row.tube_id < rack.holes && targets.has(row.tube_id))) return false;
+  }
   return requiredWasteIds.every(id => wastes.has(id.toLowerCase()));
 }
 export function validRuntimeCatalogReferences(catalog: SourceCatalog, inventory: InitialInventoryView, layout: Layout): boolean {

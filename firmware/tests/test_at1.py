@@ -85,6 +85,18 @@ class At1Tests(unittest.TestCase):
         self.command("HOME", "XY,30,1000")
         self.assertIn("HOME,0,HOME,0,HOME,0,1", self.command("STATE", "PLATFORM"))
 
+    def test_single_axis_home_respects_lateral_height_and_leaves_other_axes(self):
+        self.prepare()
+        device = self.session.device
+        self.command("MXY", "7,8,30,30,%d,1000" % device.platform)
+        self.command("MZ", "10,30,%d,1000" % device.profile.axes["Z"].version)
+        rejected = self.start("HOME", "X,30,1000,9")
+        self.assertIn("UNSAFE_Z", rejected[0][4])
+        self.command("HOME", "X,30,1000,10")
+        self.assertIn("HOME,0,MANUAL,8,MANUAL,10,", self.command("STATE", "PLATFORM"))
+        self.command("HOME", "Y,30,1000,10")
+        self.assertIn("HOME,0,HOME,0,MANUAL,10,", self.command("STATE", "PLATFORM"))
+
     def test_home_parks_z_before_publishing_reference(self):
         self.prepare()
         device = self.session.device

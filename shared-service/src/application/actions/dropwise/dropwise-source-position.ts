@@ -10,7 +10,7 @@ export class DropwiseSourcePositionContext extends DropwiseSourceContext {
   }
   static fromParent(context: DropwiseSourceContext): DropwiseSourcePositionContext {
     check([TransferStage.Lift, TransferStage.Move, TransferStage.Lower].includes(context.transfer.stage));
-    return new DropwiseSourcePositionContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
+    return new DropwiseSourcePositionContext(context.definition, context.task, context.device, context.progress, context.transfer, context.source);
   }
   decide(): DropwiseSourcePositionDecision {
     return this.decidePosition();

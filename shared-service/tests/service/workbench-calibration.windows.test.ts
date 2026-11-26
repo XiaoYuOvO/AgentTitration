@@ -28,7 +28,7 @@ it.runIf(process.platform === "win32")("通过管理 HTTP 点动各轴及泵阀"
       const request = { ...body, expected_device_state_version: (await get()).device_state_version }, id = randomUUID();
       const result = await write("move",request,id);
       expect(result,JSON.stringify({body,result})).toMatchObject({ value: { data: { status: RequestStatus.Succeeded, result: "valve" in body
-        ? { executed_steps: null } : { executed_steps: body.pulses } } } });
+        ? { executed_steps: null } : "home" in body ? { homed: body.home } : { executed_steps: body.pulses } } } });
       expect(await write("move",request,id)).toEqual(result);
       expect(await write("move",request)).toMatchObject({ value: { error: { code: ApiErrorCode.PreconditionFailed } } });
     };
@@ -37,6 +37,19 @@ it.runIf(process.platform === "win32")("通过管理 HTTP 点动各轴及泵阀"
       await move({ axis, pulses: 10, speed_raw: 200 });
       await move({ axis, pulses: -10, speed_raw: 200 });
     }
+    const settings = { expected_revision: 0, lateral_max_steps: 5, bottom_tip_mm: -1 };
+    const settingsId = randomUUID(), saved = await write("settings", settings, settingsId);
+    expect(saved).toMatchObject({ value: { data: { status: RequestStatus.Succeeded } } });
+    expect(await write("settings", settings, settingsId)).toEqual(saved);
+    await move({ axis: CalibrationAxis.Z, pulses: 10, speed_raw: 200 });
+    await move({ axis: CalibrationAxis.X, pulses: 10, speed_raw: 200 });
+    expect((await get()).positions.Z.absolute_steps).toBe(5);
+    await move({ axis: CalibrationAxis.Y, pulses: 10, speed_raw: 200 });
+    await move({ home: CalibrationAxis.X });
+    expect((await get()).positions).toMatchObject({ X: { absolute_steps: 0 }, Y: { absolute_steps: 10 }, Z: { absolute_steps: 5 } });
+    await move({ home: CalibrationAxis.Y });
+    await move({ home: CalibrationAxis.Z });
+    expect((await get()).positions).toMatchObject({ X: { absolute_steps: 0 }, Y: { absolute_steps: 0 }, Z: { absolute_steps: 0 } });
     await move({ valve: ValveSetting.Intake });
     await move({ axis: CalibrationAxis.Syringe, pulses: 10, speed_raw: 200 });
     await move({ valve: ValveSetting.Dispense });

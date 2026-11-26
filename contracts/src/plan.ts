@@ -20,10 +20,11 @@ import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 
-export const SourceSchema = Type.Object(
-  { x: NonNegativeInteger, y: NonNegativeInteger, depth_z: Type.Number({ minimum: 0 }) },
-  { additionalProperties: false },
-);
+const hole = { x: NonNegativeInteger, y: NonNegativeInteger };
+export const SourceSchema = Type.Union([
+  Type.Object({ ...hole, depth_z: Type.Number({ minimum: 0 }) }, { additionalProperties: false }),
+  Type.Object({ ...hole, immersion_mm: Type.Optional(Type.Number({ exclusiveMinimum: 0 })) }, { additionalProperties: false }),
+]);
 const volume = Type.Number({ exclusiveMinimum: 0 });
 const postClean = Type.Optional(NonNegativeInteger);
 const transferFields = {

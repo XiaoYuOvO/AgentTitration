@@ -15,8 +15,8 @@ import type { PanelPlan, PanelSavePlan, PanelQueryPlans } from "./types.js";
 import { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
 import { PanelCameraSettingsSchema } from "./inputs.js";
 import type { PanelCamera, PanelCameraSettings } from "./types.js";
-import { CalibrationSaveHttpSchema, CalibrationPublishHttpSchema, CalibrationMoveHttpSchema } from "../../../contracts/src/workbench-calibration.js";
-import type { PanelCalibrationSave, PanelCalibrationPublish, PanelCalibrationMove } from "./types.js";
+import { CalibrationSettingsHttpSchema, CalibrationSaveHttpSchema, CalibrationPublishHttpSchema, CalibrationMoveHttpSchema } from "../../../contracts/src/workbench-calibration.js";
+import type { PanelCalibrationSettings, PanelCalibrationSave, PanelCalibrationPublish, PanelCalibrationMove } from "./types.js";
 const EmptyPanelInput = Type.Object({}, { additionalProperties: false });
 
 async function checked<S extends TSchema, T>(schema: S, input: Static<S>, run: (valid: Static<S>) => Promise<T>) {
@@ -44,6 +44,12 @@ class LabPanelRemote {
     return checked(CalibrationSaveHttpSchema, input, ({ service_instance_id, request_id, ...body }) =>
       this.lab.saveCalibration(body, { service_instance_id, request_id }, signal));
   }
+  @Remote
+  settingsCalibration(input: PanelCalibrationSettings, signal: AbortSignal): Promise<PanelResult> {
+    return checked(CalibrationSettingsHttpSchema, input, ({ service_instance_id, request_id, ...body }) =>
+      this.lab.settingsCalibration(body, { service_instance_id, request_id }, signal));
+  }
+
   @Remote
   publishCalibration(input: PanelCalibrationPublish, signal: AbortSignal): Promise<PanelResult> {
     return checked(CalibrationPublishHttpSchema, input, ({ service_instance_id, request_id, ...body }) =>

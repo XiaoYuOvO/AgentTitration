@@ -1,3 +1,4 @@
+import { transferSourcePosition } from "../../../../domain/transfer-location.js";
 import type { ActionContext } from "../../../actions/core/index.js";
 import { ActionType, type ActionOf } from "../../../../../../contracts/src/plan.js";
 import { SourceContainerKind, type SourceContainer } from "../../../../../../contracts/src/sources.js";
@@ -19,7 +20,6 @@ import {
 } from "../../../actions/transfer/index.js";
 import { DeviceResource } from "../../../../../../contracts/src/device.js";
 import { knownIntakeInventory } from "../../core/index.js";
-import { TransferLocationKind } from "../../../../../../contracts/src/action-subprogress.js";
 import { TransferLocationError, type ResolvedTransferPosition } from "../../../../domain/transfer-location.js";
 import { selectIntakeSteps } from "../../../../domain/intake-volume.js";
 
@@ -84,7 +84,7 @@ function inventoryFor(input: AddIntakeInput, source: Source): Inventory {
 }
 
 function sourceTarget(definition: ValidatedTaskDefinition, source: Source, action: Action): ResolvedTransferPosition {
-  try { return definition.resolvePosition({ kind: TransferLocationKind.Source, source_id: source.source_id, depth_z: action.source.depth_z }); }
+  try { return definition.resolvePosition(transferSourcePosition(source.source_id, action.source)); }
   catch (error) { if (error instanceof TransferLocationError) throw new AddIntakeError(Code.PreconditionFailed); throw error; }
 }
 

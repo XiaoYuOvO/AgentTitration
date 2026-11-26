@@ -1,3 +1,4 @@
+import { transferSourcePosition } from "../../../domain/transfer-location.js";
 import {
   runningTitrationProgress, initialTitrationProgress, requireInitialTitrationBudget, TitrationInspectionError,
 } from "../../actions/titration/index.js";
@@ -7,7 +8,6 @@ import { initialIntakeContents, knownIntakeInventory } from "../core/intake-sour
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
-import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { SimulationInventoryEntity } from "../../../../../contracts/src/inventory.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -66,7 +66,7 @@ function inventoryFor(input: TitrationIntakeInput, source: Source): Inventory {
   return inventory;
 }
 function sourceTarget(definition: ValidatedTaskDefinition, source: Source, action: Action): ResolvedTransferPosition {
-  try { return definition.resolvePosition({ kind: TransferLocationKind.Source, source_id: source.source_id, depth_z: action.source.depth_z }); }
+  try { return definition.resolvePosition(transferSourcePosition(source.source_id, action.source)); }
   catch (error) { if (error instanceof TransferLocationError) throw new TitrationIntakeError(Code.PreconditionFailed); throw error; }
 }
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {

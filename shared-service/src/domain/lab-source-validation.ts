@@ -36,6 +36,14 @@ export function sourceReferenceIssue(sources: readonly SourceContainer[], batchI
       grids.set(position, id);
     }
   }
+  const use = layout.fixture_use;
+  const waste = use?.waste;
+  const occupied = waste && grids.get(waste.x + "/" + waste.y);
+  if (occupied) return { ids: [occupied], message: "废液孔不能同时作为试剂来源。" };
+  for (const liquid of use?.liquids ?? []) {
+    if (grids.get(liquid.x + "/" + liquid.y) !== liquid.source_id.toLowerCase())
+      return { ids: [liquid.source_id.toLowerCase()], message: "液面记录应对应本孔的活跃来源。" };
+  }
   for (const bound of Object.values(layout.fixed_source_bindings)) {
     const id = bound.toLowerCase();
     if (!active.has(id)) return { ids: [id], message: "固定入口引用的来源不存在或已停用。" };

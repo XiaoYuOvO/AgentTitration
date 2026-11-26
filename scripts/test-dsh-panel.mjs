@@ -48,7 +48,7 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
         assert.equal(channel, "/api");
         const method = endpoint.split("/")[1];
         assert.ok(["labData/query", "labData/previewChanges", "labData/commitChanges", "labData/exportData", "labData/previewImport", "labData/commitImport",
-          "labData/readCalibration", "labData/saveCalibration", "labData/publishCalibration", "labData/moveCalibration"].includes(endpoint));
+          "labData/readCalibration", "labData/settingsCalibration", "labData/saveCalibration", "labData/publishCalibration", "labData/moveCalibration"].includes(endpoint));
         if (method === "query") queries.push(payload.args.input);
         else edits.push({ method, input: payload.args.input });
         const call = invoke(method, payload.args.input);

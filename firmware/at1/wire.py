@@ -56,9 +56,12 @@ class Command:
         if self.pattern is None:
             return (data,)
         values = data.split(",")
-        require(len(values) == len(self.pattern))
+        pattern = self.pattern
+        if pattern.endswith("?"):
+            pattern = pattern[:-1] if len(values) == len(pattern) - 1 else pattern[:-2]
+        require(len(values) == len(pattern))
         parsed = []
-        for kind, value in zip(self.pattern, values):
+        for kind, value in zip(pattern, values):
             if kind == "t":
                 parsed.append(value)
             else:

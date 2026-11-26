@@ -3,7 +3,7 @@ import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../../contracts/src/device.js";
 import { LayoutSchema } from "../../../../contracts/src/layout.js";
-import type { Layout } from "../../../../contracts/src/layout.js";
+import type { Layout, LayoutGeometry } from "../../../../contracts/src/layout.js";
 import { InitialInventoryViewSchema, SourceCatalogSchema } from "../../../../contracts/src/runtime-initialization.js";
 import type { InitialInventoryView, SourceCatalog } from "../../../../contracts/src/runtime-initialization.js";
 import { ConfigurationBasis, INITIAL_RUNTIME_PATHS, ServiceConfigSchema } from "../../../../contracts/src/service-config.js";
@@ -25,11 +25,17 @@ const validateLayout = createValidator(LayoutSchema);
 const validateCatalog = createValidator(SourceCatalogSchema);
 const validateInventory = createValidator(InitialInventoryViewSchema);
 
+function copyLayout(layout: ReturnType<typeof createSimulationSnapshot>["layout"]): LayoutGeometry {
+  const { fixture_use: usage, ...copy } = structuredClone(layout);
+  return { ...copy, targets: [...copy.targets], camera_positions: [...copy.camera_positions], waste_positions: [...copy.waste_positions],
+    ...(usage && { fixture_use: { ...usage, liquids: [...usage.liquids], tube_notes: [...usage.tube_notes] } }) };
+}
+
 export function createInitialRuntimeBundle() {
   const snapshot = createSimulationSnapshot(), water = randomUUID(), uv = randomUUID(), camera = randomUUID();
   const evidence_id = randomUUID(), device = createInitialSimulationDevice(randomUUID()), inventories = createSimulationInventories(evidence_id);
   const waste_positions = Array.from({ length: 15 }, (_, index) => ({ waste_id: randomUUID(), x: 7.3, y: 0.2 + index * 0.55, depth_z: 2 }));
-  const layout: Layout = { ...structuredClone(snapshot.layout), layout_id: randomUUID(),
+  const layout: Layout = { ...copyLayout(snapshot.layout), layout_id: randomUUID(),
     targets: Array.from({ length: 15 }, (_, tube_id) => ({ tube_id, x: 7.9, y: 0.2 + tube_id * 0.55, depth_z: 1, capacity_ml: 3, camera_position_id: camera })),
     camera_positions: [{ camera_position_id: camera, position: 0 }], waste_positions,
     fixed_source_bindings: { valve_water: water, syringe_clean: water, water_pump: water, uv_pump: uv } };

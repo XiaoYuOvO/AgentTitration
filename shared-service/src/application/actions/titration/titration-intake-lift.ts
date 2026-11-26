@@ -18,7 +18,7 @@ export class TitrationIntakeLiftContext extends TitrationSourceContext {
   }
   static fromParent(context: TitrationSourceContext, stage: TransferStage.PostLift | TransferStage.Done = TransferStage.PostLift): TitrationIntakeLiftContext {
     if (context.transfer.stage !== stage) throw new TransferPositionError();
-    return new TitrationIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
+    return new TitrationIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.source);
   }
   override preconditionFailure(): TitrationSourcePositionDecision | null {
     const device = this.checkPostLiftDevice();

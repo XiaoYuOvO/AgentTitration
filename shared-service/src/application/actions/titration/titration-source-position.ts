@@ -11,7 +11,7 @@ export class TitrationSourcePositionContext extends TitrationSourceContext {
   }
   static fromParent(context: TitrationSourceContext): TitrationSourcePositionContext {
     check([TransferStage.Lift, TransferStage.Move, TransferStage.Lower].includes(context.transfer.stage));
-    return new TitrationSourcePositionContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
+    return new TitrationSourcePositionContext(context.definition, context.task, context.device, context.progress, context.transfer, context.source);
   }
   protected override advancePosition(transfer: TransferProgress, dependencies: DependencyVersions) {
     return { ...super.advancePosition(transfer, dependencies), refill_stage: refillSourceStage(this.progress, transfer.stage) };

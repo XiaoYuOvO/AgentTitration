@@ -1,3 +1,4 @@
+import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { Board, DeviceResource, NativeOperation, type CapabilityResource, type ReferenceResource } from "../../../../contracts/src/device.js";
 import { CounterSource, MotionMode, ProbeRunState, ReferenceKind, type CapabilityPayload, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { FieldHandoverSchema } from "../../../../contracts/src/field-handover.js";
@@ -11,6 +12,7 @@ import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { requiredActionResources } from "../../domain/startup-resources.js";
 import { analyzeSimulationPlan } from "../../domain/plan-analysis.js";
+import { resolveTransferPosition, transferSourcePosition } from "../../domain/transfer-location.js";
 import type { PlanAnalysis } from "../../../../contracts/src/plan-analysis.js";
 import { adjustVolumeNl, nominalVolumeNl, type ExactRational } from "../../domain/numeric.js";
 import { createDefaultPlanLimits } from "../../../../contracts/src/snapshot-validation.js";
@@ -94,13 +96,13 @@ export class RuntimeFieldDevice {
     if (!draft || (await this.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("现场交接证据未提交。");
     if (platform) this.homeGeneration = draft.payload.communication_generation;
   }
-  missing(plan: FixedPlan): string[] {
+  missing(plan: FixedPlan, execution: SimulationSnapshot): string[] {
     const d = this.device.value, needed = requiredActionResources(plan.move_list, this.snapshot.actions.standalone_clean_route, this.snapshot.actions.attached_clean_route), missing: string[] = [];
-    const analysis = analyzeSimulationPlan(plan, this.snapshot, createDefaultPlanLimits());
+    const analysis = analyzeSimulationPlan(plan, execution, createDefaultPlanLimits());
     const liquids = analysis.valid ? analysis.value.liquid_actions : [];
     const cleanCycles = this.cleanCycles(plan);
     if (cleanCycles > 0n) this.checkStandaloneClean(cleanCycles, missing);
-    if (this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly) this.checkAttachedClean(plan, liquids, missing);
+    if (this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly) this.checkAttachedClean(plan, liquids, missing, execution);
     if (needed.length && d.mode !== MotionMode.Idle && plan.move_list[0]?.action !== ActionType.Start) missing.push("start");
     if (d.unresolved_effects.length || this.stopped.size !== 2) missing.push("stop");
     for (const r of needed) this.checkAxis(r, plan.move_list[0]?.action === ActionType.Start, missing);
@@ -111,7 +113,7 @@ export class RuntimeFieldDevice {
       if (d.liquid_path.knowledge !== StateCertainty.Known) missing.push("liquid_path");
       if (plan.move_list.some(a => a.action === ActionType.Titrate) && !this.capabilities.get(DeviceResource.Syringe)?.can_abort) missing.push("SYRINGE/abort");
     }
-    return [...new Set([...missing, ...this.missingInventory(plan, liquids, needed.includes(DeviceResource.Water))])];
+    return [...new Set([...missing, ...this.missingInventory(plan, liquids, needed.includes(DeviceResource.Water), execution)])];
   }
   private cleanCycles(plan: FixedPlan): bigint {
     if (this.snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly) return 0n;
@@ -122,7 +124,7 @@ export class RuntimeFieldDevice {
     if (!acceptance || cycles !== BigInt(acceptance.cycles) || !this.hasHomeReference()) missing.push("standalone_clean/field_acceptance");
     this.checkCleanReadiness(this.snapshot.actions.standalone_clean.dispense_us, missing);
   }
-  private checkAttachedClean(plan: FixedPlan, liquids: FieldLiquids, missing: string[]): void {
+  private checkAttachedClean(plan: FixedPlan, liquids: FieldLiquids, missing: string[], execution: SimulationSnapshot): void {
     const { snapshot } = this, needle = snapshot.actions.needle_transfer_valve;
     const transfers = liquids.filter(item => item.action === ActionType.Add || item.action === ActionType.Dropwise);
     const requested = plan.move_list.filter(action => action.action === ActionType.Add || action.action === ActionType.Dropwise);
@@ -130,16 +132,20 @@ export class RuntimeFieldDevice {
       missing.push("attached_clean/field_acceptance");
     if (requested.length === 0) return;
     if (!needle || !this.hasHomeReference() || requested.length !== transfers.length
-      || !transfers.every(item => this.withinAttachedAcceptance(plan, item))) missing.push("attached_clean/field_acceptance");
+      || !transfers.every(item => this.withinAttachedAcceptance(plan, item, execution))) missing.push("attached_clean/field_acceptance");
     if (needle) this.checkCleanReadiness(needle.output_us, missing);
   }
-  private withinAttachedAcceptance(plan: FixedPlan, item: FieldLiquids[number]): boolean {
+  private withinAttachedAcceptance(plan: FixedPlan, item: FieldLiquids[number], execution: SimulationSnapshot): boolean {
     const action = plan.move_list[item.action_index];
     if (action?.action !== ActionType.Add && action?.action !== ActionType.Dropwise) return false;
     const acceptance = this.snapshot.attached_clean_acceptance?.[action.action];
-    return acceptance !== undefined && item.source_id === acceptance.source_id && action.source.depth_z === acceptance.depth_z
-      && action.target_tube === acceptance.target_tube && BigInt(item.requested_nl) <= BigInt(acceptance.max_volume_nl)
-      && action.post_clean_count <= acceptance.max_post_clean_count;
+    if (!acceptance || item.source_id !== acceptance.source_id || action.target_tube !== acceptance.target_tube
+      || BigInt(item.requested_nl) > BigInt(acceptance.max_volume_nl) || action.post_clean_count > acceptance.max_post_clean_count) return false;
+    try {
+      const historical = resolveTransferPosition(this.snapshot, { kind: TransferLocationKind.Source, source_id: item.source_id, depth_z: acceptance.depth_z });
+      const requested = resolveTransferPosition(execution, transferSourcePosition(item.source_id, action.source));
+      return requested.z_steps === historical.z_steps;
+    } catch { return false; }
   }
   private hasHomeReference(): boolean {
     const { snapshot } = this, d = this.device.value;
@@ -188,11 +194,11 @@ export class RuntimeFieldDevice {
     }
     return steps;
   }
-  private missingInventory(plan: FixedPlan, liquids: FieldLiquids, cleaning: boolean): string[] {
+  private missingInventory(plan: FixedPlan, liquids: FieldLiquids, cleaning: boolean, execution: SimulationSnapshot): string[] {
     const required = new Map<string, ExactRational>();
     const cleanSteps = this.cleanWaterSteps(plan);
-    if (cleanSteps > 0n) required.set(this.snapshot.bindings.syringe_clean, nominalVolumeNl(cleanSteps, this.snapshot.calibrations.SYRINGE));
-    if (cleaning) for (const id of [this.snapshot.bindings.syringe_clean, this.snapshot.bindings.water_pump]) if (!required.has(id)) required.set(id, noVolume);
+    if (cleanSteps > 0n) required.set(execution.bindings.syringe_clean, nominalVolumeNl(cleanSteps, execution.calibrations.SYRINGE));
+    if (cleaning) for (const id of [execution.bindings.syringe_clean, execution.bindings.water_pump]) if (!required.has(id)) required.set(id, noVolume);
     for (const liquid of liquids) {
       required.set(liquid.source_id, adjustVolumeNl(required.get(liquid.source_id) ?? noVolume, liquid.nominal_volume_nl, 1)!);
     }
@@ -200,7 +206,7 @@ export class RuntimeFieldDevice {
     for (const [id, amount] of required) {
       const inventory = this.writer.peekInventory(id)?.value;
       if (!inventory || inventory.mock || inventory.knowledge !== StateCertainty.Known || inventory.unresolved_effects.length
-        || inventory.reserved.numerator !== "0" || inventory.batch_id !== this.snapshot.sources.find(s => s.source_id === id)?.batch_id
+        || inventory.reserved.numerator !== "0" || inventory.batch_id !== execution.sources.find(s => s.source_id === id)?.batch_id
         || inventory.remaining.numerator === "0" || !adjustVolumeNl(inventory.remaining, amount, -1)) missing.push("inventory/" + id);
     }
     return missing;

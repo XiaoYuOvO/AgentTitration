@@ -11,10 +11,16 @@ const depth = Type.Number({ minimum: 0 });
 export const SourceBindingsSchema = Type.Object({
   valve_water: Uuid, syringe_clean: Uuid, water_pump: Uuid, uv_pump: Uuid,
 }, { additionalProperties: false });
+const gridHole = { x: NonNegativeInteger, y: NonNegativeInteger };
+const fixtureUse = Type.Object({
+  liquids: Type.Array(Type.Object({ ...gridHole, source_id: Uuid, surface_mm: Type.Number() }, { additionalProperties: false })),
+  waste: Type.Union([Type.Object(gridHole, { additionalProperties: false }), Type.Null()]),
+  tube_notes: Type.Array(Type.Object({ tube_id: NonNegativeInteger, note: Type.String({ maxLength: 256 }) }, { additionalProperties: false })),
+}, { additionalProperties: false });
 export const LayoutGeometrySchema = Type.Object({
   schema_version: SchemaVersion, layout_id: Uuid, version: PositiveInteger,
   coordinate_unit: Type.Literal(CoordinateUnit.LegacyLogic),
-  hole_arrays: Type.Optional(HoleArraysSchema),
+  hole_arrays: Type.Optional(HoleArraysSchema), fixture_use: Type.Optional(fixtureUse),
   source_grid: Type.Object({ origin: point, x_vector: point, y_vector: point }, { additionalProperties: false }),
   targets: Type.Array(Type.Object({
     tube_id: NonNegativeInteger, x: Type.Number(), y: Type.Number(), depth_z: depth,

@@ -1,3 +1,4 @@
+import type { NativeParamsMap } from "../../../../contracts/src/device.js";
 import { NativeOperation, SyncOperation } from "../../../../contracts/src/device.js";
 import { ParameterKind, ParameterError } from "./native-command.js";
 import { SyncCommandSchema } from "../../../../contracts/src/device.js";
@@ -64,10 +65,32 @@ export class EnableCommand extends NativeCommand<NativeOperation.Enable> {
 }
 export class HomeCommand extends NativeCommand<NativeOperation.Home> {
   override readonly operation = NativeOperation.Home;
+  override formatParams(params: NativeParamsMap[NativeOperation.Home]): string {
+    const base = super.formatParams(params);
+    return params.z_max_steps ? base + "," + params.z_max_steps : base;
+  }
+  override parseParams(data: string) {
+    const tokens = data.split(",");
+    if (tokens.length !== this.fields.length + 1) return super.parseParams(data);
+    const limit = tokens.pop()!;
+    const base = super.parseParams(tokens.join(","));
+    return base && /^\d+$/.test(limit) ? { ...base, z_max_steps: Number(limit) } : null;
+  }
   protected override readonly fields: readonly ParameterField[] = [["group", ParameterKind.Token], ["speed_raw", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned]];
 }
 export class MoveXyCommand extends NativeCommand<NativeOperation.MoveXy> {
   override readonly operation = NativeOperation.MoveXy;
+  override formatParams(params: NativeParamsMap[NativeOperation.MoveXy]): string {
+    const base = super.formatParams(params);
+    return params.z_max_steps ? base + "," + params.z_max_steps : base;
+  }
+  override parseParams(data: string) {
+    const tokens = data.split(",");
+    if (tokens.length !== this.fields.length + 1) return super.parseParams(data);
+    const limit = tokens.pop()!;
+    const base = super.parseParams(tokens.join(","));
+    return base && /^\d+$/.test(limit) ? { ...base, z_max_steps: Number(limit) } : null;
+  }
   protected override readonly fields: readonly ParameterField[] = [
     ["dx", ParameterKind.Signed], ["dy", ParameterKind.Signed], ["sx", ParameterKind.Unsigned], ["sy", ParameterKind.Unsigned],
     ["platform_version", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned],

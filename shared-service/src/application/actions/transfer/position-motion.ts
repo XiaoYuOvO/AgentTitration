@@ -111,11 +111,17 @@ abstract class ZPositionHandler extends PositionStageHandler {
       timeout_ms: parameters.timeout, z_version: version } });
   }
 }
-class LiftHandler extends ZPositionHandler { protected override target(): number { return 0; } }
+class LiftHandler extends ZPositionHandler {
+  protected override target(context: PositionMotionContext): number {
+    const limit = context.definition.snapshot.z_geometry?.lateral_max_steps ?? 0;
+    return Math.min(context.position(DeviceResource.Z), limit);
+  }
+}
 class LowerHandler extends ZPositionHandler { protected override target(context: PositionMotionContext): number { return context.target.z_steps; } }
 class MoveHandler extends PositionStageHandler {
   override next(context: PositionMotionContext): PositionMotionDecision {
-    if (!context.ready(axes) || context.position(DeviceResource.Z) !== 0) return context.pause(PauseReason.DeviceNotReady);
+    const limit = context.definition.snapshot.z_geometry?.lateral_max_steps ?? 0;
+    if (!context.ready(axes) || context.position(DeviceResource.Z) > limit || !context.stopped(DeviceResource.Z)) return context.pause(PauseReason.DeviceNotReady);
     const device = context.input.device.value;
     if (device.capabilities.PLATFORM.knowledge !== StateCertainty.Known || !device.capabilities.PLATFORM.value) return context.pause(PauseReason.DeviceNotReady);
     const x = context.parameters(DeviceResource.X, context.target.x_steps), y = context.parameters(DeviceResource.Y, context.target.y_steps);
@@ -123,7 +129,7 @@ class MoveHandler extends PositionStageHandler {
     if (x.delta === 0 && y.delta === 0 && context.stopped(DeviceResource.X) && context.stopped(DeviceResource.Y)) return context.advance();
     if (device.platform_version === null) return context.pause(PauseReason.DeviceNotReady);
     return context.motion({ operation: NativeOperation.MoveXy, params: { dx: x.delta, dy: y.delta, sx: x.speed, sy: y.speed,
-      timeout_ms: Math.min(x.timeout, y.timeout), platform_version: device.platform_version } });
+      timeout_ms: Math.min(x.timeout, y.timeout), platform_version: device.platform_version, ...(limit > 0 && { z_max_steps: limit }) } });
   }
 }
 const handlers: { readonly [S in PositionStage]: PositionStageHandler } = Object.freeze({

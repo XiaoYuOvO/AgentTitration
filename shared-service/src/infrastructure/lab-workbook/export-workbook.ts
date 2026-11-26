@@ -37,6 +37,7 @@ function metadata(doc: LabExportDocument) {
   if (layout) Object.assign(fields, { layout_id: layout.layout_id, layout_version: layout.version, coordinate_unit: layout.coordinate_unit,
     source_grid: JSON.stringify(layout.source_grid) });
   if (layout?.hole_arrays) fields.hole_arrays = JSON.stringify(layout.hole_arrays);
+  if (layout?.fixture_use) fields.fixture_use = JSON.stringify(layout.fixture_use);
   return Object.entries(fields).map(([key, value]) => ({ key, value }));
 }
 

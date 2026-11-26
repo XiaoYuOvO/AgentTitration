@@ -1,3 +1,5 @@
+import type { ResourcePhysicalState } from "../../../../contracts/src/simulation-device.js";
+import { CounterSource } from "../../../../contracts/src/device-results.js";
 import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { randomUUID } from "node:crypto";
@@ -20,7 +22,7 @@ import { VisionSocket } from "../../service/vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../service/external-vision-process.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
-import { RuntimeCalibrationRecords, calibrationSnapshotRefs } from "./runtime-calibration-records.js";
+import { RuntimeCalibrationRecords, calibrationSnapshotRefs, fixtureSnapshot } from "./runtime-calibration-records.js";
 import { RuntimeFieldDevice } from "./field-device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
 import { RequestAdmission } from "../../service/request-admission.js";
@@ -117,7 +119,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     private readonly archives: RuntimeJournalArchives, private readonly mode: DeviceMode.Simulated | DeviceMode.PicoBench | DeviceMode.PicoField,
     private readonly calibrationRecords: RuntimeCalibrationRecords, private readonly cameraService?: ServiceCameras) {
     super(recovery.authority);
-    const { writer, configuration } = recovery, { snapshot, config } = configuration;
+    const { writer, configuration } = recovery, { config } = configuration;
     const admissionLimits = () => ({ normal: config.limits.request_records, control: config.limits.emergency_records });
     const admission = new RequestAdmission(context.service_instance_id, admissionLimits());
     this.reload = new RuntimeConfigReload(context.files, config, timerChanged => {
@@ -125,6 +127,10 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       if (timerChanged) this.rescheduleMaintenance();
     });
     const labCatalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog());
+    const executionSnapshot = () => {
+      const catalog = labCatalog.read();
+      return fixtureSnapshot(calibrationRecords.snapshot, catalog.layout.record, catalog.sources.rows);
+    };
     const artifacts = new RuntimeArtifactContent(context.files, id => writer.peekVisionArtifact(id));
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);
     this.vision = device && (configuration.resources.models.length > 0 || configuration.resources.projects.length > 0) ? new VisionSocket({
@@ -160,7 +166,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
       capture_reconciliation_state: () => device.captureReconciliationState(), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
-      ...(mode === DeviceMode.PicoField && { field_admission: (plan) => device?.healthy() && device.field ? device.field.missing(plan) : ["device"] }),
+      ...(mode === DeviceMode.PicoField && { field_admission: (plan) => device?.healthy() && device.field ? device.field.missing(plan, executionSnapshot()) : ["device"] }),
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission, store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
@@ -178,10 +184,20 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           payload: { ...payload, base_hash: configuration.catalog.drugs.hash, ...layoutBasis, ...inventoryBasis } },
         () => authorized() && labCatalog.read() === before);
       } },
-      resources: () => ({ snapshot: calibrationRecords.snapshot, resources: visionProjects.resources() }),
+      resources: () => ({ snapshot: executionSnapshot(), resources: visionProjects.resources() }),
       calibration: {
-        view: () => ({ mode, device_id: config.data.simulation_device_id, device_state_version: writer.peekDevice(config.data.simulation_device_id)!.value.device_state_version,
-          axes: calibrationRecords.axes, busy: device?.calibrationBusy() ?? true }),
+        view: () => {
+          const state = writer.peekDevice(config.data.simulation_device_id)!.value, r = state.resources, connected = device?.healthy() ?? false;
+          return { mode, device_id: state.device_id, device_state_version: state.device_state_version, axes: calibrationRecords.axes,
+            geometry: calibrationRecords.geometry, positions: {
+              X: calibrationPosition(r.X, connected), Y: calibrationPosition(r.Y, connected), Z: calibrationPosition(r.Z, connected),
+              SYRINGE: calibrationPosition(r.SYRINGE, connected),
+            }, busy: device?.calibrationBusy() ?? true };
+        },
+        settings: async input => {
+          await calibrationRecords.settings(input);
+          if (device?.field && calibrationRecords.snapshot.hardware_verified) device.field.snapshot = calibrationRecords.snapshot;
+        },
         save: input => calibrationRecords.save(input),
         publish: async input => {
           await calibrationRecords.publish(input.axis);
@@ -217,7 +233,10 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         } }),
       ...factories,
       context: () => ({ device: writer.peekDevice(config.data.simulation_device_id)!,
-        inventories: snapshot.sources.map(source => writer.peekInventory(source.source_id)!), facts: [] }) });
+        inventories: executionSnapshot().sources.flatMap(source => {
+          const inventory = writer.peekInventory(source.source_id);
+          return inventory ? [inventory] : [];
+        }), facts: [] }) });
   }
   private checkShutdown(): ApiError | null {
     const { writer, configuration } = this.recovery;
@@ -281,6 +300,11 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       capabilities: { plan_preview: true, task_submit: writable, task_read: true, request_read: true, supported_actions: writable ? this.application.supportedActions : [] } };
   }
 }
+function calibrationPosition(resource: ResourcePhysicalState, connected: boolean) {
+  return { absolute_steps: connected ? resource.position.value : null, board_steps: connected ? resource.board_position.value : null,
+    reference: connected ? resource.reference.value : null, counter_source: connected ? resource.counter_source : CounterSource.Unknown };
+}
+
 export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartup {
   constructor(private readonly archiveWorkerEntry?: URL, private readonly picoBench = false, private readonly field = false,
     private readonly cameraSource?: CameraSource) { super(); }

@@ -5,7 +5,7 @@ import type { Draft, Field, LayoutForm } from "./layout-forms.js";
 import type { PanelProps } from "./response.js";
 
 function display(fields: Field[], version: number): Fields {
-  const values: Fields = fields.map(field => [field.label, field.value]);
+  const values: Fields = fields.map(field => [field.label, field.labels?.get(String(field.value)) ?? field.value]);
   return [...values, ["version", version]];
 }
 
@@ -18,16 +18,17 @@ export function LayoutEditor(props: PanelProps & { base: LayoutData; form: Layou
     preview={(draft, reason) => {
       const { layout_id, version, schema_version: _schema, ...value } = form.apply(layout, draft);
       const change = { section: LabDataSchemaName.Layout as const, id: layout_id, expected_layout_version: version, value };
-      return reviewChanges({ ...props, instance }, [change], reason, entries => {
-        const [entry] = entries;
-        if (entries.length !== 1 || entry?.section !== LabDataSchemaName.Layout || entry.id !== layout_id || entry.expected_version !== version) return;
+      const extra = form.changes?.(draft) ?? [];
+      return reviewChanges({ ...props, instance }, [change, ...extra], reason, entries => {
+        const entry = entries.find(item => item.section === LabDataSchemaName.Layout && item.id === layout_id);
+        if (entries.length !== 1 + extra.length || entry?.section !== LabDataSchemaName.Layout || entry.expected_version !== version) return;
         const fields = form.read(entry.record, draft);
         return fields && display(fields, entry.record.version);
       });
     }}
     fields={(draft, patch) => <>{form.hint && <p>{t(form.hint)}</p>}{form.fields.map(field => <label key={field.label}>{t(field.label)}
       {field.options ? <select required={!field.optional} value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}>
-        {field.options.map(id => <option key={id} value={id}>{id}</option>)}</select> :
-        <input required={!field.optional} readOnly={field.readonly} type={field.numeric || typeof field.value === "number" ? "number" : "text"} min={field.min} max={field.max} step={field.step ?? "any"}
+        {field.options.map(id => <option key={id} value={id}>{field.labels?.get(id) ?? id}</option>)}</select> :
+        <input maxLength={field.maxLength} required={!field.optional} readOnly={field.readonly} type={field.numeric || typeof field.value === "number" ? "number" : "text"} min={field.min} max={field.max} step={field.step ?? "any"}
           value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}/>}</label>)}{form.validate && !form.validate(draft) && <p role="alert">{t("geometryError")}</p>}</>}/>;
 }

@@ -1,3 +1,4 @@
+import { transferSourcePosition } from "../../../domain/transfer-location.js";
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { addTransferProgress } from "./add-progress.js";
 import {
@@ -5,7 +6,6 @@ import {
   type PositionMotionDecision,
 } from "../transfer/index.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
-import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../../contracts/src/action-subprogress.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
@@ -40,7 +40,7 @@ function validateSource(task: SimulationTaskEntity, definition: ValidatedTaskDef
 }
 export class AddSourceContext extends TransferPositionContextBase<ActiveAddProgress> {
   protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
-    progress: ActiveAddProgress, transfer: TransferProgress, readonly depth_z: number) {
+    progress: ActiveAddProgress, transfer: TransferProgress, readonly source: import("../../../../../contracts/src/plan.js").Source) {
     super(definition, task, device, progress, transfer);
     Object.freeze(this);
   }
@@ -52,9 +52,9 @@ export class AddSourceContext extends TransferPositionContextBase<ActiveAddProgr
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = sourceState(copied.task, definition, stage);
     validateBatch(state, confirmed); validateSource(copied.task, definition, state);
-    return new AddSourceContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.source.depth_z);
+    return new AddSourceContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.source);
   }
-  override get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
+  override get request() { return transferSourcePosition(this.transfer.source_id, this.source); }
   override preconditionFailure(): AddSourcePositionDecision | null {
     return this.checkSourceDevice(path => BigInt(path.syringe_contents.value.volume_nl.numerator) === 0n);
   }

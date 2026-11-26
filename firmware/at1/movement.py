@@ -131,7 +131,7 @@ class Travel:
             all(limits[i * 2 + int(delta > 0)] for i, (delta, _) in self.channels.items() if delta),
             "LIMIT_ACTIVE",
         )
-        if self.axes[0].name == "X":
+        if self.op == "MXY" or (home and self.axes[0].name in ("X", "Y")):
             z = self.device.profile.axes["Z"]
             i = z.channels[0]
             if z.counts != (self.before[i],) or states[i] != 1 or faults[i] != 0:
@@ -216,8 +216,8 @@ def travel(s, r, now, names, deltas, speeds, version, timeout):
     d.schedule(r, move.run(), now, timeout, move)
 
 
-def xy(s, r, now, dx, dy, sx, sy, version, timeout):
-    require(s.device.safe_z(), "UNSAFE_Z")
+def xy(s, r, now, dx, dy, sx, sy, version, timeout, z_max_steps=0):
+    require(s.device.safe_z(z_max_steps), "UNSAFE_Z")
     travel(s, r, now, ("X", "Y"), (dx, dy), (sx, sy), version, timeout)
 
 
@@ -240,10 +240,10 @@ def pump(s, r, now, name, delta, speed, version, valve, timeout):
     travel(s, r, now, (name,), (delta,), (speed,), version, timeout)
 
 
-def home(s, r, now, group, speed, timeout):
-    require(group in ("XY", "Z"))
-    names = ("X", "Y") if group == "XY" else ("Z",)
-    require(group != "XY" or s.device.safe_z(), "UNSAFE_Z")
+def home(s, r, now, group, speed, timeout, z_max_steps=0):
+    require(group in ("XY", "X", "Y", "Z"))
+    names = ("X", "Y") if group == "XY" else (group,)
+    require(group == "Z" or s.device.safe_z(z_max_steps), "UNSAFE_Z")
     axes = [s.device.profile.axes.get(name) for name in names]
     require(all(a and a.home for a in axes), "UNSUPPORTED")
     travel(s, r, now, names, tuple(a.home for a in axes), (speed,) * len(axes), None, timeout)
@@ -293,11 +293,11 @@ def valve(s, r, now, pulse, delay, version):
 
 
 COMMANDS = (
-    ("MXY", "ssuuuu", xy),
+    ("MXY", "ssuuuuu?", xy),
     ("MZ", "suuu", z),
     ("PMOVE", "tsuuuu", pump),
     ("CMOVE", "suuu", camera),
     ("RMOVE", "suuu", rack),
-    ("HOME", "tuu", home),
+    ("HOME", "tuuu?", home),
     ("VALVE", "uuu", valve),
 )

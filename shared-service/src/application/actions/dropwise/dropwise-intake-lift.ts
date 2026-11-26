@@ -18,7 +18,7 @@ export class DropwiseIntakeLiftContext extends DropwiseSourceContext {
   }
   static fromParent(context: DropwiseSourceContext, stage: TransferStage.PostLift | TransferStage.Done = TransferStage.PostLift): DropwiseIntakeLiftContext {
     if (context.transfer.stage !== stage) throw new TransferPositionError();
-    return new DropwiseIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
+    return new DropwiseIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.source);
   }
   override preconditionFailure(): DropwiseSourcePositionDecision | null {
     const device = this.checkPostLiftDevice();

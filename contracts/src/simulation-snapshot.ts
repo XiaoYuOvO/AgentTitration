@@ -66,6 +66,11 @@ export const SimulationActionsSchema = Type.Object({
 export type CleanStrategyConfiguration = Static<typeof CleanStrategyConfigurationSchema>;
 export type SimulationActions = Static<typeof SimulationActionsSchema>;
 
+export const ZGeometrySchema = Type.Object({
+  bottom_tip_mm: Type.Union([Type.Number(), Type.Null()]),
+  lateral_max_steps: Type.Integer({ minimum: 0, maximum: 2147483647 }),
+}, { additionalProperties: false });
+export type ZGeometry = Static<typeof ZGeometrySchema>;
 const identityFields = {
   schema_version: SchemaVersion,
   profile_id: Uuid, profile_version: ProtocolVersion, config_id: Uuid, config_version: PositiveInteger,
@@ -74,6 +79,7 @@ const identityFields = {
   actions: SimulationActionsSchema, bindings: SourceBindingsSchema,
   resource_profiles: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema, { additionalProperties: false }),
   content_hash: Sha256, calibration_base_hash: Type.Optional(Sha256),
+  z_geometry: Type.Optional(ZGeometrySchema), z_mm_per_step: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
 };
 const attachedAcceptance = Type.Object({
   evidence_sha256: Sha256, source_id: Uuid, depth_z: Type.Number({ exclusiveMinimum: 0 }),

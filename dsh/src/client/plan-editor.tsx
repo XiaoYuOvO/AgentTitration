@@ -27,7 +27,7 @@ function StepRow({ step, index, count, change, remove, shift, t }: { step: Step;
       <button type="button" disabled={index === count - 1} onClick={() => shift(1)}>{t("moveDown")}</button>
       <button type="button" onClick={remove}>{t("remove")}</button></div>
     <div className="at-fields">{stepFields[step.action].map(field => <label key={field}>{t(field)}
-      <input required={field !== StepField.Clean} type={field === StepField.Project ? "text" : "number"} step="any"
+      <input required={field !== StepField.Clean && field !== StepField.Depth && field !== StepField.Immersion} type={field === StepField.Project ? "text" : "number"} step="any"
         value={step.fields[field] ?? ""} onChange={e => change({ ...step, fields: { ...step.fields, [field]: e.target.value } })}/></label>)}</div></fieldset></details>;
 }
 

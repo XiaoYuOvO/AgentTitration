@@ -219,16 +219,21 @@ class EnableHandler extends PicoCommandHandler<NativeOperation.Enable> {
 class HomeHandler extends PicoCommandHandler<NativeOperation.Home> {
   protected override readonly requiresIdle = true;
   protected override execute(command: SimulatedCommand<NativeOperation.Home>, request: RegisteredRequest, context: PicoContext, now: number): void {
-    if (command.params.group !== DeviceResource.Z) { context.reject(request, ParameterError.Unsupported); return; }
+    const group = command.params.group;
+    const axes = group === DeviceResource.X ? [context.platform.x] : group === DeviceResource.Y ? [context.platform.y]
+      : group === DeviceResource.Z ? [context.z] : group === "XY" ? [context.platform.x, context.platform.y] : [];
+    if (!axes.length) { context.reject(request, ParameterError.Unsupported); return; }
+    if (group !== DeviceResource.Z && !context.zSafe(command.params.z_max_steps)) { context.reject(request, PicoRejectionReason.InvalidState); return; }
     if (!context.armed || context.mode !== MotionMode.Idle) { context.reject(request, PicoRejectionReason.NotArmed); return; }
     const limits = simulatedPositionLimits(DeviceResource.Z);
     if (command.params.speed_raw < limits.min_speed || command.params.speed_raw > limits.max_speed || command.params.timeout_ms > 60000) {
       context.reject(request, PicoRejectionReason.OutOfRange); return;
     }
     const { x, y } = context.platform, z = context.z;
-    z.reference = ReferenceKind.Home; z.position = 0; z.version++; z.updated_at = now; context.advancePlatform(DeviceResource.Z);
+    for (const axis of axes) { axis.reference = ReferenceKind.Home; axis.position = 0; axis.version++; axis.updated_at = now; }
+    context.advancePlatform(DeviceResource.Z);
     context.bump(); context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.Full, EvidenceBasis.Software,
-      context.platform.version, x.reference, x.position ?? "?", y.reference, y.position ?? "?", z.reference, z.position].join(","));
+      context.platform.version, x.reference, x.position ?? "?", y.reference, y.position ?? "?", z.reference, z.position ?? "?"].join(","));
   }
 }
 class ArmHandler extends PicoCommandHandler<NativeOperation.Arm> {
@@ -374,7 +379,7 @@ class MoveXyHandler extends PicoCommandHandler<NativeOperation.MoveXy> {
       ?? positionRejection(platform.y, DeviceResource.Y, params.dy, params.sy, context);
     if (rejected !== null) { context.reject(request, rejected); return; }
     if ((context.z.reference !== ReferenceKind.Manual && context.z.reference !== ReferenceKind.Home) || context.z.position === null) { context.reject(request, PicoRejectionReason.ReferenceRequired); return; }
-    if (!context.zSafe()) { context.reject(request, PicoRejectionReason.InvalidState); return; }
+    if (!context.zSafe(params.z_max_steps)) { context.reject(request, PicoRejectionReason.InvalidState); return; }
     if (params.timeout_ms > 60000) { context.reject(request, PicoRejectionReason.OutOfRange); return; }
     for (const state of [platform.x, platform.y]) { state.version++; state.updated_at = now; }
     platform.version++; context.bump(); context.mode = MotionMode.Running; context.boardsStopped = false;
@@ -599,7 +604,7 @@ class PicoContext {
     const next = Math.min(...times); return Number.isFinite(next) ? next : null;
   }
 
-  zSafe(): boolean { return (this.z.reference === ReferenceKind.Manual || this.z.reference === ReferenceKind.Home) && this.z.position === 0 && !(this.active?.busy(DeviceResource.Z) ?? false); }
+  zSafe(maximum = 0): boolean { return (this.z.reference === ReferenceKind.Manual || this.z.reference === ReferenceKind.Home) && this.z.position !== null && this.z.position <= maximum && maximum <= simulatedPositionLimits(DeviceResource.Z).max_position && !(this.active?.busy(DeviceResource.Z) ?? false); }
   advancePlatform(resource: SimulatedPositionResource): void { if (Object.hasOwn(platformResources, resource)) this.platform.version++; }
   inRange(resource: SimulatedPositionResource, position: number): boolean {
     const limits = simulatedPositionLimits(resource);

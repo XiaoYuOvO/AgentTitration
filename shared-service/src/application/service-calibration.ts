@@ -1,5 +1,5 @@
 import { fitCalibration } from "../../../contracts/src/calibration-fit.js";
-import { CalibrationOperation, type CalibrationSave, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
+import { CalibrationOperation, type CalibrationSave, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
   type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, RequestStatus, type ApiError, type Principal, type RequestContext, type JsonValue } from "../../../contracts/src/runtime.js";
 import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
@@ -8,6 +8,7 @@ import type { ServiceApplicationOptions } from "./service-application.js";
 
 export interface CalibrationPort {
   view(): WorkbenchCalibrationView;
+  settings(input: CalibrationSettings): Promise<void>;
   save(input: CalibrationSave): Promise<void>;
   publish(input: CalibrationPublish): Promise<void>;
   checkMove(input: CalibrationMove): ApiError | null;
@@ -29,6 +30,12 @@ export class ServiceCalibration {
       try { fitCalibration(input.axis,input.pairs); } catch (error) { return failure(ApiErrorCode.InvalidRequest,(error as Error).message); }
       return this.revision(port,input);
     }, async port => { await port.save(input); return port.view().axes[input.axis]; });
+  }
+  settings(ctx: RequestContext, input: CalibrationSettings) {
+    const requestedDuringMotion = this.moving;
+    return this.write(ctx, CalibrationOperation.Settings, input, port => this.idle(port, requestedDuringMotion)
+      ?? (port.view().geometry.revision === input.expected_revision ? null : failure(ApiErrorCode.PreconditionFailed, "Z 几何版本已变化，请刷新。")),
+    async port => { await port.settings(input); return port.view().geometry; });
   }
   publish(ctx: RequestContext, input: CalibrationPublish) {
     const requestedDuringMotion = this.moving;

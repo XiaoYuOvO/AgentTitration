@@ -4,7 +4,7 @@ import { TransferLocationKind } from "../../../contracts/src/action-subprogress.
 import { AxisDirection } from "../../../contracts/src/simulation-snapshot.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { AxisValidationCode } from "../../src/domain/axis.js";
-import { TransferLocationErrorCode } from "../../src/domain/transfer-location.js";
+import { liquidSurfaceSteps, TransferLocationErrorCode } from "../../src/domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../src/domain/validated-task.js";
 import { createActionContext, fixtureId } from "../fixtures/action-context.js";
 
@@ -92,6 +92,18 @@ describe("固定任务取排液位置解析", () => {
       sources: snapshot.sources.map(source => ({ ...source, active: false })) } } });
     expect(() => inactive.resolvePosition({ kind: TransferLocationKind.Source, source_id: fixtureId(41), depth_z: 1 }))
       .toThrowError(expect.objectContaining({ code: TransferLocationErrorCode.UnavailableLocation }));
+  });
+  it("以现场孔位液面、Z 下限测量和浸入深度计算取液绝对脉冲", () => {
+    const { snapshot } = createActionContext().task.value, source = snapshot.sources.find(row => row.source_id === fixtureId(42))!;
+    if (!source.grid) throw new Error("Expected grid fixture.");
+    const layout = { ...snapshot.layout, fixture_use: {
+      liquids: [{ ...source.grid, source_id: source.source_id, surface_mm: 12 }], waste: null, tube_notes: [] } };
+    const calibrated = { ...snapshot, layout, z_geometry: { bottom_tip_mm: -2, lateral_max_steps: 10 }, z_mm_per_step: 1 / 6400 };
+    const base = snapshot.resource_profiles.Z.max_position;
+    expect(liquidSurfaceSteps(calibrated, source)).toBe(base - 83200);
+    expect(liquidSurfaceSteps(calibrated, source, 3)).toBe(base - 70400);
+    expect(() => liquidSurfaceSteps(calibrated, source, 15)).toThrowError(expect.objectContaining({ code: TransferLocationErrorCode.InvalidPosition }));
+    expect(() => liquidSurfaceSteps(snapshot, source)).toThrowError(expect.objectContaining({ code: TransferLocationErrorCode.UnavailableLocation }));
   });
   it("原任务及请求变更不会改变已固定位置，结果保持独立只读", () => {
     const task = structuredClone(createActionContext().task), fixed = definition(task);

@@ -1,3 +1,4 @@
+import { transferSourcePosition } from "../../../domain/transfer-location.js";
 import { runningTitrationProgress } from "./titration-progress.js";
 import {
   sourceTransfer, TransferPositionContextBase, requireActiveSourceDependency, TransferPositionError,
@@ -5,7 +6,6 @@ import {
 } from "../transfer/index.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
-import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../../contracts/src/action-subprogress.js";
 import type { LiquidPath } from "../../../../../contracts/src/liquid-path.js";
 import type { StateCertainty } from "../../../../../contracts/src/physical-state.js";
@@ -52,7 +52,7 @@ function validateSource(definition: ValidatedTaskDefinition, state: ReturnType<t
 }
 export class TitrationSourceContext extends TransferPositionContextBase<ActiveTitrationProgress> {
   protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
-    progress: ActiveTitrationProgress, transfer: TransferProgress, readonly depth_z: number) {
+    progress: ActiveTitrationProgress, transfer: TransferProgress, readonly source: import("../../../../../contracts/src/plan.js").Source) {
     super(definition, task, device, progress, transfer);
     Object.freeze(this);
   }
@@ -64,9 +64,9 @@ export class TitrationSourceContext extends TransferPositionContextBase<ActiveTi
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = sourceState(copied.task, definition, stage);
     fixedState(copied.task, definition, state.actionProgress); validateSource(definition, state, confirmed);
-    return new TitrationSourceContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.source.depth_z);
+    return new TitrationSourceContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.source);
   }
-  override get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
+  override get request() { return transferSourcePosition(this.transfer.source_id, this.source); }
   private contentsMatch(path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>): boolean {
     const contents = path.syringe_contents.value, numerator = BigInt(contents.volume_nl.numerator), calibration = this.definition.snapshot.calibrations.SYRINGE;
     const total = adjustVolumeNl(contents.volume_nl, nominalVolumeNl(BigInt(this.transfer.selected_steps), calibration), 1);

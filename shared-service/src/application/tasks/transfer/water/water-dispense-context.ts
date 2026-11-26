@@ -55,7 +55,7 @@ export class WaterDispenseContext {
   completedTask(): SimulationTaskEntity {
     const z = this.device.value.resources.Z;
     check(this.actionProgress.stage === WaterStage.Dispense && this.transfer.stage === TransferStage.Done && this.transfer.confirmed_steps === this.transfer.selected_steps
-      && z.position.knowledge === StateCertainty.Known && z.position.value === 0 && z.stopped.knowledge === StateCertainty.Known && z.stopped.value);
+      && z.position.knowledge === StateCertainty.Known && z.position.value <= (this.definition.snapshot.z_geometry?.lateral_max_steps ?? 0) && z.stopped.knowledge === StateCertainty.Known && z.stopped.value);
     return this.task;
   }
 }

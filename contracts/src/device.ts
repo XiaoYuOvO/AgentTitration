@@ -84,7 +84,7 @@ const pumpFields = {
 export const PumpMoveSchema = command(NativeOperation.PumpMove, pumpFields);
 export const MoveXySchema = command(NativeOperation.MoveXy, {
   dx: Steps, dy: Steps, sx: NonNegativeInteger, sy: NonNegativeInteger,
-  platform_version: ProtocolVersion, timeout_ms: PositiveInteger,
+  platform_version: ProtocolVersion, timeout_ms: PositiveInteger, z_max_steps: Type.Optional(NonNegativeInteger),
 });
 export const HaltSchema = Type.Object(
   {
@@ -119,7 +119,7 @@ export const NativeCommandSchema = Type.Union([
   command(NativeOperation.Abort, { target_id: RequestId }),
   command(NativeOperation.Probe, { board: BoardSchema, timeout_ms: PositiveInteger }),
   command(NativeOperation.Enable, { board: BoardSchema }),
-  command(NativeOperation.Home, { group: Identifier, speed_raw: NonNegativeInteger, timeout_ms: PositiveInteger }),
+  command(NativeOperation.Home, { group: Identifier, speed_raw: NonNegativeInteger, timeout_ms: PositiveInteger, z_max_steps: Type.Optional(NonNegativeInteger) }),
   MoveXySchema,
   command(NativeOperation.MoveZ, { dz: Steps, speed_raw: NonNegativeInteger, z_version: ProtocolVersion, timeout_ms: PositiveInteger }),
   PumpMoveSchema,

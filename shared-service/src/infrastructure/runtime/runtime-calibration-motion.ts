@@ -1,5 +1,5 @@
 import { Board, DeviceResource, NativeOperation, type NativeCommandDescription } from "../../../../contracts/src/device.js";
-import { CommunicationState, MotionMode, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
+import { CommunicationState, MotionMode, ReferenceKind, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
 import { CalibrationAxis } from "../../../../contracts/src/calibration-fit.js";
 import { ValveSetting, type CalibrationMove, type CalibrationMoveReceipt } from "../../../../contracts/src/workbench-calibration.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
@@ -19,12 +19,19 @@ type Build = (d: SimulationDevice, input: AxisInput, snapshot: SimulationSnapsho
 function xy(d: SimulationDevice, input: AxisInput, snapshot: SimulationSnapshot): NativeCommandDescription {
   const { X, Y, Z } = d.resources;
   const axes = [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const;
-  check(d.platform_version !== null && d.capabilities.PLATFORM.value === true && Z.position.value === 0
+  check(d.platform_version !== null && d.capabilities.PLATFORM.value === true && Z.position.value !== null
     && X.stopped.value && Y.stopped.value && Z.stopped.value && axes.every(resource => startupResourceReady(d, snapshot, resource)), "横移需在安全高度并具有可信的 XYZ 参考。");
   const x = input.axis === CalibrationAxis.X, p = snapshot.resource_profiles;
   return { operation: NativeOperation.MoveXy, params: { dx: x ? input.pulses : 0, dy: x ? 0 : input.pulses,
     sx: x ? input.speed_raw : p.X.speed_raw, sy: x ? p.Y.speed_raw : input.speed_raw, platform_version: d.platform_version,
-    timeout_ms: Math.min(p.X.operation_timeout_ms,p.Y.operation_timeout_ms) } };
+    timeout_ms: Math.min(p.X.operation_timeout_ms,p.Y.operation_timeout_ms), ...lateralLimit(snapshot) } };
+}
+function lift(d: SimulationDevice, snapshot: SimulationSnapshot) {
+  const z = d.resources.Z, limit = snapshot.z_geometry?.lateral_max_steps ?? 0;
+  check(startupResourceReady(d, snapshot, DeviceResource.Z) && z.stopped.value === true && z.position.value !== null, "横移需可信且静止的 Z 参考。");
+  if (z.position.value <= limit) return;
+  return builders[CalibrationAxis.Z](d, { axis: CalibrationAxis.Z, pulses: limit - z.position.value,
+    speed_raw: snapshot.resource_profiles.Z.speed_raw, expected_device_state_version: d.device_state_version }, snapshot);
 }
 const builders: Record<CalibrationAxis, Build> = {
   [CalibrationAxis.X]: xy, [CalibrationAxis.Y]: xy,
@@ -37,6 +44,19 @@ const builders: Record<CalibrationAxis, Build> = {
       pump_version: d.resources.SYRINGE.resource_version!, valve_version: valve.valve_version, timeout_ms: snapshot.resource_profiles.SYRINGE.operation_timeout_ms } };
   },
 };
+function lateralLimit(snapshot: SimulationSnapshot) {
+  const limit = snapshot.z_geometry?.lateral_max_steps ?? 0;
+  return limit > 0 ? { z_max_steps: limit } : {};
+}
+function homeCommand(d: SimulationDevice, axis: "X" | "Y" | "Z", snapshot: SimulationSnapshot): NativeCommandDescription {
+  const p = snapshot.resource_profiles[axis];
+  check(p.capabilities.home && d.capabilities[axis].value === true && d.resources[axis].stopped.value === true, "该轴缺少归零能力或停止依据。");
+  return { operation: NativeOperation.Home, params: { group: axis, speed_raw: p.speed_raw,
+    timeout_ms: p.operation_timeout_ms, ...(axis !== DeviceResource.Z && lateralLimit(snapshot)) } };
+}
+function lateral(input: CalibrationMove) {
+  return "home" in input ? input.home !== CalibrationAxis.Z : "axis" in input && (input.axis === CalibrationAxis.X || input.axis === CalibrationAxis.Y);
+}
 export function prepareCalibrationMove(d: SimulationDevice, input: CalibrationMove, snapshot: SimulationSnapshot, valveVersion?: number): NativeCommandDescription {
   check(d.comm_state === CommunicationState.Synced && d.communication_generation && !d.unresolved_effects.length && d.protocol_state_version !== null
     && (d.mode === MotionMode.Idle && d.armed.value === true || d.mode === MotionMode.Unarmed && d.armed.value === false), "设备尚未处于可点动的静止状态。");
@@ -49,6 +69,18 @@ export function prepareCalibrationMove(d: SimulationDevice, input: CalibrationMo
     return { operation: NativeOperation.Valve, params: { pulse_width_us: input.valve === ValveSetting.Intake ? settings.intake_us : settings.dispense_us,
       settle_ms: settings.settle_ms, valve_version } };
   }
+  if (lateral(input)) {
+    const raise = lift(d, snapshot);
+    if (raise) {
+      const { max_delta, min_position } = snapshot.resource_profiles.Z;
+      const z = d.resources.Z.position.value!;
+      check(z - (snapshot.z_geometry?.lateral_max_steps ?? 0) <= max_delta && z >= min_position, "抬针超出单程脉冲上限。");
+    }
+  }
+  return "home" in input ? homeCommand(d, input.home, snapshot) : prepareJog(d, input, snapshot);
+}
+
+function prepareJog(d: SimulationDevice, input: AxisInput, snapshot: SimulationSnapshot): NativeCommandDescription {
   const resource = resources[input.axis], p = snapshot.resource_profiles[resource], s = d.resources[resource];
   check(startupResourceReady(d,snapshot,resource) && s.stopped.value === true && s.position.value !== null, "资源需要已确认的停止状态与定位参考。");
   const target = s.position.value + input.pulses;
@@ -66,7 +98,7 @@ export async function moveCalibration(commands: RuntimeDeviceCommands, current: 
   }
   const before = current();
   prepareCalibrationMove(before,input,snapshot,valveVersion);
-  const board = "valve" in input ? Board.B2 : snapshot.resource_profiles[resources[input.axis]].board;
+  const board = "home" in input ? Board.B1 : "valve" in input ? Board.B2 : snapshot.resource_profiles[resources[input.axis]].board;
   if (before.board_enables?.[board]?.generation !== before.communication_generation) {
     check(before.mode === MotionMode.Unarmed, "请先完成板端使能准备。");
     await commands.execute({ operation: NativeOperation.Enable, params: { board } }, true, undefined, trace);
@@ -74,15 +106,29 @@ export async function moveCalibration(commands: RuntimeDeviceCommands, current: 
   if (current().mode === MotionMode.Unarmed) {
     await commands.execute({ operation: NativeOperation.Arm, params: { state_version: current().protocol_state_version!, profile_version: snapshot.profile_version } }, true, undefined, trace);
   }
+  const raising = lateral(input) && lift(current(), snapshot);
+  if (raising) {
+    await commands.execute(raising, true, undefined, trace);
+    await readPlatform(commands, trace);
+    check(!lift(current(), snapshot), "未确认 Z 已抬到横移高度。");
+  }
   const command = prepareCalibrationMove(current(),input,snapshot,valveVersion);
-  const terminal = await commands.execute(command,true,undefined,trace);
-  if (command.operation === NativeOperation.MoveXy || command.operation === NativeOperation.MoveZ) {
-    await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Platform } }, true, undefined, trace);
-    for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const)
-      await commands.execute({ operation: NativeOperation.State, params: { resource } }, true, undefined, trace);
-    await commands.execute({ operation: NativeOperation.Probe, params: { board: Board.B1, timeout_ms: 1000 } }, true, undefined, trace);
+  const terminal = await commands.execute(command, !("home" in input) || input.home === CalibrationAxis.Z, undefined, trace);
+  if (command.operation === NativeOperation.MoveXy || command.operation === NativeOperation.MoveZ || command.operation === NativeOperation.Home) {
+    await readPlatform(commands, trace);
+  }
+  if ("home" in input) {
+    const axis = current().resources[input.home];
+    check(axis.reference.value === ReferenceKind.Home && axis.position.value === 0 && axis.stopped.value === true, "未读回所选轴的归零终态。");
+    return { homed: input.home, executed_steps: null, pulse_width_us: null, device_state_version: current().device_state_version };
   }
   return motionReceipt(terminal, input, current().device_state_version);
+}
+async function readPlatform(commands: RuntimeDeviceCommands, trace: Correlation) {
+  await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Platform } }, true, undefined, trace);
+  for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const)
+    await commands.execute({ operation: NativeOperation.State, params: { resource } }, true, undefined, trace);
+  await commands.execute({ operation: NativeOperation.Probe, params: { board: Board.B1, timeout_ms: 1000 } }, true, undefined, trace);
 }
 function motionReceipt(terminal: NativeResult, input: CalibrationMove, device_state_version: number): CalibrationMoveReceipt {
   check(terminal.result_code === TerminalCode.Ok && "payload" in terminal && terminal.payload, "设备没有完整的终态证据。");

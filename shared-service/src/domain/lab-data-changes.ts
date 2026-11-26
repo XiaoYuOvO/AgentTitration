@@ -24,7 +24,8 @@ function candidate<T extends { version: number }>(current: T | undefined, propos
 
 export function normalizeLayoutValue(layout: Inputs[LabDataSchemaName.Layout]["value"]): Inputs[LabDataSchemaName.Layout]["value"] {
   const bindings = layout.fixed_source_bindings;
-  return { ...layout, targets: layout.targets.map(row => ({ ...row, camera_position_id: row.camera_position_id.toLowerCase() })),
+  return { ...layout, ...(layout.fixture_use && { fixture_use: { ...layout.fixture_use,
+    liquids: layout.fixture_use.liquids.map(row => ({ ...row, source_id: row.source_id.toLowerCase() })) } }), targets: layout.targets.map(row => ({ ...row, camera_position_id: row.camera_position_id.toLowerCase() })),
     camera_positions: layout.camera_positions.map(row => ({ ...row, camera_position_id: row.camera_position_id.toLowerCase() })),
     waste_positions: layout.waste_positions.map(row => ({ ...row, waste_id: row.waste_id.toLowerCase() })),
     fixed_source_bindings: { valve_water: bindings.valve_water.toLowerCase(), syringe_clean: bindings.syringe_clean.toLowerCase(),

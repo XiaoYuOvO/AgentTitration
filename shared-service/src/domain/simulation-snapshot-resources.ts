@@ -4,7 +4,6 @@ import type { ReferenceResource } from "../../../contracts/src/device.js";
 import type { PlanLimits, SnapshotValidationIssue } from "../../../contracts/src/snapshot-validation.js";
 import { StandaloneCleanRoute, type SimulationSnapshot, type CleanStrategyConfiguration } from "../../../contracts/src/simulation-snapshot.js";
 import { calibrationRatio } from "./numeric-primitives.js";
-import { DeviceMode } from "../../../contracts/src/simulation.js";
 
 export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: PlanLimits): readonly SnapshotValidationIssue[] {
   const issues: SnapshotValidationIssue[] = [];
@@ -35,10 +34,10 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     if (resource.min_speed > resource.max_speed) invalid(`${path}/max_speed`, "最大速度小于最小速度。");
     speed(name, resource.speed_raw, `${path}/speed_raw`);
     if (resource.operation_timeout_ms > 60_000) out(`${path}/operation_timeout_ms`, "运动期限超过 60000 ms。");
-    const group = name === DeviceResource.Z ? DeviceResource.Z
-      : snapshot.device_mode === DeviceMode.PicoField && (name === DeviceResource.X || name === DeviceResource.Y) ? "XY" : null;
-    if (resource.capabilities.home && group === null) invalid(`${path}/capabilities/home`, "该资源没有归零组。");
-    if (resource.home_group !== (resource.capabilities.home ? group : null))
+    const lateral = name === DeviceResource.X || name === DeviceResource.Y;
+    const homeGroupValid = lateral ? resource.home_group === name || resource.home_group === "XY"
+      : name === DeviceResource.Z && resource.home_group === name;
+    if (resource.capabilities.home ? !homeGroupValid : resource.home_group !== null)
       invalid(`${path}/home_group`, "归零配置与资源归零组不匹配。");
   }
   function zeroTargets(): void {

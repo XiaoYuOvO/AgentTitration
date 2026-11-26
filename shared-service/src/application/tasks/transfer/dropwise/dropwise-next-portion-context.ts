@@ -1,3 +1,4 @@
+import { transferSourcePosition } from "../../../../domain/transfer-location.js";
 import {
   runningDropwiseProgress, DropwiseIntakeError, DropwiseIntakeErrorCode as Code,
   requireDropwiseIntake as check,
@@ -53,7 +54,7 @@ function stageFor(definition: ValidatedTaskDefinition, device: SimulationDeviceE
   check(sameValue(actionProgress.dependency_versions, intakeDependencyVersions(device, captured)), Code.PreconditionFailed);
   let target;
   try { target = definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube });
-    definition.resolvePosition({ kind: TransferLocationKind.Source, source_id: source.source_id, depth_z: action.source.depth_z }); }
+    definition.resolvePosition(transferSourcePosition(source.source_id, action.source)); }
   catch (cause) { if (cause instanceof TransferLocationError) throw new DropwiseIntakeError(Code.PreconditionFailed); throw cause; }
   check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(device, DeviceResource.Z, 0), Code.PreconditionFailed);
   const contents = path.syringe_contents.value, volume = contents.volume_nl;

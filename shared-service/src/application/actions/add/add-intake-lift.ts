@@ -18,7 +18,7 @@ export class AddIntakeLiftContext extends AddSourceContext {
   }
   static fromParent(context: AddSourceContext, stage: TransferStage.PostLift | TransferStage.Done = TransferStage.PostLift): AddIntakeLiftContext {
     if (context.transfer.stage !== stage) throw new TransferPositionError();
-    return new AddIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
+    return new AddIntakeLiftContext(context.definition, context.task, context.device, context.progress, context.transfer, context.source);
   }
   override preconditionFailure(): AddSourcePositionDecision | null {
     const device = this.checkPostLiftDevice();

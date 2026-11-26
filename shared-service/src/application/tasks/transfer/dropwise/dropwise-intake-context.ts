@@ -1,10 +1,10 @@
+import { transferSourcePosition } from "../../../../domain/transfer-location.js";
 import { DropwiseIntakeError, DropwiseIntakeErrorCode, requireDropwiseIntake, runningDropwiseProgress } from "../../../actions/dropwise/index.js";
 import { runningTimestamp, initialIntakeContents, knownIntakeInventory } from "../../core/index.js";
 import { transferDeviceReady, transferPumpPosition, intakeDependencyVersions } from "../../../actions/transfer/index.js";
 import type { ActiveDropwiseProgress } from "../../../../domain/active-action-progress.js";
 import { versionIncrement } from "../../../../domain/numeric.js";
 import { DropwiseStage } from "../../../../../../contracts/src/action-progress.js";
-import { TransferLocationKind } from "../../../../../../contracts/src/action-subprogress.js";
 import type { SimulationInventoryEntity } from "../../../../../../contracts/src/inventory.js";
 import { StateCertainty } from "../../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../../contracts/src/plan.js";
@@ -64,7 +64,7 @@ function inventoryFor(input: DropwiseIntakeInput, source: Source): Inventory {
   return inventory;
 }
 function sourceTarget(definition: ValidatedTaskDefinition, source: Source, action: Action): ResolvedTransferPosition {
-  try { return definition.resolvePosition({ kind: TransferLocationKind.Source, source_id: source.source_id, depth_z: action.source.depth_z }); }
+  try { return definition.resolvePosition(transferSourcePosition(source.source_id, action.source)); }
   catch (error) { if (error instanceof TransferLocationError) throw new DropwiseIntakeError(Code.PreconditionFailed); throw error; }
 }
 function timestamp(task: SimulationTaskEntity, now_ms: number): string {

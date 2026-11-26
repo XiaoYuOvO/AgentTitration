@@ -1,3 +1,4 @@
+import { readBatches, readDrugs } from "./catalog-pages.js";
 import { LayoutPageSchema } from "../../../contracts/src/layout-query.js";
 import { LabQuerySection } from "../lab-data/inputs.js";
 import { checkCatalog } from "./catalog-validation.js";
@@ -29,7 +30,27 @@ export async function readLayout(props: PanelProps, signal: AbortSignal) {
     layout.waste_positions.push(...geometry.waste_positions);
     cursor = next.data.next_cursor;
   }
-  return { layout, sources, instance };
+  async function collect<T>(read: (cursor?: string) => Promise<{ instance: string; page: { items: T[]; next_cursor: string | null } }>) {
+    const items: T[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      signal.throwIfAborted();
+      const result = await read(cursor);
+      if (result.instance !== instance) throw new Error(props.t("instanceChanged"));
+      items.push(...result.page.items);
+      cursor = result.page.next_cursor ?? undefined;
+      if (cursor && seen.has(cursor)) throw new Error(props.t("invalid"));
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    return items;
+  }
+  const [drugs, batches] = await Promise.all([collect(cursor => readDrugs(props.lab, cursor, props.t)),
+    collect(cursor => readBatches(props.lab, cursor, props.t))]);
+  const names = new Map(drugs.map(row => [row.drug_id, row.name]));
+  const batchNames = new Map(batches.map(row => [row.batch_id, names.get(row.drug_id) ?? props.t("unknown")]));
+  const sourceNames = new Map(sources.map(row => [row.source_id, row.batch_id ? batchNames.get(row.batch_id) ?? props.t("unknown") : props.t("fixedWater")]));
+  return { layout, sources, instance, batches, batchNames, sourceNames };
 }
 
 export type LayoutData = Awaited<ReturnType<typeof readLayout>>;

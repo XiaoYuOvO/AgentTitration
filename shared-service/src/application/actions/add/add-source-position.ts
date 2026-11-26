@@ -10,7 +10,7 @@ export class AddSourcePositionContext extends AddSourceContext {
   }
   static fromParent(context: AddSourceContext): AddSourcePositionContext {
     check([TransferStage.Lift, TransferStage.Move, TransferStage.Lower].includes(context.transfer.stage));
-    return new AddSourcePositionContext(context.definition, context.task, context.device, context.progress, context.transfer, context.depth_z);
+    return new AddSourcePositionContext(context.definition, context.task, context.device, context.progress, context.transfer, context.source);
   }
   decide(): AddSourcePositionDecision {
     return this.decidePosition();

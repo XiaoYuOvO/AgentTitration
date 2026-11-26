@@ -1,3 +1,4 @@
+import { transferSourcePosition } from "../../../domain/transfer-location.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { SourceContainerKind } from "../../../../../contracts/src/sources.js";
@@ -23,7 +24,7 @@ function sourceAt(definition: InspectionInput["definition"], action: InspectionI
 }
 function positionsAvailable(definition: InspectionInput["definition"], action: InspectionInput["action"], source_id: string): boolean {
   try {
-    definition.resolvePosition({ kind: TransferLocationKind.Source, source_id, depth_z: action.source.depth_z });
+    definition.resolvePosition(transferSourcePosition(source_id, action.source));
     definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube });
     return true;
   } catch (error) {

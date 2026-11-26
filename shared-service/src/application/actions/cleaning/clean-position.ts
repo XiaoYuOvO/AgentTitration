@@ -116,7 +116,7 @@ class DoneHandler extends CleanPositionHandler {
   }
   override next(context: AddCleanPositionContext): CleanPositionDecision {
     const z = context.device.value.resources.Z;
-    if (!context.canPostLift || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value !== 0
+    if (!context.canPostLift || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value === null || z.position.value > (context.definition.snapshot.z_geometry?.lateral_max_steps ?? 0)
       || z.stopped.value !== true || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
     const dependencies = context.dependencies(), checked = validProgress({ ...context.progress, stage: AddStage.Source, node_index: context.progress.node_index + 1,
       clean_progress: null, dependency_versions: dependencies });

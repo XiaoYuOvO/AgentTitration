@@ -8,6 +8,7 @@ import type { SimulationSnapshot } from "../../../contracts/src/simulation-snaps
 import type { PlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { AxisValidationCode, ZAxis } from "./axis.js";
+import { liquidSurfaceSteps, TransferLocationError, TransferLocationErrorCode } from "./transfer-location.js";
 import { fillPlanDefaults } from "./fixed-plan.js";
 import { NumericError, minimumRequestNl, nominalVolumeNl, quantizeVolumeNl, secondsToMs, volumeMlToNl } from "./numeric.js";
 import { NumericErrorCode } from "./numeric-primitives.js";
@@ -78,7 +79,15 @@ class PlanAnalysisContext {
     if (source === undefined) {
       this.addIssue(`/move_list/${action_index}/source`, PlanIssueCode.InvalidReference, "来源格位没有活跃容器。", { action_index });
     }
-    this.depth(sourcePosition.depth_z, `/move_list/${action_index}/source/depth_z`, action_index);
+    if ("depth_z" in sourcePosition) this.depth(sourcePosition.depth_z, `/move_list/${action_index}/source/depth_z`, action_index);
+    else if (source) {
+      try { liquidSurfaceSteps(this.snapshot, source, sourcePosition.immersion_mm); }
+      catch (cause) {
+        if (!(cause instanceof TransferLocationError)) throw cause;
+        this.addIssue(`/move_list/${action_index}/source`, cause.code === TransferLocationErrorCode.InvalidPosition ? PlanIssueCode.OutOfRange : PlanIssueCode.InvalidReference,
+          "请核对来源液面、Z 高度标定和下针行程。", { action_index });
+      }
+    }
     const common = this.quantizeLiquid(requested, source, DeviceResource.Syringe, action_index, dropwise);
     return common !== null && source !== undefined && target !== undefined ? { ...common, batch_id: source.batch_id } : null;
   }

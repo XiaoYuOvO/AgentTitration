@@ -1,7 +1,11 @@
+import { Type, type Static } from "@sinclair/typebox";
 import { createHash, randomUUID } from "node:crypto";
 import { CalibrationAxis, fitCalibration } from "../../../../contracts/src/calibration-fit.js";
-import { CalibrationAxesSchema, type CalibrationSave, type WorkbenchCalibrationView } from "../../../../contracts/src/workbench-calibration.js";
+import { CalibrationAxesSchema, CalibrationGeometrySchema, type CalibrationSettings, type CalibrationSave, type WorkbenchCalibrationView } from "../../../../contracts/src/workbench-calibration.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
+import type { Layout } from "../../../../contracts/src/layout.js";
+import type { SourceContainer } from "../../../../contracts/src/sources.js";
+import { gridPoint } from "../../../../contracts/src/layout-fixtures.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import type { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { PublicationStatus } from "../../ports/platform.js";
@@ -14,11 +18,27 @@ import type { RuntimeWritableFileSession } from "../platform/runtime-file-sessio
 
 type Axes = WorkbenchCalibrationView["axes"];
 const nominal = { [CalibrationAxis.X]: 120 / 19533, [CalibrationAxis.Y]: 13.4 / 2000, [CalibrationAxis.Z]: 1 / 6400 };
-const validate = createValidator(CalibrationAxesSchema);
+const recordsSchema = Type.Object({ axes: CalibrationAxesSchema, geometry: CalibrationGeometrySchema }, { additionalProperties: false });
+type Records = Static<typeof recordsSchema>;
+const validate = createValidator(Type.Union([CalibrationAxesSchema, recordsSchema]));
 const hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
   config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations),
 });
+export function fixtureSnapshot(base: SimulationSnapshot, layout: Layout, sources: SourceContainer[]): SimulationSnapshot {
+  if (base.layout.layout_id !== layout.layout_id || layout.version === base.layout.version) return base;
+  const { fixed_source_bindings: bindings, ...geometry } = layout;
+  const hole = geometry.fixture_use?.waste;
+  if (hole) {
+    const point = gridPoint(geometry.source_grid, hole.x, hole.y);
+    const ids = new Set([base.actions.pre_clean.waste_id, base.actions.post_clean.waste_id, base.actions.standalone_clean.waste_id]);
+    geometry.waste_positions = geometry.waste_positions.map(row => ids.has(row.waste_id) ? { ...row, ...point } : row);
+  }
+  const { content_hash, ...original } = base;
+  const content = { ...original, layout: geometry, sources, bindings, calibration_base_hash: original.calibration_base_hash ?? content_hash };
+  return immutableCopy({ ...content, content_hash: hash(content) });
+}
+
 function initial(snapshot: SimulationSnapshot): Axes {
   const empty = (coefficient: number) => ({ saved_revision: 0, published_revision: 0, pairs: [], published_pairs: [], coefficient });
   const syringe = snapshot.calibrations.SYRINGE;
@@ -31,9 +51,9 @@ function ratio(value: number) {
   const coefficient = BigInt(digits.replace(".", ""));
   return { numerator: String(coefficient * 10n ** BigInt(Math.max(0, scale))), denominator: String(10n ** BigInt(Math.max(0, -scale))) };
 }
-function calibratedSnapshot(base: SimulationSnapshot, axes: Axes): SimulationSnapshot {
+function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Records["geometry"]): SimulationSnapshot {
   const revisions = Object.values(axes).reduce((total, axis) => total + axis.published_revision, 0);
-  if (!revisions) return base;
+  if (!revisions && !geometry.revision) return base;
   const profiles = { ...base.resource_profiles }, calibrations = { ...base.calibrations }, actions = { ...base.actions };
   for (const axis of [CalibrationAxis.X, CalibrationAxis.Y, CalibrationAxis.Z] as const) {
     const record = axes[axis];
@@ -58,8 +78,10 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes): SimulationSna
       reference_nl: numerator, reference_steps: denominator };
   }
   const { content_hash: baseHash, ...content } = base;
-  const modified = { ...content, config_version: base.config_version + revisions, calibrations, resource_profiles: profiles, actions,
-    calibration_base_hash: baseHash };
+  const modified = { ...content, config_version: base.config_version + revisions + geometry.revision, calibrations, resource_profiles: profiles, actions,
+    calibration_base_hash: baseHash,
+    ...(geometry.revision && { z_geometry: { bottom_tip_mm: geometry.bottom_tip_mm, lateral_max_steps: geometry.lateral_max_steps } }),
+    ...((geometry.revision || base.z_geometry) && { z_mm_per_step: axes.Z.published_revision ? axes.Z.coefficient! : base.z_mm_per_step ?? nominal.Z }) };
   const result = { ...modified, content_hash: hash(modified) };
   const issues = validateSimulationSnapshot(result);
   if (issues.length) throw new RangeError(issues[0]!.message);
@@ -71,10 +93,12 @@ export class RuntimeCalibrationRecords {
   private uncertain = false;
   get usable(): boolean { return !this.uncertain; }
   axes: Axes;
+  geometry: Records["geometry"];
   snapshot: SimulationSnapshot;
   private constructor(private readonly files: RuntimeWritableFileSession, private readonly base: SimulationSnapshot, deviceId: string, mode: DeviceMode) {
     this.prefix = "config/calibration-" + mode + "-" + deviceId + "-" + base.content_hash + "-";
     this.axes = initial(base);
+    this.geometry = { revision: 0, bottom_tip_mm: null, lateral_max_steps: 0, ...base.z_geometry };
     this.snapshot = base;
   }
   static async load(files: RuntimeWritableFileSession, base: SimulationSnapshot, deviceId: string, mode: DeviceMode) {
@@ -82,10 +106,11 @@ export class RuntimeCalibrationRecords {
     for (let version = 1; ; version++) {
       const found = await records.read(version);
       if (!found) break;
-      records.axes = found;
+      records.axes = found.axes;
+      records.geometry = found.geometry;
       records.revision = version;
     }
-    records.snapshot = calibratedSnapshot(base, records.axes);
+    records.snapshot = calibratedSnapshot(base, records.axes, records.geometry);
     return records;
   }
   private async read(version: number) {
@@ -94,39 +119,47 @@ export class RuntimeCalibrationRecords {
     catch (cause) { if (isPublicationFileMissing(cause)) return null; throw cause; }
     const parsed = validate(JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes)));
     if (!parsed.valid) throw new Error("设备校准记录格式无效。");
+    const record = "axes" in parsed.value ? parsed.value : { axes: parsed.value, geometry: this.geometry };
     for (const axis of Object.values(CalibrationAxis)) {
-      const r = parsed.value[axis];
+      const r = record.axes[axis];
       if (r.published_revision > r.saved_revision || Boolean(r.saved_revision) !== Boolean(r.pairs.length)
         || Boolean(r.published_revision) !== Boolean(r.published_pairs.length)) throw new Error("设备校准版本不符。");
       if (r.pairs.length) fitCalibration(axis,r.pairs);
       if (r.published_pairs.length && fitCalibration(axis,r.published_pairs).coefficient !== r.coefficient)
         throw new Error("设备校准系数与校验对不符。");
     }
-    return parsed.value;
+    return record;
   }
   async save({axis, pairs}: CalibrationSave) {
     const previous = this.axes[axis];
     fitCalibration(axis,pairs);
-    await this.store({ ...this.axes, [axis]: { ...previous, pairs, saved_revision: previous.saved_revision + 1 } }, this.snapshot);
+    await this.store({ ...this.axes, [axis]: { ...previous, pairs, saved_revision: previous.saved_revision + 1 } }, this.snapshot, this.geometry);
   }
   async publish(axis: CalibrationAxis) {
     const record = this.axes[axis];
     const axes = { ...this.axes, [axis]: { ...record, published_revision: record.saved_revision, published_pairs: record.pairs,
       coefficient: fitCalibration(axis, record.pairs).coefficient } };
-    await this.store(axes, calibratedSnapshot(this.base, axes));
+    await this.store(axes, calibratedSnapshot(this.base, axes, this.geometry), this.geometry);
   }
-  private async store(axes: Axes, snapshot: SimulationSnapshot) {
+  async settings(input: CalibrationSettings) {
+    const { lateral_max_steps, bottom_tip_mm } = input;
+    if (lateral_max_steps > this.base.resource_profiles.Z.max_position) throw new RangeError("横移高度超出 Z 行程。");
+    const geometry = { revision: this.geometry.revision + 1, bottom_tip_mm, lateral_max_steps };
+    await this.store(this.axes, calibratedSnapshot(this.base, this.axes, geometry), geometry);
+  }
+  private async store(axes: Axes, snapshot: SimulationSnapshot, geometry: Records["geometry"]) {
     if (this.uncertain) throw new Error("校准文件发布结果待重启核对。");
     const candidate = "config/.calibration-" + randomUUID() + ".json", next = this.revision + 1;
-    const prepared = await new AtomicFilePublisher(this.files).prepare(candidate, Buffer.from(JSON.stringify(axes)));
+    const prepared = await new AtomicFilePublisher(this.files).prepare(candidate, Buffer.from(JSON.stringify({ axes, geometry })));
     if (prepared.status !== CandidatePreparationStatus.Prepared) throw new Error("无法写入校准文件。");
     const { byte_length, sha256 } = prepared.reference;
     this.uncertain = true;
     const published = await this.files.publishCreateOnly({ source_path: candidate, target_path: this.prefix + next + ".json", expected_source: { byte_length, sha256 } });
-    if (published.status !== PublicationStatus.Published || canonicalJson(await this.read(next)) !== canonicalJson(axes))
+    if (published.status !== PublicationStatus.Published || canonicalJson(await this.read(next)) !== canonicalJson({ axes, geometry }))
       throw new Error("校准文件发布待核对。");
     this.revision = next;
     this.axes = axes;
+    this.geometry = geometry;
     this.snapshot = snapshot;
     this.uncertain = false;
   }

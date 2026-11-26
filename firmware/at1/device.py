@@ -27,9 +27,10 @@ class Device:
     def available(self):
         require(self.job is None and self.control is None, "BUSY")
 
-    def safe_z(self):
+    def safe_z(self, maximum=0):
         z = self.profile.axes.get("Z")
-        return z is not None and z.position == 0 and z.reference in ("MANUAL", "HOME")
+        return (z is not None and z.position is not None and z.lower <= z.position <= maximum <= z.upper
+                and z.reference in ("MANUAL", "HOME"))
 
     def coordinates(self):
         result = []

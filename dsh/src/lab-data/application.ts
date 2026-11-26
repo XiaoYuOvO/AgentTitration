@@ -4,7 +4,7 @@ import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js
 import { LabEditMode, type LabImportFile } from "../../../contracts/src/lab-data-import.js";
 import { ApiWriteResponseSchema, CameraDirectoryResponseSchema, CameraFrameResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import type { CameraSettings } from "../../../contracts/src/usb-camera.js";
-import { WorkbenchCalibrationResponseSchema, type CalibrationMove, type CalibrationPublish, type CalibrationSave } from "../../../contracts/src/workbench-calibration.js";
+import { WorkbenchCalibrationResponseSchema, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationSave } from "../../../contracts/src/workbench-calibration.js";
 import { HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { exportLabBytes, exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
 import { importLabFile, type LabImportContent } from "../../../shared-service/src/infrastructure/client/lab-import.js";
@@ -64,6 +64,10 @@ export class LabDataApplication {
 
   publishCalibration(body: CalibrationPublish, identity: WriteIdentity, signal?: AbortSignal) {
     return confirmedPost(this.management, "/calibration/publish", body, identity, signal);
+  }
+
+  settingsCalibration(body: CalibrationSettings, identity: WriteIdentity, signal?: AbortSignal) {
+    return confirmedPost(this.management, "/calibration/settings", body, identity, signal);
   }
 
   query<S extends LabQuerySection>(input: SectionInput<S>) {

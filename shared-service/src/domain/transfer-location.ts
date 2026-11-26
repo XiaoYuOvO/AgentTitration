@@ -2,6 +2,7 @@ import { TransferLocationKind } from "../../../contracts/src/action-subprogress.
 import type { TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
+import type { Source } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { createAxes } from "./axis.js";
 import type { Axis, AxisValidationIssue, AxisValidationResult, Axes } from "./axis.js";
@@ -28,7 +29,7 @@ class LocationContext {
     Object.freeze(this);
   }
   static create(snapshot: SimulationSnapshot, request: TransferPositionRequest, axes: Axes): LocationContext {
-    if (request.kind === TransferLocationKind.Source && !(Number.isFinite(request.depth_z) && request.depth_z >= 0)) {
+    if (request.kind === TransferLocationKind.Source && request.depth_z !== undefined && !(Number.isFinite(request.depth_z) && request.depth_z >= 0)) {
       throw new TransferLocationError(TransferLocationErrorCode.InvalidRequest);
     }
     return new LocationContext(snapshot, immutableCopy(request), axes);
@@ -57,7 +58,7 @@ class SourceLocationResolver extends LocationResolver<TransferLocationKind.Sourc
         + BigInt(source.grid.y) * context.coordinate(x, grid.y_vector.x),
       y: context.coordinate(y, grid.origin.y) + BigInt(source.grid.x) * context.coordinate(y, grid.x_vector.y)
         + BigInt(source.grid.y) * context.coordinate(y, grid.y_vector.y),
-      z: context.coordinate(context.axes.Z, request.depth_z),
+      z: request.depth_z === undefined ? 0n : context.coordinate(context.axes.Z, request.depth_z),
     };
   }
 }
@@ -80,9 +81,28 @@ const resolvers: { readonly [K in TransferLocationKind]: LocationResolver<K> } =
 function coordinates<K extends TransferLocationKind>(kind: K, request: Locations[K], context: LocationContext): Coordinates {
   return resolvers[kind].coordinates(request, context);
 }
+export function transferSourcePosition(source_id: string, source: Source): Locations[TransferLocationKind.Source] {
+  return "depth_z" in source ? { kind: TransferLocationKind.Source, source_id, depth_z: source.depth_z }
+    : { kind: TransferLocationKind.Source, source_id, ...(source.immersion_mm === undefined ? {} : { immersion_mm: source.immersion_mm }) };
+}
+
+export function liquidSurfaceSteps(snapshot: SimulationSnapshot, source: SimulationSnapshot["sources"][number], immersion = 1): number {
+  const geometry = snapshot.z_geometry, coefficient = snapshot.z_mm_per_step, profile = snapshot.resource_profiles.Z;
+  const surface = snapshot.layout.fixture_use?.liquids.find(row => row.source_id.toLowerCase() === source.source_id.toLowerCase()
+    && row.x === source.grid?.x && row.y === source.grid?.y);
+  if (!surface || geometry?.bottom_tip_mm == null || !coefficient || !Number.isFinite(immersion) || immersion <= 0)
+    throw new TransferLocationError(TransferLocationErrorCode.UnavailableLocation);
+  const bottom = profile.max_position, target = Math.round(bottom - (surface.surface_mm - immersion - geometry.bottom_tip_mm) / coefficient);
+  if (!Number.isSafeInteger(target) || target < profile.min_position || target > bottom)
+    throw new TransferLocationError(TransferLocationErrorCode.InvalidPosition);
+  return target;
+}
 export function resolveTransferPosition(snapshot: SimulationSnapshot, request: TransferPositionRequest, axes: Axes = createAxes(snapshot.resource_profiles)): ResolvedTransferPosition {
   const context = LocationContext.create(snapshot, request, axes), location = context.request;
   const target = coordinates(location.kind, location, context);
+  const z_steps = location.kind === TransferLocationKind.Source && location.depth_z === undefined
+    ? liquidSurfaceSteps(snapshot, available(snapshot.sources.find(row => row.source_id === location.source_id)), location.immersion_mm)
+    : context.depth(target.z);
   return Object.freeze({ location, x_steps: context.position(context.axes[DeviceResource.X], target.x),
-    y_steps: context.position(context.axes[DeviceResource.Y], target.y), z_steps: context.depth(target.z) });
+    y_steps: context.position(context.axes[DeviceResource.Y], target.y), z_steps });
 }

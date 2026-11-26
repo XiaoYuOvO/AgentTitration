@@ -72,7 +72,7 @@ export const TransferProgressSchema = Type.Object({
   node_id: Uuid, pending_unit_id: nullableId,
 }, { additionalProperties: false });
 export type TransferPositionRequest =
-  | Readonly<{ kind: TransferLocationKind.Source; source_id: string; depth_z: number }>
+  | Readonly<{ kind: TransferLocationKind.Source; source_id: string; depth_z?: number; immersion_mm?: number }>
   | Readonly<{ kind: TransferLocationKind.Target; tube_id: number }>
   | Readonly<{ kind: TransferLocationKind.Waste; waste_id: string }>;
 export type DependencyVersions = DeepReadonly<Static<typeof DependencyVersionsSchema>>;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalibrationAxis } from "../../../contracts/src/calibration-fit.js";
 import { RequestStatus, type JsonValue } from "../../../contracts/src/runtime.js";
 import { RequestRecordSchema } from "../../../contracts/src/service-requests.js";
-import { ValveSetting, WorkbenchCalibrationViewSchema, type CalibrationMove, type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
+import { ValveSetting, WorkbenchCalibrationViewSchema, type CalibrationSettings, type CalibrationMove, type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
 import { AxisCalibration, axisLabel } from "./calibration-pairs.js";
 import { calibrationStyles } from "./calibration-styles.js";
 import { checkCatalog } from "./catalog-validation.js";
@@ -26,6 +26,35 @@ function describe(result: JsonValue | null, t: Translate) {
   }
   return text.join(" · ");
 }
+function PositionPanel({ data, t }: { data: WorkbenchCalibrationView; t: Translate }) {
+  return <section className="at-cal-jog"><h2>{t("calPositions")}</h2><table>
+    <thead><tr><th>{t("calAxis")}</th><th>{t("calPulses")}</th><th>{t("calBoardPosition")}</th><th>{t("calReference")}</th></tr></thead>
+    <tbody>{Object.values(CalibrationAxis).map(axis => {
+      const row = data.positions[axis];
+      return <tr key={axis}><th scope="row">{axisLabel(axis, t)}</th><td>{row.absolute_steps ?? "—"}</td>
+        <td>{row.board_steps ?? "—"}</td><td>{row.reference ?? "—"}</td></tr>;
+    })}</tbody></table>
+  </section>;
+}
+
+function GeometryPanel({ value, locked, save, t }: { value: WorkbenchCalibrationView["geometry"]; locked: boolean;
+  save(input: CalibrationSettings): void; t: Translate }) {
+  const [height, setHeight] = useState(value.bottom_tip_mm === null ? "" : String(value.bottom_tip_mm));
+  const [limit, setLimit] = useState(String(value.lateral_max_steps));
+  const bottom_tip_mm = height.trim() ? Number(height) : null, lateral_max_steps = Number(limit);
+  const valid = (bottom_tip_mm === null || Number.isFinite(bottom_tip_mm)) && limit.trim() && Number.isSafeInteger(lateral_max_steps) && lateral_max_steps >= 0;
+  return <form className="at-cal-jog" onSubmit={event => {
+    event.preventDefault();
+    if (valid) save({ bottom_tip_mm, lateral_max_steps, expected_revision: value.revision });
+  }}><h2>{t("calGeometry")}</h2>
+    <fieldset disabled={locked}><div className="at-cal-fields">
+      <label>{t("calBottom")}<input type="number" step="any" value={height} onChange={event => setHeight(event.target.value)}/></label>
+      <label>{t("calLateral")}<input type="number" required min="0" step="1" value={limit} onChange={event => setLimit(event.target.value)}/></label>
+      <button type="submit" disabled={!valid || (bottom_tip_mm === value.bottom_tip_mm && lateral_max_steps === value.lateral_max_steps)}>{t("confirm")}</button>
+    </div></fieldset>
+  </form>;
+}
+
 function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: boolean; move(input: CalibrationMove): void; t: Translate }) {
   const [axis, setAxis] = useState(CalibrationAxis.X);
   const [pulses, setPulses] = useState("");
@@ -39,6 +68,9 @@ function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: 
     <label>{t("calPulses")}<input type="number" step="1" value={pulses} onChange={e => setPulses(e.target.value)}/></label>
     <label>{t("calSpeed")}<input type="number" min="1" step="1" value={speed} onChange={e => setSpeed(e.target.value)}/></label>
     <button className="at-primary" type="button" disabled={!valid} onClick={() => move({ axis, pulses: steps, speed_raw: raw, ...version })}>{t("calRun")}</button></div>
+    <div className="at-cal-actions"><span>{t("calHome")}</span>
+      {([CalibrationAxis.X, CalibrationAxis.Y, CalibrationAxis.Z] as const).map(home => <button key={home} type="button"
+        onClick={() => move({ home, ...version })}>{t("calHome")} {axisLabel(home, t)}</button>)}</div>
     <div className="at-cal-actions"><span>{t("calValve")}</span><button type="button" onClick={() => move({ valve: ValveSetting.Intake, ...version })}>{t("calIntake")}</button>
       <button type="button" onClick={() => move({ valve: ValveSetting.Dispense, ...version })}>{t("calDispense")}</button></div>
   </fieldset></section>;
@@ -98,7 +130,10 @@ export function CalibrationPanel({ lab, t }: PanelProps) {
     {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
       <button type="button" disabled={sending || reading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
     {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
-    {baseline && <><ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
+    {baseline && <><PositionPanel data={baseline.data} t={t}/>
+      <ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
+      <GeometryPanel key={baseline.instance + baseline.data.geometry.revision} value={baseline.data.geometry} locked={locked || baseline.data.busy}
+        t={t} save={input => submit(id => lab.settingsCalibration({ ...input, ...id }))}/>
       {Object.values(CalibrationAxis).map(axis => {
         const profile = baseline.data.axes[axis];
         return <AxisCalibration key={baseline.instance + axis} axis={axis} profile={profile} t={t} locked={locked} busy={baseline.data.busy}

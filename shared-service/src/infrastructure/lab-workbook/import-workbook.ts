@@ -16,7 +16,7 @@ const layoutPath = "/document/data/layout";
 const metaPaths = new Map(Object.entries({ export_id: "/document/export_id", schema_version: "/document/schema_version", scope: "/document/scope",
   volume_id: "/document/data_identity/volume_id", directory_file_id: "/document/data_identity/directory_file_id",
   layout_id: layoutPath + "/layout_id", layout_version: layoutPath + "/version", coordinate_unit: layoutPath + "/coordinate_unit",
-  source_grid: layoutPath + "/source_grid", hole_arrays: layoutPath + "/hole_arrays" }));
+  source_grid: layoutPath + "/source_grid", hole_arrays: layoutPath + "/hole_arrays", fixture_use: layoutPath + "/fixture_use" }));
 type Tables = Map<LabSheet, WorkbookRow[]>;
 
 class Metadata {
@@ -63,6 +63,7 @@ class Metadata {
     }
     return { ...base, coordinate_unit: this.value("coordinate_unit"), source_grid: this.json("source_grid"),
       ...(this.entries.has("hole_arrays") ? { hole_arrays: this.json("hole_arrays") } : {}),
+      ...(this.entries.has("fixture_use") ? { fixture_use: this.json("fixture_use") } : {}),
       targets: positions(LabSheet.Targets), camera_positions: positions(LabSheet.Cameras), waste_positions: positions(LabSheet.Waste), fixed_source_bindings: bindings };
   }
 }

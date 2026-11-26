@@ -1,11 +1,13 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { CalibrationAxis, CalibrationPairSchema } from "./calibration-fit.js";
 import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
+import { ReferenceKind, CounterSource } from "./device-results.js";
+import { ZGeometrySchema } from "./simulation-snapshot.js";
 import { Steps } from "./device.js";
 import { response } from "./service-http.js";
 import { DeviceMode } from "./simulation.js";
 
-export enum CalibrationOperation { Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move" }
+export enum CalibrationOperation { Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move" }
 export enum ValveSetting { Intake = "intake", Dispense = "dispense" }
 const closed = { additionalProperties: false };
 const pairs = Type.Array(CalibrationPairSchema, { maxItems: 1000 });
@@ -14,18 +16,28 @@ export const CalibrationAxisRecordSchema = Type.Object({
   coefficient: Type.Union([Type.Number({ exclusiveMinimum: 0 }), Type.Null()]),
 }, closed);
 export const CalibrationAxesSchema = Type.Record(Type.Enum(CalibrationAxis), CalibrationAxisRecordSchema, closed);
+export const HomeAxisSchema = Type.Union([Type.Literal(CalibrationAxis.X), Type.Literal(CalibrationAxis.Y), Type.Literal(CalibrationAxis.Z)]);
+const axisPosition = Type.Object({
+  absolute_steps: Type.Union([Steps, Type.Null()]), board_steps: Type.Union([Steps, Type.Null()]),
+  reference: Type.Union([Type.Enum(ReferenceKind), Type.Null()]), counter_source: Type.Enum(CounterSource),
+}, closed);
+export const CalibrationGeometrySchema = Type.Object({ revision: NonNegativeInteger, ...ZGeometrySchema.properties }, closed);
 export const WorkbenchCalibrationViewSchema = Type.Object({
   mode: Type.Enum(DeviceMode), device_id: Uuid, device_state_version: PositiveInteger, busy: Type.Boolean(), axes: CalibrationAxesSchema,
+  geometry: CalibrationGeometrySchema, positions: Type.Record(Type.Enum(CalibrationAxis), axisPosition, closed),
 }, closed);
 export type WorkbenchCalibrationView = Static<typeof WorkbenchCalibrationViewSchema>;
 export const WorkbenchCalibrationResponseSchema = response(WorkbenchCalibrationViewSchema);
 const revision = { axis: Type.Enum(CalibrationAxis), expected_revision: NonNegativeInteger };
 export const CalibrationSaveSchema = Type.Object({ ...revision, pairs: Type.Array(CalibrationPairSchema, { minItems: 1, maxItems: 1000 }) }, closed);
 export const CalibrationPublishSchema = Type.Object(revision, closed);
+export const CalibrationSettingsSchema = Type.Object({ expected_revision: NonNegativeInteger, ...ZGeometrySchema.properties }, closed);
+export type CalibrationSettings = Static<typeof CalibrationSettingsSchema>;
 const version = { expected_device_state_version: PositiveInteger };
 export const CalibrationMoveSchema = Type.Union([
   Type.Object({ ...version, axis: Type.Enum(CalibrationAxis), pulses: Type.Integer({ ...Steps, not: { const: 0 } }), speed_raw: PositiveInteger }, closed),
   Type.Object({ ...version, valve: Type.Enum(ValveSetting) }, closed),
+  Type.Object({ ...version, home: HomeAxisSchema }, closed),
 ]);
 export type CalibrationSave = Static<typeof CalibrationSaveSchema>;
 export type CalibrationPublish = Static<typeof CalibrationPublishSchema>;
@@ -33,8 +45,10 @@ export type CalibrationMove = Static<typeof CalibrationMoveSchema>;
 const identity = { service_instance_id: Uuid, request_id: Uuid };
 export const CalibrationSaveHttpSchema = Type.Object({ ...identity, ...CalibrationSaveSchema.properties }, closed);
 export const CalibrationPublishHttpSchema = Type.Object({ ...identity, ...CalibrationPublishSchema.properties }, closed);
+export const CalibrationSettingsHttpSchema = Type.Object({ ...identity, ...CalibrationSettingsSchema.properties }, closed);
 export const CalibrationMoveHttpSchema = Type.Union([
   Type.Object({ ...identity, ...CalibrationMoveSchema.anyOf[0].properties }, closed),
   Type.Object({ ...identity, ...CalibrationMoveSchema.anyOf[1].properties }, closed),
+  Type.Object({ ...identity, ...CalibrationMoveSchema.anyOf[2].properties }, closed),
 ]);
-export type CalibrationMoveReceipt = { executed_steps: number | null; pulse_width_us: number | null; device_state_version: number };
+export type CalibrationMoveReceipt = { homed?: Static<typeof HomeAxisSchema>; executed_steps: number | null; pulse_width_us: number | null; device_state_version: number };

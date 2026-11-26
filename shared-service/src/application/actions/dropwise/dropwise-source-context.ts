@@ -1,3 +1,4 @@
+import { transferSourcePosition } from "../../../domain/transfer-location.js";
 import type { ActiveDropwiseProgress } from "../../../domain/active-action-progress.js";
 import { dropwiseTransferProgress } from "./dropwise-progress.js";
 import {
@@ -5,7 +6,6 @@ import {
   type PositionMotionDecision,
 } from "../transfer/index.js";
 import { DropwiseStage } from "../../../../../contracts/src/action-progress.js";
-import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../../contracts/src/action-subprogress.js";
 import type { LiquidPath } from "../../../../../contracts/src/liquid-path.js";
 import type { StateCertainty } from "../../../../../contracts/src/physical-state.js";
@@ -41,7 +41,7 @@ function validatePortion(task: SimulationTaskEntity, definition: ValidatedTaskDe
 }
 export class DropwiseSourceContext extends TransferPositionContextBase<ActiveDropwiseProgress> {
   protected constructor(definition: ValidatedTaskDefinition, task: SimulationTaskEntity, device: SimulationDeviceEntity,
-    progress: ActiveDropwiseProgress, transfer: TransferProgress, readonly depth_z: number) {
+    progress: ActiveDropwiseProgress, transfer: TransferProgress, readonly source: import("../../../../../contracts/src/plan.js").Source) {
     super(definition, task, device, progress, transfer);
     Object.freeze(this);
   }
@@ -53,9 +53,9 @@ export class DropwiseSourceContext extends TransferPositionContextBase<ActiveDro
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = sourceState(copied.task, definition, stage);
     validatePortion(copied.task, definition, state, confirmed); requireActiveSourceDependency(definition, state);
-    return new DropwiseSourceContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.source.depth_z);
+    return new DropwiseSourceContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.source);
   }
-  override get request() { return { kind: TransferLocationKind.Source, source_id: this.transfer.source_id, depth_z: this.depth_z } as const; }
+  override get request() { return transferSourcePosition(this.transfer.source_id, this.source); }
   private contentsMatch(path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>): boolean {
     const contents = path.syringe_contents.value, numerator = BigInt(contents.volume_nl.numerator);
     return numerator <= BigInt(this.definition.snapshot.actions.syringe_capacity_nl) * BigInt(contents.volume_nl.denominator)
