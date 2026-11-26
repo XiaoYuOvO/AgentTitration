@@ -29,6 +29,17 @@ export class PumpMoveCommand extends NativeCommand<NativeOperation.PumpMove> {
     ["pump", ParameterKind.Token], ["delta_steps", ParameterKind.Signed], ["speed_raw", ParameterKind.Unsigned],
     ["pump_version", ParameterKind.Unsigned], ["valve_version", ParameterKind.Unsigned], ["timeout_ms", ParameterKind.Unsigned],
   ];
+  override formatParams(params: NativeParamsMap[NativeOperation.PumpMove]): string {
+    const data = super.formatParams(params);
+    return params.relative === 1 ? `${data},${params.relative}` : data;
+  }
+  override parseParams(data: string): Record<string, string | number> | null {
+    const tokens = data.split(",");
+    if (tokens.length !== this.fields.length + 1) return super.parseParams(data);
+    if (tokens.pop() !== "1") return null;
+    const params = super.parseParams(tokens.join(","));
+    return params === null ? null : { ...params, relative: 1 };
+  }
 }
 
 export class CapsCommand extends NativeCommand<NativeOperation.Capabilities> {

@@ -15,6 +15,7 @@ export enum RuntimeServiceCode {
   PublicationFailed = "publication_failed", StartupFailed = "startup_failed", CleanupFailed = "cleanup_failed",
 }
 export const RuntimeServiceResultSchema = Type.Object({ schema_version: SchemaVersion, status: Type.Enum(RuntimeServiceStatus),
-  code: Type.Enum(RuntimeServiceCode), runtime_directory: Type.String({ minLength: 1 }), service_instance_id: Type.Union([Uuid, Type.Null()]) },
+  code: Type.Enum(RuntimeServiceCode), runtime_directory: Type.String({ minLength: 1 }), service_instance_id: Type.Union([Uuid, Type.Null()]),
+  message: Type.Optional(Type.String({ minLength: 1 })) },
 { additionalProperties: false });
 export type RuntimeServiceResult = Static<typeof RuntimeServiceResultSchema>;

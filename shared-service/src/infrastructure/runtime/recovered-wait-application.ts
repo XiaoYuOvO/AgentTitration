@@ -21,7 +21,7 @@ import { TitrationRunDriver } from "../../application/tasks/titration/titration-
 import { VisionSocket } from "../../service/vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../service/external-vision-process.js";
-import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
+import { RuntimeSimulatedDevice, type RuntimeSimulatedDeviceOptions } from "./runtime-simulated-device.js";
 import { RuntimeCalibrationRecords, calibrationSnapshotRefs, fixtureSnapshot } from "./runtime-calibration-records.js";
 import { RuntimeFieldDevice } from "./field-device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
@@ -51,8 +51,15 @@ import type { ServiceCameras } from "../../application/service-cameras.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
 import { storageDiagnostics } from "./storage-fault-diagnostics.js";
+import { configuredFieldSnapshot, FieldProfileError, RuntimeFieldProfile, verifyFieldProfile } from "./runtime-field-profile.js";
 
 type ReadyRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Ready }>;
+function hasUnsettledWork(writer: ReadyRecovery["writer"], device: { unresolved_effects: readonly string[] }, sources: readonly { source_id: string }[]) {
+  return writer.unfinishedTaskIds().length > 0 || device.unresolved_effects.length > 0 || sources.some(source => {
+    const inventory = writer.peekInventory(source.source_id)?.value;
+    return inventory && (inventory.reserved.numerator !== "0" || inventory.unresolved_effects.length > 0);
+  });
+}
 function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
   if (failure.close_fault || failure.detail.read_fault || failure.code === RuntimeRecoveryCode.UnexpectedFailure) return false;
   if (failure.phase === RuntimeRecoveryPhase.Configuration) return failure.code === RuntimeRecoveryCode.ValidationFailed;
@@ -191,7 +198,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           return { mode, device_id: state.device_id, device_state_version: state.device_state_version, axes: calibrationRecords.axes,
             geometry: calibrationRecords.geometry, positions: {
               X: calibrationPosition(r.X, connected), Y: calibrationPosition(r.Y, connected), Z: calibrationPosition(r.Z, connected),
-              SYRINGE: calibrationPosition(r.SYRINGE, connected),
+              SYRINGE: { ...calibrationPosition(r.SYRINGE, connected),
+                absolute_steps: connected ? device!.syringeCalibrationPosition(calibrationRecords.snapshot) : null },
             }, busy: device?.calibrationBusy() ?? true };
         },
         settings: async input => {
@@ -311,36 +319,59 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
   override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
     const archives = new RuntimeJournalArchives(context.runtime_identity, this.archiveWorkerEntry);
     const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority, field: this.field }, archives);
-    if (recovered.status === RuntimeRecoveryStatus.Ready) {
-      const { writer, configuration } = recovered, device_id = configuration.config.data.simulation_device_id;
-      const blocked = writer.unfinishedTaskIds().length > 0 || writer.peekDevice(device_id)!.value.unresolved_effects.length > 0
-        || configuration.snapshot.sources.some(source => { const inventory = writer.peekInventory(source.source_id)!;
-          return inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0; });
-      const options = { writer, device_id, service_instance_id: context.service_instance_id, snapshot: configuration.snapshot };
-      const snapshot = configuration.snapshot;
-      if (this.field !== snapshot.hardware_verified || writer.peekDevice(device_id)!.value.mock === this.field)
-        throw new Error("运行目录与服务模式不匹配。");
-      const start = () => {
-        if (snapshot.device_mode === DeviceMode.PicoField) {
-          if (configuration.config.serial.device_instance_id !== snapshot.instance_id || device_id !== snapshot.device_id)
-            throw new Error("现场运行目录与绑定设备不符。");
-          const field = new RuntimeFieldDevice(snapshot, writer, context);
-          return RuntimeSimulatedDevice.start(options, PicoOwnership.acquire(snapshot.instance_id), field);
-        }
-        return this.picoBench ? RuntimeSimulatedDevice.startBench(options, configuration.config.serial.device_instance_id) : RuntimeSimulatedDevice.start(options);
-      };
-      const device = blocked ? null : await start();
-      try {
-        const mode = this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated;
-        const calibrations = await RuntimeCalibrationRecords.load(context.files, snapshot, device_id, mode);
-        if (device?.field && calibrations.snapshot.hardware_verified) device.field.snapshot = calibrations.snapshot;
-        const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path,
-          configuration.config.media.camera_ffmpeg_executable, this.cameraSource);
-        return new RecoveredServiceApplicationHost(context, recovered, device, archives, mode, calibrations, cameras);
-      }
-      catch (cause) { await device?.close(); throw cause; }
-    }
+    if (recovered.status === RuntimeRecoveryStatus.Ready) return this.openRecovered(context, recovered, archives);
     if (!diagnosticOnly(recovered)) throw new RuntimeApplicationStartupError(recovered);
     return new ReadOnlyApplicationHost(context, RuntimeStartupBlockReason.RuntimeValidationFailed, recovered);
+  }
+  private async openRecovered(context: RuntimeApplicationContext, recovered: ReadyRecovery, archives: RuntimeJournalArchives) {
+    const { writer, configuration } = recovered, device_id = configuration.config.data.simulation_device_id;
+    const initial = configuration.snapshot, deviceState = writer.peekDevice(device_id)!.value;
+    if (this.field !== initial.hardware_verified || deviceState.mock === this.field) throw new Error("运行目录与服务模式不匹配。");
+    const catalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog()).read();
+    const blocked = hasUnsettledWork(writer, deviceState, catalog.sources.rows);
+    const profile = await this.prepareProfile(context, configuration, blocked);
+    const snapshot = profile?.candidate ?? initial;
+    const mode = this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated;
+    const calibrations = await this.loadCalibrations(context, snapshot, device_id, mode, profile?.changed ?? false);
+    const execution = fixtureSnapshot(calibrations.snapshot, catalog.layout.record, catalog.sources.rows);
+    const activateProfile = this.prepareProfileActivation(profile, execution);
+    const options = { writer, device_id, service_instance_id: context.service_instance_id, snapshot };
+    const device = blocked ? null : await this.connectDevice(context, options, configuration.config.serial.device_instance_id, profile?.changed ?? false);
+    try {
+      await activateProfile?.();
+      if (device?.field && calibrations.snapshot.hardware_verified) device.field.snapshot = calibrations.snapshot;
+      const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path,
+        configuration.config.media.camera_ffmpeg_executable, this.cameraSource);
+      return new RecoveredServiceApplicationHost(context, recovered, device, archives, mode, calibrations, cameras);
+    } catch (cause) { await device?.close(); throw cause; }
+  }
+  private async prepareProfile(context: RuntimeApplicationContext, { snapshot, config }: ReadyRecovery["configuration"], blocked: boolean) {
+    if (!snapshot.hardware_verified) return null;
+    const store = new RuntimeFieldProfile(context.files, snapshot), candidate = configuredFieldSnapshot(snapshot, config.devices);
+    const revision = await store.pending(candidate);
+    if (blocked && revision !== null) throw new FieldProfileError("请先处理未完任务、库存占用或未决设备影响，再启用新现场配置。");
+    return { candidate, changed: candidate !== snapshot || revision !== null,
+      activate: async (execution: typeof snapshot) => { if (revision !== null) await store.activate(revision, candidate, execution); } };
+  }
+  private prepareProfileActivation(profile: Awaited<ReturnType<RecoveredServiceApplicationStartup["prepareProfile"]>>,
+    execution: RuntimeSimulatedDeviceOptions["snapshot"]) {
+    if (!profile || !execution.hardware_verified) return null;
+    if (profile.changed) verifyFieldProfile(execution);
+    return () => profile.activate(execution);
+  }
+  private async loadCalibrations(context: RuntimeApplicationContext, snapshot: RuntimeSimulatedDeviceOptions["snapshot"], deviceId: string,
+    mode: DeviceMode, profileChanged: boolean) {
+    try { return await RuntimeCalibrationRecords.load(context.files, snapshot, deviceId, mode); }
+    catch (cause) {
+      if (profileChanged && cause instanceof RangeError) throw new FieldProfileError(cause.message);
+      throw cause;
+    }
+  }
+  private connectDevice(context: RuntimeApplicationContext, options: RuntimeSimulatedDeviceOptions, instance: string | null, changed: boolean) {
+    const { snapshot, writer, device_id } = options;
+    if (!snapshot.hardware_verified) return this.picoBench ? RuntimeSimulatedDevice.startBench(options, instance) : RuntimeSimulatedDevice.start(options);
+    if (instance !== snapshot.instance_id || device_id !== snapshot.device_id) throw new Error("现场运行目录与绑定设备不符。");
+    const field = new RuntimeFieldDevice(snapshot, writer, context, changed);
+    return RuntimeSimulatedDevice.start(options, PicoOwnership.acquire(snapshot.instance_id), field);
   }
 }

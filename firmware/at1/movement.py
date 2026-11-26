@@ -3,12 +3,13 @@ from devices.operations import Done, Wait, TravelMode
 
 
 class Travel:
-    def __init__(self, device, op, axes, deltas, speeds):
+    def __init__(self, device, op, axes, deltas, speeds, relative=False):
         self.device, self.op, self.axes = device, op, axes
         self.deltas, self.speeds = deltas, speeds
         self.board = device.boards[axes[0].board]
         self.started = False
         self.before = None
+        self.relative = relative
         self.channels = {
             i: (delta, speed) for a, delta, speed in zip(axes, deltas, speeds) for i in a.channels
         }
@@ -62,10 +63,14 @@ class Travel:
             return False
         if self.op == "HOME":
             return True
-        if not all(a.counts is not None and a.position is not None for a in self.axes):
+        if self.relative and self.before is None:
             return False
-        if self.before is not None and not self.matches_reference(self.before):
+        if not self.relative and not all(a.counts is not None and a.position is not None for a in self.axes):
             return False
+        if not self.relative and self.before is not None and not self.matches_reference(self.before):
+            return False
+        if not self.started and self.relative:
+            return after == self.before
         if not self.started and not self.matches_reference(after):
             return False
         if self.before is None:
@@ -139,7 +144,7 @@ class Travel:
                 self.device.platform += 1
                 raise ValueError("UNSAFE_Z")
         for axis in self.axes:
-            if not home and axis.counts != tuple(self.before[i] for i in axis.channels):
+            if not home and not self.relative and axis.counts != tuple(self.before[i] for i in axis.channels):
                 axis.reset_reference(self.device.now)
                 raise ValueError("REFERENCE_CHANGED")
         syringe = self.axes[0].name == "SYRINGE"
@@ -198,7 +203,7 @@ class Travel:
                 return
 
 
-def travel(s, r, now, names, deltas, speeds, version, timeout):
+def travel(s, r, now, names, deltas, speeds, version, timeout, relative=False):
     d = s.device
     d.permit(timeout)
     axes = tuple(d.profile.axes.get(name) for name in names)
@@ -210,9 +215,12 @@ def travel(s, r, now, names, deltas, speeds, version, timeout):
         require(0 < speed <= axis.speed, "OUT_OF_RANGE")
         if r.op != "HOME":
             require(abs(delta) <= axis.max_delta, "OUT_OF_RANGE")
+            if relative and axis.position is None:
+                require(abs(delta) <= axis.upper - axis.lower, "OUT_OF_RANGE")
+                continue
             require(axis.position is not None and axis.counts is not None, "REFERENCE_REQUIRED")
             require(axis.lower <= axis.position + delta <= axis.upper, "OUT_OF_RANGE")
-    move = Travel(d, r.op, axes, deltas, speeds)
+    move = Travel(d, r.op, axes, deltas, speeds, relative and axes[0].position is None)
     d.schedule(r, move.run(), now, timeout, move)
 
 
@@ -233,11 +241,12 @@ def rack(s, r, now, delta, speed, version, timeout):
     travel(s, r, now, ("RACK",), (delta,), (speed,), version, timeout)
 
 
-def pump(s, r, now, name, delta, speed, version, valve, timeout):
+def pump(s, r, now, name, delta, speed, version, valve, timeout, relative=None):
     require(name in ("SYRINGE", "WATER", "UV"))
+    require(relative is None or (relative == 1 and name == "SYRINGE"))
     if name == "SYRINGE":
         require(s.device.output is not None and valve == s.device.valve_version, "VERSION_MISMATCH")
-    travel(s, r, now, (name,), (delta,), (speed,), version, timeout)
+    travel(s, r, now, (name,), (delta,), (speed,), version, timeout, relative)
 
 
 def home(s, r, now, group, speed, timeout, z_max_steps=0):
@@ -295,7 +304,7 @@ def valve(s, r, now, pulse, delay, version):
 COMMANDS = (
     ("MXY", "ssuuuuu?", xy),
     ("MZ", "suuu", z),
-    ("PMOVE", "tsuuuu", pump),
+    ("PMOVE", "tsuuuuu?", pump),
     ("CMOVE", "suuu", camera),
     ("RMOVE", "suuu", rack),
     ("HOME", "tuuu?", home),

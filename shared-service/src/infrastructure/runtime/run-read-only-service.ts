@@ -24,6 +24,7 @@ import { PicoOwnershipCode, PicoOwnershipError } from "../platform/pico-ownershi
 import { RecoveredServiceApplicationStartup } from "./recovered-wait-application.js";
 import { retireStaleDiscovery } from "./stale-discovery-retirement.js";
 import type { StaleDiscoveryResult } from "./stale-discovery-retirement.js";
+import { FieldProfileError } from "./runtime-field-profile.js";
 
 export type RuntimeServiceDiagnostic = Readonly<{ acquire_error?: Exclude<AcquireRuntimeResult, { status: RuntimeAcquireStatus.Owned }>;
   credential_read_error?: JournalReadError; platform_fault?: PlatformFault; publication_error?: DiscoveryPublicationResult;
@@ -55,18 +56,21 @@ class RuntimeService {
   private diagnostic: RuntimeServiceDiagnostic = {};
   constructor(private readonly runtime: string, private readonly startup: RuntimeApplicationStartup) {}
   async run(signal: AbortSignal): Promise<RuntimeServiceAttempt> {
+    let message: string | undefined;
     try {
       if (process.platform !== "win32" || process.arch !== "x64") throw new RuntimeServiceFailure(RuntimeServiceCode.UnsupportedPlatform);
       await this.start();
       await waitForStop(AbortSignal.any([signal, this.managementStop.signal]));
     } catch (cause) {
+      if (cause instanceof FieldProfileError) message = cause.message;
       if (cause instanceof RuntimeApplicationStartupError) this.diagnostic = { ...this.diagnostic, recovery_error: cause.recovery };
       this.code = cause instanceof RuntimeServiceFailure ? cause.code : cause instanceof PicoOwnershipError
         ? picoErrors[cause.code] : RuntimeServiceCode.StartupFailed;
     }
     finally { await this.cleanup(); }
     return { result: { schema_version: 1, status: this.code === RuntimeServiceCode.Ok ? RuntimeServiceStatus.Stopped : RuntimeServiceStatus.Failed,
-      code: this.code, runtime_directory: this.runtime, service_instance_id: this.service_instance_id }, diagnostic: this.diagnostic };
+      code: this.code, runtime_directory: this.runtime, service_instance_id: this.service_instance_id,
+      ...(message === undefined ? {} : { message }) }, diagnostic: this.diagnostic };
   }
   private async start(): Promise<void> {
     const acquired = await this.ownership.acquire(this.runtime);

@@ -40,8 +40,9 @@ const builders: Record<CalibrationAxis, Build> = {
   [CalibrationAxis.Syringe]: (d, input, snapshot) => {
     const valve = d.liquid_path.valve;
     check(d.capabilities.VALVE.value && valve.valve_version !== null && valve.output_us.value !== null, "请先选择有回读依据的阀位。");
-    return { operation: NativeOperation.PumpMove, params: { pump: DeviceResource.Syringe, delta_steps: input.pulses, speed_raw: input.speed_raw,
-      pump_version: d.resources.SYRINGE.resource_version!, valve_version: valve.valve_version, timeout_ms: snapshot.resource_profiles.SYRINGE.operation_timeout_ms } };
+    const params = { pump: DeviceResource.Syringe as const, delta_steps: input.pulses, speed_raw: input.speed_raw,
+      pump_version: d.resources.SYRINGE.resource_version!, valve_version: valve.valve_version, timeout_ms: snapshot.resource_profiles.SYRINGE.operation_timeout_ms };
+    return { operation: NativeOperation.PumpMove, params: d.resources.SYRINGE.position.value === null ? { ...params, relative: 1 } : params };
   },
 };
 function lateralLimit(snapshot: SimulationSnapshot) {
@@ -57,9 +58,17 @@ function homeCommand(d: SimulationDevice, axis: "X" | "Y" | "Z", snapshot: Simul
 function lateral(input: CalibrationMove) {
   return "home" in input ? input.home !== CalibrationAxis.Z : "axis" in input && (input.axis === CalibrationAxis.X || input.axis === CalibrationAxis.Y);
 }
+function syringeReference(d: SimulationDevice, snapshot: SimulationSnapshot): NativeCommandDescription {
+  const pump = d.resources.SYRINGE, profile = snapshot.resource_profiles.SYRINGE;
+  check(profile.capabilities.manual_reference && d.capabilities.SYRINGE.value === true
+    && pump.resource_version !== null && pump.stopped.value === true, "缺少注射泵人工参考能力或停止依据。");
+  return { operation: NativeOperation.Reference, params: { resource: DeviceResource.Syringe,
+    position_steps: profile.max_position, resource_version: pump.resource_version } };
+}
 export function prepareCalibrationMove(d: SimulationDevice, input: CalibrationMove, snapshot: SimulationSnapshot, valveVersion?: number): NativeCommandDescription {
   check(d.comm_state === CommunicationState.Synced && d.communication_generation && !d.unresolved_effects.length && d.protocol_state_version !== null
     && (d.mode === MotionMode.Idle && d.armed.value === true || d.mode === MotionMode.Unarmed && d.armed.value === false), "设备尚未处于可点动的静止状态。");
+  if ("confirm_syringe_zero" in input) return syringeReference(d, snapshot);
   if ("valve" in input) {
     const cfg = snapshot.actions.transfer_valve, clean = snapshot.actions.standalone_clean;
     check(d.capabilities.VALVE.value === true, "阀能力尚未确认。");
@@ -82,9 +91,17 @@ export function prepareCalibrationMove(d: SimulationDevice, input: CalibrationMo
 
 function prepareJog(d: SimulationDevice, input: AxisInput, snapshot: SimulationSnapshot): NativeCommandDescription {
   const resource = resources[input.axis], p = snapshot.resource_profiles[resource], s = d.resources[resource];
-  check(startupResourceReady(d,snapshot,resource) && s.stopped.value === true && s.position.value !== null, "资源需要已确认的停止状态与定位参考。");
-  const target = s.position.value + input.pulses;
-  check(target >= p.min_position && target <= p.max_position && Math.abs(input.pulses) <= p.max_delta, "目标超出配置的行程或单程脉冲上限。");
+  const relative = resource === DeviceResource.Syringe && s.position.value === null;
+  check(s.stopped.value === true && (relative
+    ? d.capabilities.SYRINGE.value === true && p.capabilities.motion && p.capabilities.counter && p.capabilities.stop_feedback && s.resource_version !== null
+    : startupResourceReady(d, snapshot, resource) && s.position.value !== null), "资源缺少停止或运动依据。XYZ 点动需要定位参考。");
+  if (relative) {
+    check(input.clearance_confirmed, "请确认注射泵在本次点动方向有足够行程。");
+    check(Math.abs(input.pulses) <= Math.min(p.max_delta, p.max_position - p.min_position), "点动超出注射泵行程或单程脉冲上限。");
+  } else {
+    const target = s.position.value! + input.pulses;
+    check(target >= p.min_position && target <= p.max_position && Math.abs(input.pulses) <= p.max_delta, "目标超出配置的行程或单程脉冲上限。");
+  }
   check(input.speed_raw >= p.min_speed && input.speed_raw <= p.max_speed, "原始速度超出资源范围。");
   return builders[input.axis](d,input,snapshot);
 }
@@ -108,9 +125,11 @@ export async function moveCalibration(commands: Pick<RuntimeDeviceCommands, "exe
   }
   const before = current();
   prepareCalibrationMove(before,input,snapshot,valveVersion);
+  if ("confirm_syringe_zero" in input) return confirmSyringeZero(commands, current, input, snapshot, trace);
   const board = calibrationBoard(before, input, snapshot);
   if (board !== null && !enabledInSession(before, board)) {
-    check(before.mode === MotionMode.Unarmed, "请先完成板端使能准备。");
+    if ("axis" in input && input.axis === CalibrationAxis.Syringe) await disarm(commands, before, trace);
+    check(current().mode === MotionMode.Unarmed, "请先完成板端使能准备。");
     await commands.execute({ operation: NativeOperation.Enable, params: { board } }, true, undefined, trace);
   }
   if (current().mode === MotionMode.Unarmed) {
@@ -127,12 +146,38 @@ export async function moveCalibration(commands: Pick<RuntimeDeviceCommands, "exe
   if (command.operation === NativeOperation.MoveXy || command.operation === NativeOperation.MoveZ || command.operation === NativeOperation.Home) {
     await readPlatform(commands, trace);
   }
+  if (command.operation === NativeOperation.PumpMove) await readSyringe(commands, trace);
   if ("home" in input) {
     const axis = current().resources[input.home];
     check(axis.reference.value === ReferenceKind.Home && axis.position.value === 0 && axis.stopped.value === true, "未读回所选轴的归零终态。");
     return { homed: input.home, executed_steps: null, pulse_width_us: null, device_state_version: current().device_state_version };
   }
   return motionReceipt(terminal, input, current().device_state_version);
+}
+async function disarm(commands: Pick<RuntimeDeviceCommands, "execute">, state: SimulationDevice, trace: Correlation) {
+  if (state.mode === MotionMode.Idle)
+    await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: state.protocol_state_version! } }, true, undefined, trace);
+}
+function readSyringe(commands: Pick<RuntimeDeviceCommands, "execute">, trace: Correlation) {
+  return commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } }, true, undefined, trace);
+}
+async function confirmSyringeZero(commands: Pick<RuntimeDeviceCommands, "execute">, current: () => SimulationDevice,
+  input: Extract<CalibrationMove, { confirm_syringe_zero: true }>, snapshot: SimulationSnapshot, trace: Correlation): Promise<CalibrationMoveReceipt> {
+  const generation = current().communication_generation;
+  await disarm(commands, current(), trace);
+  if (!enabledInSession(current(), Board.B2))
+    await commands.execute({ operation: NativeOperation.Enable, params: { board: Board.B2 } }, true, undefined, trace);
+  await readSyringe(commands, trace);
+  const state = current();
+  check(state.communication_generation === generation, "通信代次已变化，请重新确认注射泵上端。");
+  const reference = prepareCalibrationMove(state, input, snapshot);
+  await commands.execute(reference, true, undefined, trace);
+  await readSyringe(commands, trace);
+  const after = current(), pump = after.resources.SYRINGE;
+  check(after.communication_generation === generation && pump.position.value === snapshot.resource_profiles.SYRINGE.max_position
+    && pump.reference.value === ReferenceKind.Manual && pump.stopped.value === true && pump.board_position.value !== null,
+  "未读回注射泵人工零点。");
+  return { homed: CalibrationAxis.Syringe, executed_steps: null, pulse_width_us: null, device_state_version: after.device_state_version };
 }
 async function readPlatform(commands: Pick<RuntimeDeviceCommands, "execute">, trace: Correlation) {
   await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Platform } }, true, undefined, trace);

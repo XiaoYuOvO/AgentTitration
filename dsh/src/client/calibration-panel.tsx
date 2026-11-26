@@ -19,6 +19,7 @@ async function read(lab: LabRemote, t: Translate, signal?: AbortSignal): Promise
   return { instance: body.service_instance_id, data: body.data };
 }
 function describe(result: JsonValue | null, t: Translate) {
+  if (result && typeof result === "object" && "homed" in result && result.homed === CalibrationAxis.Syringe) return t("calSyringeZeroed");
   const text = [t("calDone")];
   if (result && typeof result === "object" && "executed_steps" in result && "pulse_width_us" in result) {
     if (typeof result.executed_steps === "number") text.push(t("calExecuted") + " " + result.executed_steps);
@@ -59,18 +60,29 @@ function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: 
   const [axis, setAxis] = useState(CalibrationAxis.X);
   const [pulses, setPulses] = useState("");
   const [speed, setSpeed] = useState("");
+  const [clearance, setClearance] = useState(false);
+  const [atTop, setAtTop] = useState(false);
   const steps = Number(pulses), raw = Number(speed);
   const valid = Number.isSafeInteger(steps) && steps !== 0 && Number.isSafeInteger(raw) && raw > 0;
   const version = { expected_device_state_version: baseline.data.device_state_version };
+  const needsClearance = axis === CalibrationAxis.Syringe && baseline.data.positions.SYRINGE.absolute_steps === null;
+  useEffect(() => { setClearance(false); setAtTop(false); }, [baseline.instance, version.expected_device_state_version]);
   return <section className="at-cal-jog"><h2>{t("calMotion")}</h2><fieldset disabled={locked || baseline.data.busy}>
-    <div className="at-cal-fields"><label>{t("calAxis")}<select value={axis} onChange={e => setAxis(e.target.value as CalibrationAxis)}>
+    <div className="at-cal-fields"><label>{t("calAxis")}<select value={axis} onChange={e => { setAxis(e.target.value as CalibrationAxis); setClearance(false); }}>
       {Object.values(CalibrationAxis).map(a => <option key={a} value={a}>{axisLabel(a, t)}</option>)}</select></label>
-    <label>{t("calPulses")}<input type="number" step="1" value={pulses} onChange={e => setPulses(e.target.value)}/></label>
+    <label>{t("calPulses")}<input type="number" step="1" value={pulses} onChange={e => { setPulses(e.target.value); setClearance(false); }}/></label>
     <label>{t("calSpeed")}<input type="number" min="1" step="1" value={speed} onChange={e => setSpeed(e.target.value)}/></label>
-    <button className="at-primary" type="button" disabled={!valid} onClick={() => move({ axis, pulses: steps, speed_raw: raw, ...version })}>{t("calRun")}</button></div>
+    <button className="at-primary" type="button" disabled={!valid || (needsClearance && !clearance)} onClick={() => {
+      setClearance(false); setAtTop(false);
+      move({ axis, pulses: steps, speed_raw: raw, ...version, ...(needsClearance && clearance ? { clearance_confirmed: true as const } : {}) });
+    }}>{t("calRun")}</button></div>
+    {needsClearance && <div className="at-cal-actions"><label><input type="checkbox" checked={clearance}
+      onChange={e => setClearance(e.target.checked)}/> {t("calSyringeClearance")}</label></div>}
     <div className="at-cal-actions"><span>{t("calHome")}</span>
       {([CalibrationAxis.X, CalibrationAxis.Y, CalibrationAxis.Z] as const).map(home => <button key={home} type="button"
         onClick={() => move({ home, ...version })}>{t("calHome")} {axisLabel(home, t)}</button>)}</div>
+    <div className="at-cal-actions"><label><input type="checkbox" checked={atTop} onChange={e => setAtTop(e.target.checked)}/> {t("calSyringeTop")}</label>
+      <button type="button" disabled={!atTop} onClick={() => { setAtTop(false); move({ confirm_syringe_zero: true, ...version }); }}>{t("calConfirmSyringe")}</button></div>
     <div className="at-cal-actions"><span>{t("calValve")}</span><button type="button" onClick={() => move({ valve: ValveSetting.Intake, ...version })}>{t("calIntake")}</button>
       <button type="button" onClick={() => move({ valve: ValveSetting.Dispense, ...version })}>{t("calDispense")}</button></div>
   </fieldset></section>;

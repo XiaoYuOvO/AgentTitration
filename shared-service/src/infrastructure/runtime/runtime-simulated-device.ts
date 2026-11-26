@@ -50,6 +50,7 @@ export class RuntimeSimulatedDevice {
   private monitorCommands: RuntimeDeviceCommands | undefined;
   private readonly pendingResults = new Set<number>();
   private monitorPulses: RuntimeHeartbeat | undefined;
+  private syringeTop?: { generation: string | null; board_steps: number; upper: number };
   private constructor(private readonly options: RuntimeSimulatedDeviceOptions, transport: ByteTransport, private readonly bench?: BenchConnection,
     readonly field?: RuntimeFieldDevice) {
     const { writer, service_instance_id, device_id, snapshot } = options;
@@ -109,7 +110,20 @@ export class RuntimeSimulatedDevice {
   }
   async moveCalibration(input: CalibrationMove, snapshot: SimulationSnapshot, trace: Correlation) {
     const commands = new RuntimeDeviceCommands({ ...this.options, device: this.port, policy: this.policy, snapshot_refs: calibrationSnapshotRefs(snapshot) });
-    return moveCalibration(commands, () => this.current(), input, snapshot, trace);
+    const result = await moveCalibration(commands, () => this.current(), input, snapshot, trace);
+    if ("confirm_syringe_zero" in input) {
+      const state = this.current();
+      this.syringeTop = { generation: state.communication_generation, board_steps: state.resources.SYRINGE.board_position.value!,
+        upper: snapshot.resource_profiles.SYRINGE.max_position };
+    }
+    return result;
+  }
+  syringeCalibrationPosition(snapshot: SimulationSnapshot) {
+    const top = this.syringeTop, state = this.current(), pump = state.resources.SYRINGE;
+    if (!top || top.generation !== state.communication_generation || top.upper !== snapshot.resource_profiles.SYRINGE.max_position
+      || pump.reference.value !== ReferenceKind.Manual || pump.position.value === null || pump.board_position.value === null) return null;
+    const position = pump.position.value - top.upper;
+    return position === pump.board_position.value - top.board_steps ? position : null;
   }
   async captureReconciliationState(): Promise<void> {
     requireRuntimeDevice(!this.closing && this.policy.authorization(NativeOperation.State).mode === SendAuthorizationMode.Normal,

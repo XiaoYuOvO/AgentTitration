@@ -23,6 +23,7 @@ import { isPublicationFileMissing, readPublicationFile } from "../persistence/re
 import { FIELD_HANDOVER_PATH } from "./field-manifest.js";
 import type { RuntimeApplicationContext } from "./runtime-service-application.js";
 import type { RuntimeDeviceCommands } from "./runtime-device-commands.js";
+import { FieldProfileError, fieldProfileAxes } from "./runtime-field-profile.js";
 
 const pages = [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe,
   DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack, DeviceResource.Valve,
@@ -35,13 +36,21 @@ export class RuntimeFieldDevice {
   private readonly stopped = new Set<Board>();
   private homeGeneration: string | null = null;
   constructor(public snapshot: Extract<SimulationSnapshot, { device_mode: DeviceMode.PicoField }>,
-    private readonly writer: AuthoritativeJournalStore, private readonly context: RuntimeApplicationContext) {}
+    private readonly writer: AuthoritativeJournalStore, private readonly context: RuntimeApplicationContext, private readonly verifyAxisLimits = false) {}
   private get device() { return this.writer.peekDevice(this.snapshot.device_id)!; }
   async inspect(commands: RuntimeDeviceCommands, sync: SyncPayload): Promise<void> {
-    if (sync.firmware_version !== this.snapshot.firmware_version || sync.profile_version !== this.snapshot.profile_version
-      || sync.mode !== MotionMode.Unarmed || sync.active_id || sync.active_control_id) throw new Error("现场固件、许可或在途状态不符。");
+    if (sync.profile_version !== this.snapshot.profile_version)
+      throw new FieldProfileError(`Pico 现场配置版本为 ${sync.profile_version}，主机要求 ${this.snapshot.profile_version}。`);
+    if (sync.firmware_version !== this.snapshot.firmware_version || sync.mode !== MotionMode.Unarmed || sync.active_id || sync.active_control_id)
+      throw new Error("现场固件、许可或在途状态不符。");
     await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
     await this.readCapabilities(commands);
+    if (this.verifyAxisLimits) {
+      for (const axis of fieldProfileAxes) {
+        const caps = this.capabilities.get(axis);
+        if (!caps?.verified || !caps.can_move || !this.limitsMatch(axis, caps)) throw new FieldProfileError(`${axis} 的现场范围超出 Pico 能力。`);
+      }
+    }
     const before = await this.readProbes(commands, false);
     for (const name of [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe,
       DeviceResource.Water, DeviceResource.Uv, DeviceResource.Camera, DeviceResource.Rack] as const) {

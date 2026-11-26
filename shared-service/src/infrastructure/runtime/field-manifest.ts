@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { FieldManifestSchema } from "../../../../contracts/src/field-manifest.js";
+import type { Static } from "@sinclair/typebox";
 import { snapshotSourceBindings } from "../../../../contracts/src/layout.js";
 import { InitialInventoryViewSchema } from "../../../../contracts/src/runtime-initialization.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
@@ -18,6 +19,7 @@ import { validateSimulationSnapshotInput } from "../simulation/snapshot-validati
 import { createInitialSimulationDevice } from "../simulation/initial-device.js";
 
 const validate = createValidator(FieldManifestSchema);
+type FieldManifest = Static<typeof FieldManifestSchema>;
 export const FIELD_HANDOVER_PATH = "config/field-handover.json";
 
 function cleanStrategy(config: Parameters<typeof cleaningWasteIds>[0]["actions"]["standalone_clean"]) {
@@ -26,21 +28,23 @@ function cleanStrategy(config: Parameters<typeof cleaningWasteIds>[0]["actions"]
     dispense_us: Math.round(dispense_duty_u16 * period_us / 65535) };
 }
 
-export async function readFieldBundle(path: string) {
-  const checked = validate(JSON.parse(await readFile(path, "utf8")));
-  if (!checked.valid) throw new Error("现场清单结构无效。");
-  const { config, layout, catalog, snapshot, evidence_id, remaining_nl, handover } = checked.value;
+function validateFieldBaseline({ config, layout, catalog, snapshot, remaining_nl }: FieldManifest) {
   const { fixed_source_bindings, ...geometry } = layout;
   const inventory = { schema_version: 1 as const, inventories: catalog.sources.map(s => initialSourceInventory(s.source_id)) };
   if (!validateSimulationSnapshotInput(snapshot).valid || !createValidator(InitialInventoryViewSchema)(inventory).valid
     || config.serial.device_instance_id !== snapshot.instance_id || config.data.simulation_device_id !== snapshot.device_id
     || !config.devices.hardware_verified || !sameValue(config.devices.resources, snapshot.resource_profiles)
+    || (config.devices.profile_version !== undefined && config.devices.profile_version !== snapshot.profile_version)
     || !sameValue(snapshot.layout, geometry) || !sameValue(snapshot.bindings, snapshotSourceBindings(fixed_source_bindings))
     || !sameValue(snapshot.sources, catalog.sources) || !validLayoutPositions(layout, cleaningWasteIds(config))
     || !validRuntimeCatalogReferences(catalog, inventory, layout) || Object.keys(remaining_nl).length !== catalog.sources.length
     || catalog.sources.some(s => remaining_nl[s.source_id] === undefined
       || (s.capacity_ml !== null && BigInt(remaining_nl[s.source_id]!) > BigInt(Math.floor(s.capacity_ml * 1e6)))))
     throw new Error("现场设备、布局、来源或库存声明不匹配。");
+  return inventory;
+}
+
+function validateFieldAcceptance({ config, snapshot }: FieldManifest) {
   for (const [pump, calibration] of Object.entries(config.calibration)) {
     const saved = snapshot.calibrations[pump as keyof typeof snapshot.calibrations];
     const { hardware_verified, ...configured } = calibration;
@@ -54,17 +58,25 @@ export async function readFieldBundle(path: string) {
       || !sameValue(snapshot.actions.standalone_clean, cleanStrategy(config.actions.standalone_clean)))
       throw new Error("独立清洗策略与现场验收快照不匹配。");
   }
-  if (snapshot.attached_clean_acceptance) {
-    const { cycles, ...pre } = config.actions.pre_clean;
-    if (config.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly
-      || snapshot.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly || !snapshot.actions.needle_transfer_valve
-      || !sameValue(snapshot.actions.pre_clean, { ...cleanStrategy(pre), cycles })
-      || !sameValue(snapshot.actions.post_clean, cleanStrategy(config.actions.post_clean))
-      || Object.values(snapshot.attached_clean_acceptance).some(acceptance => !acceptance
-        || !snapshot.sources.some(source => source.source_id === acceptance.source_id && source.active && source.kind === SourceContainerKind.Grid)
-        || !snapshot.layout.targets.some(target => target.tube_id === acceptance.target_tube)))
-      throw new Error("附属清洗策略或容器范围与现场验收快照不匹配。");
-  }
+  const attached = snapshot.attached_clean_acceptance;
+  if (!attached) return;
+  const { cycles, ...pre } = config.actions.pre_clean;
+  if (config.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly
+    || snapshot.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly || !snapshot.actions.needle_transfer_valve
+    || !sameValue(snapshot.actions.pre_clean, { ...cleanStrategy(pre), cycles })
+    || !sameValue(snapshot.actions.post_clean, cleanStrategy(config.actions.post_clean))
+    || Object.values(attached).some(acceptance => !acceptance
+      || !snapshot.sources.some(source => source.source_id === acceptance.source_id && source.active && source.kind === SourceContainerKind.Grid)
+      || !snapshot.layout.targets.some(target => target.tube_id === acceptance.target_tube)))
+    throw new Error("附属清洗策略或容器范围与现场验收快照不匹配。");
+}
+
+export async function readFieldBundle(path: string) {
+  const checked = validate(JSON.parse(await readFile(path, "utf8")));
+  if (!checked.valid) throw new Error("现场清单结构无效。");
+  const { config, layout, catalog, snapshot, evidence_id, remaining_nl, handover } = checked.value;
+  const inventory = validateFieldBaseline(checked.value);
+  validateFieldAcceptance(checked.value);
   const empty = createInitialSimulationDevice(snapshot.device_id);
   const device = { ...empty, value: { ...empty.value, mock: false as const, device_mode: DeviceMode.PicoField as const,
     hardware_verified: true as const, snapshot_hash: snapshot.content_hash } };

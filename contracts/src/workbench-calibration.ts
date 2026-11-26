@@ -35,9 +35,11 @@ export const CalibrationSettingsSchema = Type.Object({ expected_revision: NonNeg
 export type CalibrationSettings = Static<typeof CalibrationSettingsSchema>;
 const version = { expected_device_state_version: PositiveInteger };
 export const CalibrationMoveSchema = Type.Union([
-  Type.Object({ ...version, axis: Type.Enum(CalibrationAxis), pulses: Type.Integer({ ...Steps, not: { const: 0 } }), speed_raw: PositiveInteger }, closed),
+  Type.Object({ ...version, axis: Type.Enum(CalibrationAxis), pulses: Type.Integer({ ...Steps, not: { const: 0 } }), speed_raw: PositiveInteger,
+    clearance_confirmed: Type.Optional(Type.Literal(true)) }, closed),
   Type.Object({ ...version, valve: Type.Enum(ValveSetting) }, closed),
   Type.Object({ ...version, home: HomeAxisSchema }, closed),
+  Type.Object({ ...version, confirm_syringe_zero: Type.Literal(true) }, closed),
 ]);
 export type CalibrationSave = Static<typeof CalibrationSaveSchema>;
 export type CalibrationPublish = Static<typeof CalibrationPublishSchema>;
@@ -50,5 +52,6 @@ export const CalibrationMoveHttpSchema = Type.Union([
   Type.Object({ ...identity, ...CalibrationMoveSchema.anyOf[0].properties }, closed),
   Type.Object({ ...identity, ...CalibrationMoveSchema.anyOf[1].properties }, closed),
   Type.Object({ ...identity, ...CalibrationMoveSchema.anyOf[2].properties }, closed),
+  Type.Object({ ...identity, ...CalibrationMoveSchema.anyOf[3].properties }, closed),
 ]);
-export type CalibrationMoveReceipt = { homed?: Static<typeof HomeAxisSchema>; executed_steps: number | null; pulse_width_us: number | null; device_state_version: number };
+export type CalibrationMoveReceipt = { homed?: Static<typeof HomeAxisSchema> | CalibrationAxis.Syringe; executed_steps: number | null; pulse_width_us: number | null; device_state_version: number };

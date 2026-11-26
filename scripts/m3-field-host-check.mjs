@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { zstdDecompressSync } from "node:zlib";
 import { createInitialRuntimeBundle } from "../dist/shared-service/src/infrastructure/runtime/initial-runtime-bundle.js";
 import { initializeRuntime } from "../dist/shared-service/src/infrastructure/runtime/initialize-runtime.js";
 import { serviceRunners } from "../dist/shared-service/src/infrastructure/runtime/run-read-only-service.js";
@@ -14,10 +15,12 @@ import { PicoOwnership } from "../dist/shared-service/src/infrastructure/platfor
 import { canonicalJson } from "../dist/shared-service/src/infrastructure/persistence/canonical-json.js";
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
 import { ApiWriteResponseSchema, DeviceListResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
+import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
 import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile"].includes(scenario));
+const calibration = scenario === "calibration-profile";
 const cleaning = scenario.startsWith("clean");
 const dropwise = scenario.startsWith("dropwise");
 const attached = scenario.startsWith("add") || dropwise;
@@ -40,7 +43,7 @@ function addTransferFixture(manifest, evidence) {
   };
 }
 function fixtureManifest() {
-  if (cleaning || attached) {
+  if (cleaning || attached || calibration) {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
     if (attached) addTransferFixture(manifest, evidence);
@@ -92,7 +95,8 @@ try {
   const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
   peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
   const first = await Promise.race([once(lines, "line"), closed.then(() => { throw Error("测试端提前退出"); })]);
-  manifest.handover = JSON.parse(first[0]);
+  const handover = JSON.parse(first[0]);
+  if (handover) manifest.handover = handover;
   await writeFile(path, JSON.stringify(manifest));
   const init = await initializeRuntime(runtime, undefined, path);
   assert.equal(init.result.status, "initialized", JSON.stringify(init));
@@ -151,7 +155,80 @@ try {
     }
     return records.sort((a, b) => a.record_seq - b.record_seq);
   };
-  if (scenario === "cold") {
+  if (calibration) {
+    const position = async () => (await get("/calibration", WorkbenchCalibrationResponseSchema)).positions.SYRINGE;
+    const movement = async (command, request_id = randomUUID()) => {
+      const { device_state_version } = await get("/calibration", WorkbenchCalibrationResponseSchema);
+      const input = { method: "POST", path: "/calibration/move", request_id, response_schema: ApiWriteResponseSchema,
+        timeout_ms: 5000, body: { ...command, expected_device_state_version: device_state_version } };
+      const reply = await local.client.request(input);
+      if (reply.value.data?.status === "succeeded") assert.deepEqual((await local.client.request(input)).value.data, reply.value.data);
+      return reply;
+    };
+    const pulse = { axis: "SYRINGE", pulses: 20, speed_raw: 200 };
+    const accepted = async (command, result) => {
+      const reply = await movement(command);
+      assert.equal(reply.value.data?.status, "succeeded", JSON.stringify(reply));
+      for (const [key, value] of Object.entries(result)) assert.equal(reply.value.data.result[key], value);
+    };
+    await accepted({ valve: "intake" }, { executed_steps: null });
+    assert.equal((await movement(pulse)).value.error?.code, "PRECONDITION_FAILED");
+    assert.equal((await movement({ ...pulse, pulses: 292001, clearance_confirmed: true })).value.error?.code, "PRECONDITION_FAILED");
+    await accepted({ ...pulse, clearance_confirmed: true }, { executed_steps: 20 });
+    assert.deepEqual({ ...(await position()) }, { absolute_steps: null, board_steps: 20, reference: "NONE", counter_source: "COMMAND" });
+    await accepted({ confirm_syringe_zero: true }, { homed: "SYRINGE" });
+    assert.equal((await position()).absolute_steps, 0);
+    assert.equal((await position()).board_steps, 20);
+    assert.equal((await movement(pulse)).value.error?.code, "PRECONDITION_FAILED");
+    await accepted({ ...pulse, pulses: -20 }, { executed_steps: -20 });
+    assert.equal((await position()).absolute_steps, -20);
+    assert.equal(rows.filter(row => row.tx?.includes("|PMOVE|")).length, 2);
+    const initialLog = async () => {
+      const path = join(runtime, "journal", "initial.jsonl");
+      try { return await readFile(path); }
+      catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        return zstdDecompressSync(await readFile(path + ".zstd"));
+      }
+    };
+    const before = await initialLog(), baseline = await readFile(join(runtime, "config/simulation.json"));
+    control.abort();
+    assert.equal((await running).result.code, "ok");
+    const configPath = join(runtime, "config/service.json"), config = JSON.parse(await readFile(configPath, "utf8"));
+    config.devices.resources.X.max_delta--;
+    config.devices.profile_version = manifest.snapshot.profile_version;
+    await writeFile(configPath, JSON.stringify(config));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const restart = new AbortController();
+      let outcome;
+      const previous = local.service_instance_id;
+      running = serviceRunners.pico_field(runtime, restart.signal).then(result => { outcome = result; return result; });
+      try {
+        do {
+          assert(!outcome, JSON.stringify(outcome));
+          try { local = await createLocalServiceClient(runtime); } catch { await delay(50); continue; }
+          if (local.service_instance_id === previous) await delay(50);
+        } while (local.service_instance_id === previous && Date.now() < deadline);
+        assert.notEqual(local.service_instance_id, previous);
+        assert.equal((await get("/service", ServiceResponseSchema)).device_ready, true);
+        const records = (await readdir(join(runtime, "config"))).filter(name => name.startsWith("field-profile-"));
+        assert.equal(records.length, 1);
+        const active = JSON.parse(await readFile(join(runtime, "config", records[0]), "utf8"));
+        assert.equal(active.initial_hash, manifest.snapshot.content_hash);
+        assert.equal(active.axes.X.max_delta, config.devices.resources.X.max_delta);
+        assert.notEqual(active.execution_hash, active.initial_hash);
+      } finally { restart.abort(); }
+      assert.equal((await running).result.code, "ok");
+    }
+    assert.deepEqual(await readFile(join(runtime, "config/simulation.json")), baseline);
+    assert.deepEqual(await initialLog(), before);
+    config.devices.resources.X.max_delta = manifest.snapshot.resource_profiles.X.max_delta + 1;
+    await writeFile(configPath, JSON.stringify(config));
+    const rejected = await serviceRunners.pico_field(runtime, AbortSignal.timeout(10000));
+    assert.equal(rejected.result.code, "startup_failed", JSON.stringify(rejected));
+    assert.match(rejected.result.message, /X.*超出 Pico 能力/);
+    assert.equal((await readdir(join(runtime, "config"))).filter(name => name.startsWith("field-profile-")).length, 1);
+  } else if (scenario === "cold") {
     const handovers = (await journal()).filter(event => event.event_type === "field_handover");
     assert.equal(handovers.length, 1);
     assert.deepEqual(handovers[0].payload.declaration, manifest.handover);

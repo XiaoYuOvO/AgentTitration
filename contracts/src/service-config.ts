@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
-import { Board, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
+import { Board, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { CalibrationSchema } from "./simulation.js";
 import { AxisDirection, ResourceConfigurationSchema, StandaloneCleanRoute } from "./simulation-snapshot.js";
 import { VisionRecordingSchema } from "./vision-project.js";
@@ -37,7 +37,7 @@ export const ServiceConfigSchema = Type.Object({
     Type.Object({ basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled,
       resources: Type.Record(ReferenceResourceSchema, UnverifiedResourceConfigurationSchema) }, { additionalProperties: false }),
     Type.Object({ basis: Type.Literal(ConfigurationBasis.FieldAcceptance), hardware_verified: Type.Literal(true),
-      resources: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema) }, { additionalProperties: false }),
+      profile_version: Type.Optional(ProtocolVersion), resources: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema) }, { additionalProperties: false }),
   ]),
   calibration: Type.Record(PumpSchema, Type.Union([
     Type.Object({ ...CalibrationSchema.properties, basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled }, { additionalProperties: false }),

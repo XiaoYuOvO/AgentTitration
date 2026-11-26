@@ -314,11 +314,14 @@ function pumpRejection(command: NativeCommandOf<NativeOperation.PumpMove>, conte
   const params = command.params, pump = context.pumps[params.pump];
   if (!context.armed || context.mode !== MotionMode.Idle) return PicoRejectionReason.NotArmed;
   if (pump.version !== params.pump_version) return PicoRejectionReason.VersionMismatch;
-  if (pump.reference !== ReferenceKind.Manual || pump.position === null) return PicoRejectionReason.ReferenceRequired;
+  const relative = "relative" in params && params.relative === 1;
+  if (!relative && (pump.reference !== ReferenceKind.Manual || pump.position === null)) return PicoRejectionReason.ReferenceRequired;
   const valveRejection = pumpGuards[params.pump].validateValve(params.valve_version, context.valve), limits = simulatedPumpLimits(params.pump);
   if (valveRejection !== null) return valveRejection;
   if (params.timeout_ms > 60000 || params.speed_raw < limits.min_speed || params.speed_raw > limits.max_speed
-    || Math.abs(params.delta_steps) > limits.max_delta || !context.inRange(params.pump, pump.position + params.delta_steps)
+    || Math.abs(params.delta_steps) > limits.max_delta
+    || (pump.position === null ? Math.abs(params.delta_steps) > limits.max_position - limits.min_position
+      : !context.inRange(params.pump, pump.position + params.delta_steps))
     || (pump.counter !== null && Math.abs(pump.counter + params.delta_steps) > 2_147_483_647)) return PicoRejectionReason.OutOfRange;
   return null;
 }

@@ -1,6 +1,8 @@
 export const calibrationZh = {
   calibration: "校准", calMotion: "手动点动", calAxis: "运动部件", calMotor: "轴", calSyringe: "注射泵", calPulses: "脉冲数（含方向）",
   calSpeed: "原始速度", calRun: "执行点动", calValve: "舵机阀位", calIntake: "B 位 · 吸入", calDispense: "A 位 · 排出",
+  calSyringeClearance: "已确认注射泵在本次方向有足够行程", calSyringeTop: "活塞已停在完全拉开的上端",
+  calConfirmSyringe: "确认注射泵零点", calSyringeZeroed: "注射泵上端已登记为 0 脉冲",
   calIdle: "设备空闲", calBusy: "设备占用", calSent: "正在等待执行回执…", calReading: "正在读取校准配置…",
   calDone: "执行完成", calExecuted: "已执行脉冲", calWidth: "阀脉宽", calRetry: "按原编号复核请求", calPending: "请求结果待核对",
   calActive: "生效系数", calMax: "最大相对偏差", calSamples: "校验对", calNone: "暂无", calFew: "样本不足",
@@ -14,6 +16,8 @@ export const calibrationZh = {
 export const calibrationEn = {
   calibration: "Calibration", calMotion: "Manual jog", calAxis: "Actuator", calMotor: "axis", calSyringe: "Syringe pump", calPulses: "Signed pulses",
   calSpeed: "Raw speed", calRun: "Jog once", calValve: "Servo valve", calIntake: "B · Intake", calDispense: "A · Dispense",
+  calSyringeClearance: "The syringe has enough travel for this move", calSyringeTop: "The plunger is stopped at its fully retracted upper end",
+  calConfirmSyringe: "Confirm syringe zero", calSyringeZeroed: "The syringe upper end is now 0 pulses",
   calIdle: "Idle", calBusy: "In use", calSent: "Waiting for the execution receipt…", calReading: "Reading calibration…",
   calDone: "Completed", calExecuted: "Executed pulses", calWidth: "Valve pulse width", calRetry: "Check original request", calPending: "Request outcome pending",
   calActive: "Active coefficient", calMax: "Max. relative error", calSamples: "Pairs", calNone: "None", calFew: "Insufficient samples",

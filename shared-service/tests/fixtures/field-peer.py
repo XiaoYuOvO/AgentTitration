@@ -77,10 +77,14 @@ def expanded_service_fixture(config, elapsed):
 
 def main():
     snapshot = json.loads(sys.stdin.buffer.readline())
+    scenario = sys.argv[1]
     config = json.loads((ROOT / "config/hardware.json").read_text())
     elapsed = lambda now, start: now - start
     outlet = snapshot["actions"]["standalone_clean"]["dispense_us"]
-    scenario = sys.argv[1]
+    if scenario == "calibration-profile":
+        print("null", flush=True)
+        run(cold_field(config, elapsed))
+        return
     if scenario in ("cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause"):
         session = cold_field(config, elapsed)
         client = Client(LocalLink(session))

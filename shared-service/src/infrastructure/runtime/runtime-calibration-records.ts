@@ -80,7 +80,7 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Reco
   }
   const { content_hash: baseHash, ...content } = base;
   const modified = { ...content, config_version: base.config_version + revisions + geometry.revision, calibrations, resource_profiles: profiles, actions,
-    calibration_base_hash: baseHash,
+    calibration_base_hash: base.calibration_base_hash ?? baseHash,
     ...(geometry.revision && { z_geometry: { bottom_tip_mm: geometry.bottom_tip_mm, lateral_max_steps: geometry.lateral_max_steps } }),
     ...((geometry.revision || base.z_geometry) && { z_mm_per_step: axes.Z.published_revision ? axes.Z.coefficient! : base.z_mm_per_step ?? nominal.Z }) };
   const result = { ...modified, content_hash: hash(modified) };
@@ -97,7 +97,7 @@ export class RuntimeCalibrationRecords {
   geometry: Records["geometry"];
   snapshot: SimulationSnapshot;
   private constructor(private readonly files: RuntimeWritableFileSession, private readonly base: SimulationSnapshot, deviceId: string, mode: DeviceMode) {
-    this.prefix = "config/calibration-" + mode + "-" + deviceId + "-" + base.content_hash + "-";
+    this.prefix = "config/calibration-" + mode + "-" + deviceId + "-" + (base.calibration_base_hash ?? base.content_hash) + "-";
     this.axes = initial(base);
     this.geometry = { revision: 0, bottom_tip_mm: null, lateral_max_steps: 0, ...base.z_geometry };
     this.snapshot = base;

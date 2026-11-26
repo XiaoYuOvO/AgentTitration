@@ -81,7 +81,11 @@ const pumpFields = {
   valve_version: Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
   timeout_ms: PositiveInteger,
 };
-export const PumpMoveSchema = command(NativeOperation.PumpMove, pumpFields);
+export const PumpMoveSchema = Type.Object({ operation: Type.Literal(NativeOperation.PumpMove),
+  params: Type.Object({ ...pumpFields, relative: Type.Optional(Type.Literal(1)) }, { additionalProperties: false,
+    if: { properties: { relative: { const: 1 } }, required: ["relative"] },
+    then: { properties: { pump: { const: DeviceResource.Syringe } } } }),
+}, { additionalProperties: false });
 export const MoveXySchema = command(NativeOperation.MoveXy, {
   dx: Steps, dy: Steps, sx: NonNegativeInteger, sy: NonNegativeInteger,
   platform_version: ProtocolVersion, timeout_ms: PositiveInteger, z_max_steps: Type.Optional(NonNegativeInteger),
