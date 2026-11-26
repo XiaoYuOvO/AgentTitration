@@ -32,7 +32,7 @@ export class RuntimeFieldDevice {
   private readonly capabilities = new Map<CapabilityResource, CapabilityPayload>();
   private readonly stopped = new Set<Board>();
   private homeGeneration: string | null = null;
-  constructor(readonly snapshot: Extract<SimulationSnapshot, { device_mode: DeviceMode.PicoField }>,
+  constructor(public snapshot: Extract<SimulationSnapshot, { device_mode: DeviceMode.PicoField }>,
     private readonly writer: AuthoritativeJournalStore, private readonly context: RuntimeApplicationContext) {}
   private get device() { return this.writer.peekDevice(this.snapshot.device_id)!; }
   async inspect(commands: RuntimeDeviceCommands, sync: SyncPayload): Promise<void> {

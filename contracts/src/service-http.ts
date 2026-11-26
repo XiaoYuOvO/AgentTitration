@@ -30,7 +30,7 @@ export type ApiResponseSchema<S extends TSchema> = TObject<ResponseProperties<S>
 export type ApiWriteResponseSchema<S extends TSchema> = TObject<ResponseProperties<S> & {
   request_id: TUnion<[typeof Uuid, TNull]>; request_registered: TBoolean;
 }>;
-function response<S extends TSchema>(data: S): ApiResponseSchema<S> {
+export function response<S extends TSchema>(data: S): ApiResponseSchema<S> {
   return Type.Object({ service_instance_id: Uuid, data: Type.Optional(data), error: Type.Optional(ApiErrorSchema) },
     { additionalProperties: false, oneOf: exactlyOne });
 }

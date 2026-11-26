@@ -20,6 +20,7 @@ import { VisionSocket } from "../../service/vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../service/external-vision-process.js";
 import { RuntimeSimulatedDevice } from "./runtime-simulated-device.js";
+import { RuntimeCalibrationRecords, calibrationSnapshotRefs } from "./runtime-calibration-records.js";
 import { RuntimeFieldDevice } from "./field-device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
 import { RequestAdmission } from "../../service/request-admission.js";
@@ -63,15 +64,15 @@ function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
 function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: string, device_id: string): Pick<ServiceApplicationOptions,
   "uv_factory" | "water_factory" | "add_factory" | "dropwise_factory" | "start_factory" | "shake_factory" | "clean_factory"> {
   const options = { device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(),
-    service_instance_id, device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID };
+    service_instance_id, device_id, now: Date.now, next_id: randomUUID };
   return {
-    uv_factory: ({ store, serial }) => new UvTaskExecutor({ ...options, store, serial }),
-    water_factory: ({ store }) => new WaterDriver({ ...options, store }),
-    add_factory: ({ store }) => new AddDriver({ ...options, store }),
-    dropwise_factory: ({ store }) => new DropwiseDriver({ ...options, store }),
-    start_factory: ({ store }) => new StartupDriver({ ...options, store }),
-    shake_factory: ({ store }) => new ShakeDriver({ ...options, store }),
-    clean_factory: ({ store }) => new StandaloneCleanDriver({ ...options, store }),
+    uv_factory: ({ store, serial, snapshot }) => new UvTaskExecutor({ ...options, store, serial, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
+    water_factory: ({ store, snapshot }) => new WaterDriver({ ...options, store, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
+    add_factory: ({ store, snapshot }) => new AddDriver({ ...options, store, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
+    dropwise_factory: ({ store, snapshot }) => new DropwiseDriver({ ...options, store, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
+    start_factory: ({ store, snapshot }) => new StartupDriver({ ...options, store, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
+    shake_factory: ({ store, snapshot }) => new ShakeDriver({ ...options, store, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
+    clean_factory: ({ store, snapshot }) => new StandaloneCleanDriver({ ...options, store, snapshot_refs: calibrationSnapshotRefs(snapshot) }),
   };
 }
 class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
@@ -114,7 +115,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   private readonly vision: VisionSocket | undefined;
   constructor(private readonly context: RuntimeApplicationContext, private readonly recovery: ReadyRecovery, private readonly device: RuntimeSimulatedDevice | null,
     private readonly archives: RuntimeJournalArchives, private readonly mode: DeviceMode.Simulated | DeviceMode.PicoBench | DeviceMode.PicoField,
-    private readonly cameraService?: ServiceCameras) {
+    private readonly calibrationRecords: RuntimeCalibrationRecords, private readonly cameraService?: ServiceCameras) {
     super(recovery.authority);
     const { writer, configuration } = recovery, { snapshot, config } = configuration;
     const admissionLimits = () => ({ normal: config.limits.request_records, control: config.limits.emergency_records });
@@ -149,7 +150,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         timeoutTitrationFinalReview: writer.timeoutTitrationFinalReview.bind(writer), checkTitrationResidue: writer.checkTitrationResidue.bind(writer),
         completeTitration: writer.completeTitration.bind(writer) },
       device: device.port, recorder: device.policy, authorization: () => device.policy.authorization(), service_instance_id: context.service_instance_id,
-      device_id: config.data.simulation_device_id, snapshot_refs: device.snapshot_refs, now: Date.now, next_id: randomUUID,
+      device_id: config.data.simulation_device_id, snapshot_refs: calibrationSnapshotRefs(input.snapshot), now: Date.now, next_id: randomUUID,
       clock: this.clock, vision: visionPort, client: visionPort, ...(cameraService ? { cameras: cameraService } : {}), stopIdle: () => device.stopIdle(),
       saveVisionControl: (...args) => input.serial.run(() => writer.saveTitrationVisionControl(...args)),
       ...(input.control_signal ? { control_signal: input.control_signal } : {}),
@@ -177,7 +178,18 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           payload: { ...payload, base_hash: configuration.catalog.drugs.hash, ...layoutBasis, ...inventoryBasis } },
         () => authorized() && labCatalog.read() === before);
       } },
-      resources: () => ({ snapshot, resources: visionProjects.resources() }),
+      resources: () => ({ snapshot: calibrationRecords.snapshot, resources: visionProjects.resources() }),
+      calibration: {
+        view: () => ({ mode, device_id: config.data.simulation_device_id, device_state_version: writer.peekDevice(config.data.simulation_device_id)!.value.device_state_version,
+          axes: calibrationRecords.axes, busy: device?.calibrationBusy() ?? true }),
+        save: input => calibrationRecords.save(input),
+        publish: async input => {
+          await calibrationRecords.publish(input.axis);
+          if (device?.field && calibrationRecords.snapshot.hardware_verified) device.field.snapshot = calibrationRecords.snapshot;
+        },
+        checkMove: input => device?.checkCalibration(input, calibrationRecords.snapshot) ?? (device ? null : { code: ApiErrorCode.DeviceNotReady, message: "设备未连接。", details: null }),
+        move: (input, ctx) => device!.moveCalibration(input, calibrationRecords.snapshot, { request_id: ctx.request_id, purpose: ctx.principal.purpose }),
+      },
       read_artifact_content: artifacts.read.bind(artifacts),
       vision_artifacts: id => writer.peekVisionArtifacts(id),
       vision_results: id => writer.peekVisionResults(id),
@@ -235,7 +247,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     return this.enabled && !state.fault && !state.recovery_pending;
   }
   private writable(): boolean {
-    return this.journalWritable() && (this.device?.healthy() ?? true);
+    return this.journalWritable() && this.calibrationRecords.usable && (this.device?.healthy() ?? true);
   }
   override visionSocket(): VisionSocket | undefined { return this.vision; }
   override cameras(): ServiceCameras | undefined { return this.cameraService; }
@@ -295,10 +307,12 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
       };
       const device = blocked ? null : await start();
       try {
+        const mode = this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated;
+        const calibrations = await RuntimeCalibrationRecords.load(context.files, snapshot, device_id, mode);
+        if (device?.field && calibrations.snapshot.hardware_verified) device.field.snapshot = calibrations.snapshot;
         const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path,
           configuration.config.media.camera_ffmpeg_executable, this.cameraSource);
-        return new RecoveredServiceApplicationHost(context, recovered, device, archives,
-          this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated, cameras);
+        return new RecoveredServiceApplicationHost(context, recovered, device, archives, mode, calibrations, cameras);
       }
       catch (cause) { await device?.close(); throw cause; }
     }

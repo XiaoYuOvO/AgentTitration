@@ -11,6 +11,8 @@ export * from "./runtime-initialization.js";
 export * from "./runtime-service.js";
 export * from "./service-requests.js";
 export * from "./service-http.js";
+export * from "./workbench-calibration.js";
+export * from "./calibration-fit.js";
 export * from "./journal.js";
 export * from "./journal-schema.js";
 export * from "./task-log.js";

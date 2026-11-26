@@ -1,0 +1,73 @@
+import { fitCalibration } from "../../../contracts/src/calibration-fit.js";
+import { CalibrationOperation, type CalibrationSave, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
+  type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
+import { ApiErrorCode, RequestStatus, type ApiError, type Principal, type RequestContext, type JsonValue } from "../../../contracts/src/runtime.js";
+import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
+import { QueryStatus, ServiceCapability } from "../../../contracts/src/service-requests.js";
+import type { ServiceApplicationOptions } from "./service-application.js";
+
+export interface CalibrationPort {
+  view(): WorkbenchCalibrationView;
+  save(input: CalibrationSave): Promise<void>;
+  publish(input: CalibrationPublish): Promise<void>;
+  checkMove(input: CalibrationMove): ApiError | null;
+  move(input: CalibrationMove, ctx: RequestContext): Promise<CalibrationMoveReceipt>;
+}
+const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
+export class ServiceCalibration {
+  private moving = false;
+  constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator, private readonly occupied: () => boolean) {}
+  read(principal: Principal) {
+    const denied = this.options.authorize(principal,ServiceCapability.ConfigManage);
+    const port = this.options.calibration;
+    if (denied || !port) return { status: QueryStatus.Rejected as const, error: denied ?? failure(ApiErrorCode.DeviceNotReady,"当前实例未配置校准服务。") };
+    const view = port.view();
+    return { status: QueryStatus.Ok as const, data: { ...view, busy: view.busy || this.moving || this.occupied() } };
+  }
+  save(ctx: RequestContext, input: CalibrationSave) {
+    return this.write(ctx, CalibrationOperation.Save, input, port => {
+      try { fitCalibration(input.axis,input.pairs); } catch (error) { return failure(ApiErrorCode.InvalidRequest,(error as Error).message); }
+      return this.revision(port,input);
+    }, async port => { await port.save(input); return port.view().axes[input.axis]; });
+  }
+  publish(ctx: RequestContext, input: CalibrationPublish) {
+    const requestedDuringMotion = this.moving;
+    return this.write(ctx, CalibrationOperation.Publish, input, port => {
+      const record = port.view().axes[input.axis];
+      return this.idle(port, requestedDuringMotion) ?? this.revision(port,input) ?? (record.saved_revision === record.published_revision
+        ? failure(ApiErrorCode.PreconditionFailed,"没有待发布的校准版本。") : null);
+    }, async port => { await port.publish(input); return port.view().axes[input.axis]; });
+  }
+  move(ctx: RequestContext, input: CalibrationMove) {
+    const requestedDuringMotion = this.moving;
+    return this.write(ctx, CalibrationOperation.Move, input, port => this.idle(port, requestedDuringMotion)
+      ?? (port.view().device_state_version !== input.expected_device_state_version ? failure(ApiErrorCode.PreconditionFailed,"设备状态版本已改变，请刷新。") : port.checkMove(input)),
+    async port => {
+      this.moving = true;
+      try { return await port.move(input,ctx); } finally { this.moving = false; }
+    });
+  }
+  private revision(port: CalibrationPort, input: CalibrationPublish) {
+    return port.view().axes[input.axis].saved_revision === input.expected_revision ? null : failure(ApiErrorCode.PreconditionFailed,"校准版本已改变，请刷新。");
+  }
+  private idle(port: CalibrationPort, requestedDuringMotion: boolean) {
+    return requestedDuringMotion || this.occupied() || port.view().busy ? failure(ApiErrorCode.ExperimentBusy,"任务、在途操作或未决设备影响占用当前设备。") : null;
+  }
+  private write<T extends JsonValue>(context: RequestContext, operation: CalibrationOperation, input: JsonValue,
+    check: (port: CalibrationPort) => ApiError | null, run: (port: CalibrationPort) => Promise<T>): Promise<AdmissionResult<T>> {
+    const port = this.options.calibration;
+    if (!port) return Promise.resolve({ status: AdmissionStatus.Rejected, request_registered: false, error: failure(ApiErrorCode.DeviceNotReady,"当前实例未配置校准服务。") });
+    return this.serial.run(() => this.options.admission.admit<T>({ context, operation, canonical_content: input, control_priority: false }, {
+      validateCurrentIdentity: principal => this.options.authorize(principal, ServiceCapability.ConfigManage),
+      check: () => this.options.storage().writable ? check(port) : failure(ApiErrorCode.StorageUnavailable,"设备或存储不可写。"),
+      execute: async () => {
+        try { return { status: RequestStatus.Succeeded, task_id: null, result: await run(port), error: null }; }
+        catch (e) {
+          const uncertain = operation === CalibrationOperation.Move;
+          return { status: uncertain ? RequestStatus.Unknown : RequestStatus.Failed, task_id: null, result: null,
+            error: failure(uncertain ? ApiErrorCode.DeviceNotReady : ApiErrorCode.PreconditionFailed,e instanceof Error ? e.message : "校准操作未完成。") };
+        }
+      },
+    }));
+  }
+}

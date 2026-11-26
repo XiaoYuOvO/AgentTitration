@@ -1,4 +1,5 @@
 import { publishedEntity } from "../domain/published-entity.js";
+import { ServiceCalibration, type CalibrationPort } from "./service-calibration.js";
 import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
 import { pausedForTitrationReadiness, titrationResumeState, TitrationInspectionError } from "./actions/titration/index.js";
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
@@ -129,6 +130,7 @@ export type ServiceApplicationOptions = Readonly<{
   lab_change_limit?: () => number;
   catalog?: () => PublishedLabRecords;
   resources: () => Readonly<{ snapshot: SimulationSnapshot; resources: TaskAcceptanceResources }>;
+  calibration?: CalibrationPort;
   context: (task: SimulationTaskEntity) => Omit<ActionContext, "task" | "now_ms" | "execution_identity">;
   task_logs?: TaskLogQueryPort;
   read_artifact_content?: ReadArtifactContent;
@@ -347,6 +349,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly actionRegistry: ActionRegistry;
   private readonly serializedStore: SimulationBusinessPort;
   private activeTaskId: string | null;
+  readonly calibration: ServiceCalibration;
   private wait: Readonly<{ task_id: string; runner: ServiceWaitRun }> | null = null;
   private deviceControlWake = new AbortController();
   private titrationControlWake = new AbortController();
@@ -371,6 +374,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       next_titration_control_signal: () => (this.titrationControlWake = new AbortController()).signal };
     this.actionRegistry = new ActionRegistry(this.options);
     this.activeTaskId = options.initial_active_task_id;
+    this.calibration = new ServiceCalibration(options, this.serial, () => this.activeTaskId !== null || Boolean(options.occupied_task_ids?.().length));
     this.queries = Object.freeze({
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task, principal) => this.view(task, principal)),

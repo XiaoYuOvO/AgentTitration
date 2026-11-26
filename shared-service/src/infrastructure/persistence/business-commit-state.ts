@@ -805,7 +805,8 @@ export class BusinessCommitState {
     return draft.changes.every((change) => {
       const entity = change.replacement;
       if (entity.value.mock !== draft.payload.mock || draft.payload.snapshot.hardware_verified === draft.payload.mock || !validEvidence(entity.value)) return false;
-      if (entity.entity_kind === EntityKind.Device && !entity.value.mock && entity.value.snapshot_hash !== draft.payload.snapshot.content_hash) return false;
+      if (entity.entity_kind === EntityKind.Device && !entity.value.mock &&
+        entity.value.snapshot_hash !== (draft.payload.snapshot.calibration_base_hash ?? draft.payload.snapshot.content_hash)) return false;
       if (entity.entity_kind === EntityKind.Device) return true;
       return entity.value.knowledge !== StateCertainty.Known || (entity.value.basis === PhysicalBasis.OperatorDeclared
         && entity.value.evidence_ids.includes(declaration));

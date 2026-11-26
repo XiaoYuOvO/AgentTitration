@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
+import { calibrationSnapshotRefs } from "./runtime-calibration-records.js";
+import { moveCalibration, prepareCalibrationMove } from "./runtime-calibration-motion.js";
+import type { CalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
+import { ApiErrorCode } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { MotionMode, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
+import { MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
@@ -23,6 +27,10 @@ import type { RuntimeFieldDevice } from "./field-device.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 type BenchConnection = Pick<PicoOwnership, "open" | "release">;
+function checkBenchFirmware(sync: SyncPayload, firmware: string) {
+  requireRuntimeDevice(sync.firmware_version === firmware && sync.profile_version === 1 && sync.last_received_id === 0
+    && sync.mode === MotionMode.Unarmed && sync.active_id === 0 && sync.active_control_id === 0 && sync.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
+}
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export class RuntimeSimulatedDevice {
   readonly port: RuntimeDevicePort;
@@ -74,9 +82,7 @@ export class RuntimeSimulatedDevice {
       const replay = !!bench && !field && sync.snapshot.firmware_version === "at-replay.1"
         && syringeOnly;
       if (replay) session.benchFirmware = "at-replay.1";
-      if (bench && !field) requireRuntimeDevice(sync.snapshot.firmware_version === session.benchFirmware && sync.snapshot.profile_version === 1
-        && sync.snapshot.last_received_id === 0 && sync.snapshot.mode === MotionMode.Unarmed && sync.snapshot.active_id === 0
-        && sync.snapshot.active_control_id === 0 && sync.snapshot.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
+      if (bench && !field) checkBenchFirmware(sync.snapshot, session.benchFirmware);
       session.heartbeat = setInterval(() => session.pulse(), 500);
       if (field) await field.inspect(session.commands, sync.snapshot);
       else if (replay) await session.prepareSyringeReplay();
@@ -91,6 +97,19 @@ export class RuntimeSimulatedDevice {
   }
   healthy(): boolean {
     return !this.closing && !this.failed && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
+  }
+  calibrationBusy(): boolean {
+    const s = this.port.snapshot().system;
+    return !this.healthy() || !s || !!s.active_id || !!s.active_control_id || this.current().unresolved_effects.length > 0
+      || ![MotionMode.Idle, MotionMode.Unarmed].includes(s.mode);
+  }
+  checkCalibration(input: CalibrationMove, snapshot: SimulationSnapshot) {
+    try { prepareCalibrationMove(this.current(), input, snapshot, "valve" in input ? 1 : undefined); return null; }
+    catch (error) { return { code: ApiErrorCode.PreconditionFailed, message: (error as Error).message, details: null }; }
+  }
+  async moveCalibration(input: CalibrationMove, snapshot: SimulationSnapshot, trace: Correlation) {
+    const commands = new RuntimeDeviceCommands({ ...this.options, device: this.port, policy: this.policy, snapshot_refs: calibrationSnapshotRefs(snapshot) });
+    return moveCalibration(commands, () => this.current(), input, snapshot, trace);
   }
   async captureReconciliationState(): Promise<void> {
     requireRuntimeDevice(!this.closing && this.policy.authorization(NativeOperation.State).mode === SendAuthorizationMode.Normal,
@@ -196,6 +215,7 @@ export class RuntimeSimulatedDevice {
     await new RuntimeBoardPreparation({ commands: this.commands, current: () => this.current() }).prepare();
     await this.commands.execute({ operation: NativeOperation.Arm, params: { state_version: this.current().protocol_state_version!, profile_version: 1 } }, true);
     await rack.confirmStop();
+    await this.commands.execute({ operation: NativeOperation.Probe, params: { board: Board.B1, timeout_ms: 1000 } }, true);
     await liquid.resetLiquidState();
     rack.requireReady();
     const current = this.current(), uv = current.resources.UV;

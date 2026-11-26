@@ -4,7 +4,8 @@ export enum PicoMessageKind {
   Written = "written",
 }
 import { CommunicationState, CounterSource, Effect, EvidenceBasis, MotionMode, OperationPhase, ReferenceKind, ResultPresence, StopState, TerminalCode } from "../../../../contracts/src/device-results.js";
-import { NativeOperation, DeviceResource, SyncOperation } from "../../../../contracts/src/device.js";
+import { Board, NativeOperation, DeviceResource, SyncOperation } from "../../../../contracts/src/device.js";
+import { ProbeRunState } from "../../../../contracts/src/device-results.js";
 import { FrameParseError, FrameParseKind, FrameKind } from "../../ports/device.js";
 import { At1EventCode, At1RegistrationCode } from "../device/at1-error-codes.js";
 import { ParameterError } from "../device/native-command.js";
@@ -65,7 +66,7 @@ function supportsPosition(resource: string, context: PicoContext): resource is S
   return Object.hasOwn(context.positions, resource);
 }
 
-type SimulatedOperation = NativeOperation.Home | NativeOperation.Ping | NativeOperation.State | NativeOperation.Result | NativeOperation.Abort | NativeOperation.Reference
+type SimulatedOperation = NativeOperation.Probe | NativeOperation.Home | NativeOperation.Ping | NativeOperation.State | NativeOperation.Result | NativeOperation.Abort | NativeOperation.Reference
   | NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.PumpMove | NativeOperation.Capabilities | NativeOperation.Halt | NativeOperation.Recover | NativeOperation.Valve | NativeOperation.Parallel | NativeOperation.MoveZ | NativeOperation.MoveXy | NativeOperation.RackMove;
 type SimulatedCommand<O extends SimulatedOperation> = { [P in O]: NativeCommandOf<P> }[O];
 type SimulatedStateResource = DeviceResource.System | DeviceResource.Platform | SimulatedPositionResource | DeviceResource.Valve;
@@ -165,6 +166,16 @@ class CapabilitiesHandler extends PicoCommandHandler<NativeOperation.Capabilitie
     context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, page.page, page.next_page, page.resource, page.unit,
       Number(page.can_move), Number(page.can_home), Number(page.can_abort), Number(page.can_halt), Number(page.can_report_executed_steps), Number(page.ref_required),
       page.min_position ?? "?", page.max_position ?? "?", page.max_delta ?? "?", page.min_speed ?? "?", page.max_speed ?? "?", Number(page.verified)].join(","));
+  }
+}
+class ProbeHandler extends PicoCommandHandler<NativeOperation.Probe> {
+  protected override execute(command: SimulatedCommand<NativeOperation.Probe>, request: RegisteredRequest, context: PicoContext): void {
+    const { board } = command.params;
+    const counts = board === Board.B1 ? [context.platform.x.counter, context.platform.x.counter, context.platform.y.counter, context.z.counter, null]
+      : [context.pumps.SYRINGE.counter, context.pumps.WATER.counter, 0, context.rack.counter, context.pumps.UV.counter];
+    const state = context.active || context.activeControl() ? ProbeRunState.Running : ProbeRunState.Idle;
+    context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Board, context.version, board, state,
+      CounterSource.Command, ...counts.map(v => v ?? "?")].join(","));
   }
 }
 class StateHandler extends PicoCommandHandler<NativeOperation.State> {
@@ -396,6 +407,7 @@ class ValveHandler extends PicoCommandHandler<NativeOperation.Valve> {
 }
 const commandHandlers: { readonly [O in SimulatedOperation]: PicoCommandHandler<O> } = Object.freeze({
   [NativeOperation.Ping]: new PingHandler(),
+  [NativeOperation.Probe]: new ProbeHandler(),
   [NativeOperation.Capabilities]: new CapabilitiesHandler(),
   [NativeOperation.State]: new StateHandler(),
   [NativeOperation.Result]: new ResultQueryHandler(),

@@ -48,6 +48,7 @@ import type { VisionSocket } from "./vision-socket.js";
 import type { ServiceCameras } from "../application/service-cameras.js";
 import { CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
 import { CameraIdSchema, CameraSettingsHttpSchema } from "../../../contracts/src/usb-camera.js";
+import { CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import type { TaskControlHttp } from "../../../contracts/src/task-control.js";
@@ -67,6 +68,7 @@ const labChangesPath = "/v1/lab-data/changes";
 const projectCreatePath = "/v1/vision/projects", projectVersionPath = projectCreatePath + "/:project_id/versions";
 const reconciliationSubmitPath = "/v1/reconciliations/:reconciliation_id/observations";
 const cameraSettingsPath = "/v1/cameras/:camera_id/settings";
+const calibrationPath = "/v1/calibration";
 import { ServiceShutdownHttpSchema, ServiceShutdownPath, type ServiceShutdownHttp } from "../../../contracts/src/service-shutdown.js";
 
 import { CredentialTargetSchema, CredentialUpdateHttpSchema } from "../../../contracts/src/credential-update.js";
@@ -111,6 +113,7 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     strict: true, coerceTypes: false, useDefaults: false, removeAdditional: false,
   } } });
   const vision = options.vision;
+  for (const operation of ["move", "save", "publish"]) writePaths.add(calibrationPath + "/" + operation);
   if (vision) await app.register(websocket, { options: { maxPayload: vision.limits.message_bytes, perMessageDeflate: false } });
   app.addSchema(JsonValueSchema);
   const principals = new WeakMap<FastifyRequest, Principal>();
@@ -182,6 +185,31 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     const data = options.publicConfig?.();
     return data ? send(ConfigResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data })
       : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例尚未装载有效配置。"));
+  });
+  app.get(calibrationPath, { onRequest: guard(Capability.ConfigManage) }, (request, reply) => {
+    const result = options.application.calibration?.read(principal(request));
+    return result ? query(request, reply, WorkbenchCalibrationResponseSchema, result)
+      : sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "当前实例未配置校准服务。"));
+  });
+  function calibrationReceipt(request: FastifyRequest, reply: FastifyReply, id: string, result: AdmissionResult<JsonValue> | undefined) {
+    if (!result) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "当前实例未配置校准服务。"));
+    if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
+    return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id, request_id: id.toLowerCase(), request_registered: true, data: result.record });
+  }
+  app.post<{ Body: Static<typeof CalibrationSaveHttpSchema> }>(calibrationPath + "/save", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationSaveHttpSchema } }, async (request, reply) => {
+    const { request_id, service_instance_id, ...input } = request.body;
+    const result = await options.application.calibration?.save({ request_id, service_instance_id, principal: principal(request) }, input);
+    return calibrationReceipt(request, reply, request_id, result);
+  });
+  app.post<{ Body: Static<typeof CalibrationPublishHttpSchema> }>(calibrationPath + "/publish", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationPublishHttpSchema } }, async (request, reply) => {
+    const { request_id, service_instance_id, ...input } = request.body;
+    const result = await options.application.calibration?.publish({ request_id, service_instance_id, principal: principal(request) }, input);
+    return calibrationReceipt(request, reply, request_id, result);
+  });
+  app.post<{ Body: Static<typeof CalibrationMoveHttpSchema> }>(calibrationPath + "/move", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationMoveHttpSchema } }, async (request, reply) => {
+    const { request_id, service_instance_id, ...input } = request.body;
+    const result = await options.application.calibration?.move({ request_id, service_instance_id, principal: principal(request) }, input);
+    return calibrationReceipt(request, reply, request_id, result);
   });
   app.get<{ Querystring: StorageDiagnosticQuery }>("/v1/diagnostics", {
     onRequest: guard(Capability.TaskRead), schema: { querystring: StorageDiagnosticQuerySchema },
