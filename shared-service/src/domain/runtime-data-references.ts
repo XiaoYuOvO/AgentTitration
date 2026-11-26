@@ -1,5 +1,6 @@
 import { sourceReferenceIssue } from "./lab-source-validation.js";
 import type { Layout } from "../../../contracts/src/layout.js";
+import { validHoleArrays } from "../../../contracts/src/layout-fixtures.js";
 import type { InitialInventoryView, SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import type { ServiceConfig } from "../../../contracts/src/service-config.js";
 
@@ -13,6 +14,7 @@ export function validLayoutPositions(layout: Layout, requiredWasteIds: readonly 
   const cameras = new Set(layout.camera_positions.map(item => item.camera_position_id.toLowerCase()));
   const wastes = new Set(layout.waste_positions.map(item => item.waste_id.toLowerCase()));
   const targets = new Set(layout.targets.map(item => item.tube_id));
+  if (layout.hole_arrays && !validHoleArrays(layout.hole_arrays, targets)) return false;
   if (cameras.size !== layout.camera_positions.length || wastes.size !== layout.waste_positions.length || targets.size !== layout.targets.length) return false;
   if (layout.targets.some(target => !cameras.has(target.camera_position_id.toLowerCase()))) return false;
   return requiredWasteIds.every(id => wastes.has(id.toLowerCase()));

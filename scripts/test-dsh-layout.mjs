@@ -13,8 +13,8 @@ export async function verifyLayout({ view, invoke, button, act, queries, source 
   assert.equal(select.findAllByType("option").length, sources.length + layout.targets.length + layout.waste_positions.length + layout.camera_positions.length);
   const facts = () => Object.fromEntries(view.root.findAllByType("dt").map((node, index) => [node.children.join(""), view.root.findAllByType("dd")[index].children.join("")]));
   const origin = layout.source_grid.origin, vx = layout.source_grid.x_vector, vy = layout.source_grid.y_vector;
-  const marker = view.root.findByProps({ "aria-label": "sources · " + source.source_id });
-  await act(() => marker.props.onClick());
+  assert.equal(view.root.findAllByProps({className: "at-fixture-hole"}).length, 36);
+  await act(() => select.props.onChange({ target: { value: "sources/" + source.source_id } }));
   assert.equal(select.props.value, "sources/" + source.source_id);
   assert.equal(Number(facts().X), origin.x + source.grid.x * vx.x + source.grid.y * vy.x);
   assert.equal(Number(facts().Y), origin.y + source.grid.x * vx.y + source.grid.y * vy.y);
@@ -104,4 +104,13 @@ export async function verifyLayoutEdits({ view, invoke, button, act, field, chan
   assert.deepEqual(final.camera_positions, withCamera.camera_positions);
   assert.deepEqual(final.waste_positions, withWaste.waste_positions);
   assert.equal(final.version, base.version + 7);
+  await click("editArrays");
+  await changeField("platformRows", "8");
+  await changeField("rackPitch", "18");
+  const physical = await save();
+  assert.equal(physical.hole_arrays.platform.rows, 8);
+  assert.equal(physical.hole_arrays.rack.pitch_mm, 18);
+  assert.deepEqual(physical.source_grid, final.source_grid);
+  assert.deepEqual(physical.targets, final.targets);
+  assert.equal(view.root.findAllByProps({className: "at-fixture-hole"}).length, 39);
 }

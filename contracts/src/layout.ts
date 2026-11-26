@@ -4,6 +4,7 @@ export enum CoordinateUnit {
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
+import { HoleArraysSchema } from "./layout-fixtures.js";
 
 const point = Type.Object({ x: Type.Number(), y: Type.Number() }, { additionalProperties: false });
 const depth = Type.Number({ minimum: 0 });
@@ -13,6 +14,7 @@ export const SourceBindingsSchema = Type.Object({
 export const LayoutGeometrySchema = Type.Object({
   schema_version: SchemaVersion, layout_id: Uuid, version: PositiveInteger,
   coordinate_unit: Type.Literal(CoordinateUnit.LegacyLogic),
+  hole_arrays: Type.Optional(HoleArraysSchema),
   source_grid: Type.Object({ origin: point, x_vector: point, y_vector: point }, { additionalProperties: false }),
   targets: Type.Array(Type.Object({
     tube_id: NonNegativeInteger, x: Type.Number(), y: Type.Number(), depth_z: depth,

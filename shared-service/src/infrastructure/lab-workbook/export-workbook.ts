@@ -36,6 +36,7 @@ function metadata(doc: LabExportDocument) {
   const layout = doc.data.layout;
   if (layout) Object.assign(fields, { layout_id: layout.layout_id, layout_version: layout.version, coordinate_unit: layout.coordinate_unit,
     source_grid: JSON.stringify(layout.source_grid) });
+  if (layout?.hole_arrays) fields.hole_arrays = JSON.stringify(layout.hole_arrays);
   return Object.entries(fields).map(([key, value]) => ({ key, value }));
 }
 

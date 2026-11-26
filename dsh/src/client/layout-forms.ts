@@ -3,17 +3,18 @@ import type { LayoutData } from "./layout-data.js";
 import type { Translate } from "./locale.js";
 
 type Label = Parameters<Translate>[0];
-export type Field = { label: Label; value: string | number; options?: string[]; readonly?: boolean; min?: number; step?: string };
+export type Field = { label: Label; value: string | number; options?: string[]; readonly?: boolean; optional?: boolean; numeric?: boolean; min?: number; max?: number; step?: string };
 export type Draft = Partial<Record<Label, string>>;
 export type LayoutForm = {
   title: Label; fields: Field[]; existing: boolean;
+  before?: Field[]; hint?: Label; validate?(draft: Draft): boolean;
   apply(base: Layout, draft: Draft): Layout;
   read(layout: Layout, draft: Draft): Field[] | undefined;
 };
 const num = (draft: Draft, label: Label) => Number(draft[label]);
 const value = (draft: Draft, label: Label) => draft[label] ?? "";
 
-function gridFields(layout: Layout): Field[] {
+export function gridFields(layout: Layout): Field[] {
   const { origin, x_vector, y_vector } = layout.source_grid;
   return [{ label: "originX", value: origin.x }, { label: "originY", value: origin.y },
     { label: "vectorXX", value: x_vector.x }, { label: "vectorXY", value: x_vector.y },
@@ -42,7 +43,7 @@ function upsert<T>(rows: T[], original: T | undefined, updated: T) {
   return original ? rows.map(row => row === original ? updated : row) : [...rows, updated];
 }
 
-export function targetForm(layout: Layout, tubeId?: number): LayoutForm {
+export function targetForm(layout: Layout, tubeId?: number, candidate?: Layout["source_grid"]["origin"]): LayoutForm {
   type Target = Layout["targets"][number];
   const original = layout.targets.find(row => row.tube_id === tubeId);
   const cameras = layout.camera_positions.map(row => row.camera_position_id);
@@ -51,8 +52,8 @@ export function targetForm(layout: Layout, tubeId?: number): LayoutForm {
     { label: "coordY", value: row.y }, { label: "depth", value: row.depth_z, min: 0 }, { label: "capacity", value: row.capacity_ml, min: 0 },
     { label: "cameraPosition", value: row.camera_position_id, options: cameras },
   ];
-  const fresh = { tube_id: layout.targets.reduce((max, row) => Math.max(max, row.tube_id), -1) + 1, x: 0, y: 0, depth_z: 0, capacity_ml: 1, camera_position_id: cameras[0] ?? "" };
-  return { title: "targetTube", existing: !!original, fields: fields(original ?? fresh),
+  const fresh = { tube_id: tubeId ?? layout.targets.reduce((max, row) => Math.max(max, row.tube_id), -1) + 1, x: 0, y: 0, depth_z: 0, capacity_ml: 1, camera_position_id: cameras[0] ?? "" };
+  return { title: "targetTube", existing: !!original, ...(original && { before: fields(original) }), fields: fields({ ...(original ?? fresh), ...candidate }),
     apply: (base, d) => ({ ...base, targets: upsert(base.targets, original, { tube_id: num(d, "tubeId"), x: num(d, "coordX"),
       y: num(d, "coordY"), depth_z: num(d, "depth"), capacity_ml: num(d, "capacity"), camera_position_id: value(d, "cameraPosition") }) }),
     read: (row, draft) => { const target = row.targets.find(item => item.tube_id === num(draft, "tubeId")); return target && fields(target); } };

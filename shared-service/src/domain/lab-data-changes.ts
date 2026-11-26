@@ -101,9 +101,10 @@ class CatalogChanges {
     if (change.id.toLowerCase() !== current.layout_id.toLowerCase() || expected_version !== current.version) {
       return reject(ApiErrorCode.PreconditionFailed, "现场布局身份或版本已变化。", index, current.version);
     }
-    const proposed = { ...normalizeLayoutValue(change.value), schema_version: current.schema_version, layout_id: current.layout_id, version: current.version };
+    const proposed = { ...(current.hole_arrays && { hole_arrays: current.hole_arrays }), ...normalizeLayoutValue(change.value),
+      schema_version: current.schema_version, layout_id: current.layout_id, version: current.version };
     if (!validLayoutPositions(proposed, this.catalog.required_waste_ids)) {
-      return reject(ApiErrorCode.ValidationFailed, "布局位置重复，或布局引用的相机、废液位及来源无效。", index);
+      return reject(ApiErrorCode.ValidationFailed, "请核对孔径与孔距、锚点管号、位置唯一性及布局引用。", index);
     }
     const record = sameValue(proposed, normalizeLayoutValue(current)) ? current : { ...proposed, version: expected_version + 1 };
     this.proposedLayout = record;

@@ -15,7 +15,8 @@ const validateInput = createValidator(LabImportInputSchema), validateScope = cre
 const layoutPath = "/document/data/layout";
 const metaPaths = new Map(Object.entries({ export_id: "/document/export_id", schema_version: "/document/schema_version", scope: "/document/scope",
   volume_id: "/document/data_identity/volume_id", directory_file_id: "/document/data_identity/directory_file_id",
-  layout_id: layoutPath + "/layout_id", layout_version: layoutPath + "/version", coordinate_unit: layoutPath + "/coordinate_unit", source_grid: layoutPath + "/source_grid" }));
+  layout_id: layoutPath + "/layout_id", layout_version: layoutPath + "/version", coordinate_unit: layoutPath + "/coordinate_unit",
+  source_grid: layoutPath + "/source_grid", hole_arrays: layoutPath + "/hole_arrays" }));
 type Tables = Map<LabSheet, WorkbookRow[]>;
 
 class Metadata {
@@ -61,6 +62,7 @@ class Metadata {
       bindings[id] = row.value("source_id", root + "/" + id);
     }
     return { ...base, coordinate_unit: this.value("coordinate_unit"), source_grid: this.json("source_grid"),
+      ...(this.entries.has("hole_arrays") ? { hole_arrays: this.json("hole_arrays") } : {}),
       targets: positions(LabSheet.Targets), camera_positions: positions(LabSheet.Cameras), waste_positions: positions(LabSheet.Waste), fixed_source_bindings: bindings };
   }
 }

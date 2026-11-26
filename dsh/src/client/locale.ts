@@ -1,4 +1,6 @@
-const zh = {
+import { fixtureEn, fixtureZh } from "./layout-terms.js";
+
+const zh = { ...fixtureZh,
   cameraSettings: "摄像头", cameraName: "名称", selectCamera: "选一台摄像头预览", noCameras: "暂无已登记摄像头。",
   cameraAgent: "允许 Agent 查看与引用", cameraPreview: "摄像头预览", cameraWaiting: "等待画面…", cameraReady: "可用", cameraBusy: "滴定占用", cameraOffline: "离线",
   panel: "实验工作台", plans: "实验计划", newPlan: "新建计划", editPlan: "编辑计划", planName: "计划名称",
@@ -31,7 +33,7 @@ const zh = {
   filter: "筛选本页", noMatch: "本页没有匹配的记录。",
 };
 export type Translate = (key: keyof typeof zh) => string;
-export const dictionaries = { zh, en: {
+export const dictionaries = { zh, en: { ...fixtureEn,
   cameraSettings: "Cameras", cameraName: "Name", selectCamera: "Select a camera to preview", noCameras: "No cameras registered.",
   cameraAgent: "Allow agents to view and reference", cameraPreview: "Camera preview", cameraWaiting: "Waiting for a frame…",
   cameraReady: "Available", cameraBusy: "In use for titration", cameraOffline: "Offline",

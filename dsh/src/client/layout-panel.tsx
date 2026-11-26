@@ -1,26 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { FixtureMap } from "./layout-fixture-map.js";
 import { LayoutEditor } from "./layout-editor.js";
 import { bindingsForm, cameraForm, gridForm, targetForm, wasteForm, type LayoutForm } from "./layout-forms.js";
 import { readLayout, type LayoutData } from "./layout-data.js";
-import { locationKey, positions, PositionKind, type Location } from "./layout-positions.js";
+import { locationKey, positions, PositionKind } from "./layout-positions.js";
 import type { PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
-
-const glyph = { [PositionKind.Source]: "●", [PositionKind.Target]: "▲", [PositionKind.Waste]: "■", [PositionKind.Camera]: "◆" };
-
-function MapView({ places, selected, choose, t }: { places: Location[]; selected: string; choose(key: string): void; t: Translate }) {
-  const markers = places.flatMap(place => place.point ? [{ place, ...place.point }] : []);
-  if (!markers.length) return <p>{t("empty")}</p>;
-  const bounds = markers.reduce((b, p) => ({ left: Math.min(b.left, p.x), right: Math.max(b.right, p.x),
-    bottom: Math.min(b.bottom, p.y), top: Math.max(b.top, p.y) }), { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
-  const scale = (n: number, min: number, max: number) => min === max ? "50%" : ((n - min) / (max - min) * 100) + "%";
-  return <figure aria-label={t("positionMap")}><div className="at-layout-map"><div>{markers.map(({ place, x, y }) => {
-    const key = locationKey(place), label = [t(place.kind), place.id].join(" · ");
-    return <button type="button" key={key} title={label} aria-label={label} aria-pressed={selected === key} onClick={() => choose(key)}
-      style={{ left: scale(x, bounds.left, bounds.right), bottom: scale(y, bounds.bottom, bounds.top) }}>{glyph[place.kind]}</button>;
-  })}</div></div><figcaption>{[PositionKind.Source, PositionKind.Target, PositionKind.Waste].map(kind => glyph[kind] + " " + t(kind)).join(" · ")}
-    {" · X [" + bounds.left + ", " + bounds.right + "] · Y [" + bounds.bottom + ", " + bounds.top + "]"}</figcaption></figure>;
-}
 
 function LayoutOverview({ data, t, edit }: { data: LayoutData; t: Translate; edit(form: LayoutForm): void }) {
   const places = useMemo(() => positions(data, t), [data, t]);
@@ -34,10 +19,10 @@ function LayoutOverview({ data, t, edit }: { data: LayoutData; t: Translate; edi
   };
   const selectedEditor = selected && editPosition[selected.kind];
   return <><p>{layout.layout_id} · {t("version")} {layout.version} · {layout.coordinate_unit}</p>
-    <nav>{([["editGrid", () => gridForm(layout)], ["fixedBindings", () => bindingsForm(data)], ["addTarget", () => targetForm(layout)],
+    <FixtureMap data={data} t={t} edit={edit} choose={choose}/>
+    <details className="at-registered"><summary>{t("bindingsDetails")}</summary><nav>{([["editGrid", () => gridForm(layout)], ["fixedBindings", () => bindingsForm(data)], ["addTarget", () => targetForm(layout)],
       ["addCamera", () => cameraForm(layout)], ["addWaste", () => wasteForm(layout)]] as const).map(([label, open]) =>
       <button type="button" key={label} onClick={() => edit(open())}>{t(label)}</button>)}</nav>
-    <MapView places={places} selected={key} choose={choose} t={t}/>
     <label>{t("location")}<select value={key} onChange={e => choose(e.target.value)}>{places.map(place =>
       <option key={locationKey(place)} value={locationKey(place)}>{t(place.kind)} · {place.id}</option>)}</select></label>
     {selectedEditor && <button type="button" onClick={() => edit(selectedEditor(selected.id))}>{t("editPosition")}</button>}
@@ -45,7 +30,7 @@ function LayoutOverview({ data, t, edit }: { data: LayoutData; t: Translate; edi
       {selected.point && <><dt>X</dt><dd>{selected.point.x}</dd><dt>Y</dt><dd>{selected.point.y}</dd></>}
       {selected.fields.map(([field, value]) => <Fragment key={field}><dt>{t(field)}</dt><dd>{value ?? "—"}</dd></Fragment>)}</dl>}
     <table><caption>{t("fixedBindings")}</caption><tbody>{Object.entries(layout.fixed_source_bindings).map(([binding, id]) =>
-      <tr key={binding}><th scope="row">{binding}</th><td>{id}</td></tr>)}</tbody></table></>;
+      <tr key={binding}><th scope="row">{binding}</th><td>{id}</td></tr>)}</tbody></table></details></>;
 }
 
 export function LayoutPanel({ lab, t }: PanelProps) {

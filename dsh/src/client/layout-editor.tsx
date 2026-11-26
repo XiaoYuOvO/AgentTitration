@@ -13,8 +13,8 @@ export function LayoutEditor(props: PanelProps & { base: LayoutData; form: Layou
   const { t, form, base: { layout, instance } } = props;
   const initial: Draft = Object.fromEntries(form.fields.map(field => [field.label, String(field.value)]));
   return <ReviewedForm {...props} instance={instance} title={t(form.title)} initial={initial}
-    before={display(form.existing ? form.fields : [], layout.version)}
-    valid={draft => form.fields.every(({ label }) => draft[label]?.trim())}
+    before={display(form.before ?? (form.existing ? form.fields : []), layout.version)}
+    valid={draft => form.fields.every(({ label, optional }) => optional || draft[label]?.trim()) && (form.validate?.(draft) ?? true)}
     preview={(draft, reason) => {
       const { layout_id, version, schema_version: _schema, ...value } = form.apply(layout, draft);
       const change = { section: LabDataSchemaName.Layout as const, id: layout_id, expected_layout_version: version, value };
@@ -25,9 +25,9 @@ export function LayoutEditor(props: PanelProps & { base: LayoutData; form: Layou
         return fields && display(fields, entry.record.version);
       });
     }}
-    fields={(draft, patch) => form.fields.map(field => <label key={field.label}>{t(field.label)}
-      {field.options ? <select required value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}>
+    fields={(draft, patch) => <>{form.hint && <p>{t(form.hint)}</p>}{form.fields.map(field => <label key={field.label}>{t(field.label)}
+      {field.options ? <select required={!field.optional} value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}>
         {field.options.map(id => <option key={id} value={id}>{id}</option>)}</select> :
-        <input required readOnly={field.readonly} type={typeof field.value === "number" ? "number" : "text"} min={field.min} step={field.step ?? "any"}
-          value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}/>}</label>)}/>;
+        <input required={!field.optional} readOnly={field.readonly} type={field.numeric || typeof field.value === "number" ? "number" : "text"} min={field.min} max={field.max} step={field.step ?? "any"}
+          value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}/>}</label>)}{form.validate && !form.validate(draft) && <p role="alert">{t("geometryError")}</p>}</>}/>;
 }
