@@ -98,6 +98,7 @@ let control = new AbortController();
 let running;
 let openings = 0, pumpId, suppressed = false, firstPortionId, heldPortion;
 let suppressNextHeartbeat = false, heartbeatRequest, calibrationRequest;
+let loseSyringeReference = false;
 try {
   const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
   peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
@@ -136,7 +137,10 @@ try {
         if (lostPumpReply && tx.includes("|PMOVE|")) suppressNextHeartbeat = true;
         if (scenario === "dropwise-pause" && !firstPortionId && tx.includes("|PMOVE|SYRINGE,-")) firstPortionId = tx.split("|")[2];
         rows.push({ port, tx });
-        await new Promise((resolve, reject) => peer.stdin.write(bytes, e => e ? reject(e) : resolve()));
+        const reset = loseSyringeReference && tx.includes("|SYNC|");
+        if (reset) loseSyringeReference = false;
+        const message = reset ? Buffer.concat([Buffer.from("TEST_DROP_SYRINGE_REFERENCE\n"), bytes]) : bytes;
+        await new Promise((resolve, reject) => peer.stdin.write(message, e => e ? reject(e) : resolve()));
         return { outcome: "written", code: null, bytes_written: bytes.byteLength };
       }, async close() {} };
     } };
@@ -339,6 +343,19 @@ try {
     await accepted({ ...pulse, pulses: -20 }, { executed_steps: -20 });
     assert.equal((await position()).absolute_steps, -20);
     assert.equal(rows.filter(row => row.tx?.includes("|PMOVE|")).length, 2);
+    const readCalibration = () => get("/calibration", WorkbenchCalibrationResponseSchema);
+    suppressNextHeartbeat = true;
+    let blocked = await readCalibration();
+    while (!blocked.can_reconnect && Date.now() < deadline) {
+      await delay(40);
+      blocked = await readCalibration();
+    }
+    assert.equal(blocked.can_reconnect, true);
+    const reconnected = await local.client.request({ method: "POST", path: "/calibration/reconnect", request_id: randomUUID(),
+      response_schema: ApiWriteResponseSchema, timeout_ms: 15000,
+      body: { confirmed_stopped: true, expected_device_state_version: blocked.device_state_version } });
+    assert.equal(reconnected.value.data?.status, "succeeded", JSON.stringify(reconnected));
+    assert.equal((await position()).absolute_steps, -20);
     const initialLog = async () => {
       const path = join(runtime, "journal", "initial.jsonl");
       try { return await readFile(path); }
@@ -358,6 +375,7 @@ try {
       const restart = new AbortController();
       let outcome;
       const previous = local.service_instance_id;
+      loseSyringeReference = attempt === 1;
       running = serviceRunners.pico_field(runtime, restart.signal).then(result => { outcome = result; return result; });
       try {
         do {
@@ -367,6 +385,8 @@ try {
         } while (local.service_instance_id === previous && Date.now() < deadline);
         assert.notEqual(local.service_instance_id, previous);
         assert.equal((await get("/service", ServiceResponseSchema)).device_ready, true);
+        assert.equal((await position()).absolute_steps, attempt === 0 ? -20 : null);
+        assert.equal((await position()).board_steps, attempt === 0 ? 0 : null);
         const records = (await readdir(join(runtime, "config"))).filter(name => name.startsWith("field-profile-"));
         assert.equal(records.length, 1);
         const active = JSON.parse(await readFile(join(runtime, "config", records[0]), "utf8"));
@@ -376,6 +396,8 @@ try {
       } finally { restart.abort(); }
       assert.equal((await running).result.code, "ok");
     }
+    assert.equal(rows.filter(row => row.tx?.includes("|REF|SYRINGE,")).length, 1);
+    assert.equal(rows.filter(row => row.tx?.includes("|PMOVE|")).length, 2);
     assert.deepEqual(await readFile(join(runtime, "config/simulation.json")), baseline);
     assert.deepEqual(await initialLog(), before);
     config.devices.resources.X.max_delta = manifest.snapshot.resource_profiles.X.max_delta + 1;

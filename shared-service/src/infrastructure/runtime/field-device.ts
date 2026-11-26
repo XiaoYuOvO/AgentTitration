@@ -52,7 +52,7 @@ export class RuntimeFieldDevice {
       if (!caps?.verified || !caps.can_move || !this.limitsMatch(axis, caps)) throw new FieldProfileError(`${axis} 的现场范围超出 Pico 能力。`);
     }
   }
-  async inspect(commands: FieldCommands, sync: SyncPayload, reconnect = false): Promise<void> {
+  async inspect(commands: FieldCommands, sync: SyncPayload, reconnect = false): Promise<number | null> {
     this.checkSynchronization(sync);
     const before = reconnect ? await this.readProbes(commands, false) : null;
     await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true,
@@ -68,6 +68,7 @@ export class RuntimeFieldDevice {
     if (!baseline.every((count, i) => count === after[i])) throw new Error("读取资源状态期间控制板计数发生变化。");
     if (reconnect) await this.confirmUnarmed(commands);
     else if (this.capabilities.get(DeviceResource.Valve)?.verified) await this.confirmHandover(commands, sync, after);
+    return after[5] ?? null;
   }
   async recoverCalibrationHold(commands: FieldCommands, sync: SyncPayload, target: number, pumpVersion: number) {
     if (sync.firmware_version !== this.snapshot.firmware_version || sync.profile_version !== this.snapshot.profile_version)

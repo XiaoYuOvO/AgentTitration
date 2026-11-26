@@ -1,6 +1,6 @@
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { Effect, EvidenceBasis, OperationPhase, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
+import { CounterSource, Effect, EvidenceBasis, OperationPhase, ReferenceKind, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { DurableFact } from "./business-commit-state.js";
@@ -83,4 +83,66 @@ export function pendingCalibrationAttempts(attempts: readonly CalibrationAttempt
   const completed = attempts.filter(a => a.completed_seq !== null);
   return attempts.filter(a => !a.terminal && !a.recovered && (a.syringe !== null
     || !completed.some(next => next.generation !== a.generation && next.completed_seq! > a.issued_seq)));
+}
+
+export type SyringeZeroEvidence = {
+  board_steps: number;
+  upper: number;
+  resource_version: number;
+  readback_id: number;
+};
+
+type Send = Extract<DurableFact["draft"], { event_type: JournalEventType.SendIntent }>;
+type Observation = Extract<DurableFact["draft"], { event_type: JournalEventType.DeviceObservation }>;
+
+function belongsToSend(observation: Observation, send: Send) {
+  const p = observation.payload;
+  return p.operation_id === send.payload.operation_id && p.pico_request_id === send.payload.pico_request_id
+    && p.originating_communication_generation === send.payload.communication_generation
+    && p.observed_communication_generation === send.payload.communication_generation;
+}
+
+function syringeReferenceVersion(send: Send, draft: Observation) {
+  if (!belongsToSend(draft, send) || draft.payload.observation.kind !== ObservationKind.Terminal
+    || send.payload.command.operation !== NativeOperation.Reference) return null;
+  const result = draft.payload.observation.result;
+  const command = send.payload.command.params;
+  return result.operation === NativeOperation.Reference && result.result_code === TerminalCode.Ok
+    && result.effect === Effect.Full && result.basis === EvidenceBasis.Operator && result.payload.ref_kind === ReferenceKind.Manual
+    && result.payload.reference_steps === command.position_steps && result.payload.resource_version === command.resource_version + 1
+    ? result.payload.resource_version : null;
+}
+
+function syringeZeroReadback(send: Send, draft: Observation, upper: number, version: number): SyringeZeroEvidence | undefined {
+  const { observation } = draft.payload;
+  if (!belongsToSend(draft, send) || observation.kind !== ObservationKind.ResourceState || observation.resource !== DeviceResource.Syringe) return;
+  const state = observation.state;
+  if (state.ref_kind !== ReferenceKind.Manual || state.estimated_steps !== upper || state.resource_version !== version
+    || state.board_steps === null || state.board_source !== CounterSource.Command || state.busy || state.fault_code !== "NONE") return;
+  return { board_steps: state.board_steps, upper, resource_version: version, readback_id: send.payload.pico_request_id };
+}
+
+export function readSyringeZero(facts: Iterable<DurableFact>): SyringeZeroEvidence | undefined {
+  let reference: Send | undefined, readback: Send | undefined, upper = 0, version: number | null = null;
+  let zero: SyringeZeroEvidence | undefined;
+  for (const { draft } of facts) {
+    if (draft.event_type === JournalEventType.SendIntent) {
+      const { command, communication_generation } = draft.payload;
+      if (command.operation === NativeOperation.Reference && command.params.resource === DeviceResource.Syringe) {
+        const { purpose, task_id, request_id } = draft.correlation;
+        reference = purpose === ClientPurpose.Management && !task_id && request_id ? draft : undefined;
+        upper = command.params.position_steps;
+        version = null;
+        readback = undefined;
+        zero = undefined;
+      } else if (reference && version !== null && command.operation === NativeOperation.State && command.params.resource === DeviceResource.Syringe
+        && draft.correlation.request_id === reference.correlation.request_id && communication_generation === reference.payload.communication_generation) {
+        readback = draft;
+      }
+    } else if (reference && draft.event_type === JournalEventType.DeviceObservation) {
+      if (version === null) version = syringeReferenceVersion(reference, draft);
+      else if (readback) zero ??= syringeZeroReadback(readback, draft, upper, version);
+    }
+  }
+  return zero;
 }

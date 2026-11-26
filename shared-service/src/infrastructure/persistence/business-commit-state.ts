@@ -1,5 +1,5 @@
 import { fieldHandoverMatches } from "./field-handover.js";
-import { readCalibrationAttempts } from "./calibration-journal.js";
+import { readCalibrationAttempts, readSyringeZero } from "./calibration-journal.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
 import { recordedRequestHash, titrationRequestHash, type RequestOperation } from "./titration-request-receipt.js";
 import { isCompact } from "./journal-entity-delta.js";
@@ -427,6 +427,7 @@ export class BusinessCommitState {
     return this.factsByOperation.get(operation_id) ?? new Map();
   }
   calibrationAttempts() { return readCalibrationAttempts(this.facts.values()); }
+  syringeZero() { return readSyringeZero(this.facts.values()); }
   private indexEntity(entity: SimulationBusinessEntity): void {
     const frozen = Object.isFrozen(entity) ? entity : immutableCopy(entity);
     this.entities.set(entityKey(frozen), frozen);

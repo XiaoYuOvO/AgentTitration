@@ -75,6 +75,18 @@ def expanded_service_fixture(config, elapsed):
     return session, client
 
 
+def install_reference_loss_fixture(session):
+    receive = session.receive
+
+    def receive_test_message(line, now):
+        if line == b"TEST_DROP_SYRINGE_REFERENCE":
+            session.device.profile.axes["SYRINGE"].reset_reference(now)
+            return b""
+        return receive(line, now)
+
+    session.receive = receive_test_message
+
+
 def main():
     snapshot = json.loads(sys.stdin.buffer.readline())
     scenario = sys.argv[1]
@@ -85,6 +97,8 @@ def main():
         session = cold_field(config, elapsed)
         if scenario == "calibration-rejected":
             session.registry.commands["PMOVE"].pattern = "tsuuuu"
+        if scenario == "calibration-profile":
+            install_reference_loss_fixture(session)
         if scenario in ("calibration-hold", "calibration-expired"):
             device = session.device
             uart = device.boards["B2"].link.uart

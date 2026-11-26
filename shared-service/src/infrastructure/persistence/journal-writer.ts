@@ -245,6 +245,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   peekTask(task_id: string) { return this.business.peekTask(task_id); }
   peekDevice(device_id: string) { return this.business.peekDevice(device_id); }
   calibrationAttempts() { return this.business.calibrationAttempts(); }
+  syringeZero() { return this.business.syringeZero(); }
   peekInventory(source_id: string) { return this.business.peekInventory(source_id); }
   readTask(task_id: string): SimulationTaskEntity | null {
     return this.business.readTask(task_id);

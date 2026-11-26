@@ -5,7 +5,7 @@ import { moveCalibration, prepareCalibrationMove } from "./runtime-calibration-m
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationBlocker, type CalibrationMove, type CalibrationReconnectReceipt, type RecoveredCalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, RequestStatus, type ApiError, type RequestRecord } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
+import { CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
@@ -111,9 +111,20 @@ export class RuntimeSimulatedDevice {
   }
   private async startField(field: RuntimeFieldDevice, sync: SyncPayload) {
     this.captureUnconfirmedCalibration();
-    if (!this.calibrationUnconfirmed) return field.inspect(this.commands, sync);
+    if (!this.calibrationUnconfirmed) return this.inspectField(field, this.commands, sync);
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
     this.rememberFailure(CalibrationBlockerKind.DeviceCommunication, new Error("原校准点动待复核结案。"));
+  }
+  private async inspectField(field: RuntimeFieldDevice, commands: Pick<RuntimeDeviceCommands, "execute">, sync: SyncPayload, reconnect = false) {
+    const boardSteps = await field.inspect(commands, sync, reconnect);
+    const zero = this.options.writer.syringeZero();
+    this.syringeTop = undefined;
+    if (!zero || sync.last_received_id < zero.readback_id) return;
+    const state = this.current(), pump = state.resources.SYRINGE;
+    if (boardSteps === null || pump.board_position.value !== boardSteps || pump.resource_version === null
+      || pump.resource_version < zero.resource_version) return;
+    const top = { generation: state.communication_generation, board_steps: zero.board_steps, upper: zero.upper };
+    if (this.positionFromTop(top, field.snapshot) !== null) this.syringeTop = top;
   }
   confirmResidueReference(position: number, profileVersion: number, trace: Correlation, authorized: () => boolean) {
     return confirmResidueReference(this.commands, () => this.options.writer.peekDevice(this.options.device_id)!, position, profileVersion, trace, authorized);
@@ -244,13 +255,12 @@ export class RuntimeSimulatedDevice {
       } };
       const recovered_move = attempt && attempt !== true
         ? await this.settleCalibrationMove(field, commands, sync.snapshot, attempt) : undefined;
-      if (!recovered_move) await field.inspect(commands, sync.snapshot, true);
+      if (!recovered_move) await this.inspectField(field, commands, sync.snapshot, true);
       await keepalive();
       await candidate.pulses.flush();
       ready();
       this.link = candidate;
       this.monitorPort = undefined;
-      this.syringeTop = undefined;
       this.calibrationUnconfirmed = undefined;
       this.pendingResults.clear();
       this.failure = null;
@@ -273,7 +283,7 @@ export class RuntimeSimulatedDevice {
     const motion = recoveredPumpResult(await commands.execute(result), target_id, syringe);
     if (!motion) throw new Error("原点动缺少完整的板端执行量，需人工核对。");
     const unarmed = await field.recoverCalibrationHold(commands, snapshot, target_id, motion.resource_version);
-    await field.inspect(commands, unarmed, true);
+    await this.inspectField(field, commands, unarmed, true);
     const recovered = recoveredPumpResult(await commands.execute(result, false, undefined, {
       purpose: ClientPurpose.Management, request_id, logical_operation_id: operation_id,
     }), target_id, syringe);
@@ -281,11 +291,15 @@ export class RuntimeSimulatedDevice {
     return { request_id, executed_steps: syringe.steps };
   }
   syringeCalibrationPosition(snapshot: SimulationSnapshot) {
-    const top = this.syringeTop, state = this.current(), pump = state.resources.SYRINGE;
-    if (!top || top.generation !== state.communication_generation || top.upper !== snapshot.resource_profiles.SYRINGE.max_position
-      || pump.reference.value !== ReferenceKind.Manual || pump.position.value === null || pump.board_position.value === null) return null;
+    return this.syringeTop ? this.positionFromTop(this.syringeTop, snapshot) : null;
+  }
+  private positionFromTop(top: NonNullable<RuntimeSimulatedDevice["syringeTop"]>, snapshot: SimulationSnapshot) {
+    const state = this.current(), pump = state.resources.SYRINGE, profile = snapshot.resource_profiles.SYRINGE;
+    if (top.generation !== state.communication_generation || top.upper !== profile.max_position || pump.stopped.value !== true
+      || pump.reference.value !== ReferenceKind.Manual || pump.counter_source !== CounterSource.Command
+      || pump.position.value === null || pump.board_position.value === null || pump.position.value < profile.min_position) return null;
     const position = pump.position.value - top.upper;
-    return position === pump.board_position.value - top.board_steps ? position : null;
+    return position <= 0 && position === pump.board_position.value - top.board_steps ? position : null;
   }
   async captureReconciliationState(): Promise<void> {
     requireRuntimeDevice(!this.closing && this.policy.authorization(NativeOperation.State).mode === SendAuthorizationMode.Normal,
