@@ -1,6 +1,6 @@
 import { TransferLocationKind } from "../../../../contracts/src/action-subprogress.js";
 import { Board, DeviceResource, NativeOperation, type CapabilityResource, type ReferenceResource } from "../../../../contracts/src/device.js";
-import { CounterSource, MotionMode, ProbeRunState, ReferenceKind, type CapabilityPayload, type SyncPayload } from "../../../../contracts/src/device-results.js";
+import { CounterSource, MotionMode, ProbeRunState, ReferenceKind, TerminalCode, type CapabilityPayload, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { FieldHandoverSchema } from "../../../../contracts/src/field-handover.js";
 import { ObservationKind, WriteStatus } from "../../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
@@ -69,13 +69,44 @@ export class RuntimeFieldDevice {
     if (reconnect) await this.confirmUnarmed(commands);
     else if (this.capabilities.get(DeviceResource.Valve)?.verified) await this.confirmHandover(commands, sync, after);
   }
-  private async confirmUnarmed(commands: FieldCommands) {
-    const system = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+  async recoverCalibrationHold(commands: FieldCommands, sync: SyncPayload, target: number, pumpVersion: number) {
+    if (sync.firmware_version !== this.snapshot.firmware_version || sync.profile_version !== this.snapshot.profile_version)
+      throw new Error("Pico 固件或现场配置版本已变化，原点动需人工核对。");
+    await this.confirmRecoveryCounters(commands, pumpVersion);
+    const system = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    if (system.operation !== NativeOperation.State || system.result_code !== TerminalCode.Ok || !("active_count" in system.payload))
+      throw new Error("缺少现场系统状态。");
+    const s = system.payload;
+    if (s.active_count || s.active_id || s.active_control_id || s.armed || s.fault_code !== "NONE" || s.last_terminal_id !== target
+      || (s.mode !== MotionMode.Hold && s.mode !== MotionMode.Unarmed))
+      throw new Error("Pico 未确认原点动为最近终态，或仍有运动许可、在途操作或故障。");
+    if (s.mode === MotionMode.Hold) {
+      const recovery = await commands.execute({ operation: NativeOperation.Recover,
+        params: { state_version: s.state_version, profile_version: sync.profile_version } });
+      if (recovery.operation !== NativeOperation.Recover || recovery.result_code !== TerminalCode.Ok || recovery.payload.mode !== MotionMode.Unarmed)
+        throw new Error("未确认 Pico 已解除保持。");
+    }
+    await this.confirmUnarmed(commands, false);
+    return { ...sync, mode: MotionMode.Unarmed, active_id: 0, active_control_id: 0 };
+  }
+  private async confirmRecoveryCounters(commands: FieldCommands, pumpVersion: number) {
+    const baseline = await this.readProbes(commands, false);
+    const pump = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } });
+    const after = await this.readProbes(commands, false);
+    if (pump.operation !== NativeOperation.State || pump.result_code !== TerminalCode.Ok
+      || !("board_steps" in pump.payload) || pump.payload.board_steps === null || pump.payload.board_steps !== after[5]
+      || pump.payload.resource_version !== pumpVersion || pump.payload.busy || pump.payload.board_source !== CounterSource.Command
+      || pump.payload.fault_code !== "NONE" || !baseline.every((count, i) => count === after[i]))
+      throw new Error("两板静止计数或注射泵状态与原点动结案依据不一致。");
+  }
+  private async confirmUnarmed(commands: FieldCommands, publish = true) {
+    const system = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, publish);
     if (system.operation !== NativeOperation.State || !("payload" in system) || !("active_count" in system.payload))
       throw new Error("缺少现场系统状态。");
     const p = system.payload;
     if (p.mode !== MotionMode.Unarmed || p.armed || p.active_count || p.active_control_id || p.active_id || p.fault_code !== "NONE")
       throw new Error(p.fault_code === "NONE" ? "现场设备不处于停稳且无运动许可状态。" : p.fault_code);
+    if (!publish) return;
     const state = this.device.value;
     this.homeGeneration = homeAxes.every(axis => state.resources[axis].reference.value === ReferenceKind.Home) ? state.communication_generation : null;
   }

@@ -12,7 +12,7 @@ import type { Translate } from "./locale.js";
 type Baseline = { instance: string; data: WorkbenchCalibrationView };
 type Identity = { service_instance_id: string; request_id: string };
 type Send = (id: Identity) => ReturnType<LabRemote["moveCalibration"]>;
-type Submission = { identity: Identity; send: Send };
+type Submission = { identity: Identity; send: Send; reconnect?: true };
 async function read(lab: LabRemote, t: Translate, signal?: AbortSignal): Promise<Baseline> {
   const body = responseBody(await lab.readCalibration({}, signal), t);
   if (!checkCatalog(WorkbenchCalibrationViewSchema, body.data)) throw new Error(t("invalid"));
@@ -107,6 +107,10 @@ export function CalibrationPanel({ lab, t }: PanelProps) {
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const active = useRef(false);
+  const recoveredMove = baseline?.data.recovered_move;
+  useEffect(() => {
+    if (recoveredMove) setPending(current => current?.identity.request_id === recoveredMove.request_id ? undefined : current);
+  }, [recoveredMove]);
   useEffect(() => {
     const controller = new AbortController();
     setReading(true);
@@ -135,27 +139,29 @@ export function CalibrationPanel({ lab, t }: PanelProps) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("unavailable"));
     } finally {
-      setPending(resolved ? undefined : submission);
+      if (!submission.reconnect || !pending) setPending(resolved ? undefined : submission);
       setReading(true); setRefresh(n => n + 1);
       active.current = false; setSending(false);
     }
   }
-  function submit(send: Send) {
-    if (!baseline || pending || reading) return;
-    void transmit({ send, identity: { service_instance_id: baseline.instance, request_id: crypto.randomUUID() } });
+  function submit(send: Send, reconnect?: true) {
+    if (!baseline || (pending && !reconnect) || reading) return;
+    void transmit({ send, ...(reconnect && { reconnect }), identity: { service_instance_id: baseline.instance, request_id: crypto.randomUUID() } });
   }
-  const locked = reading || sending || !!pending;
+  const loading = reading || sending;
+  const locked = loading || !!pending;
   return <section className="at-cal"><style>{calibrationStyles}</style>
     <header><h1>{t("calibration")}</h1>{baseline && <span className="at-cal-mode" role="status">
       {t("calManual")} · {baseline.data.mode} · {calibrationStatus(baseline.data, t)}</span>}
-      <button type="button" disabled={sending || reading} onClick={() => { setError(""); setRefresh(n => n + 1); }}>{t("refresh")}</button></header>
+      <button type="button" disabled={loading} onClick={() => { setError(""); setRefresh(n => n + 1); }}>{t("refresh")}</button></header>
     {error && <p role="alert">{error}</p>}
     {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
-      <button type="button" disabled={sending || reading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
+      <button type="button" disabled={loading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
     {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
-    {baseline?.data.can_reconnect && <ReconnectPanel key={baseline.instance + baseline.data.device_state_version} locked={locked}
+    {recoveredMove && <p>{t("calRecovered")} · {t("calExecuted")} {recoveredMove.executed_steps} · {recoveredMove.request_id}</p>}
+    {baseline?.data.can_reconnect && <ReconnectPanel key={baseline.instance + baseline.data.device_state_version} locked={loading}
       reconnect={() => submit(id => lab.reconnectCalibration({ ...id, confirmed_stopped: true,
-        expected_device_state_version: baseline.data.device_state_version }))} t={t}/>}
+        expected_device_state_version: baseline.data.device_state_version }), true)} t={t}/>}
     {baseline && <><PositionPanel data={baseline.data} t={t}/>
       <ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
       <GeometryPanel key={baseline.instance + baseline.data.geometry.revision} value={baseline.data.geometry} locked={locked || baseline.data.busy}

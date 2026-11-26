@@ -31,10 +31,13 @@ const axisPosition = Type.Object({
   reference: Type.Union([Type.Enum(ReferenceKind), Type.Null()]), counter_source: Type.Enum(CounterSource),
 }, closed);
 export const CalibrationGeometrySchema = Type.Object({ revision: NonNegativeInteger, ...ZGeometrySchema.properties }, closed);
+const recoveredMove = Type.Object({ request_id: Uuid, executed_steps: Steps }, closed);
+export type RecoveredCalibrationMove = Static<typeof recoveredMove>;
 export const WorkbenchCalibrationViewSchema = Type.Object({
   mode: Type.Enum(DeviceMode), device_id: Uuid, device_state_version: PositiveInteger, busy: Type.Boolean(), axes: CalibrationAxesSchema,
   blocker: Type.Optional(Type.Union([calibrationBlocker, Type.Null()])),
   can_reconnect: Type.Optional(Type.Boolean()),
+  recovered_move: Type.Optional(recoveredMove),
   geometry: CalibrationGeometrySchema, positions: Type.Record(Type.Enum(CalibrationAxis), axisPosition, closed),
 }, closed);
 export type WorkbenchCalibrationView = Static<typeof WorkbenchCalibrationViewSchema>;
@@ -59,7 +62,7 @@ const identity = { service_instance_id: Uuid, request_id: Uuid };
 export const CalibrationReconnectSchema = Type.Object({ ...version, confirmed_stopped: Type.Literal(true) }, closed);
 export const CalibrationReconnectHttpSchema = Type.Object({ ...identity, ...CalibrationReconnectSchema.properties }, closed);
 export type CalibrationReconnect = Static<typeof CalibrationReconnectSchema>;
-export type CalibrationReconnectReceipt = { device_state_version: number };
+export type CalibrationReconnectReceipt = { device_state_version: number; recovered_move?: RecoveredCalibrationMove };
 export const CalibrationSaveHttpSchema = Type.Object({ ...identity, ...CalibrationSaveSchema.properties }, closed);
 export const CalibrationPublishHttpSchema = Type.Object({ ...identity, ...CalibrationPublishSchema.properties }, closed);
 export const CalibrationSettingsHttpSchema = Type.Object({ ...identity, ...CalibrationSettingsSchema.properties }, closed);

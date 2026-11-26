@@ -81,10 +81,19 @@ def main():
     config = json.loads((ROOT / "config/hardware.json").read_text())
     elapsed = lambda now, start: now - start
     outlet = snapshot["actions"]["standalone_clean"]["dispense_us"]
-    if scenario in ("calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected"):
+    if scenario.startswith("calibration-"):
         session = cold_field(config, elapsed)
         if scenario == "calibration-rejected":
             session.registry.commands["PMOVE"].pattern = "tsuuuu"
+        if scenario in ("calibration-hold", "calibration-expired"):
+            device = session.device
+            uart = device.boards["B2"].link.uart
+            status = uart.handlers["ALLRunStatus"]
+            uart.handlers["ALLRunStatus"] = lambda axis, args: (
+                uart.values(uart.states) if uart.moving and device.armed else status(axis, args)
+            )
+            if scenario == "calibration-expired":
+                device.find = lambda number: None
         print("null", flush=True)
         run(session)
         return

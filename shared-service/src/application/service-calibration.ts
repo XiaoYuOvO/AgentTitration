@@ -2,7 +2,7 @@ import { fitCalibration } from "../../../contracts/src/calibration-fit.js";
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationSave, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
   type CalibrationReconnect, type CalibrationReconnectReceipt,
   type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
-import { ApiErrorCode, RequestStatus, type ApiError, type Principal, type RequestContext, type JsonValue } from "../../../contracts/src/runtime.js";
+import { ApiErrorCode, RequestStatus, type ApiError, type Principal, type RequestContext, type JsonValue, type RequestRecord } from "../../../contracts/src/runtime.js";
 import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
 import { QueryStatus, ServiceCapability } from "../../../contracts/src/service-requests.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
@@ -13,6 +13,8 @@ export interface CalibrationPort {
   save(input: CalibrationSave): Promise<void>;
   publish(input: CalibrationPublish): Promise<void>;
   checkMove(input: CalibrationMove): ApiError | null;
+  hasMoveRequest?(requestId: string): boolean;
+  recoveredRequest?(requestId: string, original: RequestRecord | undefined): RequestRecord | undefined;
   move(input: CalibrationMove, ctx: RequestContext): Promise<CalibrationMoveReceipt>;
   checkReconnect?(): ApiError | null;
   reconnect?(ctx: RequestContext, authorized: () => boolean): Promise<CalibrationReconnectReceipt>;
@@ -56,7 +58,8 @@ export class ServiceCalibration {
   }
   move(ctx: RequestContext, input: CalibrationMove) {
     const requestedDuringMotion = this.moving;
-    return this.write(ctx, CalibrationOperation.Move, input, port => this.idle(port, requestedDuringMotion)
+    return this.write(ctx, CalibrationOperation.Move, input, port => (port.hasMoveRequest?.(ctx.request_id)
+      ? failure(ApiErrorCode.PreconditionFailed, "此编号已发令，请按原编号查询结果。") : null) ?? this.idle(port, requestedDuringMotion)
       ?? (port.view().device_state_version !== input.expected_device_state_version ? failure(ApiErrorCode.PreconditionFailed,"设备状态版本已改变，请刷新。") : port.checkMove(input)),
     async port => {
       this.moving = true;

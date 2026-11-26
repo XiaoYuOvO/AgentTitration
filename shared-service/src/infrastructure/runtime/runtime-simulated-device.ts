@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { calibrationSnapshotRefs } from "./runtime-calibration-records.js";
 import { moveCalibration, prepareCalibrationMove } from "./runtime-calibration-motion.js";
-import { CalibrationBlockerKind, type CalibrationBlocker, type CalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
-import { ApiErrorCode, type ApiError } from "../../../../contracts/src/runtime.js";
+import { CalibrationBlockerKind, CalibrationOperation, type CalibrationBlocker, type CalibrationMove, type CalibrationReconnectReceipt, type RecoveredCalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
+import { ApiErrorCode, RequestStatus, type ApiError, type RequestRecord } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
@@ -14,6 +15,7 @@ import { createDevicePort, type RuntimeDevicePort } from "../device/at1-device-p
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
+import { calibrationMotion, pendingCalibrationAttempts, recoveredPumpResult, type CalibrationAttempt } from "../persistence/calibration-journal.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
 import { CalibrationMoveRejected } from "../../application/service-calibration.js";
@@ -34,9 +36,6 @@ function checkBenchFirmware(sync: SyncPayload, firmware: string) {
     && sync.mode === MotionMode.Unarmed && sync.active_id === 0 && sync.active_control_id === 0 && sync.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
 }
 const hash = (value: object): string => createHash("sha256").update(canonicalJson(value)).digest("hex");
-const calibrationMotion: ReadonlySet<NativeOperation> = new Set([
-  NativeOperation.Home, NativeOperation.MoveXy, NativeOperation.MoveZ, NativeOperation.PumpMove, NativeOperation.Valve,
-]);
 export class RuntimeSimulatedDevice {
   private link: RuntimeLink;
   get port(): RuntimeDevicePort { return this.link.port; }
@@ -49,8 +48,10 @@ export class RuntimeSimulatedDevice {
   private pending: Promise<void> | null = null;
   private flushing: Promise<void> | null = null;
   private failure: CalibrationBlocker | null = null;
-  private reconnecting: Promise<{ device_state_version: number }> | null = null;
-  private calibrationUnconfirmed = false;
+  private reconnecting: Promise<CalibrationReconnectReceipt> | null = null;
+  private calibrationUnconfirmed: CalibrationAttempt | true | undefined;
+  private recoveryBlocker: string | undefined;
+  private lastRecoveredMove: RecoveredCalibrationMove | undefined;
   private closing = false;
   private benchFirmware = "at-bench.1";
   private monitorPort: RuntimeDevicePort | undefined;
@@ -96,7 +97,7 @@ export class RuntimeSimulatedDevice {
       if (replay) session.benchFirmware = "at-replay.1";
       if (bench && !field) checkBenchFirmware(sync.snapshot, session.benchFirmware);
       session.heartbeat = setInterval(() => session.pulse(), 500);
-      if (field) await field.inspect(session.commands, sync.snapshot);
+      if (field) await session.startField(field, sync.snapshot);
       else if (replay) await session.prepareSyringeReplay();
       else await session.prepare();
       options.writer.storageFaultSignal.addEventListener("abort", session.stopForStorageFault, { once: true });
@@ -108,6 +109,12 @@ export class RuntimeSimulatedDevice {
       throw cause;
     }
   }
+  private async startField(field: RuntimeFieldDevice, sync: SyncPayload) {
+    this.captureUnconfirmedCalibration();
+    if (!this.calibrationUnconfirmed) return field.inspect(this.commands, sync);
+    await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    this.rememberFailure(CalibrationBlockerKind.DeviceCommunication, new Error("原校准点动待复核结案。"));
+  }
   confirmResidueReference(position: number, profileVersion: number, trace: Correlation, authorized: () => boolean) {
     return confirmResidueReference(this.commands, () => this.options.writer.peekDevice(this.options.device_id)!, position, profileVersion, trace, authorized);
   }
@@ -115,6 +122,7 @@ export class RuntimeSimulatedDevice {
     return !this.closing && !this.failure && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
   }
   calibrationBlocker(): CalibrationBlocker | null {
+    if (this.recoveryBlocker) return { kind: CalibrationBlockerKind.DeviceCommunication, detail: this.recoveryBlocker };
     if (this.failure) return this.failure;
     if (this.closing) return { kind: CalibrationBlockerKind.DeviceUnavailable, detail: null };
     if (this.current().unresolved_effects.length > 0) return { kind: CalibrationBlockerKind.UnresolvedEffects, detail: null };
@@ -155,18 +163,47 @@ export class RuntimeSimulatedDevice {
         if (observation.kind === ObservationKind.Terminal)
           known = observation.result.result_code === TerminalCode.Ok || observation.result.effect === Effect.None;
       }).catch(cause => {
-        if (motion && !known) this.calibrationUnconfirmed = true;
+        if (motion && !known) {
+          this.captureUnconfirmedCalibration(trace?.request_id);
+          this.calibrationUnconfirmed ??= true;
+          this.rememberFailure(CalibrationBlockerKind.DeviceCommunication, cause);
+        }
         if (cause instanceof RuntimeDeviceTerminalError && cause.result.result_code === TerminalCode.Rejected
           && cause.result.effect === Effect.None && cause.result.basis === EvidenceBasis.Software) throw new CalibrationMoveRejected(cause);
         throw cause;
       });
     } };
   }
+  private captureUnconfirmedCalibration(requestId?: string) {
+    const attempts = this.options.writer.calibrationAttempts();
+    const settled = attempts.findLast(a => a.recovered);
+    if (settled?.syringe)
+      this.lastRecoveredMove = { request_id: settled.request_id, executed_steps: settled.syringe.steps };
+    const open = pendingCalibrationAttempts(attempts);
+    const [first] = open;
+    this.calibrationUnconfirmed = first && open.length === 1 && (!requestId || requestId === first.request_id)
+      ? first : open.length ? true : undefined;
+  }
+  recoveredCalibrationMove() { return this.lastRecoveredMove; }
+  recoveredCalibrationRequest(requestId: string, original?: RequestRecord): RequestRecord | undefined {
+    const attempt = this.calibrationAttempt(requestId);
+    if (!attempt?.recovered || !attempt.syringe) return undefined;
+    return { purpose: ClientPurpose.Management, request_id: requestId, service_instance_id: attempt.service_instance_id,
+      operation: CalibrationOperation.Move, request_registered: true, status: RequestStatus.Succeeded, task_id: null,
+      result: { executed_steps: attempt.syringe.steps, pulse_width_us: null, recovered: true,
+        ...(original?.error && { original_error: { code: original.error.code, message: original.error.message } }) }, error: null };
+  }
+  calibrationAttempt(requestId: string) {
+    return this.options.writer.calibrationAttempts().findLast(a => a.request_id === requestId);
+  }
   checkReconnect(): ApiError | null {
     if (!this.field || !this.bench || this.closing || this.failure?.kind !== CalibrationBlockerKind.DeviceCommunication)
       return { code: ApiErrorCode.DeviceNotReady, message: "当前没有需要复核的现场业务连接。", details: null };
-    if (this.reconnecting || this.calibrationUnconfirmed || this.current().unresolved_effects.length || this.options.writer.hasUnsettledDeviceWork())
-      return { code: ApiErrorCode.ExperimentBusy, message: "现有任务、库存占用或校准动作仍待核对。", details: null };
+    if (this.reconnecting || this.current().unresolved_effects.length || this.options.writer.hasUnsettledDeviceWork())
+      return { code: ApiErrorCode.ExperimentBusy, message: "现有任务、库存占用或复核操作仍待核对。", details: null };
+    const attempt = this.calibrationUnconfirmed;
+    if (attempt === true || (attempt && (!attempt.registered || !attempt.syringe)))
+      return { code: ApiErrorCode.ExperimentBusy, message: "原校准动作缺少可补查的注射泵发令和登记证据，需人工核对。", details: null };
     if (this.policy.authorization().mode !== SendAuthorizationMode.Normal)
       return { code: ApiErrorCode.StorageUnavailable, message: "权威日志当前限制设备命令。", details: null };
     return null;
@@ -195,27 +232,53 @@ export class RuntimeSimulatedDevice {
     try {
       const sync = await port.synchronize();
       if (sync.status !== SynchronizationStatus.Synchronized) throw new Error(sync.code);
-      if (this.pendingResults.size) throw new Error("仍有待查的 Pico 结果，请稍后重试。");
+      const attempt = this.calibrationUnconfirmed;
+      if (!attempt && this.pendingResults.size) throw new Error("仍有待查的 Pico 结果，请稍后重试。");
       const keepalive = async () => { ready(); await candidate.pulses.pulse(); };
       await keepalive();
       let lastPing = performance.now();
-      await field.inspect({ execute: async (command, project, operation) => {
+      const commands: Pick<RuntimeDeviceCommands, "execute"> = { execute: async (command, project, operation, evidenceTrace) => {
         ready();
         if (performance.now() - lastPing >= 500) { await keepalive(); lastPing = performance.now(); }
-        return candidate.commands.execute(command, project, operation, trace);
-      } }, sync.snapshot, true);
+        return candidate.commands.execute(command, project, operation, evidenceTrace ?? trace);
+      } };
+      const recovered_move = attempt && attempt !== true
+        ? await this.settleCalibrationMove(field, commands, sync.snapshot, attempt) : undefined;
+      if (!recovered_move) await field.inspect(commands, sync.snapshot, true);
       await keepalive();
       await candidate.pulses.flush();
       ready();
       this.link = candidate;
       this.monitorPort = undefined;
       this.syringeTop = undefined;
+      this.calibrationUnconfirmed = undefined;
+      this.pendingResults.clear();
       this.failure = null;
-      return { device_state_version: this.current().device_state_version };
+      this.recoveryBlocker = undefined;
+      if (recovered_move) this.lastRecoveredMove = recovered_move;
+      return { device_state_version: this.current().device_state_version, ...(recovered_move && { recovered_move }) };
     } catch (cause) {
+      if (this.calibrationUnconfirmed && cause instanceof Error) this.recoveryBlocker = cause.message;
       await port.close();
       throw cause;
     }
+  }
+  private async settleCalibrationMove(field: RuntimeFieldDevice, commands: Pick<RuntimeDeviceCommands, "execute">,
+    snapshot: SyncPayload, attempt: CalibrationAttempt): Promise<RecoveredCalibrationMove> {
+    const { target_id, syringe, request_id, operation_id } = attempt;
+    if (!syringe || snapshot.last_received_id < target_id || snapshot.last_terminal_id !== target_id
+      || snapshot.active_id || snapshot.active_control_id || snapshot.active_count)
+      throw new Error("Pico 未保留原点动的最近终态，或仍有在途操作，需人工核对。");
+    const result = { operation: NativeOperation.Result, params: { target_id } } as const;
+    const motion = recoveredPumpResult(await commands.execute(result), target_id, syringe);
+    if (!motion) throw new Error("原点动缺少完整的板端执行量，需人工核对。");
+    const unarmed = await field.recoverCalibrationHold(commands, snapshot, target_id, motion.resource_version);
+    await field.inspect(commands, unarmed, true);
+    const recovered = recoveredPumpResult(await commands.execute(result, false, undefined, {
+      purpose: ClientPurpose.Management, request_id, logical_operation_id: operation_id,
+    }), target_id, syringe);
+    if (!recovered) throw new Error("原点动补查结果已变化，需人工核对。");
+    return { request_id, executed_steps: syringe.steps };
   }
   syringeCalibrationPosition(snapshot: SimulationSnapshot) {
     const top = this.syringeTop, state = this.current(), pump = state.resources.SYRINGE;

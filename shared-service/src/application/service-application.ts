@@ -234,6 +234,10 @@ class RequestGetQuery extends ServiceQuery<ServiceOperation.RequestGet> {
       return { status: QueryStatus.Rejected, error: error(ApiErrorCode.PermissionDenied, "当前用途只能读取自己的请求。") };
     }
     const found = this.options.admission.get(checked.value.purpose, checked.value.request_id);
+    if (checked.value.purpose === ClientPurpose.Management && this.options.authorize(principal, ServiceCapability.ConfigManage) === null) {
+      const recovered = this.options.calibration?.recoveredRequest?.(checked.value.request_id, found ?? undefined);
+      if (recovered) return { status: QueryStatus.Ok, data: recovered };
+    }
     return found ? { status: QueryStatus.Ok, data: found } : { status: QueryStatus.Rejected, error: error(ApiErrorCode.NotFound, "请求不存在。") };
   }
 }

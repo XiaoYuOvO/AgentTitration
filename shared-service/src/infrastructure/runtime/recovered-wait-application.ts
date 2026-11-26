@@ -197,7 +197,9 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         view: () => {
           const state = writer.peekDevice(config.data.simulation_device_id)!.value, r = state.resources, connected = device?.healthy() ?? false;
           const blocker = this.calibrationBlocker(state.unresolved_effects.length > 0);
+          const recovered_move = device?.recoveredCalibrationMove();
           return { mode, device_id: state.device_id, device_state_version: state.device_state_version, axes: calibrationRecords.axes,
+            ...(recovered_move && { recovered_move }),
             geometry: calibrationRecords.geometry, positions: {
               X: calibrationPosition(r.X, connected), Y: calibrationPosition(r.Y, connected), Z: calibrationPosition(r.Z, connected),
               SYRINGE: { ...calibrationPosition(r.SYRINGE, connected),
@@ -214,6 +216,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           if (device?.field && calibrationRecords.snapshot.hardware_verified) device.field.snapshot = calibrationRecords.snapshot;
         },
         checkMove: input => device?.checkCalibration(input, calibrationRecords.snapshot) ?? (device ? null : { code: ApiErrorCode.DeviceNotReady, message: "设备未连接。", details: null }),
+        hasMoveRequest: id => Boolean(device?.calibrationAttempt(id)),
+        recoveredRequest: (id, original) => device?.recoveredCalibrationRequest(id, original),
         move: (input, ctx) => device!.moveCalibration(input, calibrationRecords.snapshot, { request_id: ctx.request_id, purpose: ctx.principal.purpose }),
         ...(device?.field && {
           checkReconnect: () => this.journalWritable() && calibrationRecords.usable ? device.checkReconnect()
