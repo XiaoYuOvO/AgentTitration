@@ -58,4 +58,4 @@ python firmware/tools/sampling.py --port COM10 --snapshot <现场快照.json> --
 
 ## 板端文件备份
 
-`python firmware/tools/backup.py backup <新备份.zip> --port COM9` 保存文件和空目录。`verify <备份.zip>` 可离线复核。`restore <备份.zip> --port COM9` 在同一设备上恢复备份，核对整棵文件树后复位。恢复诊断备份后，设备按该备份的单 CDC 配置枚举。[备份与回退工具](../../tools/backup.py)
+`python firmware/tools/backup.py backup <新备份.zip> --port COM9` 保存文件和空目录。`verify <备份.zip>` 可离线复核。`restore <备份.zip> --port COM9` 在同一设备上恢复有效文件，核对文件树后复位。旧固件文件保留在归档供离线查阅。[备份与回退工具](../../tools/backup.py)
