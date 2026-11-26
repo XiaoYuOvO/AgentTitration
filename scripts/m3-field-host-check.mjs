@@ -190,6 +190,11 @@ try {
     assert.equal((await get("/devices", DeviceListResponseSchema)).devices[0].locked, false);
     assert.equal((await get("/service", ServiceResponseSchema)).device_ready, false);
     assert.equal(blocked.can_reconnect, true);
+    const beforeRead = rows.length;
+    const unavailable = await get("/calibration?read_board=1", WorkbenchCalibrationResponseSchema);
+    assert.equal(unavailable.position_read_error, "ACK_TIMEOUT");
+    assert.equal(unavailable.positions.SYRINGE.board_steps, null);
+    assert(!rows.slice(beforeRead).some(row => row.tx?.includes("|PROBE|")));
     const instance = local.service_instance_id;
     const reconnect = { method: "POST", path: "/calibration/reconnect", request_id: randomUUID(), response_schema: ApiWriteResponseSchema,
       body: { confirmed_stopped: true, expected_device_state_version: blocked.device_state_version }, timeout_ms: 12000 };
@@ -332,6 +337,14 @@ try {
     assert.equal((await movement({ ...pulse, pulses: 292001, clearance_confirmed: true })).value.error?.code, "PRECONDITION_FAILED");
     await accepted({ ...pulse, clearance_confirmed: true }, { executed_steps: 20 });
     assert.deepEqual({ ...(await position()) }, { absolute_steps: null, board_steps: 20, reference: "NONE", counter_source: "COMMAND" });
+    const beforeRead = rows.length;
+    const fresh = await get("/calibration?read_board=1", WorkbenchCalibrationResponseSchema);
+    assert.equal(fresh.position_read_error, undefined);
+    assert.equal(fresh.positions.SYRINGE.absolute_steps, null);
+    assert.equal(fresh.positions.SYRINGE.board_steps, 20);
+    assert.equal(fresh.x_right_board_steps, 0);
+    const reads = rows.slice(beforeRead).filter(row => row.tx && !row.tx.includes("|PING|")).map(row => row.tx.split("|")[3]);
+    assert.deepEqual(reads, ["STATE", "PROBE", "PROBE", "STATE", "STATE", "STATE", "STATE", "STATE", "PROBE", "PROBE"]);
     const requests = rows.filter(row => row.tx && !row.tx.includes("|PING|")).map(row => row.tx);
     const disarm = requests.findIndex(frame => frame.includes("|DISARM|"));
     assert(requests[disarm - 1]?.includes("|STATE|SYSTEM*"));

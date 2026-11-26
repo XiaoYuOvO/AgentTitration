@@ -94,6 +94,6 @@ export function DrugPanel({ lab, t }: PanelProps) {
   };
   return <section className="at-lab-panel"><style>{styles}</style><nav className="at-sections" aria-label={t("panel")}>{tabs}</nav>
     {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t}/></div>}
-    {visitedCalibration && <div hidden={view !== View.Calibration}><CalibrationPanel lab={lab} t={t}/></div>}{inventory ?
+    {visitedCalibration && <div hidden={view !== View.Calibration}><CalibrationPanel lab={lab} t={t} visible={view === View.Calibration}/></div>}{inventory ?
     <InventoryDetail lab={lab} t={t} source={inventory} back={() => navigate(View.Sources)}/> : pages[view]()}</section>;
 }

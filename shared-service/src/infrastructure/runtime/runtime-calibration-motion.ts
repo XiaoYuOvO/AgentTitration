@@ -1,5 +1,5 @@
 import { Board, DeviceResource, NativeOperation, type NativeCommandDescription } from "../../../../contracts/src/device.js";
-import { CommunicationState, MotionMode, ReferenceKind, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
+import { CommunicationState, CounterSource, MotionMode, ProbeRunState, ReferenceKind, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
 import { CalibrationAxis } from "../../../../contracts/src/calibration-fit.js";
 import { ValveSetting, type CalibrationMove, type CalibrationMoveReceipt } from "../../../../contracts/src/workbench-calibration.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
@@ -7,6 +7,7 @@ import type { SimulationDevice } from "../../../../contracts/src/simulation-devi
 import type { Correlation } from "../../../../contracts/src/journal.js";
 import { startupResourceReady } from "../../application/actions/basic/index.js";
 import type { RuntimeDeviceCommands } from "./runtime-device-commands.js";
+import type { CalibrationBoardCounts } from "../../application/service-calibration.js";
 
 export class CalibrationPrecondition extends Error {}
 function check(ok: unknown, message: string): asserts ok {
@@ -168,6 +169,38 @@ async function disarm(commands: Pick<RuntimeDeviceCommands, "execute">, state: S
 }
 function readSyringe(commands: Pick<RuntimeDeviceCommands, "execute">, trace: Correlation) {
   return commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } }, true, undefined, trace);
+}
+
+async function probeCalibrationBoard(commands: Pick<RuntimeDeviceCommands, "execute">, board: Board, project: boolean) {
+  const result = await commands.execute({ operation: NativeOperation.Probe, params: { board, timeout_ms: 1000 } }, project);
+  check(result.operation === NativeOperation.Probe && result.result_code === TerminalCode.Ok && result.payload.board === board
+    && result.payload.run_state === ProbeRunState.Idle && result.payload.counter_source === CounterSource.Command,
+  `${board} 未确认停稳或缺少板端计数。`);
+  return result.payload;
+}
+
+async function calibrationCounts(commands: Pick<RuntimeDeviceCommands, "execute">, project: boolean): Promise<CalibrationBoardCounts> {
+  const b1 = await probeCalibrationBoard(commands, Board.B1, project);
+  const b2 = await probeCalibrationBoard(commands, Board.B2, project);
+  const { count0: x, count1: xRight, count2: y, count3: z } = b1, { count0: syringe } = b2;
+  check(x !== null && xRight !== null && y !== null && z !== null && syringe !== null, "板端计数不完整。");
+  return { [CalibrationAxis.X]: x, xRight, [CalibrationAxis.Y]: y, [CalibrationAxis.Z]: z, [CalibrationAxis.Syringe]: syringe };
+}
+
+export async function readCalibrationCounts(commands: Pick<RuntimeDeviceCommands, "execute">): Promise<CalibrationBoardCounts> {
+  const state = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+  check(state.operation === NativeOperation.State && state.result_code === TerminalCode.Ok && "active_count" in state.payload, "无法核对设备系统状态。");
+  const system = state.payload;
+  check([MotionMode.Idle, MotionMode.Unarmed].includes(system.mode) && !system.active_count
+    && !system.active_id && !system.active_control_id && system.fault_code === "NONE", "设备尚未处于可读取计数的静止状态。");
+  const before = await calibrationCounts(commands, false);
+  for (const resource of [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe] as const) {
+    await commands.execute({ operation: NativeOperation.State, params: { resource } }, true);
+  }
+  const after = await calibrationCounts(commands, true);
+  check(Object.values(CalibrationAxis).every(axis => before[axis] === after[axis]) && before.xRight === after.xRight,
+    "采样期间板端计数发生变化，请停稳后刷新。");
+  return after;
 }
 async function confirmSyringeZero(commands: Pick<RuntimeDeviceCommands, "execute">, current: () => SimulationDevice,
   input: Extract<CalibrationMove, { confirm_syringe_zero: true }>, snapshot: SimulationSnapshot, trace: Correlation): Promise<CalibrationMoveReceipt> {

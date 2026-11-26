@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { calibrationSnapshotRefs } from "./runtime-calibration-records.js";
-import { moveCalibration, prepareCalibrationMove } from "./runtime-calibration-motion.js";
+import { moveCalibration, prepareCalibrationMove, readCalibrationCounts } from "./runtime-calibration-motion.js";
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationBlocker, type CalibrationMove, type CalibrationReconnectReceipt, type RecoveredCalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, RequestStatus, type ApiError, type RequestRecord } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
@@ -154,6 +154,7 @@ export class RuntimeSimulatedDevice {
     try { prepareCalibrationMove(this.current(), input, snapshot, "valve" in input ? 1 : undefined); return null; }
     catch (error) { return { code: ApiErrorCode.PreconditionFailed, message: (error as Error).message, details: null }; }
   }
+  readCalibrationCounts() { return readCalibrationCounts(this.commands); }
   async moveCalibration(input: CalibrationMove, snapshot: SimulationSnapshot, trace: Correlation) {
     const commands = new RuntimeDeviceCommands({ ...this.options, device: this.port, policy: this.policy, snapshot_refs: calibrationSnapshotRefs(snapshot) });
     const result = await moveCalibration(this.trackCalibrationMotion(commands), () => this.current(), input, snapshot, trace);

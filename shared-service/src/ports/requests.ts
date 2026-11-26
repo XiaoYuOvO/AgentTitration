@@ -24,6 +24,7 @@ export type NormalizedWorkbook = { input: LabImportInput; locate(error: ApiError
 export interface ServiceApplicationPort {
   readonly calibration?: {
     read(principal: Principal): QueryResult<WorkbenchCalibrationView>;
+    readBoard(principal: Principal): Promise<QueryResult<WorkbenchCalibrationView>>;
     save(context: RequestContext, input: CalibrationSave): Promise<AdmissionResult<WorkbenchCalibrationView["axes"][CalibrationAxis]>>;
     publish(context: RequestContext, input: CalibrationPublish): Promise<AdmissionResult<WorkbenchCalibrationView["axes"][CalibrationAxis]>>;
     settings(context: RequestContext, input: CalibrationSettings): Promise<AdmissionResult<WorkbenchCalibrationView["geometry"]>>;

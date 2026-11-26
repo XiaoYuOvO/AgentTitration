@@ -38,12 +38,16 @@ function ReconnectPanel({ locked, reconnect, t }: { locked: boolean; reconnect()
   </fieldset>;
 }
 function PositionPanel({ data, t }: { data: WorkbenchCalibrationView; t: Translate }) {
-  return <section className="at-cal-jog"><h2>{t("calPositions")}</h2><table>
+  return <section className="at-cal-jog"><h2>{t("calPositions")}</h2>
+    {data.position_read_error && data.position_read_error !== data.blocker?.detail && <p role="alert">{data.position_read_error}</p>}
+    <table>
     <thead><tr><th>{t("calAxis")}</th><th>{t("calPulses")}</th><th>{t("calBoardPosition")}</th><th>{t("calReference")}</th></tr></thead>
     <tbody>{Object.values(CalibrationAxis).map(axis => {
       const row = data.positions[axis];
+      const boardSteps = axis === CalibrationAxis.X && data.x_right_board_steps !== undefined
+        ? `${row.board_steps ?? "—"} / ${data.x_right_board_steps}` : row.board_steps ?? "—";
       return <tr key={axis}><th scope="row">{axisLabel(axis, t)}</th><td>{row.absolute_steps ?? "—"}</td>
-        <td>{row.board_steps ?? "—"}</td><td>{row.reference ?? "—"}</td></tr>;
+        <td>{boardSteps}</td><td>{row.reference ?? "—"}</td></tr>;
     })}</tbody></table>
   </section>;
 }
@@ -77,7 +81,7 @@ function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: 
   const version = { expected_device_state_version: baseline.data.device_state_version };
   const needsClearance = axis === CalibrationAxis.Syringe && baseline.data.positions.SYRINGE.absolute_steps === null;
   useEffect(() => { setClearance(false); setAtTop(false); }, [baseline.instance, version.expected_device_state_version]);
-  return <section className="at-cal-jog"><h2>{t("calMotion")}</h2><fieldset disabled={locked || baseline.data.busy}>
+  return <section className="at-cal-jog"><h2>{t("calMotion")}</h2><fieldset disabled={locked || baseline.data.busy || !!baseline.data.position_read_error}>
     <div className="at-cal-fields"><label>{t("calAxis")}<select value={axis} onChange={e => { setAxis(e.target.value as CalibrationAxis); setClearance(false); }}>
       {Object.values(CalibrationAxis).map(a => <option key={a} value={a}>{axisLabel(a, t)}</option>)}</select></label>
     <label>{t("calPulses")}<input type="number" step="1" value={pulses} onChange={e => { setPulses(e.target.value); setClearance(false); }}/></label>
@@ -98,7 +102,7 @@ function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: 
   </fieldset></section>;
 }
 
-export function CalibrationPanel({ lab, t }: PanelProps) {
+export function CalibrationPanel({ lab, t, visible }: PanelProps & { visible: boolean }) {
   const [baseline, setBaseline] = useState<Baseline>();
   const [reading, setReading] = useState(true);
   const [refresh, setRefresh] = useState(0);
@@ -112,13 +116,14 @@ export function CalibrationPanel({ lab, t }: PanelProps) {
     if (recoveredMove) setPending(current => current?.identity.request_id === recoveredMove.request_id ? undefined : current);
   }, [recoveredMove]);
   useEffect(() => {
+    if (!visible) return;
     const controller = new AbortController();
     setReading(true);
     void read(lab, t, controller.signal).then(next => { if (!controller.signal.aborted) setBaseline(next); }, (e: unknown) => {
       if (!controller.signal.aborted) { setBaseline(undefined); setError(e instanceof Error ? e.message : t("unavailable")); }
     }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
-  }, [lab, t, refresh]);
+  }, [lab, t, refresh, visible]);
 
   async function transmit(submission: Submission) {
     if (active.current) return;

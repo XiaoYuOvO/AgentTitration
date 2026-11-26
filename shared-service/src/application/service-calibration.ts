@@ -1,4 +1,5 @@
-import { fitCalibration } from "../../../contracts/src/calibration-fit.js";
+import { CalibrationAxis, fitCalibration } from "../../../contracts/src/calibration-fit.js";
+import { CounterSource } from "../../../contracts/src/device-results.js";
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationSave, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
   type CalibrationReconnect, type CalibrationReconnectReceipt,
   type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
@@ -9,6 +10,7 @@ import type { ServiceApplicationOptions } from "./service-application.js";
 
 export interface CalibrationPort {
   view(): WorkbenchCalibrationView;
+  readCounts?(): Promise<CalibrationBoardCounts>;
   settings(input: CalibrationSettings): Promise<void>;
   save(input: CalibrationSave): Promise<void>;
   publish(input: CalibrationPublish): Promise<void>;
@@ -19,6 +21,7 @@ export interface CalibrationPort {
   checkReconnect?(): ApiError | null;
   reconnect?(ctx: RequestContext, authorized: () => boolean): Promise<CalibrationReconnectReceipt>;
 }
+export type CalibrationBoardCounts = Record<CalibrationAxis, number> & { xRight: number };
 export class CalibrationMoveRejected extends Error {
   constructor(cause: Error) { super(cause.message, { cause }); this.name = "CalibrationMoveRejected"; }
 }
@@ -35,6 +38,36 @@ export class ServiceCalibration {
     const blocker = view.blocker?.detail || kind === null ? view.blocker ?? null : { kind, detail: null };
     const can_reconnect = kind === null && !!port.reconnect && port.checkReconnect?.() === null;
     return { status: QueryStatus.Ok as const, data: { ...view, busy: view.busy || kind !== null, blocker, can_reconnect } };
+  }
+  readBoard(principal: Principal) {
+    return this.serial.run(async () => {
+      const view = this.read(principal);
+      if (view.status !== QueryStatus.Ok) return view;
+      const port = this.options.calibration!;
+      if (view.data.busy || !port.readCounts) {
+        return this.withBoardError(view, view.data.blocker?.detail ?? view.data.blocker?.kind ?? "设备当前无法读取板端计数。");
+      }
+      try {
+        const counts = await port.readCounts();
+        const current = this.read(principal);
+        if (current.status !== QueryStatus.Ok) return current;
+        const positions = { ...current.data.positions };
+        for (const axis of Object.values(CalibrationAxis)) {
+          positions[axis] = { ...positions[axis], board_steps: counts[axis], counter_source: CounterSource.Command };
+        }
+        return { ...current, data: { ...current.data, positions, x_right_board_steps: counts.xRight } };
+      } catch (error) {
+        const current = this.read(principal);
+        return current.status === QueryStatus.Ok ? this.withBoardError(current, (error as Error).message) : current;
+      }
+    });
+  }
+  private withBoardError(view: Extract<ReturnType<ServiceCalibration["read"]>, { status: QueryStatus.Ok }>, message: string) {
+    const positions = { ...view.data.positions };
+    for (const axis of Object.values(CalibrationAxis)) {
+      positions[axis] = { absolute_steps: null, board_steps: null, reference: null, counter_source: CounterSource.Unknown };
+    }
+    return { ...view, data: { ...view.data, positions, position_read_error: message } };
   }
   save(ctx: RequestContext, input: CalibrationSave) {
     return this.write(ctx, CalibrationOperation.Save, input, port => {

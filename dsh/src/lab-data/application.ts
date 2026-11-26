@@ -50,7 +50,7 @@ export class LabDataApplication {
 
   readCalibration(signal?: AbortSignal) {
     return withService(this.management, null, async ({ client }) => httpResult(await client.request({
-      method: HttpMethod.Get, path: "/calibration", response_schema: WorkbenchCalibrationResponseSchema, timeout_ms: 5000,
+      method: HttpMethod.Get, path: "/calibration?read_board=1", response_schema: WorkbenchCalibrationResponseSchema, timeout_ms: 15000,
     }, signal)), undefined, signal);
   }
 

@@ -48,7 +48,7 @@ import type { VisionSocket } from "./vision-socket.js";
 import type { ServiceCameras } from "../application/service-cameras.js";
 import { CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
 import { CameraIdSchema, CameraSettingsHttpSchema } from "../../../contracts/src/usb-camera.js";
-import { CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, CalibrationReconnectHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
+import { CalibrationReadQuerySchema, CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, CalibrationReconnectHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import type { TaskControlHttp } from "../../../contracts/src/task-control.js";
@@ -186,8 +186,11 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     return data ? send(ConfigResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data })
       : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例尚未装载有效配置。"));
   });
-  app.get(calibrationPath, { onRequest: guard(Capability.ConfigManage) }, (request, reply) => {
-    const result = options.application.calibration?.read(principal(request));
+  app.get<{ Querystring: Static<typeof CalibrationReadQuerySchema> }>(calibrationPath, {
+    onRequest: guard(Capability.ConfigManage), schema: { querystring: CalibrationReadQuerySchema },
+  }, async (request, reply) => {
+    const calibration = options.application.calibration, identity = principal(request);
+    const result = request.query.read_board ? await calibration?.readBoard(identity) : calibration?.read(identity);
     return result ? query(request, reply, WorkbenchCalibrationResponseSchema, result)
       : sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "当前实例未配置校准服务。"));
   });
