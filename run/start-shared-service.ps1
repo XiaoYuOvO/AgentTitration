@@ -10,5 +10,5 @@ if (-not (Test-Path -LiteralPath $config -PathType Leaf)) {
     throw "Field runtime has not been initialized at $PSScriptRoot."
 }
 
-& node.exe $cli service run --pico-field --runtime $PSScriptRoot
+& node.exe --enable-source-maps $cli service run --pico-field --runtime $PSScriptRoot
 exit $LASTEXITCODE

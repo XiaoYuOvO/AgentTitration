@@ -75,7 +75,7 @@ class RuntimeJournalRecovery {
     const reader = new PublishedJournalReader(this.files, this.input.storage_epoch, this.history), loaded = await reader.read();
     if (loaded.status === PublicationReadStatus.Rejected) throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ReadFailed, { read_error: loaded.error });
     try { publishedLabCatalog(configuration.catalog, reader.readLabCatalog()); }
-    catch { throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed); }
+    catch (cause) { throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed, {}, { cause }); }
     const device = reader.readDevice(configuration.config.data.simulation_device_id)?.value, snapshot = configuration.snapshot;
     if (!device || device.mock === snapshot.hardware_verified || (this.input.field !== undefined && this.input.field !== snapshot.hardware_verified)
       || (!device.mock && (!snapshot.hardware_verified || device.snapshot_hash !== snapshot.content_hash
@@ -125,7 +125,7 @@ class RuntimeJournalRecovery {
     this.phase = RuntimeRecoveryPhase.Verify;
     try { await verifyActiveJournal(this.files, publication.generation.active_segment, receipt); }
     catch (cause) { throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.VerificationFailed,
-      cause instanceof JournalReadFailure ? { read_fault: cause.detail } : {}); }
+      cause instanceof JournalReadFailure ? { read_fault: cause.detail } : {}, { cause }); }
   }
   private async failed(cause: unknown): Promise<Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Failed }>> {
     let close_fault: PlatformFault | null = null;
@@ -137,7 +137,7 @@ class RuntimeJournalRecovery {
     return { status: RuntimeRecoveryStatus.Failed, phase: this.phase,
       code: cause instanceof RuntimeRecoveryFailure ? cause.code : this.phase === RuntimeRecoveryPhase.Credentials || this.phase === RuntimeRecoveryPhase.Configuration
         ? RuntimeRecoveryCode.ValidationFailed : RuntimeRecoveryCode.UnexpectedFailure,
-      detail: cause instanceof RuntimeRecoveryFailure ? cause.detail : cause instanceof JournalReadFailure ? { read_fault: cause.detail } : {}, close_fault };
+      detail: cause instanceof RuntimeRecoveryFailure ? cause.detail : cause instanceof JournalReadFailure ? { read_fault: cause.detail } : {}, close_fault, cause };
   }
 }
 export function recoverRuntimeJournal(files: RuntimeRecoveryFiles, input: RuntimeRecoveryInput, archives?: RuntimeJournalArchives): Promise<RuntimeRecoveryResult> {

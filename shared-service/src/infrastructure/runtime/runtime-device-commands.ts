@@ -26,7 +26,7 @@ export enum RuntimeDeviceCode {
   DeviceNotReady = "device_not_ready",
 }
 export class RuntimeDeviceError extends Error {
-  constructor(readonly code: RuntimeDeviceCode) { super(code); this.name = "RuntimeDeviceError"; }
+  constructor(readonly code: RuntimeDeviceCode, message: string = code) { super(message); this.name = "RuntimeDeviceError"; }
 }
 export function requireRuntimeDevice(condition: boolean, code: RuntimeDeviceCode): asserts condition {
   if (!condition) throw new RuntimeDeviceError(code);

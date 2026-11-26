@@ -22,5 +22,9 @@ export function createInitialCredentialPreparation() {
 }
 export async function verifyRuntimeCredentials(files: JournalReadPort): Promise<CredentialAuthority> {
   const bytes = await readPublicationFile(files, INITIAL_RUNTIME_PATHS.credentials);
-  return new CredentialAuthority(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+  try { return new CredentialAuthority(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))); }
+  catch (cause) {
+    if (cause instanceof SyntaxError) cause.message = "运行凭据文件包含无效 JSON。";
+    throw cause;
+  }
 }

@@ -88,7 +88,8 @@ export class RuntimeSimulatedDevice {
     const session = new RuntimeSimulatedDevice(options, transport, bench, field);
     try {
       const sync = await session.port.synchronize();
-      requireRuntimeDevice(sync.status === SynchronizationStatus.Synchronized, RuntimeDeviceCode.SynchronizationFailed);
+      if (sync.status !== SynchronizationStatus.Synchronized)
+        throw new RuntimeDeviceError(RuntimeDeviceCode.SynchronizationFailed, `Pico AT1 SYNC 失败（${sync.code}）。`);
       const replay = !!bench && !field && sync.snapshot.firmware_version === "at-replay.1"
         && syringeOnly;
       if (replay) session.benchFirmware = "at-replay.1";
@@ -100,7 +101,11 @@ export class RuntimeSimulatedDevice {
       options.writer.storageFaultSignal.addEventListener("abort", session.stopForStorageFault, { once: true });
       if (options.writer.storageFaultSignal.aborted) session.stopForStorageFault();
       return session;
-    } catch (cause) { await session.close(); throw cause; }
+    } catch (cause) {
+      try { await session.close(); }
+      catch (cleanup) { throw new AggregateError([cause, cleanup], "设备会话启动和清理均失败。"); }
+      throw cause;
+    }
   }
   confirmResidueReference(position: number, profileVersion: number, trace: Correlation, authorized: () => boolean) {
     return confirmResidueReference(this.commands, () => this.options.writer.peekDevice(this.options.device_id)!, position, profileVersion, trace, authorized);

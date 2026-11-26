@@ -61,7 +61,7 @@ function cli(args: string[], controlled = false, preload?: string, timeout_ms = 
   const child = spawn(process.execPath, [...(preload ? ["--import", preload] : []), ...entry, ...args],
     { stdio: controlled ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"], windowsHide: true });
   children.add(child);
-  const result = new Promise<{ code: number | null; value: unknown; text: string }>((done, reject) => {
+  const result = new Promise<{ code: number | null; value: unknown; text: string; stderr: string }>((done, reject) => {
     const output: Buffer[] = [], errors: Buffer[] = [];
     child.stdout!.on("data", (bytes: Buffer) => output.push(bytes)); child.stderr!.on("data", (bytes: Buffer) => errors.push(bytes));
     const timer = setTimeout(() => { child.kill(); reject(new Error(`CLI process timed out after ${timeout_ms} ms.`)); }, timeout_ms);
@@ -69,9 +69,10 @@ function cli(args: string[], controlled = false, preload?: string, timeout_ms = 
     child.once("close", code => {
       clearTimeout(timer); children.delete(child);
       try {
-        expect(Buffer.concat(errors).toString("utf8")).toBe("");
+        const stderr = Buffer.concat(errors).toString("utf8");
+        if (code === 0) expect(stderr).toBe("");
         const text = Buffer.concat(output).toString("utf8").trim();
-        done({ code, value: JSON.parse(text), text });
+        done({ code, value: JSON.parse(text), text, stderr });
       } catch (cause) { reject(cause); }
     });
   });
@@ -2192,7 +2193,10 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const failed = await cli(["service", "run", "--runtime", runtime], false, preload).result;
     expect(failed.code).toBe(1);
     expect(createValidator(RuntimeServiceResultSchema)(failed.value).valid).toBe(true);
-    expect(failed.value).toMatchObject({ status: "failed", code: "credentials_unavailable" });
+    expect(failed.value).toMatchObject({ status: "failed", code: "credentials_unavailable", message: "Injected failure." });
+    expect(failed.stderr).toMatch(/RuntimeServiceFailure: Injected failure\.\r?\n\s+at RuntimeService\.start/);
+    expect(failed.stderr).toMatch(/Caused by JournalReadFailure: [^\n]+\n\s+at /);
+    expect(failed.stderr).toMatch(/资源清理失败\r?\nError: Injected failure\.\r?\n\s+at RuntimeService\.closeFilesAndRelease/);
     expect(JSON.parse(await readFile(join(runtime, "failure-trace.json"), "utf8"))).toEqual({ shutdown_failed: true });
     await available(runtime);
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });

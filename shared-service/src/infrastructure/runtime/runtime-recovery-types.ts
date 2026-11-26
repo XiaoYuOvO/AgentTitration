@@ -28,10 +28,13 @@ export type RuntimeRecoveryDetail = Readonly<{ platform_fault?: PlatformFault; r
   preparation?: Extract<TailPublicationPreparation, { status: CandidatePreparationStatus.Failed }>;
   publication?: Exclude<TailPublicationCommitResult, { status: PublicationStatus.Published }>; write_result?: CommitResult }>;
 export class RuntimeRecoveryFailure extends Error {
-  constructor(readonly code: RuntimeRecoveryCode, readonly detail: RuntimeRecoveryDetail = {}) { super(code); this.name = "RuntimeRecoveryFailure"; }
+  constructor(readonly code: RuntimeRecoveryCode, readonly detail: RuntimeRecoveryDetail = {}, options?: ErrorOptions) {
+    super(detail.platform_fault?.message ?? detail.read_fault?.message ?? code, options);
+    this.name = "RuntimeRecoveryFailure";
+  }
 }
 export type RuntimeRecoveryResult =
   | Readonly<{ status: RuntimeRecoveryStatus.Ready; configuration: RuntimeConfiguration; authority: CredentialAuthority;
     publication: PublicationView; receipt: DurableReceipt; writer: AuthoritativeJournalStore; handle: FileHandle }>
   | Readonly<{ status: RuntimeRecoveryStatus.Failed; phase: RuntimeRecoveryPhase; code: RuntimeRecoveryCode;
-    detail: RuntimeRecoveryDetail; close_fault: PlatformFault | null }>;
+    detail: RuntimeRecoveryDetail; close_fault: PlatformFault | null; cause: unknown }>;

@@ -38,7 +38,10 @@ export abstract class RuntimeApplicationStartup {
   abstract start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost>;
 }
 export class RuntimeApplicationStartupError extends Error {
-  constructor(readonly recovery: FailedRuntimeRecovery) { super("Runtime recovery failed."); this.name = "RuntimeApplicationStartupError"; }
+  constructor(readonly recovery: FailedRuntimeRecovery) {
+    super(`运行日志恢复失败（${recovery.phase}/${recovery.code}）。`, { cause: recovery.cause });
+    this.name = "RuntimeApplicationStartupError";
+  }
 }
 export class ReadOnlyApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.ReadOnly;

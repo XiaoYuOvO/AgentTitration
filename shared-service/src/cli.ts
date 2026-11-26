@@ -236,7 +236,7 @@ enum ShutdownReleaseStatus {
   Unavailable = "unavailable",
 }
 type CliCommandResult = Readonly<{ value: WorkbookEditFailure | LocalImportFailure | ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
-  | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1 }>;
+  | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1; stderr?: string }>;
 abstract class CliCommand<TInput> {
   async run(runtime: string, options: ReadonlyMap<string, string>): Promise<CliCommandResult> {
     return this.execute(runtime, this.parseInput(options));
@@ -256,6 +256,14 @@ class InitCommand extends CliCommand<string | undefined> {
     const attempt = await initializeRuntime(runtime, undefined, path);
     return { value: attempt.result, exit_code: attempt.result.code === RuntimeInitializationCode.Ok ? 0 : 1 };
   }
+}
+function exceptionStack(error: unknown, seen = new Set<Error>()): string {
+  if (!(error instanceof Error)) return String(error);
+  if (seen.has(error)) return error.message;
+  seen.add(error);
+  const stack = error.stack ?? error.message;
+  const causes: readonly unknown[] = error instanceof AggregateError ? error.errors : error.cause === undefined ? [] : [error.cause];
+  return [stack, ...causes.map(cause => `Caused by ${exceptionStack(cause, seen)}`)].join("\n");
 }
 class ServiceRunCommand extends CliCommand<DeviceMode> {
   protected override parseInput(options: ReadonlyMap<string, string>): DeviceMode {
@@ -280,7 +288,14 @@ class ServiceRunCommand extends CliCommand<DeviceMode> {
     try {
       const { serviceRunners } = await import("./infrastructure/runtime/run-read-only-service.js");
       const attempt = await serviceRunners[mode](runtime, control.signal);
-      return { value: attempt.result, exit_code: attempt.result.code === RuntimeServiceCode.Ok ? 0 : 1 };
+      const { startup_error, cleanup_errors = [] } = attempt.diagnostic;
+      const errors = cleanup_errors.map(error => `资源清理失败\n${exceptionStack(error)}`);
+      if (startup_error !== undefined) errors.unshift(exceptionStack(startup_error));
+      return { value: attempt.result, exit_code: attempt.result.code === RuntimeServiceCode.Ok ? 0 : 1,
+        ...(errors.length > 0 ? { stderr: errors.join("\n") } : {}) };
+    } catch (error) {
+      console.error(exceptionStack(error));
+      throw error;
     } finally { process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); }
   }
 }
@@ -777,6 +792,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
   try {
     const result = await execute(argv);
     console.log(JSON.stringify(result.value));
+    if (result.stderr) console.error(result.stderr);
     return result.exit_code;
   } catch (error) {
     console.log(JSON.stringify({ kind: ClientResultKind.Failure, code: error instanceof LocalServiceClientError || error instanceof CliError ? error.code : CliErrorCode.ClientError }));
@@ -787,7 +803,7 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const code = await runCli();
   if (code !== 0) {
-    await new Promise<void>(done => { process.stdout.write("", () => done()); });
+    await Promise.all([process.stdout, process.stderr].map(stream => new Promise<void>(done => { stream.write("", () => done()); })));
     process.exit(code);
   }
   process.exitCode = code;

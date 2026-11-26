@@ -358,7 +358,11 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
       const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path,
         configuration.config.media.camera_ffmpeg_executable, this.cameraSource);
       return new RecoveredServiceApplicationHost(context, recovered, device, archives, mode, calibrations, cameras);
-    } catch (cause) { await device?.close(); throw cause; }
+    } catch (cause) {
+      try { await device?.close(); }
+      catch (cleanup) { throw new AggregateError([cause, cleanup], "应用装配和设备会话清理均失败。"); }
+      throw cause;
+    }
   }
   private async prepareProfile(context: RuntimeApplicationContext, { snapshot, config }: ReadyRecovery["configuration"], blocked: boolean) {
     if (!snapshot.hardware_verified) return null;
