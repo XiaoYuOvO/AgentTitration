@@ -89,7 +89,7 @@ XLSX 与 JSON 采用同一提交规则。没有有效基线的新数据按显式
 | batch | batch_id、version、drug_id、concentration、prepared_on、notes |
 | source | source_id、version、kind、batch_id、grid、capacity_ml、active |
 | inventory | source_id、version、knowledge、remaining、reserved、basis、evidence_ids |
-| layout | layout_id、version、coordinate_unit、source_grid、可选 hole_arrays、targets、camera_positions、waste_positions、fixed_source_bindings |
+| layout | layout_id、version、coordinate_unit、source_grid、targets、camera_positions、waste_positions、fixed_source_bindings，可选 hole_arrays、rack_grid、hole_center_calibration、fixture_use |
 
 kind 为 grid 或 fixed。grid 来源的 grid 保存非负整数 x、y，batch_id 引用液体批次。fixed 来源由液路绑定定位，grid 为 null，batch_id 可为 null。
 
@@ -101,9 +101,9 @@ capacity_ml 可为 null；非 null 值以 ml 表达，必须大于 0 且能精�
 
 inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/docs/spec/persistence-and-recovery.md>)中的精确比例。库存查询额外返回只读的 remaining_ml 与 reserved_ml，以十进制字符串显示名义毫升数。服务按最近的整数 nl 舍入，恰好半个 nl 时向上取整，再转换为最多六位小数的 ml 并去掉末尾零。未知余额的 remaining_ml 为 null，零显示为 `"0"`。计算与提交仍使用原始精确比例，人工量输入使用 1 nl 步长。
 
-coordinate_unit 为 legacy_logic。source_grid 保存 origin、x_vector、y_vector。每项都是包含 x、y 数字的严格对象，分别表达原点和两个格位方向向量。
+`coordinate_unit` 声明布局 XY 的单位。新建和迁移后的布局使用 `mm`。已有布局和任务快照可按 `legacy_logic` 解读。`source_grid` 保存 `origin`、`x_vector`、`y_vector`，各项为含 `x`、`y` 数字的严格对象，分别表示 `(0,0)` 的孔心和每行、每列的二维步距。可选 `rack_grid` 保存 `anchor_tube_id`、锚点 `origin` 和每个管号的二维 `hole_vector`，原点和向量沿用同一 XY 点结构。两种阵列的求解见[孔心登记校准](workbench-calibration.md#孔心登记校准)。
 
-targets 为数组，各项保存 tube_id、x、y、depth_z、capacity_ml 与 camera_position_id。camera_positions 为数组，各项保存 camera_position_id 与 position。position 表达独立滑台的逻辑目标。waste_positions 为数组，各项保存 waste_id、x、y 与 depth_z。实体身份不得重复，全部引用必须能解析。
+`targets` 各项保存 `tube_id`、`x`、`y`、`depth_z`、`capacity_ml` 与 `camera_position_id`。`waste_positions` 各项保存 `waste_id`、`x`、`y` 与 `depth_z`。按阵列定位的目标由服务随布局变更派生 XY，未登记阵列定位时可使用独立的工作位坐标。`camera_positions` 各项保存 `camera_position_id` 与独立滑台的逻辑目标 `position`。`depth_z` 与相机滑台位置使用各自的单位。[坐标单位](numeric-contract.md#来源与轴位置)。实体身份唯一，引用须能解析。
 
 fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 各取活跃来源的 ID 或 null。null 表示入口待配置，依赖该入口的动作须先通过来源检查。同一来源可绑定多个入口，共用同一库存。空目录允许四个入口均为 null。
 
@@ -127,7 +127,7 @@ fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump
 
 ## XLSX 工作表
 
-工作簿固定包含 meta、drugs、batches、sources、inventory、targets、camera_positions、waste_positions、bindings 九张表。首行使用契约字段名，范围外的表只保留表头。meta 采用 key、value 两列，保存 schema_version、export_id、volume_id、directory_file_id 和 scope（JSON 数组文本）。选中布局时另含 layout_id、layout_version、coordinate_unit 和 source_grid（JSON 对象文本）。目录和库存行保留所属实体的 ID 和版本；布局子表共用 meta 中的布局版本。
+工作簿固定包含 meta、drugs、batches、sources、inventory、targets、camera_positions、waste_positions、bindings 九张表。首行使用契约字段名，范围外的表只保留表头。meta 采用 key、value 两列，保存 schema_version、export_id、volume_id、directory_file_id 和 scope（JSON 数组文本）。选中布局时另含 layout_id、layout_version、coordinate_unit、source_grid，以及适用的 hole_arrays、rack_grid、hole_center_calibration 和 fixture_use。布局对象以 JSON 文本保存。目录和库存行保留所属实体的 ID 和版本，布局子表共用 meta 中的布局版本。
 
 | 工作表 | 可编辑业务列 |
 |---|---|
@@ -142,11 +142,7 @@ fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump
 
 inventory 以 source_id、version 定位库存，knowledge、remaining_ml、reserved_ml 为只读列。精确量和依据保存在服务端编辑基线。默认 action=keep，用户填写操作时以 reason 提供现场观察。换批在 new_batch 列引用同组新批次，以 expected_source_version 核对来源版本。未改库存时保留编辑期间发生的扣减。日期、UUID 和只读毫升显示值使用文本单元格，坐标、容量和版本使用数值单元格，active 使用布尔单元格。
 
-来源网格和可选的 `hole_arrays` 均属于布局元数据，在工作簿 meta 中分别保存为 JSON 对象文本。旧文件缺少孔阵列时保留现场几何。孔阵列随现场布局版本参与预览、提交、冲突检查及整组恢复。
-
-`hole_arrays.platform` 保存 X 行数、Y 列数、两方向圆心距和孔半径。`hole_arrays.rack` 保存单排孔数、圆心距和半径。长度采用 mm。相邻孔的圆心距至少等于孔径。容器台右上角为 (0,0)，试管架位于台下方，右端为 0 号。两架各自在平面图内等比例显示孔距和半径。图中两架间距仅表示摆放关系。
-
-来源网格以 (0,0) 的已登记逻辑坐标为锚点。操作员可登记原 X、Y 逻辑向量各自对应的实测圆心距 `grid_reference`，候选向量等于现有向量乘以新孔距再除以原孔距。确认应用后保存两向量并将参考孔距更新为新孔距。可选 `rack_reference` 保存已登记的锚点管号和沿管号递增方向每毫米对应的带符号逻辑 Y 增量。目标管 n 的候选坐标为锚点 X 及锚点 Y 加上管号差乘以孔距和逻辑增量。候选位置由操作者逐管确认登记。编辑孔阵列与登记工作位各自预览并按当前布局版本提交。定位依据为空时显示已登记的逻辑坐标，候选换算待定。
+布局元数据随同一布局版本预览、提交、冲突检查及整组恢复。旧工作簿缺省的可选字段沿用导入基线。已登记阵列中的目标管和已绑定废液孔的 XY 列为派生值。编辑这些行时提交容量、深度及适用的绑定信息，孔位发生变化时由服务随整组布局重算 XY。文件内的孔心证据用于已登记布局的往返，新增现场采集通过[校准接口](../../shared-service/docs/spec/workbench-calibration.md#孔心采集与布局发布)。
 
 新增行的 ID 留空由服务分配。已有行 ID 不能改作另一实体。来源删除采用 active=false，历史及余额保留；缺行本身不删除实体。公式与外部链接返回错误，不求值。
 
@@ -297,6 +293,8 @@ XLSX 经有界文件上传传输，JSON 使用结构化请求。请求去重比�
 
 ## 工作台孔位
 
-载物台直接使用 source_grid 的原点和两向量。活跃格位来源按来源记录的坐标绑定孔位，药品名称从其批次和目录取得。layout 的可选 fixture_use 包含按格位记录的液面高度和对应 source_id、单个废液孔及按 tube_id 保存的试管备注。液面记录仅对其来源和格位组合生效。废液孔与活跃格位来源互斥。重新选废液孔时更新唯一标记，并将已有清洗用废液身份的 XY 定位更新到该孔，保留其清洗定位引用。试管架管号仍作为计划动作的接收管标识，容量与出液高度在该孔配置。试管共用现有固定相机参考，无需在孔位编辑器选择相机。
+`hole_arrays.platform` 保存 X 行数、Y 列数、两方向圆心距和孔半径，`hole_arrays.rack` 保存单排孔数、圆心距和半径。长度使用 mm，相邻孔圆心距至少等于孔径。载物台右上为 `(0,0)`，试管架右端为 0 号。现场通过[孔心登记校准](workbench-calibration.md#孔心登记校准)取得执行坐标。`hole_center_calibration` 按载物台与试管架保存已采用的采集点、定位依据摘要和校验结果，随求解出的阵列及派生工作位一起发布。旧格式的 `grid_reference` 和 `rack_reference` 用于解读旧定位数据。
 
-JSON 保存 fixture_use。XLSX 在 meta 中用可选 JSON 键 fixture_use 携带同一对象。仅带旧字段的布局沿用旧孔位语义。现场编辑与原有来源库存事务共用版本检查；既有任务保留受理时快照。
+`fixture_use` 保存按格位登记的液面、对应 `source_id`、唯一废液孔及按 `tube_id` 登记的试管备注。活跃试剂来源按格位绑定孔心，液面只对该来源和格位生效，品名从该批次的药品目录取得。废液孔与活跃试剂来源互斥。移动废液标记或更新载物台定位时，按新网格更新清洗引用的废液位 XY。试管按管号关联容量、出液深度和固定相机参考，发布试管架定位时同步更新已登记试管的 XY。
+
+迁移现有布局时，以旧布局及其生效轴比例计算每个已登记工作位的目标脉冲，再按生效毫米标定换算 XY。转换范围包括来源网格及已绑定格位、试管与废液位。预览对照迁移前后各工作位的整数脉冲。存在差异或缺少标定依据时，保留旧布局供核对。有独立试管坐标的布局先保留各管经等价换算的位置，实测并确认整架校准后启用共同步距。迁移以新布局版本原子发布，原有任务按各自快照解读。
