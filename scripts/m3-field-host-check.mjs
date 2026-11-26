@@ -19,8 +19,9 @@ import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbe
 import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat"].includes(scenario));
 const calibration = scenario === "calibration-profile";
+const heartbeat = scenario === "calibration-heartbeat";
 const cleaning = scenario.startsWith("clean");
 const dropwise = scenario.startsWith("dropwise");
 const attached = scenario.startsWith("add") || dropwise;
@@ -43,7 +44,7 @@ function addTransferFixture(manifest, evidence) {
   };
 }
 function fixtureManifest() {
-  if (cleaning || attached || calibration) {
+  if (cleaning || attached || calibration || heartbeat) {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
     if (attached) addTransferFixture(manifest, evidence);
@@ -91,6 +92,7 @@ const closed = once(peer, "close"), lines = createInterface({ input: peer.stdout
 const rows = [], control = new AbortController(), original = PicoOwnership.acquire;
 let running;
 let openings = 0, pumpId, suppressed = false, firstPortionId, heldPortion;
+let suppressNextHeartbeat = false, heartbeatRequest;
 try {
   const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
   peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
@@ -107,6 +109,9 @@ try {
       const port = ++openings;
       return { onClose: () => () => {}, onBytes(listener) {
         const receive = line => {
+          if (port === 1 && heartbeatRequest && new RegExp(`^AT1\\|[AR]\\|${heartbeatRequest}\\|`).test(line)) {
+            rows.push({ port, dropped: line }); return;
+          }
           if (["drop-result", "clean-drop", "add-drop"].includes(scenario) && !suppressed && pumpId && line.startsWith("AT1|R|" + pumpId + "|OK|")) {
             rows.push({ port, dropped: line }); suppressed = true; return;
           }
@@ -119,6 +124,7 @@ try {
         lines.on("line", receive); return () => lines.off("line", receive);
       }, async write(bytes) {
         const tx = Buffer.from(bytes).toString().trim();
+        if (suppressNextHeartbeat && !heartbeatRequest && tx.includes("|PING|")) heartbeatRequest = tx.split("|")[2];
         if (!pumpId && tx.includes(["clean-drop", "add-drop"].includes(scenario) ? "|PMOVE|SYRINGE,-162000," : "|PMOVE|")) pumpId = tx.split("|")[2];
         if (scenario === "dropwise-pause" && !firstPortionId && tx.includes("|PMOVE|SYRINGE,-")) firstPortionId = tx.split("|")[2];
         rows.push({ port, tx });
@@ -155,7 +161,24 @@ try {
     }
     return records.sort((a, b) => a.record_seq - b.record_seq);
   };
-  if (calibration) {
+  if (heartbeat) {
+    const readCalibration = () => get("/calibration", WorkbenchCalibrationResponseSchema);
+    const first = await readCalibration();
+    assert.equal(first.busy, false);
+    assert.equal(first.blocker, null);
+    suppressNextHeartbeat = true;
+    const recoveredHeartbeat = () => rows.some(({ port, tx }) => port > 1 && tx?.includes("|PING|")
+      && rows.some(reply => reply.port === port && reply.rx?.startsWith(`AT1|R|${tx.split("|")[2]}|OK|`)));
+    const until = Date.now() + 10000;
+    while (!recoveredHeartbeat() && Date.now() < until) await delay(50);
+    assert(recoveredHeartbeat(), "监测连接未恢复保活");
+    const blocked = await readCalibration();
+    assert.equal(blocked.busy, true);
+    assert.deepEqual(blocked.blocker, { kind: "device_communication", detail: "ACK_TIMEOUT" });
+    assert.equal((await get("/devices", DeviceListResponseSchema)).devices[0].locked, false);
+    assert.equal((await get("/service", ServiceResponseSchema)).device_ready, false);
+    assert(!rows.some(r => /\|(ARM|REF|ENABLE|VALVE|PMOVE)\|/.test(r.tx)));
+  } else if (calibration) {
     const position = async () => (await get("/calibration", WorkbenchCalibrationResponseSchema)).positions.SYRINGE;
     const movement = async (command, request_id = randomUUID()) => {
       const { device_state_version } = await get("/calibration", WorkbenchCalibrationResponseSchema);

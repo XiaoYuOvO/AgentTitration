@@ -1,5 +1,6 @@
 import type { ResourcePhysicalState } from "../../../../contracts/src/simulation-device.js";
 import { CounterSource } from "../../../../contracts/src/device-results.js";
+import { CalibrationBlockerKind, type CalibrationBlocker } from "../../../../contracts/src/workbench-calibration.js";
 import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { randomUUID } from "node:crypto";
@@ -195,12 +196,13 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       calibration: {
         view: () => {
           const state = writer.peekDevice(config.data.simulation_device_id)!.value, r = state.resources, connected = device?.healthy() ?? false;
+          const blocker = this.calibrationBlocker(state.unresolved_effects.length > 0);
           return { mode, device_id: state.device_id, device_state_version: state.device_state_version, axes: calibrationRecords.axes,
             geometry: calibrationRecords.geometry, positions: {
               X: calibrationPosition(r.X, connected), Y: calibrationPosition(r.Y, connected), Z: calibrationPosition(r.Z, connected),
               SYRINGE: { ...calibrationPosition(r.SYRINGE, connected),
                 absolute_steps: connected ? device!.syringeCalibrationPosition(calibrationRecords.snapshot) : null },
-            }, busy: device?.calibrationBusy() ?? true };
+            }, busy: blocker !== null, blocker };
         },
         settings: async input => {
           await calibrationRecords.settings(input);
@@ -272,6 +274,13 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   private journalWritable(): boolean {
     const state = this.recovery.writer.status();
     return this.enabled && !state.fault && !state.recovery_pending;
+  }
+  private calibrationBlocker(unresolved: boolean): CalibrationBlocker | null {
+    const fault = this.recovery.writer.status().fault;
+    if (!this.journalWritable()) return { kind: CalibrationBlockerKind.StorageUnavailable, detail: fault?.code ?? null };
+    if (!this.calibrationRecords.usable) return { kind: CalibrationBlockerKind.CalibrationPublicationUncertain, detail: null };
+    if (this.device) return this.device.calibrationBlocker();
+    return { kind: unresolved ? CalibrationBlockerKind.UnresolvedEffects : CalibrationBlockerKind.DeviceUnavailable, detail: null };
   }
   private writable(): boolean {
     return this.journalWritable() && this.calibrationRecords.usable && (this.device?.healthy() ?? true);

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { calibrationSnapshotRefs } from "./runtime-calibration-records.js";
 import { moveCalibration, prepareCalibrationMove } from "./runtime-calibration-motion.js";
-import type { CalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
+import { CalibrationBlockerKind, type CalibrationBlocker, type CalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
@@ -43,7 +43,7 @@ export class RuntimeSimulatedDevice {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private pending: Promise<void> | null = null;
   private flushing: Promise<void> | null = null;
-  private failed = false;
+  private failure: CalibrationBlocker | null = null;
   private closing = false;
   private benchFirmware = "at-bench.1";
   private monitorPort?: RuntimeDevicePort;
@@ -97,12 +97,24 @@ export class RuntimeSimulatedDevice {
     return confirmResidueReference(this.commands, () => this.options.writer.peekDevice(this.options.device_id)!, position, profileVersion, trace, authorized);
   }
   healthy(): boolean {
-    return !this.closing && !this.failed && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
+    return !this.closing && !this.failure && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
   }
-  calibrationBusy(): boolean {
-    const s = this.port.snapshot().system;
-    return !this.healthy() || !s || !!s.active_id || !!s.active_control_id || this.current().unresolved_effects.length > 0
-      || ![MotionMode.Idle, MotionMode.Unarmed].includes(s.mode);
+  calibrationBlocker(): CalibrationBlocker | null {
+    if (this.failure) return this.failure;
+    if (this.closing) return { kind: CalibrationBlockerKind.DeviceUnavailable, detail: null };
+    if (this.current().unresolved_effects.length > 0) return { kind: CalibrationBlockerKind.UnresolvedEffects, detail: null };
+    const storageFault = this.policy.status().fault;
+    if (storageFault) return { kind: CalibrationBlockerKind.StorageUnavailable, detail: storageFault.code };
+    const authorization = this.policy.authorization();
+    if (authorization.mode !== SendAuthorizationMode.Normal) return { kind: CalibrationBlockerKind.SendRestricted, detail: authorization.mode };
+    const system = this.port.snapshot().system;
+    if (!system) return { kind: CalibrationBlockerKind.DeviceCommunication, detail: null };
+    if (system.active_control_id) return { kind: CalibrationBlockerKind.ControlInProgress, detail: system.active_control_operation };
+    if (system.active_id) return { kind: CalibrationBlockerKind.MotionInProgress, detail: system.active_operation };
+    if (![MotionMode.Idle, MotionMode.Unarmed].includes(system.mode)) {
+      return { kind: CalibrationBlockerKind.DeviceMode, detail: system.fault_code === "NONE" ? system.mode : system.fault_code };
+    }
+    return null;
   }
   checkCalibration(input: CalibrationMove, snapshot: SimulationSnapshot) {
     try { prepareCalibrationMove(this.current(), input, snapshot, "valve" in input ? 1 : undefined); return null; }
@@ -155,18 +167,22 @@ export class RuntimeSimulatedDevice {
   private readonly stopForStorageFault = (): void => {
     if (this.stoppingForFault !== null) return;
     this.stoppingForFault = this.storageStop.run();
-    void this.stoppingForFault.catch(() => { this.failed = true; });
+    void this.stoppingForFault.catch(error => this.rememberFailure(CalibrationBlockerKind.StorageUnavailable, error));
   };
+  private rememberFailure(kind: CalibrationBlockerKind, cause: unknown): void {
+    this.failure ??= { kind, detail: cause instanceof Error ? cause.message || null : null };
+  }
   private pulse(): void {
     if (this.closing || this.stoppingForFault !== null) return;
-    if (this.failed) {
+    if (this.failure) {
       if (this.bench && !this.pending && !this.options.writer.storageFaultSignal.aborted)
         this.pending = this.monitor(this.bench).catch(() => {}).finally(() => { this.pending = null; });
       return;
     }
-    this.flushing ??= this.pulses.flushDue().catch(() => { this.failed = true; }).finally(() => { this.flushing = null; });
+    this.flushing ??= this.pulses.flushDue().catch(error => this.rememberFailure(CalibrationBlockerKind.StorageUnavailable, error))
+      .finally(() => { this.flushing = null; });
     if (this.pending !== null) return;
-    this.pending = this.pulses.pulse().catch(() => { this.failed = true; })
+    this.pending = this.pulses.pulse().catch(error => this.rememberFailure(CalibrationBlockerKind.DeviceCommunication, error))
       .finally(() => { this.pending = null; });
   }
   private async monitor(bench: BenchConnection): Promise<void> {

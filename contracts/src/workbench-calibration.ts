@@ -9,6 +9,15 @@ import { DeviceMode } from "./simulation.js";
 
 export enum CalibrationOperation { Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move" }
 export enum ValveSetting { Intake = "intake", Dispense = "dispense" }
+export enum CalibrationBlockerKind {
+  TaskOccupied = "task_occupied", CalibrationInProgress = "calibration_in_progress", DeviceUnavailable = "device_unavailable",
+  DeviceCommunication = "device_communication", StorageUnavailable = "storage_unavailable", SendRestricted = "send_restricted",
+  MotionInProgress = "motion_in_progress", ControlInProgress = "control_in_progress", UnresolvedEffects = "unresolved_effects",
+  DeviceMode = "device_mode", CalibrationPublicationUncertain = "calibration_publication_uncertain",
+}
+const calibrationBlocker = Type.Object({ kind: Type.Enum(CalibrationBlockerKind), detail: Type.Union([Type.String({ minLength: 1 }), Type.Null()]) },
+  { additionalProperties: false });
+export type CalibrationBlocker = Static<typeof calibrationBlocker>;
 const closed = { additionalProperties: false };
 const pairs = Type.Array(CalibrationPairSchema, { maxItems: 1000 });
 export const CalibrationAxisRecordSchema = Type.Object({
@@ -24,6 +33,7 @@ const axisPosition = Type.Object({
 export const CalibrationGeometrySchema = Type.Object({ revision: NonNegativeInteger, ...ZGeometrySchema.properties }, closed);
 export const WorkbenchCalibrationViewSchema = Type.Object({
   mode: Type.Enum(DeviceMode), device_id: Uuid, device_state_version: PositiveInteger, busy: Type.Boolean(), axes: CalibrationAxesSchema,
+  blocker: Type.Optional(Type.Union([calibrationBlocker, Type.Null()])),
   geometry: CalibrationGeometrySchema, positions: Type.Record(Type.Enum(CalibrationAxis), axisPosition, closed),
 }, closed);
 export type WorkbenchCalibrationView = Static<typeof WorkbenchCalibrationViewSchema>;

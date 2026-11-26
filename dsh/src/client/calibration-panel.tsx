@@ -27,6 +27,9 @@ function describe(result: JsonValue | null, t: Translate) {
   }
   return text.join(" · ");
 }
+function calibrationStatus(data: WorkbenchCalibrationView, t: Translate) {
+  return data.blocker?.detail ?? data.blocker?.kind ?? t(data.busy ? "calBusy" : "calIdle");
+}
 function PositionPanel({ data, t }: { data: WorkbenchCalibrationView; t: Translate }) {
   return <section className="at-cal-jog"><h2>{t("calPositions")}</h2><table>
     <thead><tr><th>{t("calAxis")}</th><th>{t("calPulses")}</th><th>{t("calBoardPosition")}</th><th>{t("calReference")}</th></tr></thead>
@@ -136,7 +139,8 @@ export function CalibrationPanel({ lab, t }: PanelProps) {
   }
   const locked = reading || sending || !!pending;
   return <section className="at-cal"><style>{calibrationStyles}</style>
-    <header><h1>{t("calibration")}</h1>{baseline && <span className="at-cal-mode">{t("calManual")} · {baseline.data.mode} · {t(baseline.data.busy ? "calBusy" : "calIdle")}</span>}
+    <header><h1>{t("calibration")}</h1>{baseline && <span className="at-cal-mode" role="status">
+      {t("calManual")} · {baseline.data.mode} · {calibrationStatus(baseline.data, t)}</span>}
       <button type="button" disabled={sending || reading} onClick={() => { setError(""); setRefresh(n => n + 1); }}>{t("refresh")}</button></header>
     {error && <p role="alert">{error}</p>}
     {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>

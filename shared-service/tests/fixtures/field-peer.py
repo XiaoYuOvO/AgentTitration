@@ -81,7 +81,7 @@ def main():
     config = json.loads((ROOT / "config/hardware.json").read_text())
     elapsed = lambda now, start: now - start
     outlet = snapshot["actions"]["standalone_clean"]["dispense_us"]
-    if scenario == "calibration-profile":
+    if scenario in ("calibration-profile", "calibration-heartbeat"):
         print("null", flush=True)
         run(cold_field(config, elapsed))
         return

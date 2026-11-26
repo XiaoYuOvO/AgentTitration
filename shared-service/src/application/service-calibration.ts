@@ -1,5 +1,5 @@
 import { fitCalibration } from "../../../contracts/src/calibration-fit.js";
-import { CalibrationOperation, type CalibrationSave, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
+import { CalibrationBlockerKind, CalibrationOperation, type CalibrationSave, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
   type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, RequestStatus, type ApiError, type Principal, type RequestContext, type JsonValue } from "../../../contracts/src/runtime.js";
 import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
@@ -23,7 +23,9 @@ export class ServiceCalibration {
     const port = this.options.calibration;
     if (denied || !port) return { status: QueryStatus.Rejected as const, error: denied ?? failure(ApiErrorCode.DeviceNotReady,"当前实例未配置校准服务。") };
     const view = port.view();
-    return { status: QueryStatus.Ok as const, data: { ...view, busy: view.busy || this.moving || this.occupied() } };
+    const kind = this.moving ? CalibrationBlockerKind.CalibrationInProgress : this.occupied() ? CalibrationBlockerKind.TaskOccupied : null;
+    const blocker = view.blocker?.detail || kind === null ? view.blocker ?? null : { kind, detail: null };
+    return { status: QueryStatus.Ok as const, data: { ...view, busy: view.busy || kind !== null, blocker } };
   }
   save(ctx: RequestContext, input: CalibrationSave) {
     return this.write(ctx, CalibrationOperation.Save, input, port => {
