@@ -58,7 +58,7 @@ class QueryPlansTool extends ToolHandler<typeof QueryPlansSchema> {
 }
 class ExecuteMovesTool extends ToolHandler<typeof ExecuteMovesSchema> {
   readonly name = McpToolName.ExecuteMoves;
-  readonly description = "预览计划，或确认执行模拟任务；返回任务、请求标识和等待结果。";
+  readonly description = "预览计划，或按用户确认的模式执行任务。实机须明确授权并使用 mock=false。返回任务、请求标识和等待结果。";
   constructor(connect: Connect) { super(ExecuteMovesSchema, connect); }
   override async execute(input: Static<typeof ExecuteMovesSchema>, signal: AbortSignal): Promise<CallToolResult> {
     const request_id = input.confirm ? input.request_id ?? randomUUID() : null;

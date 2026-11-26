@@ -10,7 +10,7 @@ import { businessData, planIssues, planningBudget, PlanningError } from "../plan
 import { ExperimentRuns, RunSchema, AnalysisSchema } from "../plans/experiment-run.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
-import { TaskResponseSchema } from "../../../contracts/src/service-http.js";
+import { ServiceResponseSchema, TaskResponseSchema } from "../../../contracts/src/service-http.js";
 import { HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { EvidenceSchema, readEvidence } from "./experiment-evidence.js";
 import { McpToolName as Legacy, WaitControlSchema } from "./schemas.js";
@@ -97,9 +97,16 @@ class EvidenceTool extends ToolHandler<typeof EvidenceSchema> {
 }
 class DiscoverTool extends ToolHandler<typeof DiscoverSchema> {
   readonly name = PlanningTool.Discover;
-  readonly description = "按实验目的发现工具。execution 直接提供按修订模拟和等待分析；资源维护及异常处置可按名称载入。";
+  readonly description = "按实验目的发现工具。execution 提供按修订执行和等待分析。资源维护及异常处置可按名称载入。";
   constructor(connect: Connect, private readonly visible: Disclosure, private readonly available: ToolTable) { super(DiscoverSchema, connect); }
   private async scope(area: Area, taskId?: string) {
+    if (area === Area.Execution) {
+      const connection = await this.connect();
+      const service = businessData(await connection.client.request({ method: HttpMethod.Get, path: "/service",
+        response_schema: ServiceResponseSchema, timeout_ms: 10000 }));
+      return { candidates: areas[area] as readonly string[], device_mode: service.device_mode, task_submit: service.capabilities.task_submit,
+        supported_actions: service.capabilities.supported_actions };
+    }
     if (area !== Area.Recovery) return { candidates: areas[area] as readonly string[] };
     const basic: string[] = [Legacy.GetLabDiagnostics, Legacy.GetDeviceReconciliation, Legacy.GetRequestStatus];
     if (!taskId) return { candidates: basic };
@@ -123,13 +130,13 @@ class DiscoverTool extends ToolHandler<typeof DiscoverSchema> {
 }
 class SubmitTool extends ToolHandler<typeof RunSchema> {
   readonly name = RunTool.Submit;
-  readonly description = "用户要求模拟时，按草稿名、确切修订运行一次，返回任务编号。重复调用沿用原任务。";
+  readonly description = "按草稿名、确切修订运行一次，返回任务编号。默认模拟。用户明确确认该修订实机运行后填写 mode=pico_field 和 confirm_field=true。重复调用沿用原任务，切换模式或独立重跑使用新运行序号。";
   constructor(connect: Connect, private readonly runs: ExperimentRuns) { super(RunSchema, connect); }
   override execute(input: Static<typeof RunSchema>, signal: AbortSignal) { return output(async () => this.runs.submit(await this.connect(), input, signal)); }
 }
 class AnalysisTool extends ToolHandler<typeof AnalysisSchema> {
   readonly name = RunTool.Analyze;
-  readonly description = "按任务编号等候终态，返回服务记录和提交时的计划预算。报告模拟结果及实测限制；未结束时继续等待同一任务。";
+  readonly description = "按任务编号等候终态，返回执行模式、服务记录和计划预算。分别报告可核对的执行结果及实测限制。未结束时继续等待同一任务。";
   constructor(connect: Connect, private readonly runs: ExperimentRuns) { super(AnalysisSchema, connect); }
   override execute(input: Static<typeof AnalysisSchema>, signal: AbortSignal) { return output(async () => this.runs.analyze(await this.connect(), input, signal)); }
 }

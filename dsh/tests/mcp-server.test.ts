@@ -11,7 +11,11 @@ vi.mock("../../shared-service/src/infrastructure/client/local-service-client.js"
   const original = await importOriginal<typeof import("../../shared-service/src/infrastructure/client/local-service-client.js")>();
   return { ...original, createLocalServiceClient: vi.fn(async () => ({
     service_instance_id: "11111111-1111-4111-8111-111111111111",
-    client: { request: vi.fn(async () => ({ kind: "response", status: 200, data: {} })) },
+    client: { request: vi.fn(async ({ path }: { path: string }) => ({
+      kind: "response", status: 200, ...(path === "/service" ? { value: { data: {
+        device_mode: "pico_field", capabilities: { task_submit: true, supported_actions: ["wait"] },
+      } } } : { data: {} }),
+    })) },
   })) };
 });
 describe("MCP 工具发现与输入边界", () => {
@@ -36,7 +40,9 @@ describe("MCP 工具发现与输入边界", () => {
     const hidden = await client.callTool({ name: "run_experiment_draft", arguments: {} });
     expect(hidden.content).toEqual([{ type: "text", text: expect.stringContaining("UNKNOWN_TOOL") }]);
     const discover = () => client.callTool({ name: "get_experiment_capabilities", arguments: { area: "execution" } });
-    await discover(); await discover();
+    expect(JSON.parse(((await discover()).content as { text: string }[])[0]!.text))
+      .toMatchObject({ device_mode: "pico_field", task_submit: true, supported_actions: ["wait"] });
+    await discover();
     expect((await client.listTools()).tools.map(t => t.name)).toEqual([...tools.map(t => t.name), "run_experiment_draft", "analyze_experiment_run"]);
     expect((await other.listTools()).tools).toEqual(tools);
     expect((await full.listTools()).tools).toEqual(expect.arrayContaining((await client.listTools()).tools));

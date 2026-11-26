@@ -28,7 +28,8 @@ import { VisionModelGetInputSchema } from "../../../contracts/src/vision-model-q
 import type { VisionProjectInput } from "../../../contracts/src/vision-project.js";
 import { VisionProjectCreateHttpSchema, VisionProjectVersionHttpSchema } from "../../../contracts/src/vision-project-create.js";
 import type { VisionProjectCreateHttp, VisionProjectVersionHttp } from "../../../contracts/src/vision-project-create.js";
-import { PositiveDecimalInteger, Uuid } from "../../../contracts/src/common.js";
+import { ClientPurpose, PositiveDecimalInteger, Uuid } from "../../../contracts/src/common.js";
+import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, JsonValue, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
@@ -169,10 +170,12 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   app.get("/v1/service", { onRequest: guard(Capability.ServiceRead) }, async (request, reply) => {
     const current = options.snapshot(), actor = principal(request);
     const read = options.authority.authorize(actor, Capability.TaskRead) === null;
+    const fieldSubmit = current.device_mode !== DeviceMode.PicoField || actor.purpose !== ClientPurpose.Mcp
+      || options.publicConfig?.()?.access.mcp_field_submit_enabled === true;
     return send(ServiceResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data: {
       ...current, runtime_identity: options.runtime_identity, capabilities: { ...current.capabilities,
         plan_preview: current.capabilities.plan_preview && read, task_read: current.capabilities.task_read && read,
-        task_submit: current.capabilities.task_submit && options.authority.authorize(actor, Capability.TaskManage) === null,
+        task_submit: current.capabilities.task_submit && fieldSubmit && options.authority.authorize(actor, Capability.TaskManage) === null,
         request_read: current.capabilities.request_read,
       } } });
   });

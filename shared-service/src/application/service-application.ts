@@ -120,6 +120,7 @@ import type { ServiceCameras } from "./service-cameras.js";
 
 export type ServiceApplicationOptions = Readonly<{
   field_admission?: (plan: FixedPlan) => readonly string[];
+  mcp_field_submit_enabled?: () => boolean;
   cameras?: ServiceCameras;
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit | ServiceCapability.CredentialsManage | ServiceCapability.ConfigManage) => ApiError | null;
@@ -699,7 +700,8 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (!checked.valid) return rejected(error(ApiErrorCode.InvalidRequest, "提交结构无效。", checked.issues));
     const mock = !this.options.field_admission;
     if ((checked.value.mock ?? true) !== mock) return rejected(error(ApiErrorCode.UnsupportedMode, "任务模式与当前服务不符。"));
-    if (!mock && context.principal.purpose !== ClientPurpose.Management) return rejected(error(ApiErrorCode.PermissionDenied, "现场计划须由管理端提交。"));
+    const denied = this.checkFieldSubmit(context.principal, mock);
+    if (denied) return rejected(denied);
     const submitted_plan: Plan = { move_list: checked.value.move_list,
       ...(checked.value.initial_volumes_ml === undefined ? {} : { initial_volumes_ml: checked.value.initial_volumes_ml }) };
     const fixed_plan = fillPlanDefaults(submitted_plan), driver = this.actionRegistry.supports(fixed_plan) ? this.actionRegistry : undefined;
@@ -709,7 +711,8 @@ export class ServiceApplication implements ServiceApplicationPort {
     let prepared: PreparedServiceTask | null = null, launch: PreparedServiceTask | null = null;
     const result = await this.serial.run(() => this.options.admission.admit<TaskAcceptedView>({ context, operation: ServiceOperation.TaskSubmit,
       canonical_content: { ...fixed_plan, mock, confirm: true }, control_priority: false }, {
-      validateCurrentIdentity: (principal) => this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal),
+      validateCurrentIdentity: (principal) => this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal)
+        ?? this.checkFieldSubmit(principal, mock),
       check: () => {
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
         if (this.activeTaskId !== null) return error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.activeTaskId });
@@ -752,6 +755,11 @@ export class ServiceApplication implements ServiceApplicationPort {
     }));
     if (launch !== null) this.start(launch);
     return result;
+  }
+  private checkFieldSubmit(principal: Principal, mock: boolean): ApiError | null {
+    if (mock || principal.purpose === ClientPurpose.Management) return null;
+    if (principal.purpose === ClientPurpose.Mcp && this.options.mcp_field_submit_enabled?.()) return null;
+    return error(ApiErrorCode.PermissionDenied, "当前用途未开放现场计划提交。");
   }
   private unknownAcceptance(task_id: string, code: AcceptanceBlockedCode): AdmissionExecution<TaskAcceptedView> {
     this.blocked.set(task_id, code);

@@ -20,4 +20,4 @@ description: 按实验目的核对可用资源，试算或保存实验计划，�
 {"move_list":[{"action":"wait","seconds":0.01}]}
 ```
 
-用户要求运行指定草稿时，用 get_experiment_capabilities 发现 execution（所需工具已可见时直接使用）。按草稿名和读回的修订运行一次模拟，首次使用默认运行序号。任务受理后用 analyze_experiment_run 等待终态；等待到期继续查同一任务。报告模拟执行结果、计划预算和仍需实测的量。看视觉结果、日志或产物时发现 results。维护资源或处置异常时按相应领域发现，再选具体操作。
+用户要求运行指定草稿时，用 get_experiment_capabilities 发现 execution。按草稿名和读回的修订运行一次，默认模拟。用户明确确认该修订实机运行后，使用 mode=pico_field 和 confirm_field=true。首次使用默认运行序号，重试沿用原序号，切换模式或独立重跑使用新序号。受理后用 analyze_experiment_run 等待终态，等待到期继续查同一任务。报告执行模式、计划预算、已取得的结果和仍需实测的量。看视觉结果、日志或产物时发现 results。维护资源或处置异常时按相应领域发现，再选具体操作。

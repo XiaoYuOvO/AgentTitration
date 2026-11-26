@@ -4,12 +4,12 @@
       config:
         id: agent-titration
         name: AgentTitration · 实验工作台
-        description: 规划实验、模拟运行并分析结果。
+        description: 规划实验、运行已确认的方案并分析结果。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: 实验规划先加载 at-lab。新建并保存的顺序为核对本次资源、保存并取得预览回执、按名称读回。用户要求模拟时按修订运行，等待并分析；能力尚未显示时使用 get_experiment_capabilities。
+              prefix: 实验规划先加载 at-lab。先核对资源，再保存并按名称读回草稿。按用户确认的修订和模式运行，等待并分析结果。使用 get_experiment_capabilities 核对当前运行模式及提交能力。
           - id: at-skills
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:

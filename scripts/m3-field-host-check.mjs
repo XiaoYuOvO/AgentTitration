@@ -14,14 +14,17 @@ import { serviceRunners } from "../dist/shared-service/src/infrastructure/runtim
 import { PicoOwnership } from "../dist/shared-service/src/infrastructure/platform/pico-ownership.js";
 import { canonicalJson } from "../dist/shared-service/src/infrastructure/persistence/canonical-json.js";
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
-import { ApiWriteResponseSchema, DeviceListResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
+import { ApiWriteResponseSchema, ConfigResponseSchema, DeviceListResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
+import { ClientPurpose } from "../dist/contracts/src/common.js";
+import { PlanLibrary } from "../dist/dsh/src/plans/library.js";
+import { ExperimentRuns } from "../dist/dsh/src/plans/experiment-run.js";
 import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
 import { HolePlanResponseSchema } from "../dist/contracts/src/hole-registration.js";
 import { LayoutResponseSchema } from "../dist/contracts/src/service-http.js";
 import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-expired", "calibration-holes"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-expired", "calibration-holes", "agent-field"].includes(scenario));
 const calibration = scenario === "calibration-profile";
 const heartbeat = scenario === "calibration-heartbeat";
 const unknownCalibration = scenario === "calibration-unknown";
@@ -175,7 +178,39 @@ try {
     }
     return records.sort((a, b) => a.record_seq - b.record_seq);
   };
-  if (scenario === "calibration-holes") {
+  if (scenario === "agent-field") {
+    const mcp = await createLocalServiceClient(runtime, ClientPurpose.Mcp);
+    const request = (method, path, response_schema, body) => mcp.client.request({
+      method, path, response_schema, timeout_ms: 5000, ...(body && { body, request_id: randomUUID() }),
+    });
+    const capability = async () => (await request("GET", "/service", ServiceResponseSchema)).value.data.capabilities.task_submit;
+    const plan = { move_list: [{ action: "wait", seconds: 1 }] };
+    assert.equal(await capability(), false);
+    const denied = await request("POST", "/tasks", ApiWriteResponseSchema, { ...plan, confirm: true, mock: false });
+    assert.equal(denied.value.error.code, "PERMISSION_DENIED", JSON.stringify(denied));
+    const revision = (await get("/config", ConfigResponseSchema)).config_revision;
+    const configPath = join(runtime, "config", "service.json");
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    config.access.mcp_field_submit_enabled = true;
+    await writeFile(configPath, JSON.stringify(config));
+    const reloaded = await local.client.request({ method: "POST", path: "/config/reload", request_id: randomUUID(),
+      body: { expected_config_revision: revision }, response_schema: ApiWriteResponseSchema, timeout_ms: 5000 });
+    assert.equal(reloaded.value.data.result.changed, true, JSON.stringify(reloaded));
+    assert.equal(await capability(), true);
+    const name = "现场草稿权限夹具";
+    new PlanLibrary(runtime).save({ ...plan, name, notes: "模拟控制板", expected_revision: 0 });
+    const runs = new ExperimentRuns(runtime), key = { name, revision: 1, mode: "pico_field" };
+    await assert.rejects(runs.submit(mcp, key, control.signal), { code: "PRECONDITION_FAILED" });
+    const input = { ...key, confirm_field: true };
+    const run = await runs.submit(mcp, input, control.signal);
+    assert.equal(run.simulated, false);
+    assert.deepEqual(await runs.submit(mcp, input, control.signal), { ...run, reused: true });
+    await assert.rejects(runs.submit(mcp, { name, revision: 1 }, control.signal), { code: "REQUEST_CONFLICT" });
+    const result = await runs.analyze(mcp, { task_id: run.task_id, wait_seconds: 10 }, control.signal);
+    assert.equal(result.status, "succeeded", JSON.stringify(result));
+    assert.equal((await journal()).filter(e => e.event_type === "task_accepted").length, 1);
+    assert(!rows.some(r => r.tx?.match(/\|(MXY|MZ|VALVE|PMOVE)\|/)));
+  } else if (scenario === "calibration-holes") {
     const read = () => get("/lab-data/layout", LayoutResponseSchema);
     const post = (path, body, request_id = randomUUID(), response_schema = ApiWriteResponseSchema) =>
       local.client.request({ method: "POST", path, body, request_id, response_schema, timeout_ms: 20000 });

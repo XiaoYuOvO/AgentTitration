@@ -62,7 +62,7 @@ export const ServiceConfigSchema = Type.Object({
     emergency_records: PositiveInteger, clients: PositiveInteger }, { additionalProperties: false }),
   persistence: Type.Object({ detail_retention_days: PositiveInteger, maintenance_interval_ms: PositiveInteger,
     snapshot_record_count: PositiveInteger, snapshot_interval_ms: PositiveInteger }, { additionalProperties: false }),
-  access: Type.Object({ mcp_native_enabled: disabled, vision_native_allowed: disabled }, { additionalProperties: false }),
+  access: Type.Object({ mcp_native_enabled: disabled, vision_native_allowed: disabled, mcp_field_submit_enabled: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
   editors: Type.Object({ xlsx_executable: nullablePath, xlsx_args: args }, { additionalProperties: false }),
 }, { additionalProperties: false });
 export const ConfigReloadHttpSchema = Type.Object({ service_instance_id: Uuid, request_id: Uuid, expected_config_revision: PositiveInteger }, { additionalProperties: false });

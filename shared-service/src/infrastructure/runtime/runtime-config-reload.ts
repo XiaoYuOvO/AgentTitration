@@ -21,7 +21,10 @@ export class RuntimeConfigReload {
     const persistence = { ...this.current.persistence, detail_retention_days, maintenance_interval_ms };
     const { recording_defaults: _dropped, ...mediaBase } = this.current.media;
     const media = candidate.media.recording_defaults === undefined ? mediaBase : { ...mediaBase, recording_defaults: candidate.media.recording_defaults };
-    if (!isDeepStrictEqual({ ...this.current, limits, persistence, media }, candidate)) {
+    const { mcp_field_submit_enabled: _previousFieldSubmit, ...accessBase } = this.current.access;
+    const { mcp_field_submit_enabled } = candidate.access;
+    const access = mcp_field_submit_enabled === undefined ? accessBase : { ...accessBase, mcp_field_submit_enabled };
+    if (!isDeepStrictEqual({ ...this.current, limits, persistence, media, access }, candidate)) {
       return { code: ApiErrorCode.PreconditionFailed, message: "候选配置包含当前无法热重载的设置。", details: null };
     }
     if (!Number.isSafeInteger(this.revision + 1)) return { code: ApiErrorCode.PreconditionFailed, message: "生效配置版本已达上限。", details: null };
@@ -30,6 +33,7 @@ export class RuntimeConfigReload {
       this.current.limits = limits;
       this.current.persistence = persistence;
       this.current.media = media;
+      this.current.access = access;
       this.revision++;
       this.published(timerChanged);
       return { config_revision: this.revision, changed: true };

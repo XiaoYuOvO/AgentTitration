@@ -175,6 +175,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       capture_reconciliation_state: () => device.captureReconciliationState(), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
       ...(mode === DeviceMode.PicoField && { field_admission: (plan) => device?.healthy() && device.field ? device.field.missing(plan, executionSnapshot()) : ["device"] }),
+      mcp_field_submit_enabled: () => config.access.mcp_field_submit_enabled === true,
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission, store: writer,
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
