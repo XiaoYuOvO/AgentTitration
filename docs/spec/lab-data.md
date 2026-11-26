@@ -93,7 +93,7 @@ XLSX 与 JSON 采用同一提交规则。没有有效基线的新数据按显式
 
 kind 为 grid 或 fixed。grid 来源的 grid 保存非负整数 x、y，batch_id 引用液体批次。fixed 来源由液路绑定定位，grid 为 null，batch_id 可为 null。
 
-source_id 在全部来源中唯一。活跃 grid 来源的格位必须唯一；停用来源保留历史格位。入口绑定必须唯一解析到活跃来源。
+source_id 在全部来源中唯一。活跃 grid 来源的格位必须唯一；停用来源保留历史格位。有配置的入口绑定须唯一解析到活跃来源。
 
 capacity_ml 可为 null；非 null 值以 ml 表达，必须大于 0 且能精确转换为整数纳升。库存不得超过容量。库存未知时 remaining 为 null，不能把缺省值当作 0。
 
@@ -105,7 +105,7 @@ coordinate_unit 为 legacy_logic。source_grid 保存 origin、x_vector、y_vect
 
 targets 为数组，各项保存 tube_id、x、y、depth_z、capacity_ml 与 camera_position_id。camera_positions 为数组，各项保存 camera_position_id 与 position。position 表达独立滑台的逻辑目标。waste_positions 为数组，各项保存 waste_id、x、y 与 depth_z。实体身份不得重复，全部引用必须能解析。
 
-fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 分别绑定对应入口的 source_id。同一来源的绑定可重复使用其 ID，不能复制库存余额。
+fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 各取活跃来源的 ID 或 null。null 表示入口待配置，依赖该入口的动作须先通过来源检查。同一来源可绑定多个入口，共用同一库存。空目录允许四个入口均为 null。
 
 ## 库存修改与液源约束
 
@@ -182,7 +182,7 @@ inventory 以 source_id、version 定位库存，knowledge、remaining_ml、rese
 
 来源的 value 包含 kind、batch_id、grid、capacity_ml 和 active。新增来源同时取得版本 1 的未知库存，余额为 null，预留量为零。编辑已有来源保留库存身份；变更已有来源内的液体批次使用 replace_batch。来源容量按整数纳升核对，不能低于已知库存；有在途预留的来源须完成处置后才能变更。
 
-服务按整组最终状态检查活跃格位唯一性、批次引用和固定入口绑定。可以在一组内交换两个来源的格位，也可以同时新增来源、改绑入口并停用原来源。停用来源保留位置和库存。来源查询、现场布局页及库存页在同一提交边界发布各自的变化。
+服务按整组最终状态检查活跃格位唯一性、批次引用和固定入口绑定。可以在一组内交换两个来源的格位，也可以同时新增来源、改绑入口并停用原来源。停用来源保留原格位、库存及历史。关联液面及固定入口在同次提交解除，引用未解除则拒绝停用。来源查询、现场布局页及库存页在同一提交边界发布各自的变化。
 
 现场盘点和同批补充使用 section=inventory，同行填写操作字段 action、source_id、expected_inventory_version、volume_ml 和 observation。盘点按绝对量建立已知库存，同批补充在已知余额上精确相加。余额仍有未知影响或预留时返回 409。新增来源可在同一组内按初始库存版本 1 盘点。服务按整组生效后的容量校验库存，操作顺序不影响结果。
 
@@ -192,7 +192,7 @@ inventory 以 source_id、version 定位库存，knowledge、remaining_ml、rese
 
 库存候选行给出下一版本、operator_declared 依据、指向本次现场观察的证据 ID，以及操作、数量和观察说明。每次独立提交的盘点都是新的观察，即使余额相同也更新版本。预览分配的证据 ID 仅供预览；提交回执中的 ID 用于查询与恢复。同一请求重试沿用原回执。
 
-机械布局使用 section=layout、id、expected_layout_version 和 value。id 指向当前现场布局，预期版本为正整数，value 包含布局全部业务字段。服务保留布局身份和 schema_version。目标管、相机和废液位的身份在各自集合内唯一；目标引用有效相机，清洗策略引用有效废液位，固定液源绑定引用活跃来源。UUID 按大小写等价匹配。相同业务内容保留原版本，成功候选与其他分区一样以 expected_version 返回原版本。
+机械布局使用 section=layout、id、expected_layout_version 和 value。id 指向当前现场布局，预期版本为正整数，value 包含布局全部业务字段。服务保留布局身份和 schema_version。目标管、相机和废液位的身份在各自集合内唯一；目标引用有效相机，清洗策略引用有效废液位，有配置的固定液源绑定引用活跃来源。UUID 按大小写等价匹配。相同业务内容保留原版本，成功候选与其他分区一样以 expected_version 返回原版本。
 
 服务按同一份现场目录计算整组结果。每个身份在所属分区内只能出现一次。先确定整组修改后的药品身份，再校验批次引用；同组新建药品与批次的输入顺序可以互换。成功响应按输入顺序返回 changes，每项给出 section、id、expected_version 与候选 record。新记录版本为 1，实际更改的记录版本加 1，业务字段相同的记录保留当前版本。预览只计算候选记录。版本不符返回 409 及冲突位置，无效引用或重复目标返回 422 及出错位置，整组均不生效。
 
