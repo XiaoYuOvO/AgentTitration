@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from "react";
+import { CalibrationAxis } from "../../../contracts/src/calibration-fit.js";
+import { RequestStatus, type JsonValue } from "../../../contracts/src/runtime.js";
+import { RequestRecordSchema } from "../../../contracts/src/service-requests.js";
+import { ValveSetting, WorkbenchCalibrationViewSchema, type CalibrationMove, type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
+import { AxisCalibration, axisLabel } from "./calibration-pairs.js";
+import { calibrationStyles } from "./calibration-styles.js";
+import { checkCatalog } from "./catalog-validation.js";
+import { confirmedRecord, responseBody, type LabRemote, type PanelProps } from "./response.js";
+import type { Translate } from "./locale.js";
+
+type Baseline = { instance: string; data: WorkbenchCalibrationView };
+type Identity = { service_instance_id: string; request_id: string };
+type Send = (id: Identity) => ReturnType<LabRemote["moveCalibration"]>;
+type Submission = { identity: Identity; send: Send };
+async function read(lab: LabRemote, t: Translate, signal?: AbortSignal): Promise<Baseline> {
+  const body = responseBody(await lab.readCalibration({}, signal), t);
+  if (!checkCatalog(WorkbenchCalibrationViewSchema, body.data)) throw new Error(t("invalid"));
+  return { instance: body.service_instance_id, data: body.data };
+}
+function describe(result: JsonValue | null, t: Translate) {
+  const text = [t("calDone")];
+  if (result && typeof result === "object" && "executed_steps" in result && "pulse_width_us" in result) {
+    if (typeof result.executed_steps === "number") text.push(t("calExecuted") + " " + result.executed_steps);
+    if (typeof result.pulse_width_us === "number") text.push(t("calWidth") + " " + result.pulse_width_us + " µs");
+  }
+  return text.join(" · ");
+}
+function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: boolean; move(input: CalibrationMove): void; t: Translate }) {
+  const [axis, setAxis] = useState(CalibrationAxis.X);
+  const [pulses, setPulses] = useState("");
+  const [speed, setSpeed] = useState("");
+  const steps = Number(pulses), raw = Number(speed);
+  const valid = Number.isSafeInteger(steps) && steps !== 0 && Number.isSafeInteger(raw) && raw > 0;
+  const version = { expected_device_state_version: baseline.data.device_state_version };
+  return <section className="at-cal-jog"><h2>{t("calMotion")}</h2><fieldset disabled={locked || baseline.data.busy}>
+    <div className="at-cal-fields"><label>{t("calAxis")}<select value={axis} onChange={e => setAxis(e.target.value as CalibrationAxis)}>
+      {Object.values(CalibrationAxis).map(a => <option key={a} value={a}>{axisLabel(a, t)}</option>)}</select></label>
+    <label>{t("calPulses")}<input type="number" step="1" value={pulses} onChange={e => setPulses(e.target.value)}/></label>
+    <label>{t("calSpeed")}<input type="number" min="1" step="1" value={speed} onChange={e => setSpeed(e.target.value)}/></label>
+    <button className="at-primary" type="button" disabled={!valid} onClick={() => move({ axis, pulses: steps, speed_raw: raw, ...version })}>{t("calRun")}</button></div>
+    <div className="at-cal-actions"><span>{t("calValve")}</span><button type="button" onClick={() => move({ valve: ValveSetting.Intake, ...version })}>{t("calIntake")}</button>
+      <button type="button" onClick={() => move({ valve: ValveSetting.Dispense, ...version })}>{t("calDispense")}</button></div>
+  </fieldset></section>;
+}
+
+export function CalibrationPanel({ lab, t }: PanelProps) {
+  const [baseline, setBaseline] = useState<Baseline>();
+  const [reading, setReading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState<Submission>();
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState("");
+  const active = useRef(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setReading(true);
+    void read(lab, t, controller.signal).then(next => { if (!controller.signal.aborted) setBaseline(next); }, (e: unknown) => {
+      if (!controller.signal.aborted) { setBaseline(undefined); setError(e instanceof Error ? e.message : t("unavailable")); }
+    }).finally(() => { if (!controller.signal.aborted) setReading(false); });
+    return () => controller.abort();
+  }, [lab, t, refresh]);
+
+  async function transmit(submission: Submission) {
+    if (active.current) return;
+    active.current = true;
+    setSending(true); setError(""); setReceipt("");
+    const { send, identity } = submission;
+    let resolved = false;
+    try {
+      const reply = await send(identity);
+      resolved = reply.ok && !reply.value.ok && !reply.value.value.write_outcome;
+      const body = responseBody(reply, t);
+      const record = body.data;
+      if (checkCatalog(RequestRecordSchema, record) && record.request_id === identity.request_id && body.service_instance_id === identity.service_instance_id) {
+        resolved = record.status === RequestStatus.Failed || record.status === RequestStatus.Succeeded;
+      }
+      const confirmed = confirmedRecord(body, identity.service_instance_id, identity.request_id, t);
+      setReceipt(describe(confirmed.result, t));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("unavailable"));
+    } finally {
+      setPending(resolved ? undefined : submission);
+      setReading(true); setRefresh(n => n + 1);
+      active.current = false; setSending(false);
+    }
+  }
+  function submit(send: Send) {
+    if (!baseline || pending || reading) return;
+    void transmit({ send, identity: { service_instance_id: baseline.instance, request_id: crypto.randomUUID() } });
+  }
+  const locked = reading || sending || !!pending;
+  return <section className="at-cal"><style>{calibrationStyles}</style>
+    <header><h1>{t("calibration")}</h1>{baseline && <span className="at-cal-mode">{t("calManual")} · {baseline.data.mode} · {t(baseline.data.busy ? "calBusy" : "calIdle")}</span>}
+      <button type="button" disabled={sending || reading} onClick={() => { setError(""); setRefresh(n => n + 1); }}>{t("refresh")}</button></header>
+    {error && <p role="alert">{error}</p>}
+    {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
+      <button type="button" disabled={sending || reading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
+    {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
+    {baseline && <><ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
+      {Object.values(CalibrationAxis).map(axis => {
+        const profile = baseline.data.axes[axis];
+        return <AxisCalibration key={baseline.instance + axis} axis={axis} profile={profile} t={t} locked={locked} busy={baseline.data.busy}
+          save={pairs => submit(id => lab.saveCalibration({ axis, pairs, expected_revision: profile.saved_revision, ...id }))}
+          publish={() => submit(id => lab.publishCalibration({ axis, expected_revision: profile.saved_revision, ...id }))}/>;
+      })}</>}
+  </section>;
+}

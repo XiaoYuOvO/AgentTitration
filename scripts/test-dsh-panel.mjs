@@ -8,6 +8,7 @@ import React from "react";
 import jsx from "react/jsx-runtime";
 import renderer from "react-test-renderer";
 import { verifyLayout, verifyLayoutEdits } from "./test-dsh-layout.mjs";
+import { verifyCalibration } from "./test-dsh-calibration.mjs";
 
 async function browserPlugin(file, id, modules) {
   let entry;
@@ -46,7 +47,8 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
       rpc: { open: () => assert.fail("药品查询只需一元调用"), async call(channel, endpoint, payload) {
         assert.equal(channel, "/api");
         const method = endpoint.split("/")[1];
-        assert.ok(["labData/query", "labData/previewChanges", "labData/commitChanges", "labData/exportData", "labData/previewImport", "labData/commitImport"].includes(endpoint));
+        assert.ok(["labData/query", "labData/previewChanges", "labData/commitChanges", "labData/exportData", "labData/previewImport", "labData/commitImport",
+          "labData/readCalibration", "labData/saveCalibration", "labData/publishCalibration", "labData/moveCalibration"].includes(endpoint));
         if (method === "query") queries.push(payload.args.input);
         else edits.push({ method, input: payload.args.input });
         const call = invoke(method, payload.args.input);
@@ -301,6 +303,7 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
       query.section === section && query.limit === undefined && query.id === undefined));
     await verifyLayout({ view, invoke, button, act, queries, source: rebound });
     await verifyLayoutEdits({ view, invoke, button, act, field, changeField, submit, source: rebound });
+    await verifyCalibration({ view, invoke, button, act });
   } finally {
     if (view) await renderer.act(() => view.unmount());
     for (const fiber of fibers.reverse()) await fiber.dispose();

@@ -1,0 +1,26 @@
+export const calibrationZh = {
+  calibration: "校准", calMotion: "手动点动", calAxis: "运动部件", calMotor: "轴", calSyringe: "注射泵", calPulses: "脉冲数（含方向）",
+  calSpeed: "原始速度", calRun: "执行点动", calValve: "舵机阀位", calIntake: "B 位 · 吸入", calDispense: "A 位 · 排出",
+  calIdle: "设备空闲", calBusy: "设备占用", calSent: "正在等待执行回执…", calReading: "正在读取校准配置…",
+  calDone: "执行完成", calExecuted: "已执行脉冲", calWidth: "阀脉宽", calRetry: "按原编号复核请求", calPending: "请求结果待核对",
+  calActive: "生效系数", calMax: "最大相对偏差", calSamples: "校验对", calNone: "暂无", calFew: "样本不足",
+  calCandidate: "候选通用系数", calCross: "最大跨速度偏差", calAdd: "添加校验对", calSave: "保存校准", calPublish: "发布已保存版本",
+  calPublishConfirm: "确认发布", calSaved: "已保存版本", calPublished: "生效版本", calApply: "后续实验将使用此系数",
+  calCancel: "取消", calDistance: "实测距离", calVolume: "实测体积", calMass: "水的净质量", calTemp: "水温", calMeasurement: "实测方式",
+  calWaterHint: "纯水净质量，温度范围 0–40 °C。", calObserved: "实测", calPredicted: "计算值", calResidual: "相对偏差",
+  calSlope: "单位脉冲系数", calPerPulse: "/脉冲", calGroupDev: "相对通用系数", calGroups: "各速度的拟合", calPairsHint: "添加实测脉冲与距离或体积。同一速度至少需要两种脉冲幅值才能计算该组的线性偏差。",
+  calInvalid: "请填全校验对。脉冲为非零整数，速度为正整数，实测量大于 0。", calEdit: "测量记录", calManual: "设备模式",
+};
+export const calibrationEn = {
+  calibration: "Calibration", calMotion: "Manual jog", calAxis: "Actuator", calMotor: "axis", calSyringe: "Syringe pump", calPulses: "Signed pulses",
+  calSpeed: "Raw speed", calRun: "Jog once", calValve: "Servo valve", calIntake: "B · Intake", calDispense: "A · Dispense",
+  calIdle: "Idle", calBusy: "In use", calSent: "Waiting for the execution receipt…", calReading: "Reading calibration…",
+  calDone: "Completed", calExecuted: "Executed pulses", calWidth: "Valve pulse width", calRetry: "Check original request", calPending: "Request outcome pending",
+  calActive: "Active coefficient", calMax: "Max. relative error", calSamples: "Pairs", calNone: "None", calFew: "Insufficient samples",
+  calCandidate: "Common coefficient", calCross: "Max. cross-speed deviation", calAdd: "Add pair", calSave: "Save calibration", calPublish: "Publish saved revision",
+  calPublishConfirm: "Confirm publication", calSaved: "Saved revision", calPublished: "Active revision", calApply: "Future experiments will use this coefficient",
+  calCancel: "Cancel", calDistance: "Measured distance", calVolume: "Measured volume", calMass: "Net water mass", calTemp: "Water temperature", calMeasurement: "Measurement",
+  calWaterHint: "Net mass of pure water, from 0 to 40 °C.", calObserved: "Observed", calPredicted: "Predicted", calResidual: "Relative error",
+  calSlope: "Coefficient", calPerPulse: "/pulse", calGroupDev: "Deviation from common", calGroups: "Fit by speed", calPairsHint: "Add the measured distance or volume for each pulse count. Each speed needs two different pulse magnitudes to evaluate its linearity.",
+  calInvalid: "Complete each pair with nonzero integer pulses, a positive integer speed and a positive measurement.", calEdit: "Measurements", calManual: "Device mode",
+} satisfies Record<keyof typeof calibrationZh, string>;

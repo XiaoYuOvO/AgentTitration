@@ -13,6 +13,10 @@ import type { DshClientCode } from "../service-client-error.js";
 import type { QueryLabDataSchema } from "../lab-data/inputs.js";
 import type { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
 import type { PanelCameraSettingsSchema } from "./inputs.js";
+import type { CalibrationSaveHttpSchema, CalibrationPublishHttpSchema, CalibrationMoveHttpSchema } from "../../../contracts/src/workbench-calibration.js";
+export type PanelCalibrationSave = Static<typeof CalibrationSaveHttpSchema> & JsonObject;
+export type PanelCalibrationPublish = Static<typeof CalibrationPublishHttpSchema> & JsonObject;
+export type PanelCalibrationMove = Static<typeof CalibrationMoveHttpSchema> & JsonObject;
 export type PanelCamera = Static<typeof CameraIdSchema> & JsonObject;
 export type PanelCameraSettings = Static<typeof PanelCameraSettingsSchema> & JsonObject;
 

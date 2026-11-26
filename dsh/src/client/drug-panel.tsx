@@ -14,8 +14,9 @@ import type { Translate } from "./locale.js";
 
 import { PlanPanel } from "./plan-panel.js";
 import { CameraPanel } from "./camera-panel.js";
+import { CalibrationPanel } from "./calibration-panel.js";
 
-enum View { Plans = "plans", Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Files = "files", Cameras = "cameraSettings" }
+enum View { Plans = "plans", Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Calibration = "calibration", Files = "files", Cameras = "cameraSettings" }
 type Drug = DrugPage["items"][number];
 
 const styles = `
@@ -68,10 +69,12 @@ export function DrugPanel({ lab, t }: PanelProps) {
   const [inventory, setInventory] = useState<Baseline<SourceContainer>>();
   function navigate(next: View) { setBatch(undefined); setSource(undefined); setInventory(undefined); setView(next); }
   const [visitedPlans, setVisitedPlans] = useState(false);
+  const [visitedCalibration, setVisitedCalibration] = useState(false);
   const tabs = Object.values(View).map(next =>
     <button type="button" key={next} aria-current={view === next ? "page" : undefined} onClick={() => {
       if (view === next && !inventory) return;
       if (next === View.Plans) setVisitedPlans(true);
+      if (next === View.Calibration) setVisitedCalibration(true);
       navigate(next);
     }}>{t(next)}</button>);
   const pages = {
@@ -85,10 +88,12 @@ export function DrugPanel({ lab, t }: PanelProps) {
       addSource={(id, instance) => { setSource({ record: blankSource(id), instance }); setView(View.Sources); }}/>,
     [View.Sources]: () => <SourceDirectory lab={lab} t={t} initial={source} inspect={setInventory}/>,
     [View.Layout]: () => <LayoutPanel lab={lab} t={t}/>,
+    [View.Calibration]: () => null,
     [View.Files]: () => <FilesPanel lab={lab} t={t} />,
     [View.Cameras]: () => <CameraPanel lab={lab} t={t}/>,
   };
   return <section className="at-lab-panel"><style>{styles}</style><nav className="at-sections" aria-label={t("panel")}>{tabs}</nav>
-    {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t}/></div>}{inventory ?
+    {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t}/></div>}
+    {visitedCalibration && <div hidden={view !== View.Calibration}><CalibrationPanel lab={lab} t={t}/></div>}{inventory ?
     <InventoryDetail lab={lab} t={t} source={inventory} back={() => navigate(View.Sources)}/> : pages[view]()}</section>;
 }

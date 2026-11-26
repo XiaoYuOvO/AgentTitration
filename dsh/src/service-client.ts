@@ -39,9 +39,9 @@ export async function withService<T extends OperationResult<object>>(connect: Co
   }
 }
 
-export function confirmedPost(connect: Connect, path: string, body: JsonObject, input: WriteIdentity, signal?: AbortSignal) {
+export function confirmedPost(connect: Connect, path: string, body: JsonObject, input: WriteIdentity, signal?: AbortSignal, timeout_ms = 10000) {
   const request_id = (input.request_id ?? randomUUID()).toLowerCase();
   return withService(connect, request_id, async ({ client }) => httpResult({ ...await client.request({
-    method: HttpMethod.Post, path, request_id, body, response_schema: ApiWriteResponseSchema, timeout_ms: 10000,
+    method: HttpMethod.Post, path, request_id, body, response_schema: ApiWriteResponseSchema, timeout_ms,
   }), request_id }), input.service_instance_id, signal);
 }

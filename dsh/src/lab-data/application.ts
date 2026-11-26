@@ -4,6 +4,7 @@ import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js
 import { LabEditMode, type LabImportFile } from "../../../contracts/src/lab-data-import.js";
 import { ApiWriteResponseSchema, CameraDirectoryResponseSchema, CameraFrameResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import type { CameraSettings } from "../../../contracts/src/usb-camera.js";
+import { WorkbenchCalibrationResponseSchema, type CalibrationMove, type CalibrationPublish, type CalibrationSave } from "../../../contracts/src/workbench-calibration.js";
 import { HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { exportLabBytes, exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
 import { importLabFile, type LabImportContent } from "../../../shared-service/src/infrastructure/client/lab-import.js";
@@ -24,27 +25,45 @@ export class LabDataApplication {
 
   readonly plans: PlanApplication;
 
-  constructor(private readonly connect: Connect, directory?: string, private readonly cameras: Connect = connect) {
+  constructor(private readonly connect: Connect, directory?: string, private readonly management: Connect = connect) {
     this.plans = new PlanApplication(connect, directory);
   }
 
   listCameras(signal?: AbortSignal) {
-    return withService(this.cameras, null, async ({ client }) => httpResult(await client.request({
+    return withService(this.management, null, async ({ client }) => httpResult(await client.request({
       method: HttpMethod.Get, path: "/cameras", response_schema: CameraDirectoryResponseSchema, timeout_ms: 5000,
     }, signal)), undefined, signal);
   }
 
   cameraFrame(id: string, signal?: AbortSignal) {
-    return withService(this.cameras, null, async ({ client }) => httpResult(await client.request({
+    return withService(this.management, null, async ({ client }) => httpResult(await client.request({
       method: HttpMethod.Get, path: `/cameras/${id}/frame`, response_schema: CameraFrameResponseSchema, timeout_ms: 6000,
     }, signal)), undefined, signal);
   }
 
   saveCamera(id: string, body: CameraSettings, instance: string, signal?: AbortSignal) {
     const request_id = randomUUID();
-    return withService(this.cameras, request_id, async ({ client }) => httpResult(await client.request({
+    return withService(this.management, request_id, async ({ client }) => httpResult(await client.request({
       method: HttpMethod.Post, path: `/cameras/${id}/settings`, body, request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 6000,
     }, signal)), instance, signal);
+  }
+
+  readCalibration(signal?: AbortSignal) {
+    return withService(this.management, null, async ({ client }) => httpResult(await client.request({
+      method: HttpMethod.Get, path: "/calibration", response_schema: WorkbenchCalibrationResponseSchema, timeout_ms: 5000,
+    }, signal)), undefined, signal);
+  }
+
+  moveCalibration(body: CalibrationMove, identity: WriteIdentity, signal?: AbortSignal) {
+    return confirmedPost(this.management, "/calibration/move", body, identity, signal, 120000);
+  }
+
+  saveCalibration(body: CalibrationSave, identity: WriteIdentity, signal?: AbortSignal) {
+    return confirmedPost(this.management, "/calibration/save", body, identity, signal);
+  }
+
+  publishCalibration(body: CalibrationPublish, identity: WriteIdentity, signal?: AbortSignal) {
+    return confirmedPost(this.management, "/calibration/publish", body, identity, signal);
   }
 
   query<S extends LabQuerySection>(input: SectionInput<S>) {

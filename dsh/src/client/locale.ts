@@ -1,6 +1,8 @@
+import { calibrationEn, calibrationZh } from "./calibration-labels.js";
 import { fixtureEn, fixtureZh } from "./layout-terms.js";
 
 const zh = { ...fixtureZh,
+  ...calibrationZh,
   cameraSettings: "摄像头", cameraName: "名称", selectCamera: "选一台摄像头预览", noCameras: "暂无已登记摄像头。",
   cameraDirectoryInvalid: "摄像头目录格式有误。", cameraFrameInvalid: "画面帧格式有误。", cameraDecodeFailed: "JPEG 图像解码失败。", cameraFrame: "帧",
   cameraAgent: "允许 Agent 查看与引用", cameraPreview: "摄像头预览", cameraWaiting: "等待画面…", cameraReady: "可用", cameraBusy: "滴定占用", cameraOffline: "离线",
@@ -35,6 +37,7 @@ const zh = { ...fixtureZh,
 };
 export type Translate = (key: keyof typeof zh) => string;
 export const dictionaries = { zh, en: { ...fixtureEn,
+  ...calibrationEn,
   cameraSettings: "Cameras", cameraName: "Name", selectCamera: "Select a camera to preview", noCameras: "No cameras registered.",
   cameraDirectoryInvalid: "Invalid camera directory.", cameraFrameInvalid: "Invalid camera frame.", cameraDecodeFailed: "JPEG decoding failed.", cameraFrame: "Frame",
   cameraAgent: "Allow agents to view and reference", cameraPreview: "Camera preview", cameraWaiting: "Waiting for a frame…",
