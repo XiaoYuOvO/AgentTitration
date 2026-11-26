@@ -88,7 +88,17 @@ function prepareJog(d: SimulationDevice, input: AxisInput, snapshot: SimulationS
   check(input.speed_raw >= p.min_speed && input.speed_raw <= p.max_speed, "原始速度超出资源范围。");
   return builders[input.axis](d,input,snapshot);
 }
-export async function moveCalibration(commands: RuntimeDeviceCommands, current: () => SimulationDevice, input: CalibrationMove,
+function enabledInSession(device: SimulationDevice, board: Board): boolean {
+  return device.board_enables?.[board]?.generation === device.communication_generation;
+}
+
+function calibrationBoard(device: SimulationDevice, input: CalibrationMove, snapshot: SimulationSnapshot): Board | null {
+  if ("home" in input) return Board.B1;
+  if ("axis" in input) return snapshot.resource_profiles[resources[input.axis]].board;
+  return device.mode === MotionMode.Idle || [Board.B1, Board.B2].some(board => enabledInSession(device, board)) ? null : Board.B2;
+}
+
+export async function moveCalibration(commands: Pick<RuntimeDeviceCommands, "execute">, current: () => SimulationDevice, input: CalibrationMove,
   snapshot: SimulationSnapshot, trace: Correlation): Promise<CalibrationMoveReceipt> {
   let valveVersion: number | undefined;
   if ("valve" in input) {
@@ -98,8 +108,8 @@ export async function moveCalibration(commands: RuntimeDeviceCommands, current: 
   }
   const before = current();
   prepareCalibrationMove(before,input,snapshot,valveVersion);
-  const board = "home" in input ? Board.B1 : "valve" in input ? Board.B2 : snapshot.resource_profiles[resources[input.axis]].board;
-  if (before.board_enables?.[board]?.generation !== before.communication_generation) {
+  const board = calibrationBoard(before, input, snapshot);
+  if (board !== null && !enabledInSession(before, board)) {
     check(before.mode === MotionMode.Unarmed, "请先完成板端使能准备。");
     await commands.execute({ operation: NativeOperation.Enable, params: { board } }, true, undefined, trace);
   }
@@ -124,7 +134,7 @@ export async function moveCalibration(commands: RuntimeDeviceCommands, current: 
   }
   return motionReceipt(terminal, input, current().device_state_version);
 }
-async function readPlatform(commands: RuntimeDeviceCommands, trace: Correlation) {
+async function readPlatform(commands: Pick<RuntimeDeviceCommands, "execute">, trace: Correlation) {
   await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Platform } }, true, undefined, trace);
   for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const)
     await commands.execute({ operation: NativeOperation.State, params: { resource } }, true, undefined, trace);
