@@ -1,7 +1,7 @@
 import argparse
 import json
 from pathlib import Path
-from file_manager import filesystem, publish, reboot
+from file_manager import filesystem, publish, reboot, remove_legacy_files
 from image import read, ROOT
 import sys
 
@@ -35,6 +35,7 @@ def install(device, manifest, files, replace_hardware=False):
         if name in ("boot.py", "main.py") or name in preserved:
             continue
         publish(device, name, data)
+    remove_legacy_files(device)
     publish(device, "manifest.json", json.dumps(manifest, sort_keys=True).encode())
     publish(device, "boot.py", files["boot.py"])
     publish(device, "main.py", files["main.py"])

@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from file_manager import filesystem, publish, reboot
+from file_manager import LEGACY_DIRS, LEGACY_FILES, filesystem, publish, reboot, remove_legacy_files
 from image import application_path
 
 
@@ -94,11 +94,24 @@ def create(device, path):
             out.write(temporary.read_bytes())
 
 
+def without_legacy(tree):
+    retained = {name: data for name, data in tree.items() if name not in LEGACY_FILES}
+    for name in LEGACY_DIRS:
+        if name in retained and not any(entry.startswith(name + "/") for entry in retained):
+            del retained[name]
+    return retained
+
+
 def restore(device, path):
     info, tree = read(path)
     if any(info.get(key) != value for key, value in target(device).items()):
         raise ValueError("Backup does not match this device")
-    current = snapshot(device)
+    if LEGACY_FILES.intersection(tree):
+        manifest = json.loads(tree.get("/manifest.json") or "{}")
+        if manifest.get("format") != "at-runtime.1":
+            raise ValueError("Retired firmware backup is available for offline inspection only")
+    tree = without_legacy(tree)
+    current = without_legacy(snapshot(device))
     extras = set(current) - set(tree)
     owned_dirs = {"/at1", "/transport", "/devices", "/config"}
     for item in extras:
@@ -107,6 +120,7 @@ def restore(device, path):
             raise ValueError("Additional user file: " + item)
     publish(device, "main.py", b"")
     publish(device, "boot.py", b"")
+    remove_legacy_files(device)
     extras.update({"/boot.py", "/main.py"} - set(tree))
     for name in sorted(extras, key=lambda n: -n.count("/")):
         if name in ("/boot.py", "/main.py"):

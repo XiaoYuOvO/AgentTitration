@@ -109,6 +109,32 @@ class ReleaseTests(unittest.TestCase):
                 main()
             open_uarts.assert_not_called()
 
+    def test_upgrade_and_restore_keep_retired_files_offline(self):
+        files = {
+            p.relative_to(FIRMWARE).as_posix(): p.read_bytes()
+            for p in FIRMWARE.rglob("*")
+            if p.is_file() and application_path(p.relative_to(FIRMWARE).as_posix())
+        }
+        device = Filesystem()
+        device.tree.update({"/adda.py": b"old", "/app": None, "/app/runtime.py": b"old",
+            "/app/notes": b"operator", "/drivers": None, "/drivers/business_cdc.py": b"old"})
+        with tempfile.TemporaryDirectory() as temp, patch("backup.reboot"), patch("deploy.reboot"):
+            root = Path(temp)
+            create(device, root / "legacy.zip")
+            with self.assertRaisesRegex(ValueError, "offline inspection"):
+                restore(device, root / "legacy.zip")
+            self.assertEqual(device.tree["/adda.py"], b"old")
+            build(files, "host-test", root / "firmware.zip")
+            manifest, members = read(root / "firmware.zip")
+            install(device, manifest, members)
+            self.assertEqual(device.tree["/app/notes"], b"operator")
+            self.assertTrue({"/adda.py", "/app/runtime.py", "/drivers"}.isdisjoint(device.tree))
+            expected = dict(device.tree)
+            device.tree.update({"/adda.py": b"old", "/drivers": None, "/drivers/business_cdc.py": b"old"})
+            create(device, root / "mixed.zip")
+            restore(device, root / "mixed.zip")
+            self.assertEqual(device.tree, expected)
+
     def test_handover_refuses_drift_during_observation(self):
         from sampling import handover
         from unittest.mock import Mock

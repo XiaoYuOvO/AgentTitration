@@ -10,6 +10,24 @@ from mpremote.transport_serial import SerialTransport
 from serial.tools import list_ports
 
 
+LEGACY_FILES = frozenset((
+    "/adda.py", "/config.json", "/i2c.py", "/pcf8591.py", "/rezero.py", "/servo_180_1.py", "/volume.txt",
+    "/app/__init__.py", "/app/runtime.py", "/app/session.py", "/app/startup_config.py",
+    "/drivers/__init__.py", "/drivers/business_cdc.py", "/drivers/host_transport.py",
+    "/protocol/__init__.py", "/protocol/framing.py",
+))
+LEGACY_DIRS = ("/app", "/drivers", "/protocol")
+
+
+def remove_legacy_files(device):
+    for path in sorted(LEGACY_FILES):
+        if device.fs_exists(path):
+            device.fs_rmfile(path)
+    for path in LEGACY_DIRS:
+        if device.fs_exists(path) and not device.fs_listdir(path):
+            device.fs_rmdir(path)
+
+
 def resolve(identifier):
     hits = [
         p.device
