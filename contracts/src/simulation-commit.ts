@@ -62,8 +62,10 @@ const initialEnvelope = createJournalRecordSchema(JournalEventType.SimulationIni
 export const SimulationInitializationRecordSchema = closed({ ...initialEnvelope.properties, correlation: initialCorrelation });
 
 const fieldInitialPayload = closed({ ...SimulationInitializationPayloadSchema.properties, mock: Type.Literal(false), snapshot: SimulationSnapshotSchema.anyOf[1] });
-export const FieldInitializationDraftSchema = closed({ ...SimulationInitializationDraftSchema.properties, event_type: Type.Literal(JournalEventType.FieldInitialized), payload: fieldInitialPayload });
-const fieldInitialEnvelope = createJournalRecordSchema(JournalEventType.FieldInitialized, closed({ ...fieldInitialPayload.properties, ...initialFields }));
+const fieldInitialFields = { ...initialFields, changes: Type.Array(Type.Union([initialDevice, initialInventory]), { minItems: 1 }) };
+export const FieldInitializationDraftSchema = closed({ event_type: Type.Literal(JournalEventType.FieldInitialized),
+  correlation: initialCorrelation, ...fieldInitialFields, payload: fieldInitialPayload });
+const fieldInitialEnvelope = createJournalRecordSchema(JournalEventType.FieldInitialized, closed({ ...fieldInitialPayload.properties, ...fieldInitialFields }));
 export const FieldInitializationRecordSchema = closed({ ...fieldInitialEnvelope.properties, correlation: initialCorrelation });
 
 const effectCorrelation = closed({ ...CorrelationSchema.properties, task_id: Uuid, action_id: Uuid, unit_id: Uuid, operation_id: Uuid });
