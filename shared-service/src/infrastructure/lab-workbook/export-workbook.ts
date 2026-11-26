@@ -38,6 +38,8 @@ function metadata(doc: LabExportDocument) {
     source_grid: JSON.stringify(layout.source_grid) });
   if (layout?.hole_arrays) fields.hole_arrays = JSON.stringify(layout.hole_arrays);
   if (layout?.fixture_use) fields.fixture_use = JSON.stringify(layout.fixture_use);
+  if (layout?.rack_grid) fields.rack_grid = JSON.stringify(layout.rack_grid);
+  if (layout?.hole_center_calibration) fields.hole_center_calibration = JSON.stringify(layout.hole_center_calibration);
   return Object.entries(fields).map(([key, value]) => ({ key, value }));
 }
 

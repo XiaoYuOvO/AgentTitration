@@ -4,7 +4,7 @@ import type { SimulationSnapshot } from "../../../contracts/src/simulation-snaps
 import { SnapshotValidationCode } from "../../../contracts/src/snapshot-validation.js";
 import type { SnapshotValidationIssue } from "../../../contracts/src/snapshot-validation.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
-import { AxisValidationCode, createAxes } from "./axis.js";
+import { AxisValidationCode, layoutAxes } from "./axis.js";
 import type { Axis, AxisValidationResult } from "./axis.js";
 import { volumeMlToNl } from "./numeric.js";
 import { NumericError } from "./numeric-primitives.js";
@@ -16,7 +16,7 @@ const axisIssueCodes = {
 } as const satisfies Readonly<Record<AxisValidationCode, SnapshotValidationCode>>;
 
 export function validateSnapshotLayout(snapshot: SimulationSnapshot): readonly SnapshotValidationIssue[] {
-  const issues: SnapshotValidationIssue[] = [], axes = createAxes(snapshot.resource_profiles);
+  const issues: SnapshotValidationIssue[] = [], axes = layoutAxes(snapshot);
   const add = (path: string, code: SnapshotValidationIssue["code"], message: string): void => {
     issues.push({ path, code, message });
   };

@@ -49,6 +49,7 @@ import type { ServiceCameras } from "../application/service-cameras.js";
 import { CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
 import { CameraIdSchema, CameraSettingsHttpSchema } from "../../../contracts/src/usb-camera.js";
 import { CalibrationReadQuerySchema, CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, CalibrationReconnectHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
+import { HoleCaptureHttpSchema, HolePlanCommitSchema, HolePlanInputSchema, HolePlanResponseSchema } from "../../../contracts/src/hole-registration.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import type { TaskControlHttp } from "../../../contracts/src/task-control.js";
@@ -114,6 +115,8 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   } } });
   const vision = options.vision;
   for (const operation of ["move", "save", "publish", "settings", "reconnect"]) writePaths.add(calibrationPath + "/" + operation);
+  writePaths.add(calibrationPath + "/holes/capture");
+  writePaths.add(calibrationPath + "/holes/commit");
   if (vision) await app.register(websocket, { options: { maxPayload: vision.limits.message_bytes, perMessageDeflate: false } });
   app.addSchema(JsonValueSchema);
   const principals = new WeakMap<FastifyRequest, Principal>();
@@ -199,6 +202,24 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
     return send(ApiWriteResponseSchema, reply, 202, { service_instance_id: options.service_instance_id, request_id: id.toLowerCase(), request_registered: true, data: result.record });
   }
+  app.post<{ Body: Static<typeof HoleCaptureHttpSchema> }>(calibrationPath + "/holes/capture",
+    { onRequest: guard(Capability.ConfigManage), schema: { body: HoleCaptureHttpSchema } }, async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const result = await options.application.calibration?.captureHole({ service_instance_id, request_id, principal: principal(request) }, input);
+      return calibrationReceipt(request, reply, request_id, result);
+    });
+  app.post<{ Body: Static<typeof HolePlanInputSchema> }>(calibrationPath + "/holes/preview",
+    { onRequest: guard(Capability.ConfigManage), schema: { body: HolePlanInputSchema } }, async (request, reply) => {
+      const result = await options.application.holeRegistration?.preview(principal(request), request.body);
+      return result ? query(request, reply, HolePlanResponseSchema, result)
+        : sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "当前实例未配置孔心登记。"));
+    });
+  app.post<{ Body: Static<typeof HolePlanCommitSchema> }>(calibrationPath + "/holes/commit",
+    { onRequest: guard(Capability.ConfigManage), schema: { body: HolePlanCommitSchema } }, async (request, reply) => {
+      const { service_instance_id, request_id, ...input } = request.body;
+      const result = await options.application.holeRegistration?.commit({ service_instance_id, request_id, principal: principal(request) }, input);
+      return calibrationReceipt(request, reply, request_id, result);
+    });
   app.post<{ Body: Static<typeof CalibrationSaveHttpSchema> }>(calibrationPath + "/save", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationSaveHttpSchema } }, async (request, reply) => {
     const { request_id, service_instance_id, ...input } = request.body;
     const result = await options.application.calibration?.save({ request_id, service_instance_id, principal: principal(request) }, input);

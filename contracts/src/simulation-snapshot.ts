@@ -80,6 +80,7 @@ const identityFields = {
   resource_profiles: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema, { additionalProperties: false }),
   content_hash: Sha256, calibration_base_hash: Type.Optional(Sha256),
   z_geometry: Type.Optional(ZGeometrySchema), z_mm_per_step: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+  xy_mm_per_step: Type.Optional(Type.Object({ X: Type.Number({ exclusiveMinimum: 0 }), Y: Type.Number({ exclusiveMinimum: 0 }) }, { additionalProperties: false })),
 };
 const attachedAcceptance = Type.Object({
   evidence_sha256: Sha256, source_id: Uuid, depth_z: Type.Number({ exclusiveMinimum: 0 }),

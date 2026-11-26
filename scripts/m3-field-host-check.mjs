@@ -16,10 +16,12 @@ import { canonicalJson } from "../dist/shared-service/src/infrastructure/persist
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
 import { ApiWriteResponseSchema, DeviceListResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
 import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
+import { HolePlanResponseSchema } from "../dist/contracts/src/hole-registration.js";
+import { LayoutResponseSchema } from "../dist/contracts/src/service-http.js";
 import { cleanManifest } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-expired"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-expired", "calibration-holes"].includes(scenario));
 const calibration = scenario === "calibration-profile";
 const heartbeat = scenario === "calibration-heartbeat";
 const unknownCalibration = scenario === "calibration-unknown";
@@ -173,7 +175,44 @@ try {
     }
     return records.sort((a, b) => a.record_seq - b.record_seq);
   };
-  if (heartbeat) {
+  if (scenario === "calibration-holes") {
+    const read = () => get("/lab-data/layout", LayoutResponseSchema);
+    const post = (path, body, request_id = randomUUID(), response_schema = ApiWriteResponseSchema) =>
+      local.client.request({ method: "POST", path, body, request_id, response_schema, timeout_ms: 20000 });
+    const current = (await read()).layout;
+    async function move(command) {
+      const { device_state_version } = await get("/calibration", WorkbenchCalibrationResponseSchema);
+      const response = await post("/calibration/move", { ...command, expected_device_state_version: device_state_version });
+      assert.equal(response.value.data?.status, "succeeded", JSON.stringify(response));
+    }
+    const plan = { expected_layout_version: current.version, captures: [] };
+    const capture = async (row, column) => {
+      const id = randomUUID(), body = { expected_layout_version: current.version, hole: { fixture: "platform", row, column } };
+      const response = await post("/calibration/holes/capture", body, id);
+      assert.equal(response.value.data?.status, "succeeded", JSON.stringify(response));
+      assert.deepEqual((await post("/calibration/holes/capture", body, id)).value.data, response.value.data);
+      plan.captures.push(id);
+    };
+    await move({ home: "Z" }); await move({ home: "X" }); await move({ home: "Y" });
+    await capture(0, 0);
+    await move({ axis: "X", pulses: -4800, speed_raw: 120 }); await capture(1, 0);
+    await move({ axis: "X", pulses: 4800, speed_raw: 120 });
+    await move({ axis: "Y", pulses: -4500, speed_raw: 120 }); await capture(0, 1);
+    const preview = () => local.client.request({ method: "POST", path: "/calibration/holes/preview",
+      body: plan, response_schema: HolePlanResponseSchema, timeout_ms: 15000 });
+    const review = await preview();
+    assert.equal(review.value?.data?.can_save, true, JSON.stringify(review));
+    const rejected = await post("/calibration/holes/commit", { ...plan, preview_hash: "0".repeat(64) });
+    assert.equal(rejected.value.error?.code, "PRECONDITION_FAILED");
+    const save = await post("/calibration/holes/commit", { ...plan, preview_hash: review.value.data.preview_hash });
+    assert.equal(save.value.data?.status, "succeeded", JSON.stringify(save));
+    const saved = (await read()).layout;
+    assert.equal(saved.version, current.version + 1);
+    assert.equal(saved.coordinate_unit, "mm");
+    assert.equal(saved.hole_center_calibration.platform.samples.length, 3);
+    const stale = await preview();
+    assert.equal(stale.value.error?.code, "PRECONDITION_FAILED");
+  } else if (heartbeat) {
     const readCalibration = () => get("/calibration", WorkbenchCalibrationResponseSchema);
     const first = await readCalibration();
     assert.equal(first.busy, false);

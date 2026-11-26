@@ -194,7 +194,9 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       } },
       resources: () => ({ snapshot: executionSnapshot(), resources: visionProjects.resources() }),
       calibration: {
-        ...(device && { readCounts: () => device.readCalibrationCounts() }),
+        ...(device && { readCounts: () => device.readCalibrationCounts(),
+          holeCaptureBasis: () => device.holeCaptureBasis(calibrationRecords.snapshot),
+          captureHolePosition: () => device.captureHolePosition(calibrationRecords.snapshot) }),
         view: () => {
           const state = writer.peekDevice(config.data.simulation_device_id)!.value, r = state.resources, connected = device?.healthy() ?? false;
           const blocker = this.calibrationBlocker(state.unresolved_effects.length > 0);

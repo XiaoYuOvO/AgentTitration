@@ -17,6 +17,8 @@ import { PanelCameraSettingsSchema } from "./inputs.js";
 import type { PanelCamera, PanelCameraSettings } from "./types.js";
 import { CalibrationSettingsHttpSchema, CalibrationSaveHttpSchema, CalibrationPublishHttpSchema, CalibrationMoveHttpSchema, CalibrationReconnectHttpSchema } from "../../../contracts/src/workbench-calibration.js";
 import type { PanelCalibrationSettings, PanelCalibrationSave, PanelCalibrationPublish, PanelCalibrationMove, PanelCalibrationReconnect } from "./types.js";
+import { HoleCaptureHttpSchema, HolePlanInputSchema, HolePlanCommitSchema } from "../../../contracts/src/hole-registration.js";
+import type { PanelHoleCapture, PanelHolePreview, PanelHoleCommit } from "./types.js";
 const EmptyPanelInput = Type.Object({}, { additionalProperties: false });
 
 async function checked<S extends TSchema, T>(schema: S, input: Static<S>, run: (valid: Static<S>) => Promise<T>) {
@@ -33,6 +35,20 @@ class LabPanelRemote {
   @Remote
   readCalibration(input: Record<string, never>, signal: AbortSignal): Promise<PanelResult> {
     return checked(EmptyPanelInput, input, () => this.lab.readCalibration(signal));
+  }
+  @Remote
+  captureHole(input: PanelHoleCapture, signal: AbortSignal): Promise<PanelResult> {
+    return checked(HoleCaptureHttpSchema, input, ({ service_instance_id, request_id, ...body }) =>
+      this.lab.captureHole(body, { service_instance_id, request_id }, signal));
+  }
+  @Remote
+  previewHoles(input: PanelHolePreview, signal: AbortSignal): Promise<PanelResult> {
+    return checked(HolePlanInputSchema, input, body => this.lab.previewHoles(body, signal));
+  }
+  @Remote
+  commitHoles(input: PanelHoleCommit, signal: AbortSignal): Promise<PanelResult> {
+    return checked(HolePlanCommitSchema, input, ({ service_instance_id, request_id, ...body }) =>
+      this.lab.commitHoles(body, { service_instance_id, request_id }, signal));
   }
   @Remote
   moveCalibration(input: PanelCalibrationMove, signal: AbortSignal): Promise<PanelResult> {

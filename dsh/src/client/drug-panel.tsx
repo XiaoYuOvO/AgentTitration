@@ -70,11 +70,14 @@ export function DrugPanel({ lab, t }: PanelProps) {
   function navigate(next: View) { setBatch(undefined); setSource(undefined); setInventory(undefined); setView(next); }
   const [visitedPlans, setVisitedPlans] = useState(false);
   const [visitedCalibration, setVisitedCalibration] = useState(false);
+  const [visitedLayout, setVisitedLayout] = useState(false);
+  function openCalibration() { setVisitedCalibration(true); navigate(View.Calibration); }
   const tabs = Object.values(View).map(next =>
     <button type="button" key={next} aria-current={view === next ? "page" : undefined} onClick={() => {
       if (view === next && !inventory) return;
       if (next === View.Plans) setVisitedPlans(true);
       if (next === View.Calibration) setVisitedCalibration(true);
+      if (next === View.Layout) setVisitedLayout(true);
       navigate(next);
     }}>{t(next)}</button>);
   const pages = {
@@ -87,13 +90,14 @@ export function DrugPanel({ lab, t }: PanelProps) {
     [View.Batches]: () => <BatchDirectory lab={lab} t={t} initial={batch}
       addSource={(id, instance) => { setSource({ record: blankSource(id), instance }); setView(View.Sources); }}/>,
     [View.Sources]: () => <SourceDirectory lab={lab} t={t} initial={source} inspect={setInventory}/>,
-    [View.Layout]: () => <LayoutPanel lab={lab} t={t}/>,
+    [View.Layout]: () => null,
     [View.Calibration]: () => null,
     [View.Files]: () => <FilesPanel lab={lab} t={t} />,
     [View.Cameras]: () => <CameraPanel lab={lab} t={t}/>,
   };
   return <section className="at-lab-panel"><style>{styles}</style><nav className="at-sections" aria-label={t("panel")}>{tabs}</nav>
     {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t}/></div>}
-    {visitedCalibration && <div hidden={view !== View.Calibration}><CalibrationPanel lab={lab} t={t} visible={view === View.Calibration}/></div>}{inventory ?
+    {visitedCalibration && <div hidden={view !== View.Calibration}><CalibrationPanel lab={lab} t={t} visible={view === View.Calibration}/></div>}
+    {visitedLayout && <div hidden={view !== View.Layout}><LayoutPanel lab={lab} t={t} calibrate={openCalibration}/></div>}{inventory ?
     <InventoryDetail lab={lab} t={t} source={inventory} back={() => navigate(View.Sources)}/> : pages[view]()}</section>;
 }

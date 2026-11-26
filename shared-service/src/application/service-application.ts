@@ -1,5 +1,6 @@
 import { publishedEntity } from "../domain/published-entity.js";
 import { ServiceCalibration, type CalibrationPort } from "./service-calibration.js";
+import { ServiceHoleRegistration } from "./service-hole-registration.js";
 import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
 import { pausedForTitrationReadiness, titrationResumeState, TitrationInspectionError } from "./actions/titration/index.js";
 import { ValidatedTaskDefinition } from "../domain/validated-task.js";
@@ -354,6 +355,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly serializedStore: SimulationBusinessPort;
   private activeTaskId: string | null;
   readonly calibration: ServiceCalibration;
+  readonly holeRegistration: ServiceHoleRegistration;
   private wait: Readonly<{ task_id: string; runner: ServiceWaitRun }> | null = null;
   private deviceControlWake = new AbortController();
   private titrationControlWake = new AbortController();
@@ -407,6 +409,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       readInventory: (id) => this.options.store.readInventory(id) };
     this.labExport = new ServiceLabExport(this.options, this.serial);
     this.labChanges = new ServiceLabChanges(this.options, this.serial);
+    this.holeRegistration = new ServiceHoleRegistration(this.options, this.serial, this.calibration, this.labChanges);
     this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
     this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial, resolved => {
       for (const { task_id } of resolved.tasks) this.blocked.delete(task_id);

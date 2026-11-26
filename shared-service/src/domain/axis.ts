@@ -1,5 +1,7 @@
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
+import { CoordinateUnit } from "../../../contracts/src/layout.js";
+import { defaultXyMmPerStep } from "../../../contracts/src/layout-fixtures.js";
 import type { ResourceConfiguration, SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import { quantizeScaledAxisPosition } from "./axis-quantization.js";
 import type { AxisQuantization } from "./axis-quantization.js";
@@ -118,4 +120,13 @@ export function createAxes(profiles: SimulationSnapshot["resource_profiles"]): A
   };
   for (const axis of Object.values(axes)) Object.freeze(axis);
   return Object.freeze(axes);
+}
+
+export function layoutAxes(snapshot: SimulationSnapshot, unit = snapshot.layout.coordinate_unit): Axes {
+  const profiles = snapshot.resource_profiles;
+  if (unit === CoordinateUnit.LegacyLogic) return createAxes(profiles);
+  const mm = snapshot.xy_mm_per_step ?? defaultXyMmPerStep;
+  const profile = (axis: DeviceResource.X | DeviceResource.Y) => ({ ...profiles[axis],
+    logic_to_steps: { numerator: "1000000000000", denominator: String(Math.round(mm[axis] * 1e12)) } });
+  return { ...createAxes(profiles), X: new XAxis(profile(DeviceResource.X)), Y: new YAxis(profile(DeviceResource.Y)) };
 }

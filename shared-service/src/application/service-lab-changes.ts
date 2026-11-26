@@ -12,6 +12,7 @@ import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from ".
 import type { ServiceApplicationOptions } from "./service-application.js";
 import { normalizeLayoutValue } from "../domain/lab-data-changes.js";
 import { evaluateLabChanges } from "./service-lab-changes-preview.js";
+import type { HolePlanInput } from "../../../contracts/src/hole-registration.js";
 
 const validate = createValidator(LabChangesInputSchema);
 const unavailable = (): ApiError => ({ code: ApiErrorCode.StorageUnavailable, message: "现场目录当前不可写。", details: null });
@@ -37,6 +38,14 @@ export class ServiceLabChanges {
     const input = checked.value;
     input.changes.forEach(normalizeIdentity);
     return this.commitGroup(context, LabDataWriteOperation.Commit, input, input, () => evaluateLabChanges(this.options, input), data => data);
+  }
+
+  commitHoleRegistration(context: RequestContext, input: HolePlanInput, prepare: () => QueryResult<LabChangesInput>) {
+    const audit = { reason: "登记孔心或迁移毫米布局", authorization_source: "DSH 校准页确认" };
+    return this.commitGroup(context, LabDataWriteOperation.HoleRegistration, input, audit, () => {
+      const generated = prepare();
+      return generated.status === QueryStatus.Ok ? evaluateLabChanges(this.options, generated.data) : generated;
+    }, data => data);
   }
 
   async import(context: RequestContext, raw: LabImportInput): Promise<AdmissionResult<LabImportReceipt>> {

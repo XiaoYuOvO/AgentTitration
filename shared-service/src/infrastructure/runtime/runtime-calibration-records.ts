@@ -5,7 +5,7 @@ import { CalibrationAxesSchema, CalibrationGeometrySchema, type CalibrationSetti
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { snapshotSourceBindings, type Layout } from "../../../../contracts/src/layout.js";
 import type { SourceContainer } from "../../../../contracts/src/sources.js";
-import { gridPoint } from "../../../../contracts/src/layout-fixtures.js";
+import { defaultXyMmPerStep, gridPoint } from "../../../../contracts/src/layout-fixtures.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import type { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { PublicationStatus } from "../../ports/platform.js";
@@ -17,7 +17,7 @@ import { readPublicationFile, isPublicationFileMissing } from "../persistence/re
 import type { RuntimeWritableFileSession } from "../platform/runtime-file-session.js";
 
 type Axes = WorkbenchCalibrationView["axes"];
-const nominal = { [CalibrationAxis.X]: 120 / 19533, [CalibrationAxis.Y]: 13.4 / 2000, [CalibrationAxis.Z]: 1 / 6400 };
+const nominal = { ...defaultXyMmPerStep, [CalibrationAxis.Z]: 1 / 6400 };
 const recordsSchema = Type.Object({ axes: CalibrationAxesSchema, geometry: CalibrationGeometrySchema }, { additionalProperties: false });
 type Records = Static<typeof recordsSchema>;
 const validate = createValidator(Type.Union([CalibrationAxesSchema, recordsSchema]));
@@ -80,6 +80,7 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Reco
   }
   const { content_hash: baseHash, ...content } = base;
   const modified = { ...content, config_version: base.config_version + revisions + geometry.revision, calibrations, resource_profiles: profiles, actions,
+    ...((axes.X.published_revision || axes.Y.published_revision) && { xy_mm_per_step: { X: axes.X.coefficient!, Y: axes.Y.coefficient! } }),
     calibration_base_hash: base.calibration_base_hash ?? baseHash,
     ...(geometry.revision && { z_geometry: { bottom_tip_mm: geometry.bottom_tip_mm, lateral_max_steps: geometry.lateral_max_steps } }),
     ...((geometry.revision || base.z_geometry) && { z_mm_per_step: axes.Z.published_revision ? axes.Z.coefficient! : base.z_mm_per_step ?? nominal.Z }) };

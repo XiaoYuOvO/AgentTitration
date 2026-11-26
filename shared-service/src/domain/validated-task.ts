@@ -6,7 +6,7 @@ import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validat
 import type { VisionModelSnapshot, VisionProjectSnapshot } from "../../../contracts/src/vision-project.js";
 import type { TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
 import { createValidator } from "../../../contracts/src/validation.js";
-import { createAxes, type Axes } from "./axis.js";
+import { layoutAxes, type Axes } from "./axis.js";
 import { immutableCopy, sameValue } from "./collections.js";
 import { analyzeTaskAcceptanceResources } from "./task-acceptance-resources.js";
 import { resolveTransferPosition, type ResolvedTransferPosition } from "./transfer-location.js";
@@ -24,7 +24,7 @@ export class ValidatedTaskDefinition {
   readonly #models: ReadonlyMap<VisionProjectSnapshot, readonly VisionModelSnapshot[]>;
 
   private constructor(private readonly fixed: FixedTaskData) {
-    this.axes = createAxes(fixed.snapshot.resource_profiles);
+    this.axes = layoutAxes(fixed.snapshot);
     this.#projects = new Map(fixed.acceptance_resources?.projects.map(p => [`${p.vision_project_id}/${p.vision_project_version}`, p]));
     const byId = new Map(fixed.acceptance_resources?.models.map(m => [m.model_id.toLowerCase(), m]));
     this.#models = new Map(Array.from(this.#projects.values(), project => {

@@ -11,6 +11,7 @@ import { importLabFile, type LabImportContent } from "../../../shared-service/sr
 import { confirmedPost, httpResult, withService, type Connect, type WriteIdentity } from "../service-client.js";
 import type { ExportLabDataSchema, LabQuerySection } from "./inputs.js";
 import { LabDataQuery, type SectionInput } from "./query.js";
+import { HolePlanResponseSchema, type HoleCaptureInput, type HolePlanConfirm, type HolePlanInput } from "../../../contracts/src/hole-registration.js";
 
 type ImportSource = LabImportFile | LabImportContent;
 type WithoutMode<T> = T extends unknown ? Omit<T, "mode"> : never;
@@ -52,6 +53,17 @@ export class LabDataApplication {
     return withService(this.management, null, async ({ client }) => httpResult(await client.request({
       method: HttpMethod.Get, path: "/calibration?read_board=1", response_schema: WorkbenchCalibrationResponseSchema, timeout_ms: 15000,
     }, signal)), undefined, signal);
+  }
+  captureHole(body: HoleCaptureInput, identity: WriteIdentity, signal?: AbortSignal) {
+    return confirmedPost(this.management, "/calibration/holes/capture", body, identity, signal);
+  }
+  previewHoles(body: HolePlanInput, signal?: AbortSignal) {
+    return withService(this.management, null, async ({ client }) => httpResult(await client.request({
+      method: HttpMethod.Post, path: "/calibration/holes/preview", body, response_schema: HolePlanResponseSchema, timeout_ms: 15000,
+    }, signal)), undefined, signal);
+  }
+  commitHoles(body: HolePlanConfirm, identity: WriteIdentity, signal?: AbortSignal) {
+    return confirmedPost(this.management, "/calibration/holes/commit", body, identity, signal);
   }
 
   moveCalibration(body: CalibrationMove, identity: WriteIdentity, signal?: AbortSignal) {

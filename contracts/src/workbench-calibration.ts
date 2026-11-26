@@ -7,7 +7,7 @@ import { Steps } from "./device.js";
 import { response } from "./service-http.js";
 import { DeviceMode } from "./simulation.js";
 
-export enum CalibrationOperation { Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move", Reconnect = "calibration_reconnect" }
+export enum CalibrationOperation { Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move", Reconnect = "calibration_reconnect", HoleCapture = "calibration_hole_capture" }
 export enum ValveSetting { Intake = "intake", Dispense = "dispense" }
 export enum CalibrationBlockerKind {
   TaskOccupied = "task_occupied", CalibrationInProgress = "calibration_in_progress", DeviceUnavailable = "device_unavailable",

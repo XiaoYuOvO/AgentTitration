@@ -1,10 +1,11 @@
 export enum CoordinateUnit {
   LegacyLogic = "legacy_logic",
+  Millimetre = "mm",
 }
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
-import { HoleArraysSchema } from "./layout-fixtures.js";
+import { HoleArraysSchema, HoleCenterCalibrationSchema, RackGridSchema } from "./layout-fixtures.js";
 
 const point = Type.Object({ x: Type.Number(), y: Type.Number() }, { additionalProperties: false });
 const depth = Type.Number({ minimum: 0 });
@@ -24,8 +25,9 @@ const fixtureUse = Type.Object({
 }, { additionalProperties: false });
 export const LayoutGeometrySchema = Type.Object({
   schema_version: SchemaVersion, layout_id: Uuid, version: PositiveInteger,
-  coordinate_unit: Type.Literal(CoordinateUnit.LegacyLogic),
+  coordinate_unit: Type.Enum(CoordinateUnit),
   hole_arrays: Type.Optional(HoleArraysSchema), fixture_use: Type.Optional(fixtureUse),
+  rack_grid: Type.Optional(RackGridSchema), hole_center_calibration: Type.Optional(HoleCenterCalibrationSchema),
   source_grid: Type.Object({ origin: point, x_vector: point, y_vector: point }, { additionalProperties: false }),
   targets: Type.Array(Type.Object({
     tube_id: NonNegativeInteger, x: Type.Number(), y: Type.Number(), depth_z: depth,

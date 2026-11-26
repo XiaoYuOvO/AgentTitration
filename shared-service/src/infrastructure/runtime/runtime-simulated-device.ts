@@ -27,6 +27,7 @@ import { RuntimeMotionAndLiquidPreparation } from "./runtime-liquid-preparation.
 import { RuntimeBoardPreparation } from "./runtime-board-preparation.js";
 import { StorageFaultDeviceHalt } from "./runtime-storage-stop.js";
 import type { RuntimeFieldDevice } from "./field-device.js";
+import { defaultXyMmPerStep } from "../../../../contracts/src/layout-fixtures.js";
 
 export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
 type BenchConnection = Pick<PicoOwnership, "open" | "release">;
@@ -155,6 +156,28 @@ export class RuntimeSimulatedDevice {
     catch (error) { return { code: ApiErrorCode.PreconditionFailed, message: (error as Error).message, details: null }; }
   }
   readCalibrationCounts() { return readCalibrationCounts(this.commands); }
+  holeCaptureBasis(snapshot: SimulationSnapshot) {
+    const state = this.current(), generation = state.communication_generation, { X, Y, Z } = state.resources;
+    if (!generation || X.reference.value !== ReferenceKind.Home || Y.reference.value !== ReferenceKind.Home
+      || !X.stopped.value || !Y.stopped.value || !Z.stopped.value || Z.position.value === null
+      || Z.position.value > (snapshot.z_geometry?.lateral_max_steps ?? 0))
+      throw new Error("请先机械归零 X、Y 并抬起 Z 至安全横移高度。");
+    const home = this.options.writer.xyHomeEvents(generation);
+    if (!home) throw new Error("本次连接缺少已确认的 X、Y 归零记录，请重新归零。");
+    const { X: x, Y: y } = snapshot.resource_profiles;
+    const xy_calibration = hash({ mm: snapshot.xy_mm_per_step ?? defaultXyMmPerStep, x: x.direction, y: y.direction,
+      x_scale: x.logic_to_steps, y_scale: y.logic_to_steps });
+    return { device_id: state.device_id, generation, reference: hash(home), xy_calibration };
+  }
+  async captureHolePosition(snapshot: SimulationSnapshot) {
+    const counts = await this.readCalibrationCounts();
+    const basis = this.holeCaptureBasis(snapshot);
+    const { X, Y } = this.current().resources;
+    if (counts.X !== counts.xRight || counts.X !== X.board_position.value || counts.Y !== Y.board_position.value
+      || X.position.value === null || Y.position.value === null)
+      throw new Error("双 X 或 Y 的板端计数与当前归零参考不一致。");
+    return { ...basis, steps: { x: X.position.value, y: Y.position.value } };
+  }
   async moveCalibration(input: CalibrationMove, snapshot: SimulationSnapshot, trace: Correlation) {
     const commands = new RuntimeDeviceCommands({ ...this.options, device: this.port, policy: this.policy, snapshot_refs: calibrationSnapshotRefs(snapshot) });
     const result = await moveCalibration(this.trackCalibrationMotion(commands), () => this.current(), input, snapshot, trace);

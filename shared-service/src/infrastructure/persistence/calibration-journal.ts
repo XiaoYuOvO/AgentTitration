@@ -146,3 +146,23 @@ export function readSyringeZero(facts: Iterable<DurableFact>): SyringeZeroEviden
   }
   return zero;
 }
+
+export function xyHomeEvents(facts: Iterable<DurableFact>, generation: string) {
+  const commands = new Map<string, Send>();
+  let x: string | undefined, y: string | undefined;
+  for (const { draft, receipt } of facts) {
+    if (draft.event_type === JournalEventType.SendIntent) {
+      if (draft.payload.command.operation === NativeOperation.Home && draft.payload.communication_generation === generation)
+        commands.set(draft.payload.operation_id, draft);
+      continue;
+    }
+    if (draft.event_type !== JournalEventType.DeviceObservation || draft.payload.observation.kind !== ObservationKind.Terminal) continue;
+    const send = commands.get(draft.payload.operation_id), result = draft.payload.observation.result;
+    if (!send || !belongsToSend(draft, send) || send.payload.command.operation !== NativeOperation.Home
+      || result.operation !== NativeOperation.Home || result.result_code !== TerminalCode.Ok || result.basis !== EvidenceBasis.Board) continue;
+    const group = send.payload.command.params.group;
+    if (group === "X" || group === "XY") x = receipt.event_id;
+    if (group === "Y" || group === "XY") y = receipt.event_id;
+  }
+  return x && y ? { x, y } : null;
+}

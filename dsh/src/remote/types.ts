@@ -24,6 +24,10 @@ export type PanelCameraSettings = Static<typeof PanelCameraSettingsSchema> & Jso
 
 import type { Plan } from "../../../contracts/src/plan.js";
 import type { SavePlan, QueryPlans } from "../plans/inputs.js";
+import type { HoleCaptureHttpSchema, HolePlanInputSchema, HolePlanCommitSchema } from "../../../contracts/src/hole-registration.js";
+export type PanelHoleCapture = Static<typeof HoleCaptureHttpSchema> & JsonObject;
+export type PanelHolePreview = Static<typeof HolePlanInputSchema> & JsonObject;
+export type PanelHoleCommit = Static<typeof HolePlanCommitSchema> & JsonObject;
 export type PanelPlan = Plan & JsonObject;
 export type PanelSavePlan = SavePlan & JsonObject;
 export type PanelQueryPlans = QueryPlans & JsonObject;

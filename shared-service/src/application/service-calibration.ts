@@ -7,10 +7,15 @@ import { ApiErrorCode, RequestStatus, type ApiError, type Principal, type Reques
 import { AdmissionStatus, type AdmissionResult, type SerialCoordinator } from "../ports/admission.js";
 import { QueryStatus, ServiceCapability } from "../../../contracts/src/service-requests.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
+import type { HoleCaptureInput } from "../../../contracts/src/hole-registration.js";
+import type { HoleCapture } from "../../../contracts/src/layout-fixtures.js";
+import { holeInLayout, pulsesToMm } from "../domain/hole-registration.js";
 
 export interface CalibrationPort {
   view(): WorkbenchCalibrationView;
   readCounts?(): Promise<CalibrationBoardCounts>;
+  holeCaptureBasis?(): Pick<HoleCapture, "device_id" | "generation" | "reference" | "xy_calibration">;
+  captureHolePosition?(): Promise<Pick<HoleCapture, "device_id" | "generation" | "reference" | "xy_calibration" | "steps">>;
   settings(input: CalibrationSettings): Promise<void>;
   save(input: CalibrationSave): Promise<void>;
   publish(input: CalibrationPublish): Promise<void>;
@@ -68,6 +73,19 @@ export class ServiceCalibration {
       positions[axis] = { absolute_steps: null, board_steps: null, reference: null, counter_source: CounterSource.Unknown };
     }
     return { ...view, data: { ...view.data, positions, position_read_error: message } };
+  }
+  captureHole(ctx: RequestContext, input: HoleCaptureInput) {
+    return this.write(ctx, CalibrationOperation.HoleCapture, input, port => {
+      const layout = this.options.catalog?.().layout.record;
+      if (!layout || layout.version !== input.expected_layout_version || !holeInLayout(layout, input.hole))
+        return failure(ApiErrorCode.PreconditionFailed, "布局版本或所选孔已变化。");
+      return this.idle(port, this.moving) ?? (port.captureHolePosition ? null
+        : failure(ApiErrorCode.DeviceNotReady, "设备暂不支持孔心采集。"));
+    }, async port => {
+      const position = await port.captureHolePosition!();
+      return { ...position, hole: input.hole, request_id: ctx.request_id,
+        layout_version: input.expected_layout_version, mm: pulsesToMm(this.options.resources().snapshot, position.steps) };
+    });
   }
   save(ctx: RequestContext, input: CalibrationSave) {
     return this.write(ctx, CalibrationOperation.Save, input, port => {

@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { candidateGrid, candidateTube, fieldHoleArrays, gridPoint } from "../../../contracts/src/layout-fixtures.js";
+import { candidateTube, fieldHoleArrays, gridPoint, HoleFixture as Fixture } from "../../../contracts/src/layout-fixtures.js";
+import { CoordinateUnit } from "../../../contracts/src/layout.js";
 import type { LayoutData } from "./layout-data.js";
-import { applyGridForm, arrayForm, referenceForm } from "./layout-array-forms.js";
+import { arrayForm } from "./layout-array-forms.js";
 import { platformForm, targetForm, type LayoutForm } from "./layout-forms.js";
 import { displayCoordinate } from "./layout-positions.js";
 import type { Translate } from "./locale.js";
+import { HoleRegistration } from "./hole-registration.js";
+import type { PanelProps } from "./response.js";
 
-enum Fixture { Platform = "platform", Rack = "rack" }
 type Hole = { fixture: Fixture; row: number; column: number };
 type Point = { x: number; y: number };
-type Props = { data: LayoutData; t: Translate; edit(form: LayoutForm): void };
+type Props = PanelProps & { data: LayoutData; edit(form: LayoutForm): void; saved(): void; calibrate(): void };
 const styles = `
 .at-fixtures{border:1px solid var(--dsw-alias-border-l1,#88959a);border-radius:10px;overflow:hidden}
 .at-fixtures .at-fixture-bar{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;flex-wrap:wrap;padding:.7rem 1rem;border-bottom:1px solid var(--dsw-alias-border-l1,#88959a)}
@@ -33,12 +35,11 @@ const mm = (n: number) => Number(n.toFixed(3));
 function holeDetails(layout: LayoutData["layout"], hole: Hole) {
   const { platform, rack } = layout.hole_arrays ?? fieldHoleArrays;
   const isRack = hole.fixture === Fixture.Rack;
-  const registered = isRack ? layout.targets.find(row => row.tube_id === hole.column) : gridPoint(layout.source_grid, hole.row, hole.column);
-  const grid = candidateGrid(layout);
-  const candidate = isRack ? candidateTube(layout, hole.column) : grid && gridPoint(grid, hole.row, hole.column);
+  const registered = isRack ? candidateTube(layout, hole.column) ?? layout.targets.find(row => row.tube_id === hole.column)
+    : gridPoint(layout.source_grid, hole.row, hole.column);
   const pitch = isRack ? rack.pitch_mm : platform.x_pitch_mm + " × " + platform.y_pitch_mm;
   const radius = isRack ? rack.radius_mm : platform.radius_mm;
-  return { registered, candidate, isRack, platform, rack, pitch, radius };
+  return { registered, isRack, platform, rack, pitch, radius };
 }
 type BoardProps = { fixture: Fixture; rows: number; columns: number; radius: number; pitchX: number; pitchY: number; scale: number; selected: Hole; t: Translate;
   bound(row: number, column: number): string | undefined; select(hole: Hole): void };
@@ -68,15 +69,14 @@ function arrayData(data: LayoutData, hole: Hole) {
   const outline = detail.isRack ? mm(rackWidth) + " × " + mm(2 * rack.radius_mm) : mm(height) + " × " + mm(width);
   return { ...detail, outline, sources, tubes, scale };
 }
-export function FixtureMap({ data, t, edit }: Props) {
+export function FixtureMap({ data, t, lab, edit, saved, calibrate }: Props) {
   const { layout } = data;
   const [hole, setHole] = useState<Hole>({ fixture: Fixture.Platform, row: 0, column: 0 });
-  const { isRack, platform, rack, registered, candidate, pitch, radius, outline, sources, tubes, scale } = arrayData(data, hole);
+  const { isRack, platform, rack, registered, pitch, radius, outline, sources, tubes, scale } = arrayData(data, hole);
   const waste = layout.fixture_use?.waste;
   const binding = (x: number, y: number) => waste?.x === x && waste.y === y ? t("wastePosition") : sources.get(x + "," + y);
   const surface = layout.fixture_use?.liquids.find(row => row.x === hole.row && row.y === hole.column);
   const form = isRack ? targetForm(layout, hole.column) : platformForm(data, hole.row, hole.column, t);
-  const apply = !isRack && applyGridForm(layout);
   return <section className="at-fixtures" aria-label={t("positionMap")}><style>{styles}</style>
     <div className="at-fixture-bar"><strong>{t("positionMap")}</strong><span className="at-fixture-notes">{t("fixtureAxes")}</span></div>
     <div className="at-fixture-body"><div className="at-fixture-scene">
@@ -86,15 +86,13 @@ export function FixtureMap({ data, t, edit }: Props) {
         scale={scale} selected={hole} select={setHole} t={t} bound={(_x, y) => tubes.has(y) ? t("targetTube") + " · " + y : undefined}/>
     </div><aside className="at-fixture-inspector"><h3>{t(hole.fixture)} · {isRack ? hole.column : "(" + hole.row + ", " + hole.column + ")"}</h3>
       <p>{t("pitch")}　{pitch} mm<br/>{t("radius")}　{radius} mm<br/>{t("outline")}　{outline} mm</p>
-      {registered && <p><strong>{t(isRack ? "registeredXY" : "gridXY")}</strong><br/>{printPoint(registered)}</p>}
-      <p>{candidate ? <><strong>{t("candidateXY")}</strong><br/>{printPoint(candidate)}</> : t("pendingReference")}</p>
+      {registered && <p><strong>{t("gridXY")}</strong><br/>{printPoint(registered)} · {layout.coordinate_unit === CoordinateUnit.Millimetre ? "mm" : t("holeLegacy")}</p>}
       {!isRack && <p>{binding(hole.row, hole.column) ?? t("emptyHole")}{surface && <> · {surface.surface_mm} mm</>}</p>}
       <div className="at-fixture-actions">
         {form && <button type="button" className="at-primary" onClick={() => edit(form)}>{t("editHole")}</button>}
-        {apply && <button type="button" onClick={() => edit(apply)}>{t("applyGrid")}</button>}
       </div>
       <hr/><p className="at-fixture-notes">{t(layout.hole_arrays ? "fixtureSaved" : "fixtureDefault")} · {t("version")} {layout.version}</p>
-      <div className="at-fixture-actions"><button type="button" onClick={() => edit(arrayForm(layout))}>{t("editArrays")}</button>
-        <button type="button" onClick={() => edit(referenceForm(layout))}>{t("referenceTitle")}</button></div>
-    </aside></div></section>;
+      <div className="at-fixture-actions"><button type="button" onClick={() => edit(arrayForm(layout))}>{t("editArrays")}</button></div>
+    </aside></div><div className="at-fixture-inspector"><HoleRegistration data={data} t={t} lab={lab} saved={saved} calibrate={calibrate}
+      hole={hole.fixture === Fixture.Platform ? { ...hole, fixture: Fixture.Platform } : { fixture: Fixture.Rack, column: hole.column }}/></div></section>;
 }

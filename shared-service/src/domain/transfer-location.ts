@@ -4,7 +4,7 @@ import { DeviceResource } from "../../../contracts/src/device.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import type { Source } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
-import { createAxes } from "./axis.js";
+import { layoutAxes } from "./axis.js";
 import type { Axis, AxisValidationIssue, AxisValidationResult, Axes } from "./axis.js";
 import { findUnique, immutableCopy } from "./collections.js";
 
@@ -97,7 +97,7 @@ export function liquidSurfaceSteps(snapshot: SimulationSnapshot, source: Simulat
     throw new TransferLocationError(TransferLocationErrorCode.InvalidPosition);
   return target;
 }
-export function resolveTransferPosition(snapshot: SimulationSnapshot, request: TransferPositionRequest, axes: Axes = createAxes(snapshot.resource_profiles)): ResolvedTransferPosition {
+export function resolveTransferPosition(snapshot: SimulationSnapshot, request: TransferPositionRequest, axes: Axes = layoutAxes(snapshot)): ResolvedTransferPosition {
   const context = LocationContext.create(snapshot, request, axes), location = context.request;
   const target = coordinates(location.kind, location, context);
   const z_steps = location.kind === TransferLocationKind.Source && location.depth_z === undefined

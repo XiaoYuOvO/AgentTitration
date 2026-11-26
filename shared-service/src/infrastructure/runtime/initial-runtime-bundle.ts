@@ -26,9 +26,7 @@ const validateCatalog = createValidator(SourceCatalogSchema);
 const validateInventory = createValidator(InitialInventoryViewSchema);
 
 function copyLayout(layout: ReturnType<typeof createSimulationSnapshot>["layout"]): LayoutGeometry {
-  const { fixture_use: usage, ...copy } = structuredClone(layout);
-  return { ...copy, targets: [...copy.targets], camera_positions: [...copy.camera_positions], waste_positions: [...copy.waste_positions],
-    ...(usage && { fixture_use: { ...usage, liquids: [...usage.liquids], tube_notes: [...usage.tube_notes] } }) };
+  return structuredClone(layout) as LayoutGeometry;
 }
 
 export function createInitialRuntimeBundle() {
