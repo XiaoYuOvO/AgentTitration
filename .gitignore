@@ -12,3 +12,6 @@ coverage/
 .npm-cache/
 .agent-worktrees/
 *.tsbuildinfo
+/run/*
+!/run/start-shared-service.ps1
+!/run/start-dsh.ps1
