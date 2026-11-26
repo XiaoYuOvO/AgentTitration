@@ -8,6 +8,8 @@
 
 既有目录走只读会话，由[初始化状态检查](<../../src/infrastructure/runtime/inspect-initialized-runtime.ts>)核对配置、凭据和发布入口。结果区分已初始化与需要恢复。初始化退出顺序为关闭会话、释放目录。
 
+本仓库的现场运行目录为 `run/`。从仓库根目录运行 `node .\dist\shared-service\src\cli.js service run --pico-field --runtime .\run`，也可执行 `run/start-shared-service.ps1`。脚本以自身所在目录定位运行数据和仓库。现场配置版本变化时，使用匹配 Pico 版本的清单初始化当次运行数据，既有日志留在原运行目录。
+
 ## 持锁恢复与应用装配
 
 [RuntimeService](<../../src/infrastructure/runtime/run-read-only-service.ts>)取得目录独占权，启动可写文件会话，读取并校验凭据，再将 `CredentialAuthority` 与文件会话交给应用启动器。显式只读入口装配 [ReadOnlyApplicationHost](<../../src/infrastructure/runtime/runtime-service-application.ts>)，提供诊断和既有状态查询。正常入口由 [RecoveredServiceApplicationStartup](<../../src/infrastructure/runtime/recovered-wait-application.ts>)持锁恢复权威日志。
