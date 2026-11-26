@@ -63,7 +63,7 @@ Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部
 
 服务按[AT1 PROBE 结果](../../../docs/spec/pico-protocol.md)检查板名、静止状态与前四路电机计数。B1 的第五项为未知；B2 可返回第五路计数，四路回放也可返回未知。第五项保留在板级结果，设备状态只更新已映射资源的停止观察。机构归属、位置参考和运动许可分别按现场依据判定。
 
-在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定现场配置，`remaining_nl` 按来源 ID 给出整数纳升字符串，`evidence_id` 标识库存盘点。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要，恢复时先校验设备、运行模式和快照再写日志。配置或验收范围变化时使用新版本清单和新目录。
+在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定现场配置，`remaining_nl` 按来源 ID 给出整数纳升字符串，`evidence_id` 标识库存登记依据。现场初始化日志包含一个设备实体及每个已登记来源的库存实体。空目录以空来源列表、空余量对象和只有设备实体的初始化日志启动，可先校准，再登记来源。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要，恢复时先校验设备、运行模式和快照再写日志。配置或验收范围变化时使用新版本清单和新目录。
 
 本机独立清洗清单可由 `node scripts/m3-field-clean-manifest.mjs <Windows 设备实例 ID> <验收证据文件> <清水库存 nL> <清单路径>` 生成。快照固定归零配置、两个工作位、清洗策略、称量标定和已验循环数。按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)写入交接声明后，使用完整清单初始化并执行 `service run --pico-field --runtime <目录>`。接管复核同一会话内的前后两次 PROBE、XYZ 的 HOME 参考、双 X 两侧计数、空筒和出口阀。管理端从 `start` 开始提交现场清洗计划，服务按每个已确认吸程结算库存。
 
