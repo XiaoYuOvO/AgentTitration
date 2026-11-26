@@ -32,6 +32,7 @@ import { startRuntimeFileSession } from "../../shared-service/src/infrastructure
 import { PublishedJournalReader } from "../../shared-service/src/infrastructure/persistence/published-journal-reader.js";
 import { McpDetail, McpDiagnosticSection, McpLabDataSection, McpToolName, McpVisionProjectMode } from "../src/mcp/schemas.js";
 import { callMcp, createMcpRuntime } from "./fixtures/mcp-runtime.js";
+import { deviceDiagnostics } from "../src/mcp/device-diagnostics.js";
 import type { McpRuntime } from "./fixtures/mcp-runtime.js";
 import { launchSimulatedVision, stageTitrationRuntime } from "../../shared-service/tests/fixtures/runtime-titration.js";
 
@@ -879,13 +880,22 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCPé€šè
     await ready(client);
     const mcp = await callMcp(client, McpToolName.GetLabDiagnostics, { section: McpDiagnosticSection.Devices });
     expect(mcp.result.isError).toBe(false);
-    const devices = envelope(mcp.body, DeviceListResponseSchema);
-    expect(devices).toMatchObject({ service_instance_id: run.found.service_instance_id, data: { devices: [{
+    expect(mcp.body.value).toMatchObject({ service_instance_id: run.found.service_instance_id, data: { devices: [{
       locked: false, state: { device_state_version: expect.any(Number), hardware_verified: false, resources: { UV: { reference: expect.any(Object) } } },
     }] } });
     const cli = await env.runCli(["device", "status"]);
     expect(cli.code).toBe(0);
-    expect(envelope(JSON.parse(cli.text), DeviceListResponseSchema)).toEqual(devices);
+    const full = envelope(JSON.parse(cli.text), DeviceListResponseSchema).data!;
+    expect(mcp.body.value).toMatchObject({ data: deviceDiagnostics(full) });
+    expect(JSON.stringify(mcp.body.value)).not.toContain('"evidence_ids"');
+    const state = full.devices[0]!.state;
+    const evidence = { device_id: state.device_id, device_state_version: state.device_state_version,
+      path: "resources.SYRINGE.stopped", offset: 0, limit: 1 };
+    const detail = (e: typeof evidence) => callMcp(client, McpToolName.GetLabDiagnostics, { section: McpDiagnosticSection.Devices, evidence: e });
+    const ids = state.resources.SYRINGE.stopped.evidence_ids;
+    expect((await detail(evidence)).body.value).toMatchObject({ data: { total: ids.length, evidence_ids: ids.slice(0, 1) } });
+    expect((await detail({ ...evidence, device_state_version: state.device_state_version + 1 })).body.value)
+      .toMatchObject({ error: { code: ApiErrorCode.PreconditionFailed } });
     const credentials = JSON.parse(await readFile(join(env.runtime, "credentials/access.json"), "utf8"));
     const denied = await fetch(`http://127.0.0.1:${run.found.port}/v1/devices`, { headers: { Authorization: `Bearer ${credentials.entries.vision.token}` },
       signal: AbortSignal.timeout(10000) });

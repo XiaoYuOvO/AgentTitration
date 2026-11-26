@@ -103,5 +103,11 @@ export const ResumeControlSchema = Object.assign(Type.Union([WaitControlSchema, 
 }), { type: WaitControlSchema.type });
 export const ReviseTitrationBudgetSchema = Type.Object({ ...TitrationBudgetManagementInputSchema.properties,
   service_instance_id: Uuid, request_id: Type.Optional(Uuid) }, { additionalProperties: false });
-export const DiagnosticsSchema = Type.Object({ section: Type.Optional(Type.Enum(McpDiagnosticSection, { default: McpDiagnosticSection.Service })) },
-  { additionalProperties: false });
+const deviceEvidence = Type.Object({
+  device_id: Uuid, device_state_version: Type.Integer({ minimum: 1 }), path: Type.String({ minLength: 1, maxLength: 160,
+    description: "摘要内事实的点路径，如 liquid_path.syringe_contents、resources.SYRINGE.stopped 或 unresolved_effects。" }),
+  offset: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+}, { additionalProperties: false });
+export const DiagnosticsSchema = Type.Object({ section: Type.Optional(Type.Enum(McpDiagnosticSection, { default: McpDiagnosticSection.Service })),
+  evidence: Type.Optional(deviceEvidence) }, { additionalProperties: false,
+  if: { properties: { evidence: {} }, required: ["evidence"] }, then: { required: ["section"], properties: { section: { const: McpDiagnosticSection.Devices } } } });

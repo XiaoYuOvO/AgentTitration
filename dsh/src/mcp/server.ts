@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { deviceDiagnostics } from "./device-diagnostics.js";
 import { ToolHandler, registerTools, text } from "./tool-server.js";
 import { planningServer } from "./planning-server.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -128,11 +129,17 @@ class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {
 }
 class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
   readonly name = McpToolName.GetLabDiagnostics;
-  readonly description = "查询服务及设备状态、权威存储故障记录或证据缓冲计数。";
+  readonly description = "查询服务、设备状态摘要、存储故障或缓冲计数。设备证据可按摘要中的版本和事实路径分页追溯。";
   private readonly sections = Object.freeze({
     [McpDiagnosticSection.Config]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/config", response_schema: ConfigResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Service]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }),
-    [McpDiagnosticSection.Devices]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms: 10000 }),
+    [McpDiagnosticSection.Devices]: async (client: McpConnection["client"], input: Static<typeof DiagnosticsSchema>) => {
+      const result = await client.request({ method: HttpMethod.Get, path: "/devices", response_schema: DeviceListResponseSchema, timeout_ms: 10000 });
+      if (result.kind !== ClientResultKind.Response || !result.value.data) return result;
+      const data = deviceDiagnostics(result.value.data, input.evidence);
+      if (data.error) return { ...result, status: data.status, value: { service_instance_id: result.value.service_instance_id, error: data.error } };
+      return { ...result, value: { ...result.value, data } };
+    },
     [McpDiagnosticSection.Records]: (client: McpConnection["client"]) => this.storageDiagnostics(client, DiagnosticView.Records),
     [McpDiagnosticSection.Metrics]: (client: McpConnection["client"]) => this.storageDiagnostics(client, DiagnosticView.Metrics),
   });
@@ -143,7 +150,7 @@ class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
   }
   override async execute(input: Static<typeof DiagnosticsSchema>): Promise<CallToolResult> {
     const { client } = await this.connect();
-    return response(await this.sections[input.section ?? McpDiagnosticSection.Service](client));
+    return response(await this.sections[input.section ?? McpDiagnosticSection.Service](client, input));
   }
 }
 class LayoutTool extends ToolHandler<typeof LayoutGetInputSchema> {

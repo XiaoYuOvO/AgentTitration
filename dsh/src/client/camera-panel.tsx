@@ -4,6 +4,7 @@ import { CameraDirectorySchema, CameraFrameSchema, CameraState, CameraViewSchema
 import { JsonValueSchema, RequestStatus } from "../../../contracts/src/runtime.js";
 import { RequestRecordSchema } from "../../../contracts/src/service-requests.js";
 import { responseBody, type PanelProps } from "./response.js";
+import { checkCatalog } from "./catalog-validation.js";
 
 const labels = {
   [CameraState.Ready]: "cameraReady", [CameraState.Busy]: "cameraBusy",
@@ -24,7 +25,7 @@ export function CameraPanel({ lab, t }: PanelProps) {
     async function load() {
       try {
         const body = responseBody(await lab.listCameras({}), t);
-        if (!Value.Check(CameraDirectorySchema, body.data)) throw new Error(t("invalid"));
+        if (!checkCatalog(CameraDirectorySchema, body.data)) throw new Error(t("cameraDirectoryInvalid"));
         if (current) { setRows(body.data.items); setInstance(body.service_instance_id); setError(""); }
       } catch (cause) { if (current) setError(cause instanceof Error ? cause.message : t("unavailable")); }
     }
@@ -70,27 +71,28 @@ export function CameraPanel({ lab, t }: PanelProps) {
 }
 
 function CameraPreview({ lab, t, id, instance }: PanelProps & { id: string; instance: string }) {
-  const [image, setImage] = useState("");
+  const [frame, setFrame] = useState<{ src: string; sequence: number; time: string }>();
   const [status, setStatus] = useState("");
   useEffect(() => {
-    let current = true;
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function tick() {
       try {
-        const body = responseBody(await lab.cameraFrame({ camera_id: id }), t);
+        const body = responseBody(await lab.cameraFrame({ camera_id: id }, controller.signal), t);
         if (body.service_instance_id !== instance) throw new Error(t("instanceChanged"));
-        if (!Value.Check(CameraFrameSchema, body.data)) throw new Error(t("invalid"));
-        if (current) {
-          setImage("data:image/jpeg;base64," + body.data.jpeg_base64);
+        if (!checkCatalog(CameraFrameSchema, body.data) || body.data.camera_id !== id) throw new Error(t("cameraFrameInvalid"));
+        if (!controller.signal.aborted) {
+          setFrame({ src: "data:image/jpeg;base64," + body.data.jpeg_base64, sequence: body.data.sequence, time: body.data.captured_at });
           setStatus("");
         }
       } catch (cause) {
-        if (current) { setImage(""); setStatus(cause instanceof Error ? cause.message : t("unavailable")); }
-      } finally { if (current) timer = setTimeout(() => void tick(), 500); }
+        if (!controller.signal.aborted) { setFrame(undefined); setStatus(cause instanceof Error ? cause.message : t("unavailable")); }
+      } finally { if (!controller.signal.aborted) timer = setTimeout(() => void tick(), 500); }
     }
     void tick();
-    return () => { current = false; clearTimeout(timer); };
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [id, instance, lab, t]);
-  return image ? <figure><img alt={t("cameraPreview")} src={image} style={{ maxWidth: "100%", maxHeight: "60vh" }}/></figure>
+  return frame ? <figure><img alt={t("cameraPreview")} src={frame.src} onError={() => { setFrame(undefined); setStatus(t("cameraDecodeFailed")); }}
+    style={{ display: "block", maxWidth: "100%", maxHeight: "60vh" }}/><figcaption>{t("cameraFrame")} {frame.sequence} · {new Date(frame.time).toLocaleTimeString()}</figcaption></figure>
     : <p role="status">{status || t("cameraWaiting")}</p>;
 }
