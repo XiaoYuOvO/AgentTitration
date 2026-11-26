@@ -8,8 +8,6 @@ import { InitialInventoryViewSchema } from "../../../../contracts/src/runtime-in
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationOperation, type SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
-import { StandaloneCleanRoute } from "../../../../contracts/src/simulation-snapshot.js";
-import { SourceContainerKind } from "../../../../contracts/src/sources.js";
 import { PhysicalBasis, StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { initialSourceInventory } from "../../domain/lab-source-validation.js";
@@ -21,12 +19,6 @@ import { createInitialSimulationDevice } from "../simulation/initial-device.js";
 const validate = createValidator(FieldManifestSchema);
 type FieldManifest = Static<typeof FieldManifestSchema>;
 export const FIELD_HANDOVER_PATH = "config/field-handover.json";
-
-function cleanStrategy(config: Parameters<typeof cleaningWasteIds>[0]["actions"]["standalone_clean"]) {
-  const { period_us, intake_duty_u16, dispense_duty_u16, ...strategy } = config;
-  return { ...strategy, intake_us: Math.round(intake_duty_u16 * period_us / 65535),
-    dispense_us: Math.round(dispense_duty_u16 * period_us / 65535) };
-}
 
 function validateFieldBaseline({ config, layout, catalog, snapshot, remaining_nl }: FieldManifest) {
   const { fixed_source_bindings, ...geometry } = layout;
@@ -52,23 +44,6 @@ function validateFieldAcceptance({ config, snapshot }: FieldManifest) {
       && (!hardware_verified || !sameValue(saved, configured)))
       throw new Error("现场泵标定与固定快照不匹配。");
   }
-  if (snapshot.standalone_clean_acceptance) {
-    if (config.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly
-      || snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly
-      || !sameValue(snapshot.actions.standalone_clean, cleanStrategy(config.actions.standalone_clean)))
-      throw new Error("独立清洗策略与现场验收快照不匹配。");
-  }
-  const attached = snapshot.attached_clean_acceptance;
-  if (!attached) return;
-  const { cycles, ...pre } = config.actions.pre_clean;
-  if (config.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly
-    || snapshot.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly || !snapshot.actions.needle_transfer_valve
-    || !sameValue(snapshot.actions.pre_clean, { ...cleanStrategy(pre), cycles })
-    || !sameValue(snapshot.actions.post_clean, cleanStrategy(config.actions.post_clean))
-    || Object.values(attached).some(acceptance => !acceptance
-      || !snapshot.sources.some(source => source.source_id === acceptance.source_id && source.active && source.kind === SourceContainerKind.Grid)
-      || !snapshot.layout.targets.some(target => target.tube_id === acceptance.target_tube)))
-    throw new Error("附属清洗策略或容器范围与现场验收快照不匹配。");
 }
 
 export async function readFieldBundle(path: string) {

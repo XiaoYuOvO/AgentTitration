@@ -21,8 +21,7 @@ export function cleanManifest(instance, evidence, waterNl) {
   Object.assign(snapshot, { device_mode: "pico_field", hardware_verified: true, instance_id: instance,
     device_id: config.data.simulation_device_id, firmware_version: "at-field.1", profile_version: 2,
     sources: base.sources.filter(source => !source.grid),
-    acceptance: Object.fromEntries(["PLATFORM", "X", "Y", "Z", "SYRINGE", "VALVE"].map(name => [name, evidence])),
-    standalone_clean_acceptance: { evidence_sha256: evidence, cycles: 2 } });
+    acceptance: Object.fromEntries(["PLATFORM", "X", "Y", "Z", "SYRINGE", "VALVE"].map(name => [name, evidence])) });
   config.serial.device_instance_id = instance;
   config.devices = { basis: "field_acceptance", hardware_verified: true, resources: snapshot.resource_profiles };
   Object.assign(snapshot.calibrations.SYRINGE, { calibration_id: randomUUID(), basis: "field_acceptance",

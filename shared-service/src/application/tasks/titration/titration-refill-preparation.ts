@@ -29,7 +29,7 @@ export type TitrationRefillPreparation = Readonly<{ operation: TitrationRefillOp
 const validId = createValidator(Uuid), validTask = createValidator(SimulationTaskEntitySchema);
 export function refillSelection(input: TitrationRefillInput, context: TitrationSegmentRequestContext) {
   const { definition, device, path, action } = context, source = titrationIntakeSource(definition, action);
-  requireTitrationIntakeDevice(device); const position = requireTitrationIntakePump(device, definition), valve = needleTransferValve(definition.snapshot.actions);
+  requireTitrationIntakeDevice(device); const position = requireTitrationIntakePump(device, definition), valve = needleTransferValve(definition.snapshot);
   check(valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.knowledge === StateCertainty.Known
     && path.valve.output_us.value === valve.dispense_us, Code.PreconditionFailed);
   check(atDispenseTarget(device, definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube })), Code.PreconditionFailed);

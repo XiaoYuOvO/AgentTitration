@@ -58,7 +58,7 @@ function atSource(context: SourceContext): boolean {
 }
 export function sourceIntakeCommand(context: SourceContext, path: KnownSourcePath): NativeCommandOf<NativeOperation.PumpMove> {
   const device = context.device.value, pump = device.resources.SYRINGE, profile = context.definition.snapshot.resource_profiles.SYRINGE;
-  const valve = needleTransferValve(context.definition.snapshot.actions);
+  const valve = needleTransferValve(context.definition.snapshot);
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
     && device.armed.knowledge === StateCertainty.Known && device.armed.value, Code.PreconditionFailed);
   check(pump.position.knowledge === StateCertainty.Known && pump.resource_version !== null && valve !== undefined

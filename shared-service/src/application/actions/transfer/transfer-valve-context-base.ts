@@ -25,7 +25,7 @@ export abstract class TransferValveContextBase<C extends TransferContext> {
   readonly command: NativeCommandOf<NativeOperation.Valve>;
   protected constructor(protected readonly context: C, output: "intake_us" | "dispense_us") {
     requireValve(context.transfer.stage === TransferStage.Valve);
-    const configuration = needleTransferValve(context.definition.snapshot.actions), version = context.device.value.liquid_path.valve.valve_version;
+    const configuration = needleTransferValve(context.definition.snapshot), version = context.device.value.liquid_path.valve.valve_version;
     requireValve(configuration !== undefined, Code.PreconditionFailed);
     requireValve(context.preconditionFailure() === null && valveReady(context.device) && version !== null && atTransferPosition(context), Code.PreconditionFailed);
     this.command = immutableCopy({ operation: NativeOperation.Valve, params: { pulse_width_us: configuration[output],

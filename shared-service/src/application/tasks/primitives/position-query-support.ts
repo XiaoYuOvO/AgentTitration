@@ -4,7 +4,7 @@ import type { DependencyVersions } from "../../../../../contracts/src/action-sub
 import { EntityKind } from "../../../../../contracts/src/common.js";
 import type { NativeResult } from "../../../../../contracts/src/device-results.js";
 import { CommunicationState, MotionMode, TerminalCode } from "../../../../../contracts/src/device-results.js";
-import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
+import { Board, DeviceResource, NativeOperation, type NativeCommandDescription } from "../../../../../contracts/src/device.js";
 import { ObservationKind } from "../../../../../contracts/src/journal.js";
 import { DeviceStateEvidenceSchema } from "../../../../../contracts/src/device-state-commit.js";
 import type { Correlation, DeviceObservation } from "../../../../../contracts/src/journal.js";
@@ -22,6 +22,7 @@ import type { PositionTransitionInput, SavedPositionObservation } from "./positi
 
 export abstract class PositionQuerySelector {
   abstract readonly resource: TaskPositionQueryResource;
+  get command(): NativeCommandDescription { return { operation: NativeOperation.State, params: { resource: this.resource } }; }
   abstract missing(input: PositionTransitionInput): boolean;
   abstract accepts(observation: DeviceObservation): boolean;
   abstract matches(observation: DeviceObservation, result: NativeResult): boolean;
@@ -41,6 +42,18 @@ export class ZQuerySelector extends PositionQuerySelector {
       && observation.resource === DeviceResource.Z && sameValue(observation.state, result.payload);
   }
 }
+export class PlatformStopQuerySelector extends PositionQuerySelector {
+  override readonly resource = DeviceResource.System;
+  override get command(): NativeCommandDescription { return { operation: NativeOperation.Probe, params: { board: Board.B1, timeout_ms: 1000 } }; }
+  override missing(input: PositionTransitionInput): boolean { return needsFieldZStop(input.device.value); }
+  override accepts(observation: DeviceObservation): boolean {
+    return observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.Probe;
+  }
+  override matches(observation: DeviceObservation, result: NativeResult): boolean {
+    return result.operation === NativeOperation.Probe && result.result_code === TerminalCode.Ok && result.payload.board === Board.B1
+      && observation.kind === ObservationKind.Terminal && sameValue(observation.result, result);
+  }
+}
 export type PositionQueryIdentity = Readonly<{ unit_id: string; commit_id: string; position_operation_id: string; position_commit_id: string }>;
 const validDevice = createValidator(SimulationDeviceEntitySchema), validEvidence = createValidator(DeviceStateEvidenceSchema);
 const validDraft = createValidator(TaskPositionRefreshDraftSchema);
@@ -53,21 +66,28 @@ function queryReady(device: SimulationDeviceEntity["value"]): boolean {
 }
 export function transferPositionQueryNeeded({ value }: SimulationDeviceEntity, stage: TransferStage): boolean {
   if (!queryReady(value)) return false;
-  return stage === TransferStage.Move ? value.platform_version === null
+  return stage === TransferStage.Move ? value.platform_version === null || needsFieldZStop(value)
     : (stage === TransferStage.Lift || stage === TransferStage.Lower) && value.resources.Z.resource_version === null;
 }
+function needsFieldZStop(device: SimulationDeviceEntity["value"]): boolean {
+  return !device.mock && device.resources.Z.stopped.knowledge === StateCertainty.Unknown;
+}
+const platformStopQuery = new PlatformStopQuerySelector();
 export function requirePositionQueryReady(input: PositionTransitionInput): void {
   check(queryReady(input.device.value), WaterPositionErrorCode.PreconditionFailed);
 }
 export abstract class PositionQueryContext<P extends ActionProgress = ActionProgress> {
-  protected constructor(readonly input: PositionTransitionInput, readonly actionProgress: P, private readonly selector: PositionQuerySelector) {
-    check(selector.missing(input), WaterPositionErrorCode.PreconditionFailed); Object.freeze(this);
+  private readonly selector: PositionQuerySelector;
+  protected constructor(readonly input: PositionTransitionInput, readonly actionProgress: P, selector: PositionQuerySelector) {
+    const device = input.device.value;
+    this.selector = selector.resource === DeviceResource.Platform && device.platform_version !== null && needsFieldZStop(device) ? platformStopQuery : selector;
+    check(this.selector.missing(input), WaterPositionErrorCode.PreconditionFailed); Object.freeze(this);
   }
   protected abstract dependencies(device: SimulationDeviceEntity): DependencyVersions;
   get resource() { return this.selector.resource; }
   accepts(observation: DeviceObservation): boolean { return this.selector.accepts(observation); }
   matches(observation: DeviceObservation, result: NativeResult): boolean { return this.selector.matches(observation, result); }
-  get command() { return { operation: NativeOperation.State, params: { resource: this.resource } } as const; }
+  get command() { return this.selector.command; }
   prepare(saved: SavedPositionObservation, identity: PositionQueryIdentity, trace: Correlation): TaskPositionRefreshDraft {
     const { event_id, ...fact } = saved.fact, evidence = validEvidence({ event_id, fact });
     check(evidence.valid && event_id === saved.receipt.event_id, WaterPositionErrorCode.InvalidFact);

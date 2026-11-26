@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateDraft } from "../../../../contracts/src/device-state-commit.js";
-import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
+import { DeviceResource } from "../../../../contracts/src/device.js";
 import { ObservationKind } from "../../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationBusinessEntity } from "../../../../contracts/src/simulation-commit.js";
 import type { TaskPositionQueryResource, TaskPositionRefreshDraft } from "../../../../contracts/src/task-position-refresh.js";
-import { PlatformQuerySelector, ZQuerySelector, type PositionQuerySelector } from "../../application/tasks/primitives/index.js";
+import { PlatformQuerySelector, PlatformStopQuerySelector, ZQuerySelector, type PositionQuerySelector } from "../../application/tasks/primitives/index.js";
 import { sameValue } from "../../domain/collections.js";
 import type { DurableFact } from "./business-commit-state.js";
 import type { PositionAnchor } from "./business-position-anchor.js";
@@ -17,6 +17,7 @@ import { canonicalJson } from "./canonical-json.js";
 type State = Readonly<{ entities: ReadonlyMap<string, SimulationBusinessEntity>; facts: ReadonlyMap<string, DurableFact>; anchors: ReadonlyMap<string, PositionAnchor> }>;
 const observations = Object.freeze({
   [DeviceResource.Platform]: new PlatformQuerySelector(), [DeviceResource.Z]: new ZQuerySelector(),
+  [DeviceResource.System]: new PlatformStopQuerySelector(),
 } satisfies Record<TaskPositionQueryResource, PositionQuerySelector>);
 const hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 function owner(fact: DurableFact, draft: TaskPositionRefreshDraft): boolean {
@@ -35,7 +36,7 @@ function terminalMatches(state: State, draft: TaskPositionRefreshDraft, observed
     return fact.operation_id === target.operation_id && fact.originating_service_instance_id === target.originating_service_instance_id
       && fact.originating_communication_generation === target.originating_communication_generation && fact.observed_communication_generation === target.observed_communication_generation
       && fact.pico_request_id === target.pico_request_id && candidate.receipt.record_seq > registered.receipt.record_seq
-      && candidate.receipt.record_seq <= observed.receipt.record_seq && observation.result.operation === NativeOperation.State
+      && candidate.receipt.record_seq <= observed.receipt.record_seq
       && observations[draft.payload.resource].matches(target.observation, observation.result);
   });
 }
@@ -53,7 +54,8 @@ export function positionQueryMatches(state: State, draft: TaskPositionRefreshDra
     const payload = candidate.draft.payload;
     return candidate.receipt.record_seq > anchor.receipt.record_seq && candidate.receipt.record_seq < observed.receipt.record_seq
       && payload.operation_id === draft.correlation.operation_id && payload.communication_generation === draft.correlation.communication_generation
-      && payload.pico_request_id === draft.correlation.pico_request_id && payload.unit_id === draft.correlation.unit_id && payload.command.operation === NativeOperation.State && payload.command.params.resource === draft.payload.resource
+      && payload.pico_request_id === draft.correlation.pico_request_id && payload.unit_id === draft.correlation.unit_id
+      && sameValue(payload.command, observations[draft.payload.resource].command)
       && sameValue(payload.resources, [draft.payload.resource]) && payload.member_effects.length === 0
       && sameValue(payload.reservation_commit_ids, [anchor.commit_id]) && payload.target_operation_id === null
       && sameValue(payload.snapshot_refs, { config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });

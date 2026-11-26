@@ -38,7 +38,7 @@ const lostPumpReply = scenario === "calibration-hold" || expiredCalibration;
 const cleaning = scenario.startsWith("clean");
 const dropwise = scenario.startsWith("dropwise");
 const attached = scenario.startsWith("add") || dropwise;
-function addTransferFixture(manifest, evidence) {
+function addTransferFixture(manifest) {
   const { snapshot, catalog, remaining_nl, config } = manifest;
   const drug_id = randomUUID(), batch_id = randomUUID(), source_id = randomUUID();
   const source = { schema_version: 1, source_id, version: 1, kind: "grid", batch_id, grid: { x: 0, y: 0 }, capacity_ml: 2, active: true };
@@ -48,19 +48,14 @@ function addTransferFixture(manifest, evidence) {
   remaining_nl[source_id] = "1000000";
   snapshot.layout.source_grid.origin = { x: 10000, y: 30000 };
   manifest.layout.source_grid = snapshot.layout.source_grid;
-  snapshot.actions.needle_transfer_valve = { output_us: 1501, settle_ms: 1200 };
   snapshot.actions.dropwise_portions = config.actions.dropwise_portions = 2;
   snapshot.actions.dropwise_interval_ms = config.actions.dropwise_interval_ms = 1500;
-  snapshot.attached_clean_acceptance = {
-    [dropwise ? "dropwise" : "add"]: { evidence_sha256: evidence,
-      source_id, depth_z: 160000, target_tube: 0, max_volume_nl: "200000", max_post_clean_count: 1 },
-  };
 }
 function fixtureManifest() {
   if (cleaning || attached || scenario.startsWith("calibration-")) {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
-    if (attached) addTransferFixture(manifest, evidence);
+    if (attached) addTransferFixture(manifest);
     if (scenario === "clean") {
       manifest.layout.fixed_source_bindings = { ...manifest.layout.fixed_source_bindings, syringe_clean: null };
       manifest.snapshot.bindings = snapshotSourceBindings(manifest.layout.fixed_source_bindings);
@@ -205,7 +200,7 @@ try {
       body: { expected_config_revision: revision }, response_schema: ApiWriteResponseSchema, timeout_ms: 5000 });
     assert.equal(reloaded.value.data.result.changed, true, JSON.stringify(reloaded));
     assert.equal(await capability(), true);
-    const blockedName = "未登记清洗验收";
+    const blockedName = "缺少清洗准备";
     new PlanLibrary(runtime).save({ move_list: [{ action: "clean", cycles: 2 }], name: blockedName, notes: "核对缺项", expected_revision: 0 });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "field-admission-check", version: "1" });
@@ -217,7 +212,8 @@ try {
       assert.equal(rejected.isError, true);
       const { error } = JSON.parse(rejected.content[0].text);
       assert.equal(error.code, "DEVICE_NOT_READY", JSON.stringify(rejected));
-      assert(error.missing.includes("standalone_clean/field_acceptance"), JSON.stringify(rejected));
+      assert(error.missing.includes("start"), JSON.stringify(rejected));
+      assert(!error.missing.some(code => code.endsWith("/field_acceptance")), JSON.stringify(rejected));
     } finally { await client.close(); }
     const name = "现场草稿权限夹具";
     new PlanLibrary(runtime).save({ ...plan, name, notes: "模拟控制板", expected_revision: 0 });
@@ -523,18 +519,17 @@ try {
     const post = (path, body) => local.client.request({ method: "POST", path, request_id: randomUUID(),
       response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body });
     const action = dropwise ? "dropwise" : "add";
-    const step = { action, source: { x: 0, y: 0, depth_z: 160000 }, volume_ml: 0.1, target_tube: 0, post_clean_count: 1 };
+    const requestedNl = scenario === "add" ? 250000n : 100000n;
+    const step = { action, source: { x: 0, y: 0, depth_z: 160001 }, volume_ml: Number(requestedNl) / 1000000, target_tube: 0, post_clean_count: 1 };
     const submit = step => post("/tasks", { mock: false, confirm: true, initial_volumes_ml: { "0": 0 },
       move_list: [{ action: "start" }, step] });
-    for (const changed of [{ volume_ml: 0.201 }, { source: { ...step.source, depth_z: 160001 } }, { post_clean_count: 2 },
-      { action: action === "add" ? "dropwise" : "add" }]) {
-      const refused = await submit({ ...step, ...changed });
-      assert(JSON.stringify(refused).includes("attached_clean/field_acceptance"), JSON.stringify(refused));
-    }
+    const insufficient = await submit({ ...step, volume_ml: 1.1 });
+    const transferSource = manifest.catalog.sources.find(source => source.kind === "grid").source_id;
+    assert(insufficient.value.error?.details?.missing.includes("inventory/" + transferSource), JSON.stringify(insufficient));
     assert(!rows.some(r => /\|(ARM|MXY|MZ|VALVE|PMOVE)\|/.test(r.tx)));
     const accepted = await submit(step), id = accepted.value.data?.task_id;
     assert(id, JSON.stringify(accepted));
-    const steps = Number(100000n * 162000n / 3087307n);
+    const steps = Number(requestedNl * 162000n / 3087307n);
     const portions = [Math.floor(steps / 2), Math.ceil(steps / 2)];
     const getTask = () => get("/tasks/" + id, TaskResponseSchema);
     const requestedMoves = () => rows.filter(r => r.tx?.includes("|PMOVE|")).map(r => Number(r.tx.split("|")[4].split(",")[1]));
@@ -554,7 +549,7 @@ try {
       assert.deepEqual(requestedMoves(), [steps, -portions[0]]);
       const { devices: [{ state }] } = await get("/devices", DeviceListResponseSchema);
       const retained = state.liquid_path.syringe_contents.value;
-      assert.equal(retained.source_id, manifest.snapshot.attached_clean_acceptance.dropwise.source_id);
+      assert.equal(retained.source_id, transferSource);
       assert.equal(BigInt(retained.volume_nl.numerator) * 162000n, BigInt(portions[1]) * 3087307n * BigInt(retained.volume_nl.denominator));
       const resume = await post(`/tasks/${id}/resume`, { expected_task_version: paused.task_version });
       assert.equal(resume.value?.data?.status, "succeeded", JSON.stringify(resume));
@@ -584,8 +579,7 @@ try {
     assert.equal(transfer.length, scenario === "add-drop" ? 0 : 1);
     for (const c of transfer) {
       const { numerator, denominator } = c.replacement.value.remaining;
-      const steps = 100000n * 162000n / 3087307n;
-      assert.equal(BigInt(numerator) * 162000n, (1000000n * 162000n - steps * 3087307n) * BigInt(denominator));
+      assert.equal(BigInt(numerator) * 162000n, (1000000n * 162000n - BigInt(steps) * 3087307n) * BigInt(denominator));
     }
     assert(inventory.every(c => c.replacement.value.reserved.numerator === "0"));
     assert(effects.filter(e => e.payload.operation === "pump").every(e => e.payload.changes.every(c => c.entity_kind !== "inventory")));
@@ -605,9 +599,8 @@ try {
     const submit = cycles => local.client.request({ method: "POST", path: "/tasks", request_id: randomUUID(),
       response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body: { mock: false, confirm: true,
         move_list: [{ action: "start" }, { action: "clean", cycles }] } });
-      const mismatch = await submit(1);
-      assert(JSON.stringify(mismatch).includes("standalone_clean/field_acceptance"), JSON.stringify(mismatch));
-      const accepted = await submit(2), id = accepted.value.data?.task_id;
+      const cycles = scenario === "clean" ? 3 : 2;
+      const accepted = await submit(cycles), id = accepted.value.data?.task_id;
       assert(id, JSON.stringify(accepted));
       let task;
       do { await delay(50); task = await get("/tasks/" + id, TaskResponseSchema); }
@@ -619,7 +612,7 @@ try {
         assert(task.execution_blocked || ["paused", "failed", "interrupted"].includes(task.status));
       } else assert.equal(task.status, "succeeded", JSON.stringify(task));
       const moves = rows.filter(r => r.tx?.includes("|PMOVE|")).map(r => Number(r.tx.split("|")[4].split(",")[1]));
-      const expected = scenario === "clean" ? [162000, -162000, 162000, -162000] : [162000, -162000];
+      const expected = Array.from({ length: scenario === "clean" ? cycles : 1 }, () => [162000, -162000]).flat();
       assert.deepEqual(moves, expected);
       const effects = (await journal()).filter(e => e.event_type === "effect_committed" && e.correlation.task_id === id);
       const settled = effects.filter(e => e.payload.operation === "intake_pump" && e.payload.phase === "settle");
@@ -638,13 +631,13 @@ try {
     assert(!(await submit({ move_list: [{ action: "start" }, { action: "uv", volume_ml: 0.1 }] }, false)).value.data?.task_id);
     const beforeClean = rows.filter(r => r.tx?.match(/\|(ARM|MXY|MZ|VALVE|PMOVE)\|/)).length;
     const clean = await submit({ move_list: [{ action: "clean", cycles: 1 }] }, false);
-    assert(JSON.stringify(clean).includes("standalone_clean/field_acceptance"), JSON.stringify(clean));
+    assert(clean.value.error?.details?.missing.includes("start"), JSON.stringify(clean));
     for (const action of ["add", "dropwise", "titrate"]) {
       const step = { action, source: { x: 0, y: 0, depth_z: 1 }, volume_ml: 0.1, target_tube: 0, post_clean_count: 1,
         ...(action === "titrate" && { vision_project_id: randomUUID(), vision_project_version: 1 }) };
       const rejected = await submit({ initial_volumes_ml: { "0": 0 }, move_list: [step] }, false);
       if (service.capabilities.supported_actions.includes(action))
-        assert(JSON.stringify(rejected).includes("attached_clean/field_acceptance"), JSON.stringify(rejected));
+        assert(rejected.value.error?.details?.missing.includes("start"), JSON.stringify(rejected));
       else assert.equal(rejected.value.error.code, "UNSUPPORTED_ACTION");
     }
     assert.equal(rows.filter(r => r.tx?.match(/\|(ARM|MXY|MZ|VALVE|PMOVE)\|/)).length, beforeClean);

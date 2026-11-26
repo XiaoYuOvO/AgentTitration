@@ -20,7 +20,7 @@ export { PositionExecutor } from "./position-executor.js";
 export { positionFaultUnit } from "./position-fault-pause.js";
 export { PositionQueryExecutor } from "./position-query-executor.js";
 export {
-  PlatformQuerySelector, PositionQueryContext, type PositionQueryIdentity, positionQueryInput,
+  PlatformQuerySelector, PlatformStopQuerySelector, PositionQueryContext, type PositionQueryIdentity, positionQueryInput,
   PositionQuerySelector, requirePositionQueryReady, transferPositionQueryNeeded, ZQuerySelector,
 } from "./position-query-support.js";
 export {

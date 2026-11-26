@@ -57,7 +57,7 @@ function motionParameters(
 }
 export function requireSyringeDispenseReady(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity) {
   const pump = device.value.resources.SYRINGE, path = device.value.liquid_path, profile = fixed.snapshot.resource_profiles.SYRINGE;
-  const valve = needleTransferValve(fixed.snapshot.actions);
+  const valve = needleTransferValve(fixed.snapshot);
   requirePump(pump.resource_version !== null && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
     && pump.position.knowledge === StateCertainty.Known && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, PumpContextErrorCode.PreconditionFailed);
   requirePump(profile.capabilities.motion && readyDevice(device), PumpContextErrorCode.PreconditionFailed);

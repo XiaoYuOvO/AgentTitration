@@ -86,6 +86,11 @@ def stopped_counts(client):
     return counts
 
 
+def supports_xyz_home(snapshot):
+    profiles = snapshot.get("resource_profiles", {})
+    return all(profiles.get(axis, {}).get("capabilities", {}).get("home") for axis in ("X", "Y", "Z"))
+
+
 def prepare_empty_syringe(client, snapshot, operator, outlet, xyz=False):
     sync = check_session(client, snapshot, operator, outlet)
     if sync[10] != "0" or sync[14] != "0":
@@ -93,8 +98,8 @@ def prepare_empty_syringe(client, snapshot, operator, outlet, xyz=False):
     before = stopped_counts(client)
     try:
         if xyz:
-            if not (snapshot.get("standalone_clean_acceptance") or snapshot.get("attached_clean_acceptance")):
-                raise ValueError("XYZ preparation requires the accepted cleaning snapshot")
+            if not supports_xyz_home(snapshot):
+                raise ValueError("Field snapshot has no XYZ home capability")
             client.query("ENABLE", "B1")
         client.query("ENABLE", "B2")
         syringe = client.query("STATE", "SYRINGE")
@@ -124,9 +129,11 @@ def handover(client, snapshot, operator, outlet):
     pump = client.query("STATE", "SYRINGE")
     valve = client.query("STATE", "VALVE")
     platform = None
-    if snapshot.get("standalone_clean_acceptance") or snapshot.get("attached_clean_acceptance"):
-        platform = client.query("STATE", "PLATFORM")
-        axes = [client.query("STATE", name) for name in ("X", "Y", "Z")]
+    if supports_xyz_home(snapshot):
+        state = client.query("STATE", "PLATFORM")
+        if state[5:] == ["HOME", "0", "HOME", "0", "HOME", "0", "1"]:
+            platform = state
+            axes = [client.query("STATE", name) for name in ("X", "Y", "Z")]
     after = stopped_counts(client)
     if before != after or pump[7] != after["B2"][0]:
         raise ValueError("Board counts changed during handover")
@@ -157,8 +164,7 @@ def handover(client, snapshot, operator, outlet):
     if platform is not None:
         b1 = after["B1"]
         if (
-            platform[5:] != ["HOME", "0", "HOME", "0", "HOME", "0", "1"]
-            or b1[:3] != ["0", "0", "0"]
+            b1[:3] != ["0", "0", "0"]
             or any(
                 row[5:9] != ["HOME", "0", counter, "COMMAND"]
                 or row[10] != "0" or row[12] != "NONE"
