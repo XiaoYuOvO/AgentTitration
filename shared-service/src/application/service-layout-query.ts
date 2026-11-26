@@ -1,3 +1,4 @@
+import { UNASSIGNED_SOURCE_ID, type Layout } from "../../../contracts/src/layout.js";
 import { LayoutGetInputSchema, PageInputSchema } from "../../../contracts/src/layout-query.js";
 import type { LayoutGetInput, LayoutPage } from "../../../contracts/src/layout-query.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
@@ -8,7 +9,7 @@ import type { SimulationSnapshot } from "../../../contracts/src/simulation-snaps
 import { createValidator, type ValidationResult } from "../../../contracts/src/validation.js";
 import { ServiceQuery } from "./service-query.js";
 
-export type LayoutReadSnapshot = Pick<SimulationSnapshot, "layout" | "bindings" | "sources" | "content_hash">;
+export type LayoutReadSnapshot = Pick<SimulationSnapshot, "layout" | "sources" | "content_hash"> & { bindings: Layout["fixed_source_bindings"] };
 function rejected(code: ApiErrorCode, message: string): QueryResult<never> {
   return { status: QueryStatus.Rejected, error: { code, message, details: null } };
 }
@@ -22,7 +23,10 @@ function page(snapshot: LayoutReadSnapshot, offset: number, limit: number) {
     return items.slice(first, end);
   };
   const selectedSources = slice(sources);
-  const selectedLayout = { ...geometry, fixed_source_bindings: bindings,
+  const assigned = (id: string | null) => id === UNASSIGNED_SOURCE_ID ? null : id;
+  const fixed_source_bindings = { valve_water: assigned(bindings.valve_water), syringe_clean: assigned(bindings.syringe_clean),
+    water_pump: assigned(bindings.water_pump), uv_pump: assigned(bindings.uv_pump) };
+  const selectedLayout = { ...geometry, fixed_source_bindings,
     targets: slice(targets), camera_positions: slice(camera_positions), waste_positions: slice(waste_positions) };
   return { sources: selectedSources, layout: selectedLayout, total: start };
 }

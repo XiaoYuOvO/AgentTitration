@@ -9,7 +9,7 @@ function display(fields: Field[], version: number): Fields {
   return [...values, ["version", version]];
 }
 
-export function LayoutEditor(props: PanelProps & { base: LayoutData; form: LayoutForm; close(): void; saved(): void }) {
+export function LayoutEditor(props: PanelProps & { base: LayoutData; form: LayoutForm; inline?: boolean; close(): void; saved(): void }) {
   const { t, form, base: { layout, instance } } = props;
   const initial: Draft = Object.fromEntries(form.fields.map(field => [field.label, String(field.value)]));
   return <ReviewedForm {...props} instance={instance} title={t(form.title)} initial={initial}

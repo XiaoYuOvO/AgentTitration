@@ -29,12 +29,13 @@ export function gridFields(layout: Layout): Field[] {
     { label: "vectorYX", value: y_vector.x }, { label: "vectorYY", value: y_vector.y }];
 }
 
-export function bindingsForm({ layout, sources, sourceNames }: LayoutData): LayoutForm {
-  const selected = layout.fixed_source_bindings.syringe_clean;
-  const options = [...new Set([selected, ...sources.filter(s => s.kind === SourceContainerKind.Fixed && s.active).map(s => s.source_id)])];
-  const fields = (row: Layout): Field[] => [{ label: "fixedWater", value: row.fixed_source_bindings.syringe_clean, options, labels: sourceNames }];
+export function bindingsForm({ layout, sources, sourceNames }: LayoutData, unassigned: string): LayoutForm {
+  const options = ["", ...sources.filter(s => s.kind === SourceContainerKind.Fixed && s.active).map(s => s.source_id)];
+  const labels = new Map(sourceNames).set("", unassigned);
+  const fields = (row: Layout): Field[] => [{ label: "cleaningSource", value: row.fixed_source_bindings.syringe_clean ?? "",
+    options, labels, optional: true }];
   return { title: "fixedWater", existing: true, fields: fields(layout), read: fields,
-    apply: (base, d) => ({ ...base, fixed_source_bindings: { ...base.fixed_source_bindings, syringe_clean: value(d, "fixedWater") } }) };
+    apply: (base, d) => ({ ...base, fixed_source_bindings: { ...base.fixed_source_bindings, syringe_clean: value(d, "cleaningSource") || null } }) };
 }
 
 function sourceChange(row: SourceContainer, active: boolean): LabChange {

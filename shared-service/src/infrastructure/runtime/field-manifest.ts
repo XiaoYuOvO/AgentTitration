@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { FieldManifestSchema } from "../../../../contracts/src/field-manifest.js";
+import { snapshotSourceBindings } from "../../../../contracts/src/layout.js";
 import { InitialInventoryViewSchema } from "../../../../contracts/src/runtime-initialization.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { SimulationOperation, type SimulationInitializationDraft } from "../../../../contracts/src/simulation-commit.js";
@@ -34,7 +35,7 @@ export async function readFieldBundle(path: string) {
   if (!validateSimulationSnapshotInput(snapshot).valid || !createValidator(InitialInventoryViewSchema)(inventory).valid
     || config.serial.device_instance_id !== snapshot.instance_id || config.data.simulation_device_id !== snapshot.device_id
     || !config.devices.hardware_verified || !sameValue(config.devices.resources, snapshot.resource_profiles)
-    || !sameValue(snapshot.layout, geometry) || !sameValue(snapshot.bindings, fixed_source_bindings)
+    || !sameValue(snapshot.layout, geometry) || !sameValue(snapshot.bindings, snapshotSourceBindings(fixed_source_bindings))
     || !sameValue(snapshot.sources, catalog.sources) || !validLayoutPositions(layout, cleaningWasteIds(config))
     || !validRuntimeCatalogReferences(catalog, inventory, layout) || Object.keys(remaining_nl).length !== catalog.sources.length
     || catalog.sources.some(s => remaining_nl[s.source_id] === undefined

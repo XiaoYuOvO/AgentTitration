@@ -13,7 +13,7 @@ type Review = { fields: Fields; commit: PanelCommit & { request_id: string } };
 export type EditorProps<T> = PanelProps & { baseline: { record: T; instance: string }; close(): void; saved(): void };
 
 type BaseProps<D> = PanelProps & {
-  instance: string; title: string; initial: D; before: Fields;
+  instance: string; title: string; initial: D; before: Fields; inline?: boolean;
   fields(draft: D, patch: (changes: Partial<D>) => void): ReactNode;
   valid(draft: D): boolean;
   close(): void; saved(): void;
@@ -77,7 +77,7 @@ export function ReviewedForm<D>(props: BaseProps<D> & { preview(draft: D, reason
     } catch (failure) { setError(failure instanceof Error ? failure.message : t("unavailable")); }
     finally { running.current = false; setBusy(false); }
   }
-  return <form onSubmit={event => { event.preventDefault(); void submit(); }}><h1>{props.title}</h1>
+  return <form onSubmit={event => { event.preventDefault(); void submit(); }}>{!props.inline && <h1>{props.title}</h1>}
     <fieldset disabled={busy}>{props.fields(draft, patch)}
       <label>{t("reason")}<input required maxLength={512} value={reason} onChange={e => { setReason(e.target.value); invalidate(); }}/></label></fieldset>
     {error && <p role="alert">{error}</p>}{review && <Comparison before={props.before} after={review.fields} t={t}/>}

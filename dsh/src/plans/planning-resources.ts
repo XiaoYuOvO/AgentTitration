@@ -65,6 +65,7 @@ export class PlanningResources {
   }
   private async fixed(path: string, first: LayoutPage, binding: FixedBinding) {
     const id = first.layout.fixed_source_bindings[binding];
+    if (id === null) return { id, active: false as const };
     let page = first;
     for (;;) {
       const match = page.sources.find(source => source.source_id === id);
@@ -78,7 +79,7 @@ export class PlanningResources {
       this.fixed("/layout", execution, binding), this.fixed("/lab-data/layout", field, binding),
     ]);
     return { configured_for_plan: selected.active, configured_on_site: onsite.active,
-      field_stock: onsite.active ? await this.stock(onsite.id) : null };
+      field_stock: onsite.active && onsite.id !== null ? await this.stock(onsite.id) : null };
   }
   async query(input: Static<typeof PlanningResourcesSchema>) {
     const service = businessData(await this.read("/service", ServiceResponseSchema));

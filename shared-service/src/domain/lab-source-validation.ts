@@ -1,4 +1,4 @@
-import type { Layout } from "../../../contracts/src/layout.js";
+import { UNASSIGNED_SOURCE_ID, type Layout } from "../../../contracts/src/layout.js";
 import { LabDataSchemaName, type LabDataRow } from "../../../contracts/src/lab-data.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { SourceContainerKind, type SourceContainer } from "../../../contracts/src/sources.js";
@@ -25,6 +25,7 @@ export function sourceReferenceIssue(sources: readonly SourceContainer[], batchI
   const grids = new Map<string, string>(), active = new Set<string>();
   for (const source of sources) {
     const id = source.source_id.toLowerCase(), ids = [id];
+    if (id === UNASSIGNED_SOURCE_ID) return { ids, message: "该标识保留给待配置液路。" };
     if (source.batch_id !== null && !batchIds.has(source.batch_id.toLowerCase())) return { ids, message: "来源引用的批次不存在。" };
     const message = capacityIssue(source, inventories.get(id));
     if (message) return { ids, message };
@@ -45,6 +46,7 @@ export function sourceReferenceIssue(sources: readonly SourceContainer[], batchI
       return { ids: [liquid.source_id.toLowerCase()], message: "液面记录应对应本孔的活跃来源。" };
   }
   for (const bound of Object.values(layout.fixed_source_bindings)) {
+    if (bound === null) continue;
     const id = bound.toLowerCase();
     if (!active.has(id)) return { ids: [id], message: "固定入口引用的来源不存在或已停用。" };
   }

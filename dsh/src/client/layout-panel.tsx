@@ -4,14 +4,13 @@ import { LayoutEditor } from "./layout-editor.js";
 import { bindingsForm, type LayoutForm } from "./layout-forms.js";
 import { readLayout, type LayoutData } from "./layout-data.js";
 import type { PanelProps } from "./response.js";
-import type { Translate } from "./locale.js";
 
-function LayoutOverview({ data, t, edit }: { data: LayoutData; t: Translate; edit(form: LayoutForm): void }) {
-  const source = data.sourceNames.get(data.layout.fixed_source_bindings.syringe_clean);
+function LayoutOverview({ data, lab, t, edit, refresh }: PanelProps & { data: LayoutData; edit(form: LayoutForm): void; refresh(): void }) {
+  const [formVersion, resetForm] = useState(0);
   return <><FixtureMap data={data} t={t} edit={edit}/>
     <section className="at-registered"><h2>{t("fixedWater")}</h2>
-      <p>{source ?? t("unknown")}</p>
-      <button type="button" onClick={() => edit(bindingsForm(data))}>{t("edit")}</button>
+      <LayoutEditor key={formVersion} base={data} inline lab={lab} t={t} form={bindingsForm(data, t("unassignedSource"))}
+        close={() => resetForm(n => n + 1)} saved={refresh}/>
     </section></>;
 }
 
@@ -31,5 +30,5 @@ export function LayoutPanel({ lab, t }: PanelProps) {
   function refresh() { setData(undefined); edit(undefined); setReload(n => n + 1); }
   if (data && form) return <LayoutEditor lab={lab} t={t} base={data} form={form} close={() => edit(undefined)} saved={refresh}/>;
   return <><header><h1>{t("layout")}</h1><button type="button" onClick={refresh}>{t("refresh")}</button></header>
-    {error && <p role="alert">{error}</p>}{!error && !data && <p role="status">{t("loading")}</p>}{data && <LayoutOverview data={data} t={t} edit={edit}/>}</>;
+    {error && <p role="alert">{error}</p>}{!error && !data && <p role="status">{t("loading")}</p>}{data && <LayoutOverview data={data} lab={lab} t={t} edit={edit} refresh={refresh}/>}</>;
 }

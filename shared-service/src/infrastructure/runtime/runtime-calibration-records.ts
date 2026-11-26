@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { CalibrationAxis, fitCalibration } from "../../../../contracts/src/calibration-fit.js";
 import { CalibrationAxesSchema, CalibrationGeometrySchema, type CalibrationSettings, type CalibrationSave, type WorkbenchCalibrationView } from "../../../../contracts/src/workbench-calibration.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import type { Layout } from "../../../../contracts/src/layout.js";
+import { snapshotSourceBindings, type Layout } from "../../../../contracts/src/layout.js";
 import type { SourceContainer } from "../../../../contracts/src/sources.js";
 import { gridPoint } from "../../../../contracts/src/layout-fixtures.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
@@ -27,7 +27,8 @@ export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
 });
 export function fixtureSnapshot(base: SimulationSnapshot, layout: Layout, sources: SourceContainer[]): SimulationSnapshot {
   if (base.layout.layout_id !== layout.layout_id || layout.version === base.layout.version) return base;
-  const { fixed_source_bindings: bindings, ...geometry } = layout;
+  const { fixed_source_bindings: fixed, ...geometry } = layout;
+  const bindings = snapshotSourceBindings(fixed);
   const hole = geometry.fixture_use?.waste;
   if (hole) {
     const point = gridPoint(geometry.source_grid, hole.x, hole.y);

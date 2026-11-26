@@ -1,3 +1,4 @@
+import { UNASSIGNED_SOURCE_ID } from "../../../contracts/src/layout.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import { SnapshotValidationCode } from "../../../contracts/src/snapshot-validation.js";
@@ -108,7 +109,9 @@ export function validateSnapshotLayout(snapshot: SimulationSnapshot): readonly S
     depth(waste.depth_z, `${path}/depth_z`, enabled);
   });
   for (const binding of ["valve_water", "syringe_clean", "water_pump", "uv_pump"] as const) {
-    const path = `/bindings/${binding}`, source = reference(sources, snapshot.bindings[binding], path);
+    const id = snapshot.bindings[binding];
+    if (id === UNASSIGNED_SOURCE_ID) continue;
+    const path = `/bindings/${binding}`, source = reference(sources, id, path);
     if (source !== undefined && !source.active) add(path, SnapshotValidationCode.InvalidReference, "入口绑定的来源必须活跃。");
   }
   for (const strategy of ["pre_clean", "post_clean", "standalone_clean"] as const) {

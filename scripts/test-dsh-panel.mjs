@@ -303,6 +303,18 @@ export async function verifyPanel({ sdk, clientEntry, invoke }) {
       query.section === section && query.limit === undefined && query.id === undefined));
     await verifyLayout({ view, invoke, button, act, queries, source: rebound });
     await verifyLayoutEdits({ view, invoke, button, act, field, changeField, submit, source: rebound });
+    await act(() => button("sources").props.onClick());
+    await act(() => button(rebound.source_id).props.onClick());
+    await act(() => button("deactivateSource").props.onClick());
+    await changeField("reason", "停用来源验收");
+    await submit();
+    assert.ok(button("confirm"));
+    await submit();
+    assert.equal(button(rebound.source_id), undefined);
+    const inactive = (await invoke("query", { section: "sources", id: rebound.source_id })).value.value.data.items[0];
+    assert.equal(inactive.active, false);
+    const cleared = (await invoke("query", { section: "layout", limit: 45 })).value.value.data.layout;
+    assert.equal(cleared.fixture_use.liquids.some(row => row.source_id === rebound.source_id), false);
     await verifyCalibration({ view, invoke, button, act });
   } finally {
     if (view) await renderer.act(() => view.unmount());

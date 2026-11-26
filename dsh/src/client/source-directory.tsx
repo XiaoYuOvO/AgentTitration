@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { SourceContainerKind, type SourceContainer } from "../../../contracts/src/sources.js";
 import type { LabChange } from "../../../contracts/src/lab-data-changes.js";
-import { CatalogEditor, type EditorProps } from "./catalog-editor.js";
+import { ReviewedForm, reviewChanges, type EditorProps } from "./catalog-editor.js";
 import { CatalogList, type Baseline } from "./catalog-list.js";
 import { readSources, type SourcePage } from "./catalog-pages.js";
+import { readLayout } from "./layout-data.js";
 import type { PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
 
@@ -38,9 +40,23 @@ function SourceEditor(props: EditorProps<SourceContainer>) {
   const position = record.version ? record.grid : null;
   const initial: Draft = { kind: record.kind, batch: record.batch_id ?? "", capacity: record.capacity_ml?.toString() ?? "",
     x: position?.x.toString() ?? "", y: position?.y.toString() ?? "", active: record.active };
-  return <CatalogEditor {...props} instance={instance} title={t(record.version ? "editSource" : "addSource")} initial={initial}
-    valid={valid} before={fields(record, t)} candidate={entry => entry.section === LabDataSchemaName.Sources ? fields(entry.record, t) : undefined}
-    change={draft => ({ section: LabDataSchemaName.Sources, id: record.source_id, expected_version: record.version, value: sourceValue(draft) })}
+  return <ReviewedForm {...props} instance={instance} title={t(record.version ? "editSource" : "addSource")} initial={initial}
+    valid={valid} before={fields(record, t)} preview={async (draft, reason) => {
+      const changes: LabChange[] = [{ section: LabDataSchemaName.Sources, id: record.source_id,
+        expected_version: record.version, value: sourceValue(draft) }];
+      if (record.active && !draft.active && record.version) {
+        const current = await readLayout(props);
+        if (current.instance !== instance) throw new Error(t("instanceChanged"));
+        const unlink = unlinkSource(current.layout, record.source_id);
+        if (unlink) changes.push(unlink);
+      }
+      return reviewChanges({ ...props, instance }, changes, reason, entries => {
+        const source = entries.find(entry => entry.section === LabDataSchemaName.Sources && entry.id === record.source_id);
+        if (source?.section !== LabDataSchemaName.Sources || source.expected_version !== record.version || entries.length !== changes.length) return;
+        const info = fields(source.record, t);
+        return changes.length === 1 ? info : [...info, ["removeSourceLinks", t("yes")]];
+      });
+    }}
     fields={(draft, patch) => <>
       <label>{t("kind")}<select value={draft.kind} onChange={e => {
         const kind = types.find(item => item === e.target.value);
@@ -52,20 +68,37 @@ function SourceEditor(props: EditorProps<SourceContainer>) {
         <input type="number" min="0" step="1" required value={draft[axis]} onChange={e => patch({ [axis]: e.target.value })}/></label>)}
       <label>{t("capacity")}<input type="number" min="0" step="0.000001" value={draft.capacity} onChange={e => patch({ capacity: e.target.value })}/></label>
       <label>{t("active")}<input type="checkbox" checked={draft.active} onChange={e => patch({ active: e.target.checked })}/></label>
+      {record.version > 0 && draft.active && <button type="button" onClick={() => patch({ active: false })}>{t("deactivateSource")}</button>}
     </>}/>;
+}
+
+function unlinkSource(layout: Awaited<ReturnType<typeof readLayout>>["layout"], id: string): LabChange | undefined {
+  const { layout_id, version, schema_version: _schema, ...value } = layout;
+  const bindings = { ...value.fixed_source_bindings };
+  let changed = false;
+  for (const key of Object.keys(bindings) as (keyof typeof bindings)[]) {
+    if (bindings[key] === id) { bindings[key] = null; changed = true; }
+  }
+  const fixture = value.fixture_use;
+  const liquids = fixture?.liquids.filter(row => row.source_id !== id);
+  if (!changed && liquids?.length === fixture?.liquids.length) return;
+  return { section: LabDataSchemaName.Layout, id: layout_id, expected_layout_version: version,
+    value: { ...value, fixed_source_bindings: bindings, ...(fixture && liquids && { fixture_use: { ...fixture, liquids } }) } };
 }
 
 function SourceRows({ page, filter, t, edit, inventory }: { page: SourcePage; filter: string; t: Translate;
   edit(source: SourceContainer): void; inventory(source: SourceContainer): void }) {
+  const [showInactive, setShowInactive] = useState(false);
   const term = filter.trim().toLocaleLowerCase();
-  const rows = page.items.filter(row => [row.source_id, row.batch_id, coordinates(row)].some(text => text?.toLocaleLowerCase().includes(term)));
-  if (!rows.length) return <p role="status">{t(page.items.length ? "noMatch" : "empty")}</p>;
-  return <table aria-label={t("sources")}><thead><tr>{(["sourceId", "kind", "batchId", "position", "capacity", "active", "version", "inventory"] as const)
+  const rows = page.items.filter(row => (row.active || showInactive)
+    && [row.source_id, row.batch_id, coordinates(row)].some(text => text?.toLocaleLowerCase().includes(term)));
+  return <><label><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)}/>{t("showInactiveSources")}</label>
+    {rows.length ? <table aria-label={t("sources")}><thead><tr>{(["sourceId", "kind", "batchId", "position", "capacity", "active", "version", "inventory"] as const)
     .map(key => <th key={key} scope="col">{t(key)}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.source_id}>
       <td><button type="button" onClick={() => edit(row)}>{row.source_id}</button></td>
       {fields(row, t).slice(1).map(([key, value]) => <td key={key}>{value ?? "—"}</td>)}
       <td><button type="button" aria-label={[t("inventory"), row.source_id].join(" · ")} onClick={() => inventory(row)}>{t("inventory")}</button></td>
-    </tr>)}</tbody></table>;
+    </tr>)}</tbody></table> : <p role="status">{t(term ? "noMatch" : "empty")}</p>}</>;
 }
 
 export function SourceDirectory(props: PanelProps & { initial?: Baseline<SourceContainer> | undefined; inspect(base: Baseline<SourceContainer>): void }) {

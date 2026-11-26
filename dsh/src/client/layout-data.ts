@@ -10,14 +10,14 @@ async function page({ lab, t }: PanelProps, cursor?: string) {
   return { instance: body.service_instance_id, data: body.data };
 }
 
-export async function readLayout(props: PanelProps, signal: AbortSignal) {
+export async function readLayout(props: PanelProps, signal?: AbortSignal) {
   const { data, instance } = await page(props);
   const sources = [...data.sources];
   const layout = { ...data.layout, targets: [...data.layout.targets], camera_positions: [...data.layout.camera_positions], waste_positions: [...data.layout.waste_positions] };
   let cursor = data.next_cursor;
   const visited = new Set<string>();
   while (cursor) {
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
     if (visited.has(cursor)) throw new Error(props.t("invalid"));
     visited.add(cursor);
     const next = await page(props, cursor);
@@ -35,7 +35,7 @@ export async function readLayout(props: PanelProps, signal: AbortSignal) {
     const seen = new Set<string>();
     let cursor: string | undefined;
     do {
-      signal.throwIfAborted();
+      signal?.throwIfAborted();
       const result = await read(cursor);
       if (result.instance !== instance) throw new Error(props.t("instanceChanged"));
       items.push(...result.page.items);

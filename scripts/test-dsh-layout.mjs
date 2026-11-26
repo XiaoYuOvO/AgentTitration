@@ -13,8 +13,9 @@ export async function verifyLayout({ view, button, act, queries }) {
   assert.equal(view.root.findAllByProps({ className: "at-fixture-hole" }).length, 36);
   assert.ok(hole(view, "platform · 0,0"));
   assert.ok(hole(view, "rack · 14"));
-  assert.equal(view.root.findAllByType("select").length, 0);
-  assert.ok(view.root.findByProps({ className: "at-registered" }).findByType("h2").children.includes("fixedWater"));
+  const water = view.root.findByProps({ className: "at-registered" });
+  assert.ok(water.findByType("h2").children.includes("fixedWater"));
+  assert.equal(water.findByType("select").findAllByType("option")[0].props.value, "");
   const before = queries.length;
   await act(() => button("refresh").props.onClick());
   assert.deepEqual(queries[before], { section: "layout" });
@@ -36,7 +37,7 @@ export async function verifyLayoutEdits({ view, invoke, button, act, field, chan
     assert.ok(button("confirm"), view.root.findAllByProps({ role: "alert" })[0]?.children.join(""));
     await submit();
     await act(() => {});
-    assert.equal(view.root.findAllByType("form").length, 0);
+    assert.equal(view.root.findAllByType("form").length, 1);
     return (await load()).data.layout;
   }
   await edit("platform · 0,0");
@@ -68,4 +69,12 @@ export async function verifyLayoutEdits({ view, invoke, button, act, field, chan
   assert.equal(physical.hole_arrays.platform.rows, 8);
   assert.equal(physical.hole_arrays.rack.pitch_mm, 18);
   assert.equal(view.root.findAllByProps({ className: "at-fixture-hole" }).length, 39);
+  await selectField("cleaningSource", "");
+  const unassigned = await save();
+  assert.equal(unassigned.fixed_source_bindings.syringe_clean, null);
+  const selected = physical.fixed_source_bindings.syringe_clean;
+  await selectField("cleaningSource", selected);
+  const restored = await save();
+  assert.equal(restored.fixed_source_bindings.syringe_clean, selected);
+  assert.ok(hole(view, "platform · 0,0"));
 }
