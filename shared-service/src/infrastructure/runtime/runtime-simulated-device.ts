@@ -147,14 +147,15 @@ export class RuntimeSimulatedDevice {
   }
   private trackCalibrationMotion(commands: RuntimeDeviceCommands): Pick<RuntimeDeviceCommands, "execute"> {
     return { execute: (command, project, operation, trace) => {
-      if (!calibrationMotion.has(command.operation)) return commands.execute(command, project, operation, trace);
+      const motion = calibrationMotion.has(command.operation);
+      if (!motion && command.operation !== NativeOperation.Disarm) return commands.execute(command, project, operation, trace);
       let known = false;
       return commands.execute(command, project, operation, trace, ({ fact }) => {
         const { observation } = fact;
         if (observation.kind === ObservationKind.Terminal)
           known = observation.result.result_code === TerminalCode.Ok || observation.result.effect === Effect.None;
       }).catch(cause => {
-        if (!known) this.calibrationUnconfirmed = true;
+        if (motion && !known) this.calibrationUnconfirmed = true;
         if (cause instanceof RuntimeDeviceTerminalError && cause.result.result_code === TerminalCode.Rejected
           && cause.result.effect === Effect.None && cause.result.basis === EvidenceBasis.Software) throw new CalibrationMoveRejected(cause);
         throw cause;

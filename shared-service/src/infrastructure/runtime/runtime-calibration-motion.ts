@@ -155,8 +155,16 @@ export async function moveCalibration(commands: Pick<RuntimeDeviceCommands, "exe
   return motionReceipt(terminal, input, current().device_state_version);
 }
 async function disarm(commands: Pick<RuntimeDeviceCommands, "execute">, state: SimulationDevice, trace: Correlation) {
-  if (state.mode === MotionMode.Idle)
-    await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: state.protocol_state_version! } }, true, undefined, trace);
+  if (state.mode === MotionMode.Unarmed) return;
+  const observed = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true, undefined, trace);
+  check(observed.operation === NativeOperation.State && observed.result_code === TerminalCode.Ok && "active_count" in observed.payload,
+    "缺少解除运动许可所需的系统状态。");
+  const system = observed.payload;
+  check(system.active_count === 0 && system.active_id === 0 && system.active_control_id === 0 && system.fault_code === "NONE"
+    && (system.mode === MotionMode.Idle && system.armed || system.mode === MotionMode.Unarmed && !system.armed),
+  "设备尚未处于可解除运动许可的静止状态。");
+  if (system.mode === MotionMode.Idle)
+    await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: system.state_version } }, true, undefined, trace);
 }
 function readSyringe(commands: Pick<RuntimeDeviceCommands, "execute">, trace: Correlation) {
   return commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } }, true, undefined, trace);

@@ -256,11 +256,16 @@ try {
       assert.equal(reply.value.data?.status, "succeeded", JSON.stringify(reply));
       for (const [key, value] of Object.entries(result)) assert.equal(reply.value.data.result[key], value);
     };
+    await accepted({ home: "Z" }, { homed: "Z" });
     await accepted({ valve: "intake" }, { executed_steps: null });
     assert.equal((await movement(pulse)).value.error?.code, "PRECONDITION_FAILED");
     assert.equal((await movement({ ...pulse, pulses: 292001, clearance_confirmed: true })).value.error?.code, "PRECONDITION_FAILED");
     await accepted({ ...pulse, clearance_confirmed: true }, { executed_steps: 20 });
     assert.deepEqual({ ...(await position()) }, { absolute_steps: null, board_steps: 20, reference: "NONE", counter_source: "COMMAND" });
+    const requests = rows.filter(row => row.tx && !row.tx.includes("|PING|")).map(row => row.tx);
+    const disarm = requests.findIndex(frame => frame.includes("|DISARM|"));
+    assert(requests[disarm - 1]?.includes("|STATE|SYSTEM*"));
+    assert(requests[disarm + 1]?.includes("|ENABLE|B2*"));
     await accepted({ confirm_syringe_zero: true }, { homed: "SYRINGE" });
     assert.equal((await position()).absolute_steps, 0);
     assert.equal((await position()).board_steps, 20);
