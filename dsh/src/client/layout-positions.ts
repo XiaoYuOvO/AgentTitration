@@ -6,6 +6,7 @@ export enum PositionKind { Source = "sources", Target = "targetTube", Waste = "w
 type Label = Parameters<Translate>[0];
 type Value = string | number | null;
 type Point = { x: number; y: number };
+export function displayCoordinate(value: number) { return Number(value.toFixed(6)).toString(); }
 export type Location = { kind: PositionKind; id: string; point?: Point; fields: (readonly [Label, Value])[] };
 
 export function positions({ layout, sources }: LayoutData, t: Translate): Location[] {

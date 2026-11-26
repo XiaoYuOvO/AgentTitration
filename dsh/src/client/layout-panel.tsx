@@ -3,7 +3,7 @@ import { FixtureMap } from "./layout-fixture-map.js";
 import { LayoutEditor } from "./layout-editor.js";
 import { bindingsForm, cameraForm, gridForm, targetForm, wasteForm, type LayoutForm } from "./layout-forms.js";
 import { readLayout, type LayoutData } from "./layout-data.js";
-import { locationKey, positions, PositionKind } from "./layout-positions.js";
+import { displayCoordinate, locationKey, positions, PositionKind } from "./layout-positions.js";
 import type { PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
 
@@ -27,7 +27,7 @@ function LayoutOverview({ data, t, edit }: { data: LayoutData; t: Translate; edi
       <option key={locationKey(place)} value={locationKey(place)}>{t(place.kind)} · {place.id}</option>)}</select></label>
     {selectedEditor && <button type="button" onClick={() => edit(selectedEditor(selected.id))}>{t("editPosition")}</button>}
     {selected && <dl><dt>{t("location")}</dt><dd>{t(selected.kind)} · {selected.id}</dd>
-      {selected.point && <><dt>X</dt><dd>{selected.point.x}</dd><dt>Y</dt><dd>{selected.point.y}</dd></>}
+      {selected.point && <><dt>X</dt><dd>{displayCoordinate(selected.point.x)}</dd><dt>Y</dt><dd>{displayCoordinate(selected.point.y)}</dd></>}
       {selected.fields.map(([field, value]) => <Fragment key={field}><dt>{t(field)}</dt><dd>{value ?? "—"}</dd></Fragment>)}</dl>}
     <table><caption>{t("fixedBindings")}</caption><tbody>{Object.entries(layout.fixed_source_bindings).map(([binding, id]) =>
       <tr key={binding}><th scope="row">{binding}</th><td>{id}</td></tr>)}</tbody></table></details></>;

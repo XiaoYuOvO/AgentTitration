@@ -3,7 +3,7 @@ import { candidateGrid, candidateTube, fieldHoleArrays, gridPoint } from "../../
 import type { LayoutData } from "./layout-data.js";
 import { applyGridForm, arrayForm, referenceForm } from "./layout-array-forms.js";
 import { targetForm, type LayoutForm } from "./layout-forms.js";
-import { locationKey, PositionKind } from "./layout-positions.js";
+import { displayCoordinate, locationKey, PositionKind } from "./layout-positions.js";
 import type { Translate } from "./locale.js";
 
 enum Fixture { Platform = "platform", Rack = "rack" }
@@ -17,17 +17,18 @@ const styles = `
 .at-fixture-scene{min-width:0;overflow:auto;background:color-mix(in srgb,currentColor 3%,transparent);padding:.8rem 1rem}
 .at-fixture-scene h3{font-size:.85rem;margin:.5rem 0;font-weight:600}
 .at-fixture-board{position:relative;box-sizing:content-box;margin:.25rem auto 1rem;border:5px solid color-mix(in srgb,currentColor 24%,transparent);border-radius:8px;background:color-mix(in srgb,currentColor 10%,transparent)}
-.at-lab-panel .at-fixture-hole{position:absolute;border:1px solid color-mix(in srgb,currentColor 45%,transparent);padding:0;display:grid;place-items:center;border-radius:50%;line-height:1;font-size:.73rem;background:var(--dsw-alias-bg-base,Canvas);box-sizing:border-box}
-.at-lab-panel .at-fixture-hole[data-bound=true]{background:color-mix(in srgb,var(--at-accent) 16%,var(--dsw-alias-bg-base,Canvas))}
+.at-fixtures .at-fixture-board button.at-fixture-hole{appearance:none;position:absolute;border:1px solid color-mix(in srgb,currentColor 55%,transparent);padding:0;display:grid;place-items:center;border-radius:50%;corner-shape:round;clip-path:circle(50%);line-height:1;font-size:.73rem;color:CanvasText;background:Canvas;box-sizing:border-box}
+.at-fixtures .at-fixture-board button.at-fixture-hole[data-bound=true]{background:color-mix(in srgb,CanvasText 10%,Canvas)}
 .at-lab-panel .at-fixture-hole>span{display:grid;gap:3px}.at-lab-panel .at-fixture-hole small{font-size:.65rem}
-.at-lab-panel .at-fixture-hole[aria-pressed=true]{background:var(--at-accent,#427a87);color:white;border-color:var(--at-accent,#427a87);font-weight:700}
+.at-fixtures .at-fixture-board button.at-fixture-hole[aria-pressed=true]{background:#225866;color:#fff;border-color:#173e48;font-weight:700}
+.at-fixtures .at-fixture-board button.at-fixture-hole:focus-visible{box-shadow:inset 0 0 0 2px Canvas,inset 0 0 0 4px CanvasText}
 .at-fixture-inspector{padding:.7rem 1rem;min-width:0}.at-fixture-inspector h3{margin:.25rem 0 .65rem;font-size:1rem}
 .at-fixture-inspector p{font-size:.87rem;margin:.4rem 0 .8rem}.at-fixture-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.75rem 0}
 .at-fixture-notes{font-size:.8rem;opacity:.8}.at-fixture-id{overflow-wrap:anywhere}.at-registered{margin-top:1rem}.at-registered summary{cursor:pointer;padding:.5rem 0}
 @media(max-width:800px){.at-fixture-body{grid-template-columns:minmax(0,1fr)}.at-fixture-inspector{border-top:1px solid var(--dsw-alias-border-l1,#88959a)}}
 `;
 const index = (n: number) => Array.from({ length: n }, (_, i) => i);
-const printPoint = (point: Point) => "X " + point.x + "　Y " + point.y;
+const printPoint = (point: Point) => "X " + displayCoordinate(point.x) + "　Y " + displayCoordinate(point.y);
 const mm = (n: number) => Number(n.toFixed(3));
 function holeDetails(layout: LayoutData["layout"], hole: Hole) {
   const { platform, rack } = layout.hole_arrays ?? fieldHoleArrays;
