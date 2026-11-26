@@ -89,7 +89,7 @@ XLSX 与 JSON 采用同一提交规则。没有有效基线的新数据按显式
 | batch | batch_id、version、drug_id、concentration、prepared_on、notes |
 | source | source_id、version、kind、batch_id、grid、capacity_ml、active |
 | inventory | source_id、version、knowledge、remaining、reserved、basis、evidence_ids |
-| layout | layout_id、version、coordinate_unit、source_grid、targets、camera_positions、waste_positions、fixed_source_bindings |
+| layout | layout_id、version、coordinate_unit、source_grid、可选 hole_arrays、targets、camera_positions、waste_positions、fixed_source_bindings |
 
 kind 为 grid 或 fixed。grid 来源的 grid 保存非负整数 x、y，batch_id 引用液体批次。fixed 来源由液路绑定定位，grid 为 null，batch_id 可为 null。
 
@@ -142,7 +142,11 @@ fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump
 
 inventory 以 source_id、version 定位库存，knowledge、remaining_ml、reserved_ml 为只读列。精确量和依据保存在服务端编辑基线。默认 action=keep，用户填写操作时以 reason 提供现场观察。换批在 new_batch 列引用同组新批次，以 expected_source_version 核对来源版本。未改库存时保留编辑期间发生的扣减。日期、UUID 和只读毫升显示值使用文本单元格，坐标、容量和版本使用数值单元格，active 使用布尔单元格。
 
-来源网格映射属于 layout 元数据，导出为 meta 中的固定结构字段，UI 用表单编辑。来源位置和目标管编号仍需经过布局校验。
+来源网格和可选的 `hole_arrays` 均属于布局元数据，在工作簿 meta 中分别保存为 JSON 对象文本。旧文件缺少孔阵列时保留现场几何。孔阵列随现场布局版本参与预览、提交、冲突检查及整组恢复。
+
+`hole_arrays.platform` 保存 X 行数、Y 列数、两方向圆心距和孔半径。`hole_arrays.rack` 保存单排孔数、圆心距和半径。长度采用 mm。相邻孔的圆心距至少等于孔径。容器台右上角为 (0,0)，试管架位于台下方，右端为 0 号。两架各自在平面图内等比例显示孔距和半径。图中两架间距仅表示摆放关系。
+
+来源网格以 (0,0) 的已登记逻辑坐标为锚点。操作员可登记原 X、Y 逻辑向量各自对应的实测圆心距 `grid_reference`，候选向量等于现有向量乘以新孔距再除以原孔距。确认应用后保存两向量并将参考孔距更新为新孔距。可选 `rack_reference` 保存已登记的锚点管号和沿管号递增方向每毫米对应的带符号逻辑 Y 增量。目标管 n 的候选坐标为锚点 X 及锚点 Y 加上管号差乘以孔距和逻辑增量。候选位置由操作者逐管确认登记。编辑孔阵列与登记工作位各自预览并按当前布局版本提交。定位依据为空时显示已登记的逻辑坐标，候选换算待定。
 
 新增行的 ID 留空由服务分配。已有行 ID 不能改作另一实体。来源删除采用 active=false，历史及余额保留；缺行本身不删除实体。公式与外部链接返回错误，不求值。
 
