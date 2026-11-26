@@ -24,12 +24,22 @@ export async function verifyFaultLedger(directory, task, frames, sourceId, targe
   assert.equal(moves.length, 2);
   assert(moves[0].tx.includes("|PMOVE|SYRINGE,200000,"));
   assert(moves[1].tx.includes("|Q|" + target + "|PMOVE|SYRINGE,-"));
-  assert(!frames.some(row => row.port > 1 && /\|(ARM|PMOVE|PLATFORM|MOVE|VALVE|HOME)\|/.test(row.tx ?? "")));
+  const requestedSteps = BigInt(moves[1].tx.split("|")[4].split(",")[1]);
+  const recoveryCommands = [...new Set(frames.filter(row => row.port > 1 && row.tx).map(row => row.tx.split("|")[3]))];
+  assert.deepEqual(recoveryCommands.toSorted(), ["PING", "RESULT", "STATE", "SYNC"]);
   const query = frames.find(row => row.port > 1 && row.tx?.includes("|RESULT|" + target + "*"));
   assert(query);
   const replyPrefix = "AT1|R|" + query.tx.split("|")[2] + "|OK|";
-  const retained = frames.find(row => row.port === query.port && row.rx?.startsWith(replyPrefix) && row.rx.includes(",PMOVE,TERMINAL,"));
+  const retained = frames.find(row => row.port === query.port && row.rx?.startsWith(replyPrefix) && row.rx.includes(`;${target},PMOVE,TERMINAL,`));
   assert(retained);
+  const [request, feedback] = retained.rx.split("*")[0].split(";").slice(-2);
+  const executedSteps = BigInt(feedback.split(",").at(-1));
+  const status = request.split(",").at(-1);
+  assert(["OK", "ABORTED"].includes(status));
+  assert(requestedSteps <= executedSteps && executedSteps <= 0n);
+  if (status === "OK") assert.equal(executedSteps, requestedSteps);
+  assert.equal(task.budgets[0].used_steps, "0");
+  assert.equal(task.budgets[0].reserved_steps, String(-requestedSteps));
   const keys = new Set(), changes = [];
   for await (const row of journalRecords(directory, task.task_id)) {
     if (row.event_type !== "effect_committed") continue;
@@ -45,7 +55,7 @@ export async function verifyFaultLedger(directory, task, frames, sourceId, targe
   assert.equal(changes[1].reserved_nl.numerator, "0");
   await saveJson(join(directory, "fault-evidence.json"), { task_id: task.task_id, task_status: task.status,
     execution_blocked: task.execution_blocked, budget: task.budgets[0], pump_requests: moves, retained: retained.rx,
-    inventory: changes, new_connection_commands: [...new Set(frames.filter(row => row.port > 1 && row.tx).map(row => row.tx.split("|")[3]))] });
+    inventory: changes, new_connection_commands: recoveryCommands });
 }
 
 export async function verifyMetering(directory, task, result, frames, sourceId) {
