@@ -5,7 +5,7 @@ import { nominalMlDisplay } from "../../../shared-service/src/domain/numeric.js"
 import { ClientFailureCode, ClientResultKind, type ClientResult } from "../../../shared-service/src/infrastructure/client/http-client.js";
 
 export class PlanningError extends Error {
-  constructor(readonly code: string, readonly issues?: { path: string; code: string }[]) { super(code); }
+  constructor(readonly code: string, readonly issues?: { path: string; code: string }[], readonly missing?: string[]) { super(code); }
 }
 
 export function planIssues(details: JsonValue) {
@@ -17,7 +17,10 @@ export function businessData<T>(result: ClientResult<{ data?: T; error?: { code:
   if (result.kind === ClientResultKind.Failure) throw new PlanningError(result.code);
   const { data, error } = result.value;
   if (data !== undefined && result.status < 400) return data;
-  throw new PlanningError(error?.code ?? ClientFailureCode.InvalidResponse, planIssues(error?.details ?? null));
+  const details = error?.details ?? null;
+  const missing = details && typeof details === "object" && "missing" in details && Array.isArray(details.missing)
+    ? details.missing.filter((item): item is string => typeof item === "string") : undefined;
+  throw new PlanningError(error?.code ?? ClientFailureCode.InvalidResponse, planIssues(details), missing);
 }
 
 function ml(nl: string | bigint) {

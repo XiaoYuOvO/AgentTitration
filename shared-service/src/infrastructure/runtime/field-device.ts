@@ -161,7 +161,7 @@ export class RuntimeFieldDevice {
     const analysis = analyzeSimulationPlan(plan, execution, createDefaultPlanLimits());
     const liquids = analysis.valid ? analysis.value.liquid_actions : [];
     const cleanCycles = this.cleanCycles(plan);
-    if (cleanCycles > 0n) this.checkStandaloneClean(cleanCycles, missing);
+    if (cleanCycles > 0n) this.checkStandaloneClean(cleanCycles, execution, missing);
     if (this.snapshot.actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly) this.checkAttachedClean(plan, liquids, missing, execution);
     if (needed.length && d.mode !== MotionMode.Idle && plan.move_list[0]?.action !== ActionType.Start) missing.push("start");
     if (d.unresolved_effects.length || this.stopped.size !== 2) missing.push("stop");
@@ -179,10 +179,10 @@ export class RuntimeFieldDevice {
     if (this.snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly) return 0n;
     return plan.move_list.reduce((sum, action) => action.action === ActionType.Clean ? sum + BigInt(action.cycles) : sum, 0n);
   }
-  private checkStandaloneClean(cycles: bigint, missing: string[]): void {
+  private checkStandaloneClean(cycles: bigint, execution: SimulationSnapshot, missing: string[]): void {
     const acceptance = this.snapshot.standalone_clean_acceptance;
     if (!acceptance || cycles !== BigInt(acceptance.cycles) || !this.hasHomeReference()) missing.push("standalone_clean/field_acceptance");
-    this.checkCleanReadiness(this.snapshot.actions.standalone_clean.dispense_us, missing);
+    this.checkCleanReadiness(this.snapshot.actions.standalone_clean.dispense_us, execution, missing);
   }
   private checkAttachedClean(plan: FixedPlan, liquids: FieldLiquids, missing: string[], execution: SimulationSnapshot): void {
     const { snapshot } = this, needle = snapshot.actions.needle_transfer_valve;
@@ -193,7 +193,7 @@ export class RuntimeFieldDevice {
     if (requested.length === 0) return;
     if (!needle || !this.hasHomeReference() || requested.length !== transfers.length
       || !transfers.every(item => this.withinAttachedAcceptance(plan, item, execution))) missing.push("attached_clean/field_acceptance");
-    if (needle) this.checkCleanReadiness(needle.output_us, missing);
+    if (needle) this.checkCleanReadiness(needle.output_us, execution, missing);
   }
   private withinAttachedAcceptance(plan: FixedPlan, item: FieldLiquids[number], execution: SimulationSnapshot): boolean {
     const action = plan.move_list[item.action_index];
@@ -213,16 +213,16 @@ export class RuntimeFieldDevice {
       && homeAxes.every(axis => snapshot.resource_profiles[axis].capabilities.home && this.capabilities.get(axis)?.can_home
         && d.resources[axis].reference.value === ReferenceKind.Home));
   }
-  private checkCleanReadiness(outlet: number, missing: string[]): void {
-    const { snapshot } = this, d = this.device.value;
+  private checkCleanReadiness(outlet: number, execution: SimulationSnapshot, missing: string[]): void {
+    const d = this.device.value;
     const { syringe_contents, valve } = d.liquid_path;
     if (syringe_contents.knowledge !== StateCertainty.Known || syringe_contents.value.volume_nl.numerator !== "0"
       || d.resources.SYRINGE.position.value !== 0) missing.push("SYRINGE/empty");
     if (valve.output_us.knowledge !== StateCertainty.Known || valve.output_us.value !== outlet)
       missing.push("VALVE/outlet");
-    if (snapshot.calibrations.SYRINGE.basis !== "field_acceptance") missing.push("SYRINGE/calibration");
-    const source = snapshot.sources.find(s => s.source_id === snapshot.bindings.syringe_clean);
-    if (!source?.active || source.kind !== SourceContainerKind.Fixed) missing.push("inventory/" + snapshot.bindings.syringe_clean);
+    if (execution.calibrations.SYRINGE.basis !== "field_acceptance") missing.push("SYRINGE/calibration");
+    const source = execution.sources.find(s => s.source_id === execution.bindings.syringe_clean);
+    if (!source?.active || source.kind !== SourceContainerKind.Fixed) missing.push("inventory/" + execution.bindings.syringe_clean);
   }
   private checkCapability(r: CapabilityResource, missing: string[]) {
     const c = this.capabilities.get(r);

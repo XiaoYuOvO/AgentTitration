@@ -50,7 +50,8 @@ async function output(run: () => Promise<object>) {
   try { return text(await run()); }
   catch (caught) {
     const error = caught instanceof PlanningError ? caught : new PlanningError(clientError(caught, null).error.code);
-    return text({ error: { code: error.code, ...(error.issues?.length && { issues: error.issues }) } }, true);
+    return text({ error: { code: error.code, ...(error.issues?.length && { issues: error.issues }),
+      ...(error.missing?.length && { missing: error.missing }) } }, true);
   }
 }
 class ResourceTool extends ToolHandler<typeof PlanningResourcesSchema> {

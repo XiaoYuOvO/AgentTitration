@@ -16,8 +16,12 @@ import { canonicalJson } from "../dist/shared-service/src/infrastructure/persist
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
 import { ApiWriteResponseSchema, ConfigResponseSchema, DeviceListResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema } from "../dist/contracts/src/service-http.js";
 import { ClientPurpose } from "../dist/contracts/src/common.js";
+import { snapshotSourceBindings } from "../dist/contracts/src/layout.js";
 import { PlanLibrary } from "../dist/dsh/src/plans/library.js";
 import { ExperimentRuns } from "../dist/dsh/src/plans/experiment-run.js";
+import { createMcpServer } from "../dist/dsh/src/mcp/server.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
 import { HolePlanResponseSchema } from "../dist/contracts/src/hole-registration.js";
 import { LayoutResponseSchema } from "../dist/contracts/src/service-http.js";
@@ -57,6 +61,10 @@ function fixtureManifest() {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
     if (attached) addTransferFixture(manifest, evidence);
+    if (scenario === "clean") {
+      manifest.layout.fixed_source_bindings = { ...manifest.layout.fixed_source_bindings, syringe_clean: null };
+      manifest.snapshot.bindings = snapshotSourceBindings(manifest.layout.fixed_source_bindings);
+    }
     manifest.snapshot.resource_profiles.SYRINGE.operation_timeout_ms = lostPumpReply ? 10000 : 2000;
     delete manifest.snapshot.content_hash;
     manifest.snapshot.content_hash = createHash("sha256").update(canonicalJson(manifest.snapshot)).digest("hex");
@@ -197,6 +205,20 @@ try {
       body: { expected_config_revision: revision }, response_schema: ApiWriteResponseSchema, timeout_ms: 5000 });
     assert.equal(reloaded.value.data.result.changed, true, JSON.stringify(reloaded));
     assert.equal(await capability(), true);
+    const blockedName = "未登记清洗验收";
+    new PlanLibrary(runtime).save({ move_list: [{ action: "clean", cycles: 2 }], name: blockedName, notes: "核对缺项", expected_revision: 0 });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "field-admission-check", version: "1" });
+    await createMcpServer(runtime, true, true).connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const rejected = await client.callTool({ name: "run_experiment_draft",
+        arguments: { name: blockedName, revision: 1, mode: "pico_field", confirm_field: true } });
+      assert.equal(rejected.isError, true);
+      const { error } = JSON.parse(rejected.content[0].text);
+      assert.equal(error.code, "DEVICE_NOT_READY", JSON.stringify(rejected));
+      assert(error.missing.includes("standalone_clean/field_acceptance"), JSON.stringify(rejected));
+    } finally { await client.close(); }
     const name = "现场草稿权限夹具";
     new PlanLibrary(runtime).save({ ...plan, name, notes: "模拟控制板", expected_revision: 0 });
     const runs = new ExperimentRuns(runtime), key = { name, revision: 1, mode: "pico_field" };
@@ -569,6 +591,17 @@ try {
     assert(effects.filter(e => e.payload.operation === "pump").every(e => e.payload.changes.every(c => c.entity_kind !== "inventory")));
     await writeFile(join(dir, "result.json"), JSON.stringify({ scenario, task, paused, moves, inventory }, null, 2));
   } else if (cleaning) {
+    let cleanSource = manifest.snapshot.bindings.syringe_clean;
+    if (scenario === "clean") {
+      [cleanSource] = Object.keys(manifest.remaining_nl).filter(id => manifest.remaining_nl[id] === "25000000");
+      assert(cleanSource);
+      const { layout_id, version, schema_version: _schema, ...geometry } = (await get("/lab-data/layout", LayoutResponseSchema)).layout;
+      const updated = await local.client.request({ method: "POST", path: "/lab-data/changes", request_id: randomUUID(),
+        response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body: { reason: "登记固定清洗水源", authorization_source: "夹具",
+          changes: [{ section: "layout", id: layout_id, expected_layout_version: version,
+            value: { ...geometry, fixed_source_bindings: { ...geometry.fixed_source_bindings, syringe_clean: cleanSource } } }] } });
+      assert.equal(updated.value.data?.status, "succeeded", JSON.stringify(updated));
+    }
     const submit = cycles => local.client.request({ method: "POST", path: "/tasks", request_id: randomUUID(),
       response_schema: ApiWriteResponseSchema, timeout_ms: 5000, body: { mock: false, confirm: true,
         move_list: [{ action: "start" }, { action: "clean", cycles }] } });
@@ -591,7 +624,7 @@ try {
       const effects = (await journal()).filter(e => e.event_type === "effect_committed" && e.correlation.task_id === id);
       const settled = effects.filter(e => e.payload.operation === "intake_pump" && e.payload.phase === "settle");
       assert.equal(settled.length, expected.length / 2);
-      const latest = settled.at(-1).payload.changes.find(c => c.entity_kind === "inventory").replacement.value;
+      const latest = settled.at(-1).payload.changes.find(c => c.entity_kind === "inventory" && c.entity_id === cleanSource).replacement.value;
       assert.deepEqual(latest.remaining, { numerator: String(25000000 - settled.length * 3087307), denominator: "1" });
       assert.deepEqual(latest.reserved, { numerator: "0", denominator: "1" });
       assert(effects.filter(e => e.payload.operation === "pump").every(e => e.payload.changes.every(c => c.entity_kind !== "inventory")));
