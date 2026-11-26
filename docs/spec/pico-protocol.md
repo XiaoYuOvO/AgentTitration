@@ -126,7 +126,7 @@ HALT 与查询共用连续序列。需要停止但上一 A 不明时，先通过
 | `HOME` | `group,speed_raw,timeout_ms[,z_max_steps]` | X（双电机）、Y、XY 或 Z 已配置回零组 |
 | `MXY` | `dx,dy,sx,sy,platform_version,timeout_ms[,z_max_steps]` | 双 X 联动，检查 Z 条件 |
 | `MZ` | `dz,speed_raw,z_version,timeout_ms` | 有限 Z 相对运动 |
-| `PMOVE` | `pump,delta_steps,speed_raw,pump_version,valve_version,timeout_ms` | 有限泵运动 |
+| `PMOVE` | `pump,delta_steps,speed_raw,pump_version,valve_version,timeout_ms[,relative]` | 有限泵运动。`relative=1` 仅供单独的 SYRINGE 校准请求使用。在绝对参考缺失时，以本次发令前读取的板端计数核对增量。继续校验使能、状态、版本、阀位、速度和停止。行程幅值上限为轴跨度与单程上限的较小值。有绝对参考时按普通泵运动检查绝对目标。相对运动保留未知的绝对位置。 |
 | `CMOVE` | `delta_steps,speed_raw,camera_version,timeout_ms` | 相机滑台运动 |
 | `RMOVE` | `delta_steps,speed_raw,rack_version,timeout_ms` | 试管架运动 |
 | `VALVE` | `pulse_width_us,settle_ms,valve_version` | 50 Hz PWM 输出与稳定等待 |
