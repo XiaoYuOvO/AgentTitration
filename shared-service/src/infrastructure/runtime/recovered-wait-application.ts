@@ -43,6 +43,7 @@ import { prepareVisionArtifactDirectory, verifyVisionArtifact } from "./runtime-
 import { RuntimeVisionProjects } from "./runtime-vision-projects.js";
 import { createDefaultVisionRecording } from "../../../../contracts/src/vision-project.js";
 import { startRuntimeCameras } from "./runtime-cameras.js";
+import type { CameraSource } from "../../ports/camera.js";
 import type { ServiceCameras } from "../../application/service-cameras.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
@@ -269,7 +270,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   }
 }
 export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartup {
-  constructor(private readonly archiveWorkerEntry?: URL, private readonly picoBench = false, private readonly field = false) { super(); }
+  constructor(private readonly archiveWorkerEntry?: URL, private readonly picoBench = false, private readonly field = false,
+    private readonly cameraSource?: CameraSource) { super(); }
   override async start(context: RuntimeApplicationContext): Promise<RuntimeApplicationHost> {
     const archives = new RuntimeJournalArchives(context.runtime_identity, this.archiveWorkerEntry);
     const recovered = await recoverRuntimeJournal(context.files, { service_instance_id: context.service_instance_id, storage_epoch: 1, authority: context.authority, field: this.field }, archives);
@@ -293,7 +295,8 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
       };
       const device = blocked ? null : await start();
       try {
-        const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path, configuration.config.media.camera_ffmpeg_executable);
+        const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path,
+          configuration.config.media.camera_ffmpeg_executable, this.cameraSource);
         return new RecoveredServiceApplicationHost(context, recovered, device, archives,
           this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated, cameras);
       }

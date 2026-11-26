@@ -4,7 +4,7 @@ import { CameraCapture } from "../../src/application/camera-capture.js";
 import { ServiceCameras } from "../../src/application/service-cameras.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { CameraPixelFormat } from "../../../contracts/src/usb-camera.js";
-import { DirectShowCameraSource, directShowDevices, ffmpegFrames, readCameraFrames } from "../../src/infrastructure/platform/ffmpeg-camera.js";
+import { DirectShowCameraSource, directShowDevices, ffmpegFrames, readCameraFrames, readRawBgrFrames } from "../../src/infrastructure/platform/ffmpeg-camera.js";
 import { createSharedCameraBuffer } from "../../src/infrastructure/platform/win32-shared-camera.js";
 
 describe("USB 摄像头采集", () => {
@@ -25,6 +25,17 @@ describe("USB 摄像头采集", () => {
     const frames: Buffer[] = [];
     for await (const frame of readCameraFrames(stream())) frames.push(frame);
     expect(frames).toEqual([Buffer.from([0xff, 0xd8, 0xff, 0xd9])]);
+  });
+
+  it("跨输入块组装多张原始帧并识别截断的末帧", async () => {
+    async function* stream() {
+      yield Buffer.from([1]);
+      yield Buffer.from([2, 3, 4, 5, 6, 7]);
+    }
+    const frames = readRawBgrFrames(stream(), 3);
+    expect((await frames.next()).value).toEqual(Buffer.from([1, 2, 3]));
+    expect((await frames.next()).value).toEqual(Buffer.from([4, 5, 6]));
+    await expect(frames.next()).rejects.toThrow("Incomplete raw camera frame");
   });
 
   it.runIf(!!process.env.AT_CAMERA_TEST_FFMPEG)("真实 FFmpeg 输出供高速视觉端与慢速预览共用", async () => {
@@ -162,10 +173,13 @@ describe("USB 摄像头采集", () => {
     expect(shared.latest()?.bgr24.equals(sampleFrame)).toBe(true);
     shared.close();
 
-    let encoded = 0;
+    let started!: () => void;
+    const encoding = new Promise<void>(resolve => { started = resolve; });
+    let encoded = 0, opened = 0;
     const cameras = new ServiceCameras({
       list: async () => [{ key: "raw-cam", name: "Raw USB" }],
       async openRaw(_key, signal) {
+        opened++;
         return {
           format,
           shared: createSharedCameraBuffer(format),
@@ -177,9 +191,13 @@ describe("USB 摄像头采集", () => {
           })(),
         };
       },
-      async encodeJpeg(bgr24) {
+      async encodeJpeg(bgr24, _format, signal) {
         expect(bgr24.equals(sampleFrame)).toBe(true);
         encoded++;
+        if (encoded === 1) {
+          started();
+          await delay(3000, null, { signal });
+        }
         return Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
       },
     }, { initial: [], save: async () => true }, () => cameraId);
@@ -190,10 +208,18 @@ describe("USB 摄像头采集", () => {
       const lease = await cameras.acquireVision(cameraId);
       expect(lease?.stream).toMatchObject({ camera_id: cameraId, pixel_format: CameraPixelFormat.Bgr24, width: 4, height: 2 });
       expect(encoded).toBe(0);
-      lease!.release();
+      const cancel = new AbortController();
+      const first = cameras.snapshot(cameraId, ClientPurpose.Mcp, () => true, cancel.signal);
+      await encoding;
+      expect(await cameras.snapshot(cameraId, ClientPurpose.Mcp, () => true)).toMatchObject({ error: { details: { camera_state: "busy" } } });
+      cancel.abort();
+      expect(await first).toHaveProperty("error");
       const snapshot = await cameras.snapshot(cameraId, ClientPurpose.Mcp, () => true);
       expect(snapshot).toMatchObject({ camera_id: cameraId });
-      expect(encoded).toBe(1);
+      expect(encoded).toBe(2);
+      expect(await lease!.next("sequence" in snapshot ? snapshot.sequence : 0)).toBeDefined();
+      expect(opened).toBe(1);
+      lease!.release();
     } finally { await cameras.stop(); }
   });
 });

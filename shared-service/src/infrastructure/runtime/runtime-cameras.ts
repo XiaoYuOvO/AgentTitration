@@ -10,6 +10,7 @@ import { PublicationStatus } from "../../ports/platform.js";
 import { AtomicFilePublisher, CandidatePreparationStatus } from "../persistence/candidate-file.js";
 import { isPublicationFileMissing, readPublicationFile } from "../persistence/read-publication-file.js";
 import { DirectShowCameraSource } from "../platform/ffmpeg-camera.js";
+import type { CameraSource } from "../../ports/camera.js";
 import type { RuntimeWritableFileSession } from "../platform/runtime-file-session.js";
 
 const record = Type.Object({ ...Type.Omit(CameraViewSchema, ["state"]).properties, key: Type.String({ minLength: 1 }) },
@@ -52,11 +53,13 @@ async function latest(files: RuntimeWritableFileSession) {
   return { revision, initial };
 }
 
-export async function startRuntimeCameras(files: RuntimeWritableFileSession, directory: string, executable?: string | null) {
-  if (!executable) return undefined;
+export async function startRuntimeCameras(files: RuntimeWritableFileSession, directory: string, executable?: string | null,
+  injectedSource?: CameraSource) {
+  const source = injectedSource ?? (executable ? new DirectShowCameraSource(resolve(directory, executable)) : undefined);
+  if (!source) return undefined;
   const { revision, initial } = await latest(files);
   let version = revision, blocked = false;
-  return new ServiceCameras(new DirectShowCameraSource(resolve(directory, executable)), {
+  return new ServiceCameras(source, {
     initial,
     async save(cameras) {
       if (blocked) return false;

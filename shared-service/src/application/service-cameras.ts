@@ -7,13 +7,13 @@ import { CameraCapture, type CaptureFrame } from "./camera-capture.js";
 export type CameraRecord = Readonly<{ camera_id: string; key: string; name: string; version: number; agent_visible: boolean }>;
 export type CameraStore = Readonly<{ initial: readonly CameraRecord[]; save: (records: readonly CameraRecord[]) => Promise<boolean> }>;
 export type VisionCameraLease = Readonly<{ stream: VisionCameraStream | null; next: (after: number) => Promise<CaptureFrame | undefined>; release: () => void }>;
-type CaptureSlot = { capture: CameraCapture; users: number; idle?: NodeJS.Timeout; vision?: symbol };
+type CaptureSlot = { capture: CameraCapture; users: number; encoding: boolean; idle?: NodeJS.Timeout; vision?: symbol };
 type Failure = { error: ApiError };
 const fail = (code: ApiErrorCode, message: string, state?: CameraState): Failure =>
   ({ error: { code, message, details: state === undefined ? null : { camera_state: state } } });
 const missing = () => fail(ApiErrorCode.NotFound, "当前用途无法访问该摄像头。");
 const unavailable = () => fail(ApiErrorCode.DeviceNotReady, "摄像头采集暂不可用。", CameraState.Unavailable);
-const busy = () => fail(ApiErrorCode.ExperimentBusy, "摄像头正在用于滴定。", CameraState.Busy);
+const busy = () => fail(ApiErrorCode.ExperimentBusy, "摄像头预览忙碌。", CameraState.Busy);
 
 export class ServiceCameras {
   private records: readonly CameraRecord[];
@@ -26,7 +26,7 @@ export class ServiceCameras {
   private writesUnconfirmed = false;
 
   constructor(private readonly source: CameraSource, private readonly store: CameraStore, private readonly nextId: () => string,
-    private readonly previewDuringVision: (key: string) => boolean = () => false) {
+    private readonly previewDuringVision: (key: string) => boolean = () => !!source.openRaw && !!source.encodeJpeg) {
     this.records = store.initial;
   }
 
@@ -126,7 +126,7 @@ export class ServiceCameras {
         const frames = this.source.frames?.bind(this.source);
         if (!openRaw && !frames) return;
         const capture = openRaw ? new CameraCapture(signal => openRaw(endpoint, signal)) : new CameraCapture(signal => frames!(endpoint, signal));
-        slot = { capture, users: 0 };
+        slot = { capture, users: 0, encoding: false };
         this.active.set(key, slot);
       }
       clearTimeout(slot.idle);
@@ -163,11 +163,22 @@ export class ServiceCameras {
     if (!this.scanFailed && !this.online.has(record.key)) return fail(ApiErrorCode.DeviceNotReady, "摄像头已离线。", CameraState.Offline);
     const slot = await this.acquire(record.key);
     if (!slot) return unavailable();
+    if (slot.encoding || this.blocksPreview(record.key)) {
+      this.release(record.key, slot);
+      return busy();
+    }
+    const deadline = AbortSignal.timeout(3000);
+    const preview = AbortSignal.any(signal ? [this.abort.signal, deadline, signal] : [this.abort.signal, deadline]);
+    slot.encoding = true;
     try {
-      const frame = await this.captureJpeg(slot, signal);
-      if (!frame && !signal?.aborted) slot.capture.stop();
+      const frame = await this.captureJpeg(slot, preview);
       return this.previewResult(record, frame, () => authorized() && !!this.find(id, purpose));
-    } finally { this.release(record.key, slot); }
+    } catch {
+      return unavailable();
+    } finally {
+      slot.encoding = false;
+      this.release(record.key, slot);
+    }
   }
 
   private previewResult(record: CameraRecord, frame: CaptureFrame | undefined, authorized: () => boolean): CameraFrame | Failure {

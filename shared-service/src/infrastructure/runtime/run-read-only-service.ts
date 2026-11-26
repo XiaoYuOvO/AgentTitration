@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { CameraSource } from "../../ports/camera.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { resolve } from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -161,8 +162,8 @@ export function runReadOnlyService(runtime: string, signal: AbortSignal): Promis
 export function runService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
   return new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup()).run(signal);
 }
-export function runPicoBenchService(runtime: string, signal: AbortSignal): Promise<RuntimeServiceAttempt> {
-  return new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup(undefined, true)).run(signal);
+export function runPicoBenchService(runtime: string, signal: AbortSignal, cameraSource?: CameraSource): Promise<RuntimeServiceAttempt> {
+  return new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup(undefined, true, false, cameraSource)).run(signal);
 }
 export const serviceRunners = Object.freeze({
   [DeviceMode.PicoField]: (runtime: string, signal: AbortSignal) => new RuntimeService(resolve(runtime), new RecoveredServiceApplicationStartup(undefined, false, true)).run(signal),

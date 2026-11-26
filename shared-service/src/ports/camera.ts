@@ -16,7 +16,7 @@ export interface SharedCameraBuffer {
   latest(): SharedCameraSample | null;
   close(): void;
 }
-export type RawCameraStream = Readonly<{ format: RawCameraFormat; frames: AsyncIterable<Buffer>; shared?: SharedCameraBuffer }>;
+export type RawCameraStream = Readonly<{ format: RawCameraFormat; frames: AsyncIterable<Buffer>; shared: SharedCameraBuffer }>;
 export interface CameraSource {
   list(signal: AbortSignal): Promise<readonly CameraDevice[]>;
   openRaw?(key: string, signal: AbortSignal): Promise<RawCameraStream>;

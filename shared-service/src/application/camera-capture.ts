@@ -1,35 +1,5 @@
-import { CameraPixelFormat, type VisionCameraStream } from "../../../contracts/src/usb-camera.js";
-import type { RawCameraFormat, RawCameraStream, SharedCameraBuffer, SharedCameraSample } from "../ports/camera.js";
-
-function createFallbackSharedBuffer(format: RawCameraFormat): SharedCameraBuffer {
-  const stride = format.width * 3, slot_bytes = stride * format.height;
-  const slots = Array.from({ length: 3 }, () => Buffer.allocUnsafe(slot_bytes));
-  const id = "00000000-0000-4000-8000-000000000000";
-  let sequence = 0, active = 0, capturedAtMs = 0, receivedMs = 0, closed = false;
-  return {
-    descriptor: camera_id => ({
-      camera_id, mapping_name: `Local\\AT_CAM_${id}`, event_name: `Local\\AT_CAM_EVT_${id}`,
-      pixel_format: CameraPixelFormat.Bgr24, width: format.width, height: format.height, fps: format.fps,
-      stride, slot_count: 3, slot_bytes, header_bytes: 64,
-    }),
-    write(bgr24, capturedAt) {
-      if (closed || bgr24.length !== slot_bytes) throw new Error("Invalid raw camera frame.");
-      active = sequence === 0 ? 0 : (active + 1) % 3;
-      bgr24.copy(slots[active]!);
-      capturedAtMs = capturedAt;
-      receivedMs = performance.now();
-      return ++sequence;
-    },
-    latest(): SharedCameraSample | null {
-      if (closed || sequence === 0) return null;
-      return {
-        sequence, captured_at: new Date(capturedAtMs).toISOString(), captured_at_ms: capturedAtMs,
-        received_ms: receivedMs, bgr24: Buffer.from(slots[active]!), format,
-      };
-    },
-    close() { closed = true; },
-  };
-}
+import type { VisionCameraStream } from "../../../contracts/src/usb-camera.js";
+import type { RawCameraFormat, RawCameraStream, SharedCameraBuffer } from "../ports/camera.js";
 
 export type CaptureFrame = Readonly<{ sequence: number; captured_at: string; received_ms: number; jpeg: Buffer }>;
 export type RawCaptureSample = Readonly<{ sequence: number; captured_at: string; received_ms: number; bgr24: Buffer; format: RawCameraFormat }>;
@@ -66,7 +36,7 @@ export class CameraCapture {
           this.notify();
         }
       } else {
-        const buffer = opened.shared ?? createFallbackSharedBuffer(opened.format);
+        const buffer = opened.shared;
         this.#shared = buffer;
         this.#readyResolve?.(buffer);
         this.#readyResolve = undefined;
@@ -91,13 +61,18 @@ export class CameraCapture {
   get ended(): boolean { return this.#ended || this.#abort.signal.aborted; }
 
   async descriptor(camera_id: string, abort?: AbortSignal): Promise<VisionCameraStream | null> {
-    if (this.ended) return null;
+    if (this.ended || abort?.aborted) return null;
     if (this.#shared) return this.#shared.descriptor(camera_id);
-    const buffer = await Promise.race([
-      this.#ready,
-      new Promise<null>(resolve => abort?.addEventListener("abort", () => resolve(null), { once: true })),
-    ]);
-    return buffer && !this.ended ? buffer.descriptor(camera_id) : null;
+    let cancel: (() => void) | undefined;
+    try {
+      const buffer = await Promise.race([this.#ready, new Promise<null>(resolve => {
+        cancel = () => resolve(null);
+        abort?.addEventListener("abort", cancel, { once: true });
+      })]);
+      return buffer && !this.ended ? buffer.descriptor(camera_id) : null;
+    } finally {
+      if (cancel) abort?.removeEventListener("abort", cancel);
+    }
   }
 
   next(after: number, abort?: AbortSignal): Promise<CaptureFrame | undefined> {

@@ -46,14 +46,24 @@ export async function* readCameraFrames(stream: AsyncIterable<Buffer>): AsyncGen
 }
 
 export async function* readRawBgrFrames(stream: AsyncIterable<Buffer>, frameBytes: number): AsyncGenerator<Buffer> {
-  let pending: Buffer = Buffer.alloc(0);
+  if (!Number.isSafeInteger(frameBytes) || frameBytes <= 0) throw new RangeError("Invalid raw frame size");
+  let frame = Buffer.allocUnsafe(frameBytes);
+  let filled = 0;
   for await (const chunk of stream) {
-    pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
-    while (pending.length >= frameBytes) {
-      yield pending.subarray(0, frameBytes);
-      pending = pending.subarray(frameBytes);
+    let offset = 0;
+    while (offset < chunk.length) {
+      const size = Math.min(chunk.length - offset, frameBytes - filled);
+      chunk.copy(frame, filled, offset, offset + size);
+      offset += size;
+      filled += size;
+      if (filled === frameBytes) {
+        yield frame;
+        frame = Buffer.allocUnsafe(frameBytes);
+        filled = 0;
+      }
     }
   }
+  if (filled) throw new Error("Incomplete raw camera frame");
 }
 
 export function directShowDevices(output: string): readonly CameraDevice[] {
@@ -134,13 +144,16 @@ export async function encodeBgr24ToJpeg(program: string, bgr24: Buffer, format: 
   const chunks: Buffer[] = [];
   child.stdout.on("data", chunk => chunks.push(Buffer.from(chunk)));
   child.stderr.resume();
-  const done = new Promise<number | null>((resolve, reject) => {
-    child.once("error", reject);
+  let failure: Error | undefined;
+  const done = new Promise<number | null>(resolve => {
+    child.once("error", error => { failure = error; });
+    child.stdin.once("error", error => { failure = error; });
     child.once("close", resolve);
   });
   child.stdin.end(bgr24);
   const code = await done;
   signal?.throwIfAborted();
+  if (failure) throw failure;
   const jpeg = Buffer.concat(chunks);
   if (code !== 0 || jpeg.length < 4 || jpeg.readUInt16BE(0) !== 0xffd8 || jpeg.readUInt16BE(jpeg.length - 2) !== 0xffd9) {
     throw new Error("Failed to encode camera preview JPEG");

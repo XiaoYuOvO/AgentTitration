@@ -124,16 +124,18 @@ function buildSegmentCompletedNotice(request: TitrationSegmentRequest, binding: 
   const calibration = after.snapshot.calibrations.SYRINGE;
   const baseline = before.budgets.find(entry => entry.action_id === request.action_id);
   const current = after.budgets.find(entry => entry.action_id === request.action_id);
-  if (!baseline || !current) return null;
+  if (!baseline || !current || command?.operation !== NativeOperation.PumpMove) return null;
   const notSent = saved.settle.commit.correlation.pico_request_id === undefined;
   const count = BigInt(current.used_steps) - BigInt(baseline.used_steps);
-  const sign = command?.operation === NativeOperation.PumpMove ? Math.sign(command.params.delta_steps) : 1;
+  const sentSteps = notSent ? 0 : command.params.delta_steps;
+  const confirmedSteps = Number(count) * Math.sign(sentSteps);
+  const outcome = notSent ? SegmentOutcome.NotSent : confirmedSteps === sentSteps ? SegmentOutcome.Completed : SegmentOutcome.Aborted;
   return {
     binding, request_id: request.request_id, logical_operation_id: request.logical_operation_id,
-    outcome: notSent ? SegmentOutcome.NotSent : saved.settle.commit.input_event_ids.length === 2 ? SegmentOutcome.Aborted : SegmentOutcome.Completed,
+    outcome,
     requested_volume_ml: request.volume_ml,
-    sent_steps: notSent || command?.operation !== NativeOperation.PumpMove ? 0 : command.params.delta_steps,
-    confirmed_steps: notSent ? 0 : Number(count) * sign,
+    sent_steps: sentSteps,
+    confirmed_steps: confirmedSteps,
     confirmed_nominal_volume_ml: notSent ? 0 : rationalToMl(nominalVolumeNl(count, calibration)),
     calibration_version: current.calibration_version,
     step_confirmed_volume_ml: rationalToMl(nominalVolumeNl(BigInt(current.used_steps), calibration)),
