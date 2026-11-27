@@ -73,6 +73,7 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 | GET /config | 当前脱敏配置及生效版本 |
 | GET /diagnostics | view=records 返回有界记录，view=metrics 返回有界计数及耗时直方图；默认 records |
 | POST /plans/preview | 校验对象计划并预览动作与预算，不创建任务 |
+| POST /plans/preflight | 按执行模式、预期执行用途、草稿修订与当前服务状态校验整份计划，返回校验时刻、实例及可处置条目 |
 | POST /tasks | 校验并受理模拟或真实任务，返回请求及任务信息 |
 | GET /tasks | 任务摘要列表，默认只列未结束任务 |
 | GET /tasks/{task_id} | 明确标识的任务状态，可有界等待 |
