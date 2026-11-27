@@ -251,11 +251,13 @@ class HomeStateProjector extends TerminalProjector<NativeOperation.Home> {
   }
   override project(context: DeviceStateContext, result: TerminalMap[NativeOperation.Home]): ObservationChanges {
     context.assertConnected(); const current = context.input.device.value, z = current.resources.Z;
-    requireState(current.mode === MotionMode.Idle && current.armed.value === true && (result.basis === EvidenceBasis.Board || result.basis === EvidenceBasis.Software));
+    requireState(current.mode === MotionMode.Idle && current.armed.value === true
+      && (result.basis === EvidenceBasis.Board || current.mock && result.basis === EvidenceBasis.Software));
+    const basis = result.basis === EvidenceBasis.Board ? PhysicalBasis.BoardReported : PhysicalBasis.SimulationDeclared;
     return { platform_version: result.payload.platform_version,
       resources: { ...current.resources, Z: { ...z, resource_version: null, position: context.known(result.payload.z_est, PhysicalBasis.CommandDerived),
-        reference: context.known(result.payload.z_ref, PhysicalBasis.BoardReported), board_position: context.unknown<number>(z.board_position),
-        counter_source: CounterSource.Unknown, stopped: context.known(true, PhysicalBasis.BoardReported) } } };
+        reference: context.known(result.payload.z_ref, basis), board_position: context.unknown<number>(z.board_position),
+        counter_source: CounterSource.Unknown, stopped: context.known(true, basis) } } };
   }
 }
 class ArmStateProjector extends TerminalProjector<NativeOperation.Arm> {
@@ -306,7 +308,8 @@ class PlatformStateProjector extends TerminalProjector<NativeOperation.State> {
       resources: { ...current.resources,
         X: this.axis(context, DeviceResource.X, payload.x_ref, payload.x_est, changed),
         Y: this.axis(context, DeviceResource.Y, payload.y_ref, payload.y_est, changed),
-        Z: this.axis(context, DeviceResource.Z, payload.z_ref, payload.z_est, changed) } };
+        Z: { ...this.axis(context, DeviceResource.Z, payload.z_ref, payload.z_est, changed),
+          ...(current.mock && payload.z_stopped !== undefined && { stopped: context.known(payload.z_stopped, PhysicalBasis.SimulationDeclared) }) } } };
   }
   private axis(context: DeviceStateContext, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z,
     reference: ReferenceKind, position: number | null, changed: boolean): ResourcePhysicalState {

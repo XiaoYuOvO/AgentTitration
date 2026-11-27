@@ -149,7 +149,7 @@ export function readSyringeZero(facts: Iterable<DurableFact>): SyringeZeroEviden
 
 export function xyHomeEvents(facts: Iterable<DurableFact>, generation: string) {
   const commands = new Map<string, Send>();
-  let x: string | undefined, y: string | undefined;
+  const home = { [EvidenceBasis.Board]: { x: "", y: "" }, [EvidenceBasis.Software]: { x: "", y: "" } };
   for (const { draft, receipt } of facts) {
     if (draft.event_type === JournalEventType.SendIntent) {
       if (draft.payload.command.operation === NativeOperation.Home && draft.payload.communication_generation === generation)
@@ -159,10 +159,11 @@ export function xyHomeEvents(facts: Iterable<DurableFact>, generation: string) {
     if (draft.event_type !== JournalEventType.DeviceObservation || draft.payload.observation.kind !== ObservationKind.Terminal) continue;
     const send = commands.get(draft.payload.operation_id), result = draft.payload.observation.result;
     if (!send || !belongsToSend(draft, send) || send.payload.command.operation !== NativeOperation.Home
-      || result.operation !== NativeOperation.Home || result.result_code !== TerminalCode.Ok || result.basis !== EvidenceBasis.Board) continue;
+      || result.operation !== NativeOperation.Home || result.result_code !== TerminalCode.Ok || result.effect !== Effect.Full
+      || (result.basis !== EvidenceBasis.Board && result.basis !== EvidenceBasis.Software)) continue;
     const group = send.payload.command.params.group;
-    if (group === "X" || group === "XY") x = receipt.event_id;
-    if (group === "Y" || group === "XY") y = receipt.event_id;
+    if (group === DeviceResource.X || group === "XY") home[result.basis].x = receipt.event_id;
+    if (group === DeviceResource.Y || group === "XY") home[result.basis].y = receipt.event_id;
   }
-  return x && y ? { x, y } : null;
+  return home;
 }

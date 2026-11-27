@@ -45,7 +45,7 @@ export class ZQuerySelector extends PositionQuerySelector {
 export class PlatformStopQuerySelector extends PositionQuerySelector {
   override readonly resource = DeviceResource.System;
   override get command(): NativeCommandDescription { return { operation: NativeOperation.Probe, params: { board: Board.B1, timeout_ms: 1000 } }; }
-  override missing(input: PositionTransitionInput): boolean { return needsFieldZStop(input.device.value); }
+  override missing(input: PositionTransitionInput): boolean { return needsZStop(input.device.value); }
   override accepts(observation: DeviceObservation): boolean {
     return observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.Probe;
   }
@@ -66,11 +66,11 @@ function queryReady(device: SimulationDeviceEntity["value"]): boolean {
 }
 export function transferPositionQueryNeeded({ value }: SimulationDeviceEntity, stage: TransferStage): boolean {
   if (!queryReady(value)) return false;
-  return stage === TransferStage.Move ? value.platform_version === null || needsFieldZStop(value)
+  return stage === TransferStage.Move ? value.platform_version === null || needsZStop(value)
     : (stage === TransferStage.Lift || stage === TransferStage.Lower) && value.resources.Z.resource_version === null;
 }
-function needsFieldZStop(device: SimulationDeviceEntity["value"]): boolean {
-  return !device.mock && device.resources.Z.stopped.knowledge === StateCertainty.Unknown;
+function needsZStop(device: SimulationDeviceEntity["value"]): boolean {
+  return device.resources.Z.stopped.knowledge === StateCertainty.Unknown;
 }
 const platformStopQuery = new PlatformStopQuerySelector();
 export function requirePositionQueryReady(input: PositionTransitionInput): void {
@@ -80,7 +80,7 @@ export abstract class PositionQueryContext<P extends ActionProgress = ActionProg
   private readonly selector: PositionQuerySelector;
   protected constructor(readonly input: PositionTransitionInput, readonly actionProgress: P, selector: PositionQuerySelector) {
     const device = input.device.value;
-    this.selector = selector.resource === DeviceResource.Platform && device.platform_version !== null && needsFieldZStop(device) ? platformStopQuery : selector;
+    this.selector = selector.resource === DeviceResource.Platform && device.platform_version !== null && needsZStop(device) ? platformStopQuery : selector;
     check(this.selector.missing(input), WaterPositionErrorCode.PreconditionFailed); Object.freeze(this);
   }
   protected abstract dependencies(device: SimulationDeviceEntity): DependencyVersions;

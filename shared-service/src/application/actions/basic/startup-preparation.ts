@@ -11,7 +11,7 @@ export function startupMayResume(task: SimulationTaskEntity, device: SimulationD
   return fixed !== undefined && supportedResources(fixed, device) !== null;
 }
 export type StartupPreparationCommand = NativeCommandOf<NativeOperation.Enable | NativeOperation.Arm | NativeOperation.Disarm | NativeOperation.Home>
-  | Readonly<{ operation: NativeOperation.State; params: { readonly resource: DeviceResource.Platform | DeviceResource.X | DeviceResource.Y | DeviceResource.Z } }>;
+  | Readonly<{ operation: NativeOperation.State; params: { readonly resource: DeviceResource.System | DeviceResource.Platform | DeviceResource.X | DeviceResource.Y | DeviceResource.Z } }>;
 function startupRefresh(definition: ValidatedTaskDefinition, device: SimulationDevice, required: readonly ReferenceResource[]) {
   const axes = ([DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const).filter(axis => required.includes(axis));
   if (!axes.length || device.capabilities.PLATFORM.value !== true) return null;
@@ -44,8 +44,13 @@ export function startupNextCommand(definition: ValidatedTaskDefinition, device: 
   const { resources, prepareZ, idle, generation, version } = supported, { snapshot } = definition;
   const boards = new Set(resources.map(resource => snapshot.resource_profiles[resource].board));
   const board = [Board.B1, Board.B2].find(item => boards.has(item) && device.board_enables?.[item]?.generation !== generation);
-  if (board) return idle ? { operation: NativeOperation.Disarm, params: { state_version: version } }
-    : { operation: NativeOperation.Enable, params: { board } };
+  if (board) {
+    if (!idle) return { operation: NativeOperation.Enable, params: { board } };
+    const checked = device.startup_disarm_check;
+    if (!checked || checked.action_id !== definition.action_ids[0] || checked.device_state_version !== device.device_state_version)
+      return { operation: NativeOperation.State, params: { resource: DeviceResource.System } };
+    return { operation: NativeOperation.Disarm, params: { state_version: version } };
+  }
   if (!idle) return { operation: NativeOperation.Arm, params: { state_version: version, profile_version: snapshot.profile_version } };
   if (!prepareZ) return null;
   const z = device.resources.Z, profile = snapshot.resource_profiles.Z;

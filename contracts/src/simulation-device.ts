@@ -25,6 +25,7 @@ const identityFields = {
   communication_generation: Type.Union([Uuid, Type.Null()]),
   armed: createPhysicalStateSchema(Type.Boolean()), mode: Type.Union([mode, Type.Null()]),
   board_enables: Type.Optional(Type.Partial(Type.Record(BoardSchema, Type.Object({ generation: Uuid, event_id: Uuid }, { additionalProperties: false })))),
+  startup_disarm_check: Type.Optional(Type.Object({ action_id: Uuid, device_state_version: PositiveInteger }, { additionalProperties: false })),
   z_home_capability: Type.Optional(Type.Object({ generation: Uuid, event_id: Uuid, verified: Type.Boolean() }, { additionalProperties: false })),
   resources: Type.Record(ReferenceResourceSchema, ResourcePhysicalStateSchema, { additionalProperties: false }),
   capabilities: Type.Record(CapabilityResourceSchema, createPhysicalStateSchema(Type.Boolean()), { additionalProperties: false }),

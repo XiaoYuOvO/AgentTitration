@@ -16,6 +16,42 @@ class StopTests(unittest.TestCase):
     command = harness.At1Tests.command
     start = harness.At1Tests.start
 
+    def prepare_relative(self):
+        self.command("ENABLE", "B2")
+        self.command("ARM", str(self.session.device.version) + ",1")
+        self.command("VALVE", "499,1,1")
+        return self.session.device.profile.axes["SYRINGE"]
+
+    def test_relative_motion_without_reference(self):
+        axis = self.prepare_relative()
+        limit = min(axis.max_delta, axis.upper - axis.lower)
+        rejected = self.start("PMOVE", "SYRINGE,%d,60,1,2,1000,1" % (limit + 1))
+        self.assertEqual(rejected[0][3], "REJECTED")
+        result = self.command("PMOVE", "SYRINGE,40,60,1,2,1000,1")
+        self.assertTrue(result.endswith(",40,40,40"))
+        self.assertIsNone(axis.position)
+
+    def test_relative_stop_before_and_after_run(self):
+        for started in (False, True):
+            with self.subTest(started=started):
+                self.setUp()
+                axis = self.prepare_relative()
+                self.start("PMOVE", "SYRINGE,40,60,1,2,1000,1")
+                if started:
+                    uart = self.session.device.boards["B2"].link.uart
+                    self.wait_running(uart)
+                    uart.counts[0] += 100
+                self.start("HALT", str(self.n) + ",0")
+                motion, control = self.await_results()
+                self.assertEqual(control[3], "OK")
+                self.assertIn("CONFIRMED,CONFIRMED", control[4])
+                if started:
+                    self.assertEqual(motion[3], "UNKNOWN")
+                    self.assertTrue(motion[4].endswith(",?"))
+                else:
+                    self.assertEqual(motion[3:], ["HALTED", "NONE,N,SW,1,40,0,0"])
+                self.assertIsNone(axis.position)
+
     def test_halt_during_pump_motion_reads_executed_count(self):
         self.prepare()
         self.command("VALVE", "499,1,1")

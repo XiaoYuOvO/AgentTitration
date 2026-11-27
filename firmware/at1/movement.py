@@ -63,14 +63,14 @@ class Travel:
             return False
         if self.op == "HOME":
             return True
+        if self.relative and not self.started:
+            return True
         if self.relative and self.before is None:
             return False
         if not self.relative and not all(a.counts is not None and a.position is not None for a in self.axes):
             return False
         if not self.relative and self.before is not None and not self.matches_reference(self.before):
             return False
-        if not self.started and self.relative:
-            return after == self.before
         if not self.started and not self.matches_reference(after):
             return False
         if self.before is None:
@@ -85,6 +85,8 @@ class Travel:
 
     def report(self, after, reason="NONE", halted=False):
         d = self.device
+        if halted and self.relative and not self.started:
+            return fields(reason, "N,SW", self.axes[0].version, self.deltas[0], 0, 0)
         if halted and not self.started and after is not None and self.op != "HOME":
             if self.matches_reference(after):
                 self.before = after

@@ -129,7 +129,7 @@ export async function moveCalibration(commands: Pick<RuntimeDeviceCommands, "exe
   if ("confirm_syringe_zero" in input) return confirmSyringeZero(commands, current, input, snapshot, trace);
   const board = calibrationBoard(before, input, snapshot);
   if (board !== null && !enabledInSession(before, board)) {
-    if ("axis" in input && input.axis === CalibrationAxis.Syringe) await disarm(commands, before, trace);
+    await disarm(commands, before, trace);
     check(current().mode === MotionMode.Unarmed, "请先完成板端使能准备。");
     await commands.execute({ operation: NativeOperation.Enable, params: { board } }, true, undefined, trace);
   }

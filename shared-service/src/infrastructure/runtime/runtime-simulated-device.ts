@@ -162,8 +162,9 @@ export class RuntimeSimulatedDevice {
       || !X.stopped.value || !Y.stopped.value || !Z.stopped.value || Z.position.value === null
       || Z.position.value > (snapshot.z_geometry?.lateral_max_steps ?? 0))
       throw new Error("请先机械归零 X、Y 并抬起 Z 至安全横移高度。");
-    const home = this.options.writer.xyHomeEvents(generation);
-    if (!home) throw new Error("本次连接缺少已确认的 X、Y 归零记录，请重新归零。");
+    const basis = this.bench || this.field ? EvidenceBasis.Board : EvidenceBasis.Software;
+    const home = this.options.writer.xyHomeEvents(generation)[basis];
+    if (!home.x || !home.y) throw new Error("本次连接缺少已确认的 X、Y 归零记录，请重新归零。");
     const { X: x, Y: y } = snapshot.resource_profiles;
     const xy_calibration = hash({ mm: snapshot.xy_mm_per_step ?? defaultXyMmPerStep, x: x.direction, y: y.direction,
       x_scale: x.logic_to_steps, y_scale: y.logic_to_steps });

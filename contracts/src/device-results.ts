@@ -197,6 +197,7 @@ export type PlatformState = Readonly<{
   y_ref: ReferenceKind; y_est: number | null;
   z_ref: ReferenceKind; z_est: number | null;
   z_safe: boolean;
+  z_stopped?: boolean;
 }>;
 export type SyncPayload = Pick<SystemState,
   "state_version" | "mode" | "comm_state" | "last_received_id" | "active_id" |

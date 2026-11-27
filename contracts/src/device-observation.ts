@@ -30,7 +30,7 @@ const resource = closed({
   output_us: nullable(NonNegativeInteger), busy: Type.Boolean(), age_ms: NonNegativeInteger, fault_code: Identifier,
 });
 const platform = closed({ state_version: ProtocolVersion, platform_version: ProtocolVersion,
-  x_ref: reference, x_est: nullable(Steps), y_ref: reference, y_est: nullable(Steps), z_ref: reference, z_est: nullable(Steps), z_safe: Type.Boolean() });
+  x_ref: reference, x_est: nullable(Steps), y_ref: reference, y_est: nullable(Steps), z_ref: reference, z_est: nullable(Steps), z_safe: Type.Boolean(), z_stopped: Type.Optional(Type.Boolean()) });
 function terminal<const O extends NativeOperation, P extends TSchema>(operation: O, payload: P) {
   return closed({ operation: Type.Literal(operation), result_code: enumeration([TerminalCode.Ok, TerminalCode.Failed, TerminalCode.Halted, TerminalCode.Aborted, TerminalCode.Unknown]), ...head, payload });
 }

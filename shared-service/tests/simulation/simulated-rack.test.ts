@@ -24,7 +24,7 @@ describe("模拟RACK有限运动", () => {
     query(8, "RMOVE", "0,4000,6,1000", 200); take(); pico.tick(300);
     expect(take()).toEqual([reply(8, "OK", "NONE,N,SW,8,0,0,0")]);
     query(9, "STATE", "RACK", 300); expect(take()[1]).toBe(reply(9, "OK", "NONE,N,SW,10,8,MANUAL,80,0,COMMAND,?,0,0,NONE"));
-    query(10, "STATE", "PLATFORM", 300); expect(take()[1]).toBe(reply(10, "OK", "NONE,N,SW,10,1,NONE,?,NONE,?,NONE,?,0"));
+    query(10, "STATE", "PLATFORM", 300); expect(take()[1]).toBe(reply(10, "OK", "NONE,N,SW,10,1,NONE,?,NONE,?,NONE,?,0,1"));
   });
   it("许可、参考、旧版本和越界拒绝后保留RACK状态", () => {
     const { query, take } = simulation();

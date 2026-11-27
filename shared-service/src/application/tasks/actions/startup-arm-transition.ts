@@ -106,7 +106,11 @@ function startupObservation(command: StartupPreparationCommand, saved: SavedStar
     check(observation.kind === ObservationKind.Terminal && observation.result.operation === NativeOperation.State
       && observation.result.result_code === TerminalCode.Ok, StartupArmErrorCode.InvalidFact);
     const resource = command.params.resource, payload = observation.result.payload;
-    if (resource === DeviceResource.Platform) {
+    if (resource === DeviceResource.System) {
+      check("active_count" in payload && !payload.active_count && !payload.active_id && !payload.active_control_id
+        && payload.fault_code === "NONE" && (payload.mode === MotionMode.Idle && payload.armed || payload.mode === MotionMode.Unarmed && !payload.armed), StartupArmErrorCode.InvalidFact);
+      evidence = { ...fact, observation: { kind: ObservationKind.SystemState, state: payload } };
+    } else if (resource === DeviceResource.Platform) {
       check("platform_version" in payload, StartupArmErrorCode.InvalidFact);
     } else {
       check("resource_version" in payload && !payload.busy, StartupArmErrorCode.InvalidFact);
@@ -129,7 +133,9 @@ export function settledStartupDeviceChanges(before: SimulationDeviceEntity, curr
     && fact.originating_communication_generation === binding.communication_generation && fact.observed_communication_generation === binding.communication_generation
     && fact.pico_request_id === binding.pico_request_id, StartupArmErrorCode.InvalidFact);
   check(deviceStateCommandMatches(unit.command, evidence.fact.observation, before.value), StartupArmErrorCode.InvalidFact);
-  return observedDeviceState({ device: before, evidence, commit_id }, current).changes;
+  const { changes } = observedDeviceState({ device: before, evidence, commit_id }, current);
+  return unit.command.operation === NativeOperation.State && unit.command.params.resource === DeviceResource.System
+    ? { ...changes, startup_disarm_check: { action_id: unit.next_progress.action_id, device_state_version: changes.device_state_version } } : changes;
 }
 export class StartupArmReservation {
   get resources() { return startupArmResources(this.unit.command); }

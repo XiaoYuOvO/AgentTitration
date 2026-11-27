@@ -293,7 +293,7 @@ describe("启动ARM与Inspect父驱动", () => {
       const result = await new StartupDriver({ ...env.options, next_id: randomUUID }).execute(request);
       expect(result).toMatchObject({ status: Status.Succeeded, task: { value: { action_index: 1, pause: null } } });
       const queries = records(env).slice(offset).filter(row => row.event_type === JournalEventType.SendIntent && row.payload.command.operation === NativeOperation.State);
-      expect(queries.map(row => row.payload.command.params.resource)).toEqual([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z]);
+      expect(queries.map(row => row.payload.command.params.resource)).toEqual([DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.System]);
       expect(env.current().device.value.liquid_path).toEqual(before.device.value.liquid_path);
       for (const inventory of env.input.inventories) expect(env.writer.readInventory(inventory.entity_id)).toEqual(inventory);
       replay(env, request.task_id, before.device.entity_id, env.input.inventories.map(item => item.entity_id));
@@ -316,9 +316,10 @@ describe("启动ARM与Inspect父驱动", () => {
       expect(await actor.execute(request)).toMatchObject({ status: Status.Succeeded });
       const after = env.current(), chain = records(env).slice(offset);
       const intents = chain.filter(record => record.event_type === JournalEventType.SendIntent).map(record => record.payload.command);
-      expect(intents.map(command => command.operation)).toEqual([NativeOperation.Disarm, NativeOperation.Enable, NativeOperation.Enable,
+      expect(intents.map(command => command.operation)).toEqual([NativeOperation.State, NativeOperation.Disarm, NativeOperation.Enable, NativeOperation.Enable,
         NativeOperation.Arm, NativeOperation.Home, NativeOperation.State]);
-      expect(intents.slice(1, 3).map(command => command.params.board)).toEqual([Board.B1, Board.B2]);
+      expect(intents[0].params.resource).toBe(DeviceResource.System);
+      expect(intents.slice(2, 4).map(command => command.params.board)).toEqual([Board.B1, Board.B2]);
       expect(intents.at(-1).params.resource).toBe(DeviceResource.Z);
       const home = chain.find(record => record.payload.changes?.[0]?.replacement.value.inflight_unit?.command.operation === NativeOperation.Home);
       expect(home.payload.changes[1].replacement.value.resources.Z.resource_version).toBeNull();

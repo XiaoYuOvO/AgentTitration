@@ -83,7 +83,8 @@ class Stopping:
             self.device.terminal = job.record
             partial = "ABORTED" if self.abort else "HALTED"
             data = motion.report(counts, reason, True)
-            code = partial if reason == "NONE" else "UNKNOWN"
+            unsent = getattr(motion, "relative", False) and not motion.started
+            code = partial if reason == "NONE" or unsent else "UNKNOWN"
             if code == "ABORTED":
                 executed = data.split(",")[-1]
                 if executed == str(motion.deltas[0]):

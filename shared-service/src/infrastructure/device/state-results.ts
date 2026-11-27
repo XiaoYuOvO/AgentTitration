@@ -41,7 +41,8 @@ class PlatformStateHandler extends StatePayloadHandler<DeviceResource.Platform> 
   override readonly resource = DeviceResource.Platform;
   override decode(fields: ResultFields): PlatformState {
     return { state_version: version(fields), platform_version: version(fields), x_ref: reference(fields), x_est: steps(fields),
-      y_ref: reference(fields), y_est: steps(fields), z_ref: reference(fields), z_est: steps(fields), z_safe: flag(fields) };
+      y_ref: reference(fields), y_est: steps(fields), z_ref: reference(fields), z_est: steps(fields), z_safe: flag(fields),
+      ...(fields.remaining && { z_stopped: flag(fields) }) };
   }
 }
 abstract class ResourceStateHandler<R extends PhysicalResource> extends StatePayloadHandler<R> {

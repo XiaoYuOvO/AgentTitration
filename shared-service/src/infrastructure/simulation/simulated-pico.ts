@@ -112,7 +112,8 @@ class PlatformStateHandler extends PicoStateHandler<DeviceResource.Platform> {
   override handle(_resource: DeviceResource.Platform, request: RegisteredRequest, context: PicoContext): void {
     const { x, y } = context.platform, z = context.z;
     context.result(request, TerminalCode.Ok, [PicoResultReason.None, Effect.None, EvidenceBasis.Software, context.version, context.platform.version,
-      x.reference, x.position ?? "?", y.reference, y.position ?? "?", z.reference, z.position ?? "?", Number(context.zSafe())].join(","));
+      x.reference, x.position ?? "?", y.reference, y.position ?? "?", z.reference, z.position ?? "?", Number(context.zSafe()),
+      Number(!context.active?.busy(DeviceResource.Z) && !context.activeControl())].join(","));
   }
 }
 class ZStateHandler extends PicoStateHandler<DeviceResource.Z> {
@@ -366,7 +367,7 @@ class MoveZHandler extends PicoCommandHandler<NativeOperation.MoveZ> {
   }
 }
 function positionRejection(state: AxisMotionState, resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Rack, delta: number, speed: number, context: PicoContext): PicoRejectionReason | null {
-  if (state.reference !== ReferenceKind.Manual || state.position === null) return PicoRejectionReason.ReferenceRequired;
+  if ((state.reference !== ReferenceKind.Manual && state.reference !== ReferenceKind.Home) || state.position === null) return PicoRejectionReason.ReferenceRequired;
   const limits = simulatedPositionLimits(resource);
   if (speed < limits.min_speed || speed > limits.max_speed || Math.abs(delta) > limits.max_delta
     || !context.inRange(resource, state.position + delta) || (state.counter !== null && Math.abs(state.counter + delta) > 2_147_483_647)) return PicoRejectionReason.OutOfRange;
