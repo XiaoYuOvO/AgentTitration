@@ -26,7 +26,7 @@ const validateUuid = createValidator(Uuid);
 const validatePurpose = createValidator(Purpose);
 const validateToken = createValidator(CredentialEntrySchema.anyOf[0].properties.token);
 const validateDiscovery = createValidator(DiscoverySchema);
-const previewPaths: ReadonlySet<string> = new Set(["/plans/preview", "/vision/projects/preview", "/lab-data/changes/preview", "/lab-data/imports/preview",
+const previewPaths: ReadonlySet<string> = new Set(["/plans/preflight", "/plans/preview", "/vision/projects/preview", "/lab-data/changes/preview", "/lab-data/imports/preview",
   "/calibration/holes/preview"]);
 
 export enum ClientFailureCode {

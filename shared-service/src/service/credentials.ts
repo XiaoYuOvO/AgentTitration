@@ -178,6 +178,10 @@ export class CredentialAuthority {
     return matched;
   }
 
+  purposeCanSubmit(purpose: ClientPurpose): boolean {
+    return this.#credentials.entries[purpose].status === CredentialStatus.Active && purpose !== ClientPurpose.Vision;
+  }
+
   validateCurrentIdentity(principal: Principal): ApiError | null {
     const entry = this.#credentials.entries[principal.purpose];
     return entry?.status === CredentialStatus.Active && entry.credential_version === principal.credential_version

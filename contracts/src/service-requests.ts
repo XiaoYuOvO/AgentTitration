@@ -1,6 +1,7 @@
 import { TerminalTaskStatusSchema } from "./task-state.js";
 export enum ServiceOperation {
   TaskSubmit = "task.submit",
+  PlanPreflight = "plan.preflight",
   PlanPreview = "plan.preview",
   TaskGet = "task.get",
   VisionArtifactsGet = "task.vision_artifacts.get",
@@ -43,6 +44,7 @@ import type { Static } from "@sinclair/typebox";
 import { PositiveInteger, Purpose, SchemaVersion, Timestamp, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { ActionType, PlanSchema } from "./plan.js";
+import type { PlanPreflightInput, PlanPreflightView } from "./plan-preflight.js";
 import { PlanAnalysisSchema } from "./plan-analysis.js";
 import { ApiErrorSchema, JsonValueSchema, RuntimeIdentitySchema } from "./runtime.js";
 import type { ApiError, RequestRecord } from "./runtime.js";
@@ -61,7 +63,7 @@ import type { VisionModelGetInput, VisionModelListInput, VisionModelPage } from 
 import type { ReconciliationCase, ReconciliationGetInput, ReconciliationListInput, ReconciliationPage } from "./reconciliation-query.js";
 
 export const TaskSubmitInputSchema = Type.Object({ ...PlanSchema.properties,
-  mock: Type.Optional(Type.Boolean()), confirm: Type.Literal(true) }, { additionalProperties: false });
+  revision: Type.Optional(PositiveInteger), mock: Type.Optional(Type.Boolean()), confirm: Type.Literal(true) }, { additionalProperties: false });
 export const PlanPreviewInputSchema = PlanSchema;
 export const TaskGetInputSchema = Type.Object({ task_id: Uuid }, { additionalProperties: false });
 export const RequestGetInputSchema = Type.Object({ purpose: Purpose, request_id: Uuid }, { additionalProperties: false });
@@ -116,6 +118,7 @@ export type PlanPreviewView = DeepReadonly<Static<typeof PlanPreviewViewSchema>>
 export type QueryResult<T> = Readonly<{ status: QueryStatus.Ok; data: T }> | Readonly<{ status: QueryStatus.Rejected; error: ApiError }>;
 export type OperationMap = {
   [ServiceOperation.TaskSubmit]: { input: TaskSubmitInput; output: TaskAcceptedView };
+  [ServiceOperation.PlanPreflight]: { input: PlanPreflightInput; output: PlanPreflightView };
   [ServiceOperation.PlanPreview]: { input: PlanPreviewInput; output: PlanPreviewView };
   [ServiceOperation.TaskGet]: { input: TaskGetInput; output: TaskView | PrunedTaskView };
   [ServiceOperation.VisionArtifactsGet]: { input: TaskLogsGetInput; output: VisionArtifactPage };

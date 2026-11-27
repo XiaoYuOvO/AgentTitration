@@ -1,5 +1,6 @@
 import { ActionType } from "./plan.js";
 import { DeviceResource } from "./device.js";
+export enum CleanInlet { SyringeClean = "syringe_clean", WaterPump = "water_pump" }
 export enum PlanIssueCode {
   InvalidActionOrder = "INVALID_ACTION_ORDER",
   InvalidReference = "INVALID_REFERENCE",
@@ -39,7 +40,7 @@ const liquid = Type.Union([
   Type.Object({ ...liquidFields, action: Type.Literal(ActionType.Uv), pump: Type.Literal(DeviceResource.Uv), target_tube: Type.Null() }, { additionalProperties: false }),
 ]);
 export const PlanAnalysisSchema = Type.Object({
-  fixed_plan: FixedPlanSchema,
+  fixed_plan: FixedPlanSchema, missing_clean_inlets: Type.Optional(Type.Array(Type.Enum(CleanInlet), { uniqueItems: true })),
   liquid_actions: Type.Array(liquid),
   wait_actions: Type.Array(Type.Object({ action_index: NonNegativeInteger, duration_ms: PositiveDecimalInteger }, { additionalProperties: false })),
   target_totals: Type.Array(Type.Object({

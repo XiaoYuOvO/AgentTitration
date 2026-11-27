@@ -33,6 +33,8 @@ import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { JsonValueSchema } from "../../../contracts/src/runtime.js";
 import type { ApiError, JsonValue, Principal, RuntimeDirectoryIdentity } from "../../../contracts/src/runtime.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema } from "../../../contracts/src/service-requests.js";
+import { PlanPreflightInputSchema, type PlanPreflightInput } from "../../../contracts/src/plan-preflight.js";
+import { PlanPreflightResponseSchema } from "../../../contracts/src/service-http.js";
 import type { PlanPreviewInput, QueryResult, RequestGetInput, ServiceSnapshot, TaskGetInput, TaskSubmitInput } from "../../../contracts/src/service-requests.js";
 import { visionCapabilities } from "../../../contracts/src/vision-project.js";
 import { VisionCapabilitiesResponseSchema, VisionProjectListResponseSchema, DeviceListResponseSchema, LayoutResponseSchema, VisionModelListResponseSchema, VisionModelResponseSchema, VisionProjectResponseSchema, VisionProjectPreviewResponseSchema, PlanPreviewResponseSchema, RequestResponseSchema, ServiceResponseSchema, TaskResponseSchema,
@@ -297,6 +299,9 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     });
   app.get<{ Querystring: { limit?: string; cursor?: string } }>("/v1/lab-data/layout",
     { onRequest: guard(Capability.TaskRead), schema: { querystring: pageQuerySchema } }, async (request, reply) => {
+  app.post<{ Body: PlanPreflightInput }>("/v1/plans/preflight", { onRequest: guard(Capability.TaskRead), schema: { body: PlanPreflightInputSchema } },
+    async (request, reply) => query(request, reply, PlanPreflightResponseSchema,
+      await options.application.query(ServiceOperation.PlanPreflight, principal(request), request.body)));
       const { limit, ...input } = request.query;
       return query(request, reply, LayoutResponseSchema, await options.application.query(ServiceOperation.LabLayoutGet, principal(request),
         { ...input, ...(limit === undefined ? {} : { limit: Number(limit) }) }));

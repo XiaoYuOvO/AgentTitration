@@ -1,3 +1,6 @@
+import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
+import { CleanInlet } from "../../../contracts/src/plan-analysis.js";
+import { StandaloneCleanRoute } from "../../../contracts/src/simulation-snapshot.js";
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -265,8 +268,19 @@ function analyzeAction<A extends ActionType>(kind: A, action: FixedActionMap[A],
   analyzers[kind].analyze(action, action_index, context);
 }
 
+export function missingCleanInlets(plan: FixedPlan, snapshot: SimulationSnapshot): CleanInlet[] {
+  const standalone = plan.move_list.some(a => a.action === ActionType.Clean);
+  const attached = plan.move_list.some(a => a.action === ActionType.Add || ("post_clean_count" in a && a.post_clean_count > 0));
+  if (!standalone && !attached) return [];
+  const inlets = [CleanInlet.SyringeClean];
+  if ((standalone && snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly)
+    || (attached && snapshot.actions.attached_clean_route !== StandaloneCleanRoute.SyringeOnly)) inlets.push(CleanInlet.WaterPump);
+  return inlets.filter(inlet => !snapshot.sources.some(s => s.active && s.kind === SourceContainerKind.Fixed && s.source_id === snapshot.bindings[inlet]));
+}
+
 export function analyzeSimulationPlan(
   plan: DeepReadonly<Plan>, snapshot: SimulationSnapshot, limits: PlanLimits,
+  collectLiquids?: (actions: PlanAnalysis["liquid_actions"]) => void,
 ): PlanAnalysisResult {
   const fixed_plan = fillPlanDefaults(plan), context = new PlanAnalysisContext(snapshot, limits);
   const target_totals: PlanAnalysis["target_totals"][number][] = [];
@@ -297,7 +311,9 @@ export function analyzeSimulationPlan(
     target_totals.push({ tube_id: target.tube_id, capacity_nl: target.capacity_nl.toString(), initial_nl: target.initial_nl.toString(),
       planned_nl: target.planned_nl.toString(), maximum_nl: maximum.toString() });
   }
+  collectLiquids?.(context.liquid_actions);
+  const missing = missingCleanInlets(fixed_plan, snapshot);
   return context.issues.length === 0
-    ? { valid: true, value: { fixed_plan, liquid_actions: context.liquid_actions, wait_actions: context.wait_actions, target_totals } }
+    ? { valid: true, value: { fixed_plan, ...(missing.length && { missing_clean_inlets: missing }), liquid_actions: context.liquid_actions, wait_actions: context.wait_actions, target_totals } }
     : { valid: false, issues: context.issues };
 }

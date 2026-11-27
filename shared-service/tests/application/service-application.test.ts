@@ -35,6 +35,7 @@ function scenario(uvEnabled = true) {
   const writer = new AuthoritativeJournalStore({ files, handle: files.handle, codec: createSimulationJournalCodec(),
     service_instance_id: instance, segment_id: fixtureId(803), initial_offset: 0, last_durable_boundary: null,
     storage_epoch: 1, enable_simulation_commits: true });
+  vi.spyOn(writer, "peekInventory").mockImplementation(id => base.inventories.find(item => item.entity_id === id) ?? null);
   const entry = (token: string) => ({ token: token.repeat(43), credential_version: 1, status: "active", updated_at: "1970-01-01T00:00:00.000Z" });
   const authority = new CredentialAuthority({ schema_version: 1, entries: { management: entry("a"), mcp: entry("b"), vision: entry("c") } });
   const known = <T>(value: T) => ({ knowledge: StateCertainty.Known as const, value, basis: PhysicalBasis.OperatorDeclared as const,
@@ -64,6 +65,16 @@ function scenario(uvEnabled = true) {
 }
 
 describe("服务应用准入与后台驱动", () => {
+  it("同一修订按 MCP 用途只读试算，提交时复检，另一请求占用时给出原任务", async () => {
+    const env = scenario(), plan = { move_list: [{ action: ActionType.Wait as const, seconds: 1 }] };
+    const target = { revision: 7, mock: true, purpose: ClientPurpose.Mcp as const };
+    const check = () => env.app.query(ServiceOperation.PlanPreflight, principal(ClientPurpose.Management), { ...plan, ...target });
+    expect(await check()).toMatchObject({ status: "ok", data: { ...target, ready: true, issues: [] } });
+    const accepted = await env.app.submit(ServiceOperation.TaskSubmit, request(942, ClientPurpose.Mcp), { ...plan, revision: 7, confirm: true });
+    expect(accepted).toMatchObject({ status: AdmissionStatus.Accepted });
+    expect(await check()).toMatchObject({ status: "ok", data: { ready: false, issues: [expect.objectContaining({ code: "EXPERIMENT_BUSY" })] } });
+    env.wake(); await env.app.drain();
+  });
   it("管理停机与任务提交共享串行边界，停机先受理时拒绝新任务", async () => {
     const env = scenario(), context = request(870), reason = "管理停机验收";
     const shuttingDown = env.app.shutdownService(context, reason);
@@ -80,7 +91,7 @@ describe("服务应用准入与后台驱动", () => {
     expect(env.app.supportedActions).toEqual([ActionType.Wait]);
     expect(await env.app.submit(ServiceOperation.TaskSubmit, request(830), { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }], confirm: true }))
       .toMatchObject({ status: AdmissionStatus.Rejected, request_registered: false, error: { code: "UNSUPPORTED_ACTION" } });
-    expect(env.uuid).not.toHaveBeenCalled(); expect(env.resources).not.toHaveBeenCalled(); expect(env.uv_factory).not.toHaveBeenCalled();
+    expect(env.uuid).not.toHaveBeenCalled(); expect(env.resources).toHaveBeenCalledTimes(1); expect(env.uv_factory).not.toHaveBeenCalled();
   });
   it("同请求只创建一次且受理先于UV驱动结束，未知终态保留名额及原请求结果", async () => {
     const env = scenario(), input = { move_list: [{ action: ActionType.Uv, volume_ml: 0.00875 }], confirm: true } as const;

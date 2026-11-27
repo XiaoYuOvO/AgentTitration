@@ -26,6 +26,7 @@ export type AdmissionResult<T extends JsonValue> =
   | Readonly<{ status: AdmissionStatus.Accepted | AdmissionStatus.Duplicate; record: RequestRecord<T> }>
   | Readonly<{ status: AdmissionStatus.Rejected; request_registered: false; error: ApiError }>;
 export interface RequestAdmissionPort {
+  available?(control: boolean): boolean;
   admit<T extends JsonValue>(input: AdmissionInput, callbacks: AdmissionCallbacks<T>): Promise<AdmissionResult<T>>;
   get(purpose: ClientPurpose, request_id: string): RequestRecord | null;
   update(purpose: ClientPurpose, request_id: string, execution: AdmissionExecution<JsonValue>): void;

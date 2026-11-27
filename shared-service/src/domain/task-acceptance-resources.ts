@@ -34,8 +34,10 @@ function uniqueIndex<T>(
 
 export function analyzeTaskAcceptanceResources(
   plan: DeepReadonly<Plan>, snapshot: SimulationSnapshot, resources: TaskAcceptanceResources, limits: PlanLimits,
+  collectLiquids?: (actions: PlanAnalysis["liquid_actions"]) => void,
 ): ValidationResult<TaskResourcesAnalysis> {
-  const analyzed = analyzeSimulationPlan(plan, snapshot, limits);
+  let knownLiquids: PlanAnalysis["liquid_actions"] = [];
+  const analyzed = analyzeSimulationPlan(plan, snapshot, limits, actions => { knownLiquids = actions; collectLiquids?.(actions); });
   const issues = validateVisionResourceConfigurations(resources);
   if (!analyzed.valid) issues.unshift(...analyzed.issues);
   const projects = uniqueIndex(resources.projects, (item) => projectKey(item.vision_project_id, item.vision_project_version),
@@ -50,7 +52,7 @@ export function analyzeTaskAcceptanceResources(
   for (const entry of models.values()) if (entry) {
     labels.set(entry.value.model_id, new Set(entry.value.labels.map((label) => label.label_id)));
   }
-  const liquids = new Map(analyzed.valid ? analyzed.value.liquid_actions.map((item) => [item.action_index, item] as const) : []);
+  const liquids = new Map(knownLiquids.map(item => [item.action_index, item] as const));
   plan.move_list.forEach((action, actionIndex) => {
     if (action.action !== ActionType.Titrate) return;
     const key = projectKey(action.vision_project_id, action.vision_project_version);
@@ -77,9 +79,8 @@ export function analyzeTaskAcceptanceResources(
         });
       });
     }
-    if (!analyzed.valid) return;
     const liquid = liquids.get(actionIndex);
-    if (!liquid || liquid.action !== ActionType.Titrate) throw new Error("静态分析缺少滴定来源。");
+    if (!liquid || liquid.action !== ActionType.Titrate) return;
     const batch = batches.get(liquid.batch_id);
     if (!batch) {
       issues.push({ path: `/move_list/${actionIndex}/source`, code: AcceptanceResourceCode.InvalidReference, message: "滴定来源批次不存在或不唯一。" });

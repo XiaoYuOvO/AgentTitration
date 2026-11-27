@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import type { ServiceConfig } from "../../../contracts/src/service-config.js";
@@ -8,6 +9,15 @@ export class ExternalVisionProcess {
   private starting: Promise<never> | undefined;
 
   constructor(private readonly configuration: VisionConfig, private readonly runtime_directory: string) {}
+
+  async available(): Promise<boolean> {
+    const { executable, working_directory } = this.configuration;
+    if (!executable) return false;
+    const program = resolve(this.runtime_directory, executable);
+    const cwd = working_directory === null ? dirname(program) : resolve(this.runtime_directory, working_directory);
+    try { return (await stat(program)).isFile() && (await stat(cwd)).isDirectory(); }
+    catch { return false; }
+  }
 
   start(): Promise<never> | undefined {
     const { executable, working_directory, args } = this.configuration;

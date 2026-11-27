@@ -1,3 +1,5 @@
+import { PreflightPage, PreflightRole, type PlanPreflightInput, type PlanPreflightView, type PreflightIssue } from "../../../contracts/src/plan-preflight.js";
+import { fieldIssue, planResourceIssues, preflightIssue } from "./plan-preflight.js";
 import { publishedEntity } from "../domain/published-entity.js";
 import { ServiceCalibration, type CalibrationPort } from "./service-calibration.js";
 import { ServiceHoleRegistration } from "./service-hole-registration.js";
@@ -120,7 +122,11 @@ import { CameraOperation, type CameraSettings, type CameraView } from "../../../
 import type { ServiceCameras } from "./service-cameras.js";
 
 export type ServiceApplicationOptions = Readonly<{
-  field_admission?: (plan: FixedPlan) => readonly string[];
+  purpose_can_submit?: (purpose: ClientPurpose) => boolean;
+  vision_available?: (mock: boolean) => Promise<boolean>;
+  device_available?: () => boolean;
+  prepare_field_admission?: (plan: FixedPlan) => Promise<void>;
+  field_admission?: (plan: FixedPlan, allowEmptyReadback: boolean) => readonly string[];
   mcp_field_submit_enabled?: () => boolean;
   cameras?: ServiceCameras;
   read_task_receipt?: (purpose: ClientPurpose, request_id: string) => RequestRecord<TaskAcceptedView> | null;
@@ -190,6 +196,16 @@ const terminal = (task: SimulationTaskEntity) => task.value.status === TaskStatu
   || task.value.status === TaskStatus.Failed || task.value.status === TaskStatus.Cancelled;
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 type ServiceQueryOperation = QueryOperation;
+class PlanPreflightQuery extends ServiceQuery<ServiceOperation.PlanPreflight> {
+  constructor(options: ServiceApplicationOptions, private readonly inspect: (actor: Principal, input: PlanPreflightInput) => Promise<PlanPreflightView>) { super(options); }
+  override async execute(actor: Principal, input: PlanPreflightInput): Promise<QueryResult<PlanPreflightView>> {
+    const denied = this.options.authorize(actor, ServiceCapability.TaskRead);
+    if (denied) return { status: QueryStatus.Rejected, error: denied };
+    if (actor.purpose !== ClientPurpose.Management && actor.purpose !== input.purpose)
+      return { status: QueryStatus.Rejected, error: error(ApiErrorCode.PermissionDenied, "当前用途只能校验自己的执行权限。") };
+    return { status: QueryStatus.Ok, data: await this.inspect(actor, input) };
+  }
+}
 class PlanPreviewQuery extends ServiceQuery<ServiceOperation.PlanPreview> {
   override execute(principal: Principal, input: OperationInput<ServiceOperation.PlanPreview>): QueryResult<OperationOutput<ServiceOperation.PlanPreview>> {
     const invalid = this.options.authorize(principal, ServiceCapability.TaskRead);
@@ -335,6 +351,21 @@ const positionApiErrors: Readonly<Record<WaterPositionErrorCode, ServicePreparat
   [WaterPositionErrorCode.PreconditionFailed]: ApiErrorCode.PreconditionFailed,
 });
 
+function preparationError(failure: unknown): ApiError {
+  if (failure instanceof TaskAcceptanceError) return error(ApiErrorCode.InvalidPlan, "计划未通过准入校验。", failure.issues);
+  if (failure instanceof UvTransitionError) return error(uvApiErrors[failure.code], "UV执行前置条件未满足。", failure.pause ?? null);
+  if (failure instanceof WaterLifecycleError) return error(waterApiErrors[failure.code], "加水执行前提未满足。");
+  if (failure instanceof AddIntakeError) return error(addApiErrors[failure.code], "添加执行前提未满足。");
+  if (failure instanceof AddInspectionError) return error(ServicePreparationErrorCode.InvalidState, "添加检查输入无效。");
+  if (failure instanceof DropwiseIntakeError) return error(dropwiseApiErrors[failure.code], "滴加执行前提未满足。");
+  if (failure instanceof DropwiseInspectionError) return error(ServicePreparationErrorCode.InvalidState, "滴加检查输入无效。");
+  if (failure instanceof StartupArmError) return error(startupApiErrors[failure.code], "启动执行前提未满足。");
+  if (failure instanceof StartupInspectionError) return error(ServicePreparationErrorCode.InvalidState, "启动检查输入无效。");
+  if (failure instanceof TitrationInspectionError) return error(ApiErrorCode.PreconditionFailed, "滴定执行前提未满足。");
+  if (failure instanceof WaterPositionError) return error(positionApiErrors[failure.code], "定位动作执行前提未满足。");
+  return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
+}
+
 export enum ServiceBlockedCode {
   RecoveryRequired = "RECOVERY_REQUIRED",
   CommitOutcomeUnknown = "COMMIT_OUTCOME_UNKNOWN",
@@ -388,6 +419,11 @@ export class ServiceApplication implements ServiceApplicationPort {
     this.activeTaskId = options.initial_active_task_id;
     this.calibration = new ServiceCalibration(options, this.serial, () => this.activeTaskId !== null || Boolean(options.occupied_task_ids?.().length));
     this.queries = Object.freeze({
+      [ServiceOperation.PlanPreflight]: new PlanPreflightQuery(this.options, (actor, input) => this.serial.run(() => {
+        const context = { principal: actor, request_id: this.options.uuid(), service_instance_id: this.options.service_instance_id };
+        const plan = { move_list: input.move_list, initial_volumes_ml: input.initial_volumes_ml ?? {} };
+        return this.inspectPlan(context, plan, input).then(inspection => inspection.report);
+      })),
       [ServiceOperation.PlanPreview]: new PlanPreviewQuery(this.options),
       [ServiceOperation.TaskGet]: new TaskGetQuery(this.options, (task, principal) => this.view(task, principal)),
       [ServiceOperation.VisionArtifactsGet]: new VisionArtifactsQuery(this.options),
@@ -414,7 +450,7 @@ export class ServiceApplication implements ServiceApplicationPort {
       readTask: (id) => this.options.store.readTask(id), readDevice: (id) => this.options.store.readDevice(id),
       readInventory: (id) => this.options.store.readInventory(id) };
     this.labExport = new ServiceLabExport(this.options, this.serial);
-    this.labChanges = new ServiceLabChanges(this.options, this.serial);
+    this.labChanges = new ServiceLabChanges(this.options, this.serial, () => this.activeTaskId ? this.options.store.readTask(this.activeTaskId) : null);
     this.holeRegistration = new ServiceHoleRegistration(this.options, this.serial, this.calibration, this.labChanges);
     this.visionProjectCreation = new ServiceVisionProjectCreation(this.options, this.serial);
     this.reconciliationSubmission = new ServiceReconciliationSubmission(this.options, this.serial, resolved => {
@@ -706,41 +742,30 @@ export class ServiceApplication implements ServiceApplicationPort {
       return rejected(error(ApiErrorCode.RequestConflict, "原服务实例已受理该任务请求，请按原请求号查询。", { service_instance_id: prior.service_instance_id, task_id: prior.task_id }));
     const checked = validateSubmit(input);
     if (!checked.valid) return rejected(error(ApiErrorCode.InvalidRequest, "提交结构无效。", checked.issues));
-    const mock = !this.options.field_admission;
-    if ((checked.value.mock ?? true) !== mock) return rejected(error(ApiErrorCode.UnsupportedMode, "任务模式与当前服务不符。"));
-    const denied = this.checkFieldSubmit(context.principal, mock);
-    if (denied) return rejected(denied);
+    const mock = checked.value.mock ?? true;
     const submitted_plan: Plan = { move_list: checked.value.move_list,
       ...(checked.value.initial_volumes_ml === undefined ? {} : { initial_volumes_ml: checked.value.initial_volumes_ml }) };
-    const fixed_plan = fillPlanDefaults(submitted_plan), driver = this.actionRegistry.supports(fixed_plan) ? this.actionRegistry : undefined;
-    if (driver === undefined) {
-      return rejected(error(ApiErrorCode.UnsupportedAction, "当前计划不在本实例支持范围内。"));
-    }
+    const fixed_plan = fillPlanDefaults(submitted_plan);
     let prepared: PreparedServiceTask | null = null, launch: PreparedServiceTask | null = null;
     const result = await this.serial.run(() => this.options.admission.admit<TaskAcceptedView>({ context, operation: ServiceOperation.TaskSubmit,
-      canonical_content: { ...fixed_plan, mock, confirm: true }, control_priority: false }, {
+      canonical_content: { ...fixed_plan, revision: checked.value.revision ?? 1, mock, confirm: true }, control_priority: false }, {
       validateCurrentIdentity: (principal) => this.options.authorize(principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(principal)
         ?? this.checkFieldSubmit(principal, mock),
-      check: () => {
-        if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
-        if (this.activeTaskId !== null) return error(ApiErrorCode.ExperimentBusy, "当前实验仍占用名额。", { task_id: this.activeTaskId });
-        const missing = this.options.field_admission?.(fixed_plan);
-        if (missing?.length) return error(ApiErrorCode.DeviceNotReady, "现场计划缺少验收或状态依据。", { missing: [...missing] });
-        try { prepared = driver.prepare(context, submitted_plan); return null; }
-        catch (failure) {
-          if (failure instanceof TaskAcceptanceError) return error(ApiErrorCode.InvalidPlan, "计划未通过准入校验。", failure.issues);
-          if (failure instanceof UvTransitionError) return error(uvApiErrors[failure.code], "UV执行前置条件未满足。", failure.pause ?? null);
-          if (failure instanceof WaterLifecycleError) return error(waterApiErrors[failure.code], "加水执行前提未满足。");
-          if (failure instanceof AddIntakeError) return error(addApiErrors[failure.code], "添加执行前提未满足。");
-          if (failure instanceof AddInspectionError) return error(ServicePreparationErrorCode.InvalidState, "添加检查输入无效。");
-          if (failure instanceof DropwiseIntakeError) return error(dropwiseApiErrors[failure.code], "滴加执行前提未满足。");
-          if (failure instanceof DropwiseInspectionError) return error(ServicePreparationErrorCode.InvalidState, "滴加检查输入无效。");
-          if (failure instanceof StartupArmError) return error(startupApiErrors[failure.code], "启动执行前提未满足。");
-          if (failure instanceof StartupInspectionError) return error(ServicePreparationErrorCode.InvalidState, "启动检查输入无效。");
-          if (failure instanceof TitrationInspectionError) return error(ApiErrorCode.PreconditionFailed, "滴定执行前提未满足。");
-          if (failure instanceof WaterPositionError) return error(positionApiErrors[failure.code], "定位动作执行前提未满足。");
-          return error(ApiErrorCode.InvalidConfiguration, "固定模拟资源不可用。");
+      check: async () => {
+        let readbackFailure: PreflightIssue | undefined;
+        if (!mock && this.options.prepare_field_admission) {
+          try { await this.options.prepare_field_admission(fixed_plan); }
+          catch (failure) { readbackFailure = preflightIssue(ApiErrorCode.DeviceNotReady, "SYRINGE/readback",
+            preparationError(failure).message, PreflightPage.Calibration, "在校准页重读注射泵位置、停稳状态及阀位后复检。"); }
         }
+        const inspected = await this.inspectPlan(context, submitted_plan, { revision: checked.value.revision ?? 1, mock,
+          purpose: context.principal.purpose === ClientPurpose.Management ? ClientPurpose.Management : ClientPurpose.Mcp }, false, readbackFailure);
+        if (!inspected.report.ready) {
+          const { issues } = inspected.report;
+          return { code: inspected.errorCode, message: issues[0]!.message, details: { ...inspected.report, missing: issues.map(i => i.resource), ...(this.activeTaskId && { task_id: this.activeTaskId }) } };
+        }
+        prepared = inspected.prepared;
+        return null;
       },
       execute: async (): Promise<AdmissionExecution<TaskAcceptedView>> => {
         if (prepared === null) throw new Error("受理候选缺失。");
@@ -762,7 +787,67 @@ export class ServiceApplication implements ServiceApplicationPort {
       },
     }));
     if (launch !== null) this.start(launch);
+    if (result.status === AdmissionStatus.Rejected && !result.error.details
+      && (result.error.code === ApiErrorCode.PermissionDenied || result.error.code === ApiErrorCode.ResourceLimit)) {
+      const issues = this.admissionIssues(context.principal, fixed_plan, context.principal.purpose, mock)
+        .filter(issue => issue.code === result.error.code);
+      if (issues.length) return rejected({ ...result.error, details: { issues, missing: issues.map(issue => issue.resource) } });
+    }
     return result;
+  }
+  private async inspectPlan(context: RequestContext, plan: Plan, target: Pick<PlanPreflightInput, "revision" | "mock" | "purpose">,
+    allowEmptyReadback = true, readbackFailure?: PreflightIssue) {
+    const fixed = fillPlanDefaults(plan), issues: PreflightIssue[] = [];
+    if (readbackFailure) issues.push(readbackFailure);
+    const { purpose, mock, revision } = target;
+    issues.push(...this.admissionIssues(context.principal, fixed, purpose, mock));
+    let prepared: PreparedServiceTask | null = null;
+    let primary: ApiErrorCode | undefined;
+    try {
+      const bindings = this.options.resources();
+      const resources = planResourceIssues(this.options, fixed, bindings);
+      const vision = await this.visionIssues(fixed, bindings.resources, mock);
+      resources.push(...vision);
+      if (!mock) for (const name of this.options.field_admission?.(fixed, allowEmptyReadback) ?? []) resources.push(fieldIssue(name));
+      if (!issues.length && !resources.length) prepared = this.actionRegistry.prepare(context, plan, bindings);
+      primary = issues[0]?.code ?? (resources.some(i => i.page === PreflightPage.Plans) ? ApiErrorCode.InvalidPlan : resources[0]?.code);
+      issues.push(...resources);
+    } catch (failure) {
+      const e = preparationError(failure);
+      issues.push(preflightIssue(Object.values(ApiErrorCode).find(value => value === e.code) ?? ApiErrorCode.PreconditionFailed, "execution", e.message, PreflightPage.Calibration));
+    }
+    const distinct = [...new Map(issues.map(i => [i.id, i])).values()];
+    const report: PlanPreflightView = { purpose, mock, revision, ready: distinct.length === 0, issues: distinct,
+      service_instance_id: this.options.service_instance_id, checked_at: new Date(this.options.clock.now()).toISOString() };
+    return { report, prepared, errorCode: primary ?? distinct[0]?.code ?? ApiErrorCode.PreconditionFailed };
+  }
+  private admissionIssues(principal: Principal, fixed: FixedPlan, purpose: ClientPurpose, mock: boolean) {
+    const issues: PreflightIssue[] = [];
+    const denied = this.checkFieldSubmit({ ...principal, purpose }, mock);
+    if (mock !== !this.options.field_admission) issues.push(preflightIssue(ApiErrorCode.UnsupportedMode, "mode", "所选执行模式与服务实例不同。", PreflightPage.Plans, "选择连接实例对应的执行模式。"));
+    if (denied || this.options.purpose_can_submit?.(purpose) === false) issues.push(preflightIssue(ApiErrorCode.PermissionDenied, "permission/" + purpose, denied?.message ?? "所选执行用途的凭据不可用。", PreflightPage.Issues,
+      "由管理员启用当前运行目录的 MCP 现场提交权限，并重载配置。", PreflightRole.Administrator));
+    if (this.options.admission.available?.(false) === false) issues.push(preflightIssue(ApiErrorCode.ResourceLimit, "requests", "服务的普通请求登记名额已满。", PreflightPage.Issues, "等待在途请求结束并复检，或由管理员核对容量配置。"));
+    if (fixed.move_list.some(a => a.action !== ActionType.Wait) && this.options.device_available?.() === false)
+      issues.push(fieldIssue("device"));
+    if (!this.actionRegistry.supports(fixed)) issues.push(preflightIssue(ApiErrorCode.UnsupportedAction, "actions", "实例缺少本计划使用的动作执行器。", PreflightPage.Plans));
+    if (!this.options.storage().writable) issues.push(preflightIssue(ApiErrorCode.StorageUnavailable, "storage", "服务当前无法提交业务记录。", PreflightPage.Issues));
+    if (this.activeTaskId) issues.push(preflightIssue(ApiErrorCode.ExperimentBusy, this.activeTaskId, "另一任务占用实验名额。", PreflightPage.Issues, "查看占用任务，等待完成或按原任务处置后复检。"));
+    return issues;
+  }
+  private async visionIssues(plan: FixedPlan, resources: TaskAcceptanceResources, mock: boolean) {
+    const issues: PreflightIssue[] = [], cameras = new Set<string>();
+    const titrations = plan.move_list.filter(action => action.action === ActionType.Titrate);
+    if (!titrations.length) return issues;
+    if (await this.options.vision_available?.(mock) === false) issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, "vision",
+      "视觉客户端未连接，也没有可启动的视觉程序。", PreflightPage.Issues, "检查视觉程序路径或连接视觉客户端，再返回计划复检。"));
+    for (const action of titrations) {
+      const project = resources.projects.find(p => p.vision_project_id === action.vision_project_id && p.vision_project_version === action.vision_project_version);
+      if (project?.content.camera_id) cameras.add(project.content.camera_id);
+    }
+    for (const camera of cameras) if ((!mock || this.options.cameras) && !await this.options.cameras?.availableForVision(camera))
+      issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, camera, "计划指定的摄像头不可用或已占用。", PreflightPage.Cameras));
+    return issues;
   }
   private checkFieldSubmit(principal: Principal, mock: boolean): ApiError | null {
     if (mock || principal.purpose === ClientPurpose.Management) return null;

@@ -51,6 +51,8 @@ export class RequestAdmission implements RequestAdmissionPort {
     this.limits = { ...limits };
   }
 
+  available(control: boolean): boolean { return control ? this.#controlCount < this.limits.control : this.#normalCount < this.limits.normal; }
+
   async #withKey<T>(key: string, operation: () => Promise<T>): Promise<T> {
     const previous = this.#locks.get(key) ?? Promise.resolve();
     let release!: () => void;
@@ -92,7 +94,7 @@ export class RequestAdmission implements RequestAdmissionPort {
           ? { status: AdmissionStatus.Duplicate as const, record: existing.record as RequestRecord<T> }
           : rejected(error(ApiErrorCode.RequestConflict, "相同请求标识对应不同业务内容。"));
       }
-      const capacityError = () => (control ? this.#controlCount >= this.limits.control : this.#normalCount >= this.limits.normal)
+      const capacityError = () => !this.available(control)
         ? error(ApiErrorCode.ResourceLimit, "请求登记容量已满。") : null;
       const full = capacityError();
       if (full !== null) return rejected(full);

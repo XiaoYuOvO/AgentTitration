@@ -1,3 +1,5 @@
+import { occupiedSources } from "./plan-preflight.js";
+import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import type { LabImportInput, LabImportReceipt } from "../../../contracts/src/lab-data-import.js";
 import { prepareLabImport } from "./service-lab-import.js";
@@ -30,7 +32,8 @@ function normalizeIdentity(change: LabChangesInput["changes"][number]): void {
 }
 
 export class ServiceLabChanges {
-  constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator) {}
+  constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator,
+    private readonly activeTask: () => SimulationTaskEntity | null = () => null) {}
 
   async commit(context: RequestContext, raw: LabChangesInput): Promise<AdmissionResult<LabChangesPreview>> {
     const checked = validate(structuredClone(raw));
@@ -62,6 +65,17 @@ export class ServiceLabChanges {
       preview, (_data, changed_count) => ({ export_id, changed_count }));
   }
 
+  private sourceOccupied(preview: LabChangesPreview): ApiError | null {
+    const sources = preview.changes.filter(change => (change.section === LabDataSchemaName.Inventory || change.section === LabDataSchemaName.Sources)
+      && change.record.version !== change.expected_version);
+    if (!sources.length) return null;
+    const task = this.activeTask();
+    if (!task || task.value.snapshot.layout.layout_id !== this.options.catalog?.().layout.record.layout_id) return null;
+    const held = occupiedSources(task.value.plan, task.value.snapshot);
+    const ids = sources.map(change => change.id).filter(id => held.has(id.toLowerCase()));
+    return ids.length ? { code: ApiErrorCode.ExperimentBusy, message: "运行中的计划正在使用该来源。", details: { task_id: task.entity_id, source_ids: ids } } : null;
+  }
+
   private commitGroup<T extends JsonValue>(context: RequestContext, operation: LabDataWriteOperation, canonical_content: JsonValue,
     audit: Pick<LabChangesInput, "reason" | "authorization_source"> & { import_export_id?: string | null },
     prepare: () => QueryResult<LabChangesPreview>, receipt: (data: LabChangesPreview, count: number) => T): Promise<AdmissionResult<T>> {
@@ -80,7 +94,7 @@ export class ServiceLabChanges {
           const denied = ready();
           if (denied) return denied;
           const result = prepare();
-          return result.status === QueryStatus.Ok ? null : result.error;
+          return result.status === QueryStatus.Ok ? this.sourceOccupied(result.data) : result.error;
         },
         execute: async () => {
           const denied = ready();

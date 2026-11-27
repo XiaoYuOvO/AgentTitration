@@ -177,6 +177,12 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
       : [{ connection_id, state: VisionConnectionState.Available, binding_id: null }];
   }
 
+  async availableForPlan(mock: boolean): Promise<boolean> {
+    const connections = this.connections();
+    if (connections.length) return connections.some(connection => connection.state === VisionConnectionState.Available);
+    return (!mock || this.launchInMock) && !!(await this.process?.available());
+  }
+
   async waitForConnection(signal: AbortSignal, mock: boolean): Promise<string> {
     signal.throwIfAborted();
     const existing = this.socket.peer();

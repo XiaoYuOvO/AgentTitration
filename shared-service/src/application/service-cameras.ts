@@ -188,6 +188,13 @@ export class ServiceCameras {
     return { camera_id: record.camera_id, sequence: frame.sequence, captured_at: frame.captured_at, jpeg_base64: frame.jpeg.toString("base64") };
   }
 
+  async availableForVision(id: string): Promise<boolean> {
+    const record = this.find(id, ClientPurpose.Management);
+    if (!record || this.active.get(record.key)?.vision !== undefined) return false;
+    try { return (await this.source.list(this.abort.signal)).some(entry => entry.key.toLowerCase() === record.key); }
+    catch { return false; }
+  }
+
   async acquireVision(id: string, abort?: AbortSignal): Promise<VisionCameraLease | undefined> {
     await this.refresh();
     const record = this.find(id, ClientPurpose.Management);
