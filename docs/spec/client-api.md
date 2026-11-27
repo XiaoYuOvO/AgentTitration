@@ -55,7 +55,7 @@ HTTP 业务写请求的 JSON 对象包含 request_id、service_instance_id，以
 
 只读与预览成功返回 HTTP 200，业务写入成功受理返回 202。写请求响应包含 request_registered：未登记的拒绝为 false，已登记为 true。登记后的失败或未知结果仍保留记录。
 
-REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可能仍在传输中。客户端沿用原请求标识核对，不能据此创建新标识重复执行。
+请求查询先查当前实例的登记，再按原用途和请求号查询本运行目录的任务受理凭据。查到已刷盘的任务受理记录时，HTTP 外层为当前实例，data.service_instance_id 和 data.task_id 分别为原受理实例和原任务。原实例已受理的请求号再次用于新实例的任务提交时返回 REQUEST_CONFLICT。查询未找到只能说明缺少可确认的记录。结果未知的客户端保留原请求号和原实例；跨实例且无受理凭据时保留待核对状态。
 
 ## HTTP 路由
 
@@ -84,7 +84,7 @@ REQUEST_NOT_FOUND 只表示当前实例没有对应登记记录，原请求可�
 | POST /tasks/{task_id}/cancel | 阻止后续单元并进入取消流程 |
 | POST /tasks/{task_id}/resume | 检查恢复资格后继续任务 |
 | POST /tasks/{task_id}/budget-revisions | 声明现场液量并提交追加预算 |
-| GET /requests/{purpose}/{request_id} | 查询当前进程内请求受理及处理结果 |
+| GET /requests/{purpose}/{request_id} | 按用途和原请求号查询登记结果或已持久化的任务受理凭据 |
 | POST /device-commands | 提交获准的结构化原生命令 |
 | GET /vision/context | 当前视觉协作摘要及必要布局、参数 |
 | /lab-data/* | [数据契约](<lab-data.md#数据查询与写入接口>)定义的查询、编辑、导入及导出路由 |
