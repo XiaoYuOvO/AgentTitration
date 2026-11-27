@@ -192,7 +192,7 @@ R code 为 OK、REJECTED、FAILED、HALTED、ABORTED、UNKNOWN。ABORTED 只表�
 | `MXY` | `platform_version,dx_requested,dy_requested,dx_sent,dy_sent,xl_board_delta,xr_board_delta,y_board_delta` |
 | `MZ`、`PMOVE`、`CMOVE`、`RMOVE` | `resource_version,requested_steps,sent_steps,board_delta` |
 | `VALVE` | `valve_version,applied_us,settle_elapsed_ms` |
-| `HOME` | `platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est` |
+| `HOME` | `platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est`；执行故障可追加首发样本 |
 | `HALT` | `target_id,state_version,mode,b1_stop_state,b2_stop_state,target_operation,target_phase,target_result_code;target_data` |
 | `ABORT` | `target_id,state_version,mode,pump,resource_version,b1_stop_state,b2_stop_state,requested_steps,executed_steps,target_phase,target_result_code;target_data` |
 | `CAPS` | `page,next_page,resource,unit,can_move,can_home,can_abort,can_halt,can_report_executed_steps,ref_required,min_position,max_position,max_delta,min_speed,max_speed,verified[,home_search_steps,home_park_steps,home_margin_steps]` |
@@ -203,6 +203,8 @@ R code 为 OK、REJECTED、FAILED、HALTED、ABORTED、UNKNOWN。ABORTED 只表�
 未知数值为 `?`。板 1 count4 为 `?`。布尔字段为 0 或 1。无普通活动请求时 active_id=0、active_operation=NONE、active_count=0。无主机停止控制请求时 active_control_id=0、active_control_operation=NONE，本地故障仍可处于 HALTING。ABORT 升级为 HALT 时显示 HALT 控制编号。
 
 有普通目标时，ABORT 与 HALT 的 target_data 按原操作解析。控制终态保存原目标的固定终态 data，活动查询保存当前快照。原目标拒绝时使用拒绝头。
+
+HOME 的可选故障后缀用逗号追加 `H1,reason,group,stage,elapsed_ms,channel`，随后按 B1 的 CH1、CH2、CH3、CH4 各给出五个字段 `run,negative_switch,positive_switch,driver_error,pulse_count`。CH1、CH2 对应 X，CH3 对应 Y，CH4 对应 Z。group 为 X、Y、XY 或 Z。stage 为 PRECHECK（启动核对）、SEARCH（搜寻及限位释放）、PARK（Z 回停靠位）或 VERIFY（终点复核）。channel 为可明确归因的通道 1..4，无法定位时填 `?`。限位 0 表示触发、1 表示释放，计数为有符号 32 位整数。运行值和驱动错误沿用 B1 读回值。每项缺失读数均为 `?`。elapsed_ms 为从本次 HOME 启动到冻结样本的非负毫秒数。仅 FAILED 或 UNKNOWN 的 HOME 原终态可带此后缀，旧格式无后缀。直接回执、同号 RESULT 及 HALT 内嵌目标共用同一段原数据。
 
 无活动 HALT 的结果中，target_id=0，target_operation、target_phase、target_result_code 均为 NONE，target_data 为 -。HALT 仍以自身编号返回 R，并可通过 RESULT 查询；不生成编号 0 的普通结果。
 
