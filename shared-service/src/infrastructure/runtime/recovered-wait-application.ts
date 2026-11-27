@@ -55,11 +55,11 @@ import { storageDiagnostics } from "./storage-fault-diagnostics.js";
 import { configuredFieldSnapshot, FieldProfileError, RuntimeFieldProfile, verifyFieldProfile } from "./runtime-field-profile.js";
 
 type ReadyRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Ready }>;
-function hasUnsettledWork(writer: ReadyRecovery["writer"], device: { unresolved_effects: readonly string[] }, sources: readonly { source_id: string }[]) {
-  return writer.unfinishedTaskIds().length > 0 || device.unresolved_effects.length > 0 || sources.some(source => {
-    const inventory = writer.peekInventory(source.source_id)?.value;
-    return inventory && (inventory.reserved.numerator !== "0" || inventory.unresolved_effects.length > 0);
-  });
+function executionLabCatalog({ configuration, writer }: ReadyRecovery): RuntimeLabCatalog {
+  const shared = configuration.snapshot.layout.layout_id.toLowerCase() === configuration.catalog.layout.record.layout_id.toLowerCase();
+  return new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog(), shared ? {
+    readInventory: id => writer.peekInventory(id), revision: () => writer.inventoryRevision,
+  } : undefined);
 }
 function diagnosticOnly(failure: FailedRuntimeRecovery): boolean {
   if (failure.close_fault || failure.detail.read_fault || failure.code === RuntimeRecoveryCode.UnexpectedFailure) return false;
@@ -134,7 +134,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       admission.setLimits(admissionLimits());
       if (timerChanged) this.rescheduleMaintenance();
     });
-    const labCatalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog());
+    const labCatalog = executionLabCatalog(recovery);
+    const usesLabSources = configuration.snapshot.layout.layout_id.toLowerCase() === configuration.catalog.layout.record.layout_id.toLowerCase();
     const executionSnapshot = () => {
       const catalog = labCatalog.read();
       return fixtureSnapshot(calibrationRecords.snapshot, catalog.layout.record, catalog.sources.rows);
@@ -190,10 +191,15 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         const layoutBasis = payload.changes.some(change => change.section === LabDataSchemaName.Layout) ? { layout_base_hash: configuration.catalog.layout.hash } : {};
         const inventoryBasis = payload.changes.some(change => change.section === LabDataSchemaName.Inventory) ? { inventory_base_hash: configuration.catalog.inventory.hash } : {};
         return writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted, correlation,
-          payload: { ...payload, base_hash: configuration.catalog.drugs.hash, ...layoutBasis, ...inventoryBasis } },
+          payload: { ...payload, ...(usesLabSources && { execution_inventory: true }), base_hash: configuration.catalog.drugs.hash, ...layoutBasis, ...inventoryBasis } },
         () => authorized() && labCatalog.read() === before);
       } },
-      resources: () => ({ snapshot: executionSnapshot(), resources: visionProjects.resources() }),
+      resources: () => {
+        const resources = visionProjects.resources();
+        const batches = usesLabSources ? labCatalog.read().batches.rows.map(({ batch_id, version, drug_id, concentration }) =>
+          ({ schema_version: 1 as const, batch_id, version, drug_id, concentration })) : resources.batches;
+        return { snapshot: executionSnapshot(), resources: { ...resources, batches } };
+      },
       calibration: {
         ...(device && { readCounts: () => device.readCalibrationCounts(),
           holeCaptureBasis: () => device.holeCaptureBasis(calibrationRecords.snapshot),
@@ -275,10 +281,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       } };
     }
     const device = writer.peekDevice(device_id);
-    const sources = configuration.snapshot.sources.filter(({ source_id }) => {
-      const inventory = writer.peekInventory(source_id);
-      return !inventory || inventory.value.reserved.numerator !== "0" || inventory.value.unresolved_effects.length > 0;
-    }).map(({ source_id }) => source_id);
+    const sources = writer.unsettledInventoryIds();
     if (!device || device.value.unresolved_effects.length > 0 || sources.length > 0) {
       return { code: ApiErrorCode.PreconditionFailed, message: "设备或库存仍有待核对状态。", details: { device_id, source_ids: sources } };
     }
@@ -350,8 +353,8 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
     const { writer, configuration } = recovered, device_id = configuration.config.data.simulation_device_id;
     const initial = configuration.snapshot, deviceState = writer.peekDevice(device_id)!.value;
     if (this.field !== initial.hardware_verified || deviceState.mock === this.field) throw new Error("运行目录与服务模式不匹配。");
-    const catalog = new RuntimeLabCatalog(configuration.catalog, () => writer.readLabCatalog()).read();
-    const blocked = hasUnsettledWork(writer, deviceState, catalog.sources.rows);
+    const catalog = executionLabCatalog(recovered).read();
+    const blocked = deviceState.unresolved_effects.length > 0 || writer.hasUnsettledDeviceWork();
     const profile = await this.prepareProfile(context, configuration, blocked);
     const snapshot = profile?.candidate ?? initial;
     const mode = this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated;

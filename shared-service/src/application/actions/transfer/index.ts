@@ -14,7 +14,7 @@ export {
   nextTransferPosition, nextTransferSafetyLift, type TransferPositionDecision, type TransferPositionInput,
 } from "./transfer-position.js";
 export {
-  cleanCycleSourceMatches, requireActiveSourceDependency, requireAddSourceDependency,
+  cleanCycleSourceMatches, requireActiveSourceDependency,
   waterSourceDependencyMatches,
 } from "./transfer-source-dependency.js";
 export { TransferValveContextBase } from "./transfer-valve-context-base.js";

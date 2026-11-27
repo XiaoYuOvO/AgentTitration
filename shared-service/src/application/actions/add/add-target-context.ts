@@ -1,7 +1,7 @@
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { addTransferProgress } from "./add-progress.js";
 import {
-  targetTransfer, TransferPositionContextBase, requireAddSourceDependency, TransferPositionError,
+  targetTransfer, TransferPositionContextBase, requireActiveSourceDependency, TransferPositionError,
   type PositionMotionDecision,
 } from "../transfer/index.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
@@ -50,7 +50,7 @@ export class AddTargetContext extends TransferPositionContextBase<ActiveAddProgr
     const capturedTask = ValidatedTaskDefinition.capture(input.task, fixed); check(capturedTask !== undefined);
     const { definition, task } = capturedTask; check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
     const copied = { task, device: immutableCopy(input.device) }, state = stateFor(copied.task, definition, stage);
-    validateBatch(copied.task, definition, state, confirmed); requireAddSourceDependency(definition, state);
+    validateBatch(copied.task, definition, state, confirmed); requireActiveSourceDependency(definition, state);
     return new AddTargetContext(definition, copied.task, copied.device, state.actionProgress, state.transfer, state.action.target_tube);
   }
   override get request() { return { kind: TransferLocationKind.Target, tube_id: this.target_tube } as const; }

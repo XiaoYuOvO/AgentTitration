@@ -67,9 +67,9 @@ export function inspectAdd(input: AddInspectionInput, clean_node_id: string, def
   const context = AddInspectionContext.create(input, clean_node_id, definition), { device, progress } = context, contents = device.value.liquid_path.syringe_contents;
   if (contents.knowledge === StateCertainty.Unknown || device.value.unresolved_effects.length > 0) return pause(context, PauseReason.DeviceUnknown, true);
   if (BigInt(contents.value.volume_nl.numerator) > 0n) return pause(context, PauseReason.PreconditionFailed);
-  const source = findUnique(context.definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid
+  const source = findUnique(context.definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active
     && entry.grid.x === context.action.source.x && entry.grid.y === context.action.source.y);
-  if (source?.kind !== SourceContainerKind.Grid || !source.active) return pause(context, PauseReason.SourceUnavailable);
+  if (source?.kind !== SourceContainerKind.Grid) return pause(context, PauseReason.SourceUnavailable);
   const skip = skipClean(context, source), configuration = context.definition.snapshot.actions.pre_clean;
   if (!skip && !wasteAvailable(context)) return pause(context, PauseReason.PreconditionFailed);
   const checked = validProgress({ ...progress, stage: skip ? AddStage.Source : AddStage.PreClean, node_index: progress.node_index + 1,

@@ -39,7 +39,7 @@ function budget(task: AddCompletionInput["task"], definition: ValidatedTaskDefin
     && value.calibration_id === calibration.calibration_id && value.calibration_version === calibration.version);
 }
 function drugSource(definition: ValidatedTaskDefinition, { actionProgress, action }: ReturnType<typeof currentState>): void {
-  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
+  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === action.source.x && entry.grid.y === action.source.y);
   const sources = actionProgress.dependency_versions.sources, captured = sources[0];
   check(source !== undefined && source.active && sources.length === 1 && captured !== undefined && captured.source_id === source.source_id
     && captured.batch_id === source.batch_id && captured.source_version === source.version && captured.inventory_id === source.source_id, Code.PreconditionFailed);

@@ -4,6 +4,10 @@ import { buildTaskAcceptance } from "../../src/application/tasks/core/task-accep
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { LabFileFormat } from "../../../contracts/src/lab-data-export.js";
+import { SourceContainerKind } from "../../../contracts/src/sources.js";
+import { fixtureSnapshot } from "../../src/infrastructure/runtime/runtime-calibration-records.js";
+import { publishedLabCatalog } from "../../src/infrastructure/runtime/runtime-lab-catalog.js";
+import { previewLabChanges } from "../../src/domain/lab-data-changes.js";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -200,6 +204,47 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
       expect(second.writer.readTask(retained.task_id)?.value.status).toBe(TaskStatus.Cancelled);
       for (const path of [sibling, missing, protectedFile]) expect(await readFile(path)).toEqual(good);
     } finally { archives.stop(); value(await session.close(second.writer.activeHandle())); }
+  }, 60000);
+
+  it("同一模拟布局从空目录登记来源和余量，执行和重启读取同一实体", async () => {
+    const readInitial = async (path: string) => JSON.parse(await readFile(join(runtime, path), "utf8"));
+    const layout = await readInitial(INITIAL_RUNTIME_PATHS.layout), snapshot = await readInitial(INITIAL_RUNTIME_PATHS.simulation);
+    layout.layout_id = snapshot.layout.layout_id;
+    for (const key of Object.keys(layout.fixed_source_bindings)) layout.fixed_source_bindings[key] = null;
+    await Promise.all([
+      writeFile(join(runtime, INITIAL_RUNTIME_PATHS.layout), JSON.stringify(layout)),
+      writeFile(join(runtime, INITIAL_RUNTIME_PATHS.inventory), JSON.stringify({ schema_version: 1, inventories: [] })),
+      writeFile(join(runtime, INITIAL_RUNTIME_PATHS.catalog), JSON.stringify({ schema_version: 1, drugs: [], batches: [], sources: [] })),
+    ]);
+    const first = ready(await recoverRuntimeJournal(session, input())), id = randomUUID();
+    const base = first.configuration.catalog, current = () => publishedLabCatalog(base, first.writer.readLabCatalog(), key => first.writer.peekInventory(key));
+    const publish = async (expected: number, ml: number) => {
+      const catalog = current();
+      const preview = previewLabChanges({ drugs: [], batches: [], sources: catalog.sources.rows, inventory: catalog.inventory.rows,
+        layout: layout, required_waste_ids: catalog.layout.required_waste_ids }, [
+        ...(expected === 1 ? [{ section: LabDataSchemaName.Sources as const, id, expected_version: 0, value: {
+          kind: SourceContainerKind.Fixed as const, grid: null, batch_id: null, capacity_ml: 10, active: true } }] : []),
+        { section: LabDataSchemaName.Inventory, action: LabDataSchemaName.Count, source_id: id, expected_inventory_version: expected,
+          volume_ml: ml, observation: "模拟读数" },
+      ], 10, randomUUID);
+      if (preview.status !== QueryStatus.Ok) throw new Error(preview.error.message);
+      return first.writer.recordLabChanges({ event_type: JournalEventType.LabDataCommitted, correlation: {
+        purpose: ClientPurpose.Management, request_id: randomUUID() }, payload: { execution_inventory: true, base_hash: base.drugs.hash,
+          inventory_base_hash: base.inventory.hash, changes: preview.data.changes, reason: "登记余量", authorization_source: "测试" } }, () => true);
+    };
+    try {
+      expect((await publish(1, 7)).status).toBe(WriteStatus.Durable);
+      expect(fixtureSnapshot(first.configuration.snapshot, current().layout.record, current().sources.rows).sources.map(row => row.source_id)).toEqual([id]);
+      expect((await publish(2, 2)).status).toBe(WriteStatus.Durable);
+      expect(current().inventory.rows).toMatchObject([{ source_id: id, version: 3, remaining: { numerator: "2000000" } }]);
+      expect(first.writer.peekInventory(id)?.value.remaining).toEqual(current().inventory.rows[0]!.remaining);
+    } finally { value(await session.close(first.writer.activeHandle())); }
+    const second = ready(await recoverRuntimeJournal(session, input()));
+    try {
+      const live = publishedLabCatalog(second.configuration.catalog, second.writer.readLabCatalog(), key => second.writer.peekInventory(key));
+      expect(live.inventory.rows).toMatchObject([{ source_id: id, version: 3, remaining: { numerator: "2000000" } }]);
+      expect(live.inventory.rows[0]!.evidence_ids).toEqual(second.writer.peekInventory(id)?.value.evidence_ids);
+    } finally { value(await session.close(second.writer.activeHandle())); }
   }, 60000);
 
   it("目录编辑刷盘失败时维持已发布视图，恢复按日志核对实际落盘的整组", async () => {

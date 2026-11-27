@@ -1,3 +1,5 @@
+import type { SimulationInventoryEntity } from "../../../../contracts/src/inventory.js";
+import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { createHash } from "node:crypto";
 import type { LabCheckpointRow } from "../../../../contracts/src/lab-data-commit.js";
 import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
@@ -33,6 +35,22 @@ function projectLayout(base: PublishedLabRecords, edits: LabCheckpointRow[], cat
   return { ...original, record, hash };
 }
 
+type ReadInventory = (sourceId: string) => SimulationInventoryEntity | null;
+
+function executionInventory(sources: PublishedLabRecords["sources"]["rows"], read: ReadInventory) {
+  const rows = sources.map(source => {
+    const entity = read(source.source_id);
+    if (!entity || entity.value.batch_id?.toLowerCase() !== source.batch_id?.toLowerCase()) throw new Error("执行库存与来源批次不符。");
+    const { value, version } = entity;
+    const fields = { source_id: source.source_id, version, reserved: { ...value.reserved }, evidence_ids: [...value.evidence_ids] };
+    return value.knowledge === StateCertainty.Known
+      ? { ...fields, knowledge: value.knowledge, basis: value.basis, remaining: { ...value.remaining } }
+      : { ...fields, knowledge: value.knowledge, basis: null, remaining: null };
+  });
+  return { byId: new Map(rows.map(row => [row.source_id.toLowerCase(), row])),
+    view: { rows, hash: createHash("sha256").update(JSON.stringify(rows)).digest("hex") } };
+}
+
 function projectInventory(base: PublishedLabRecords["inventory"], sources: PublishedLabRecords["sources"]["rows"], edits: LabCheckpointRow[]) {
   const byId = new Map(base.rows.map(row => [row.source_id.toLowerCase(), row]));
   for (const source of sources) {
@@ -47,9 +65,9 @@ function projectInventory(base: PublishedLabRecords["inventory"], sources: Publi
   return { byId: published, view };
 }
 
-export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalogLedger): PublishedLabRecords {
-  if (!ledger.base_hash) return base;
-  if (ledger.base_hash !== base.drugs.hash) throw new Error("Catalog initialization hash differs from the journal.");
+export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalogLedger, readInventory?: ReadInventory): PublishedLabRecords {
+  if (!ledger.base_hash && !readInventory) return base;
+  if (ledger.base_hash && ledger.base_hash !== base.drugs.hash) throw new Error("Catalog initialization hash differs from the journal.");
   const edits = ledger.checkpoint();
   const drugs = projectRows(base.drugs.rows, row => row.drug_id, edits, change => change.section === LabDataSchemaName.Drugs ? change.record : undefined);
   const batches = projectRows(base.batches.rows, row => row.batch_id, edits, change => change.section === LabDataSchemaName.Batches ? change.record : undefined);
@@ -59,7 +77,8 @@ export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalo
   const hash = edits.some(row => row.change.section !== LabDataSchemaName.Layout && row.change.section !== LabDataSchemaName.Inventory)
     ? createHash("sha256").update(base.drugs.hash).update(JSON.stringify([drugRows, batchRows, sourceRows])).digest("hex") : base.drugs.hash;
   const layout = edits.some(row => row.change.section !== LabDataSchemaName.Inventory) ? projectLayout(base, edits, hash) : base.layout;
-  const inventory = projectInventory(base.inventory, sourceRows, edits);
+  if (edits.some(row => row.change.section === LabDataSchemaName.Inventory && row.inventory_base_hash !== base.inventory.hash)) throw new Error("Inventory baseline differs.");
+  const inventory = readInventory ? executionInventory(sourceRows, readInventory) : projectInventory(base.inventory, sourceRows, edits);
   const issue = sourceReferenceIssue(sourceRows, new Set(batches.keys()), inventory.byId, layout.record);
   if (issue) throw new Error(issue.message);
   return { drugs: { rows: drugRows, hash }, batches: { rows: batchRows, hash }, sources: { rows: sourceRows, hash }, inventory: inventory.view, layout };
@@ -68,11 +87,14 @@ export function publishedLabCatalog(base: PublishedLabRecords, ledger: LabCatalo
 export class RuntimeLabCatalog {
   private previous?: LabCatalogLedger;
   private view: PublishedLabRecords;
-  constructor(private readonly base: PublishedLabRecords, private readonly current: () => LabCatalogLedger) { this.view = base; }
+  private inventoryRevision: number | undefined;
+  constructor(private readonly base: PublishedLabRecords, private readonly current: () => LabCatalogLedger,
+    private readonly execution?: { readInventory: ReadInventory; revision: () => number }) { this.view = base; }
   read(): PublishedLabRecords {
-    const ledger = this.current();
-    if (ledger !== this.previous) {
-      this.view = publishedLabCatalog(this.base, ledger);
+    const ledger = this.current(), revision = this.execution?.revision();
+    if (ledger !== this.previous || revision !== this.inventoryRevision) {
+      this.view = publishedLabCatalog(this.base, ledger, this.execution?.readInventory);
+      this.inventoryRevision = revision;
       this.previous = ledger;
     }
     return this.view;

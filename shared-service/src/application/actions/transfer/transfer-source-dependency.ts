@@ -36,12 +36,6 @@ function requireSourceDependency(source: SourceContainer | undefined, { actionPr
   if (!capturedSourceMatches(source, captured) || captured[0]?.inventory_id !== source.source_id) throw new TransferPositionError();
 }
 
-export function requireAddSourceDependency(definition: ValidatedTaskDefinition, state: TransferSourceState): void {
-  const { x, y } = state.action.source;
-  const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.grid.x === x && entry.grid.y === y);
-  requireSourceDependency(source, state);
-}
-
 export function requireActiveSourceDependency(definition: ValidatedTaskDefinition, state: TransferSourceState): void {
   const { x, y } = state.action.source;
   const source = findUnique(definition.snapshot.sources, entry => entry.kind === SourceContainerKind.Grid && entry.active && entry.grid.x === x && entry.grid.y === y);

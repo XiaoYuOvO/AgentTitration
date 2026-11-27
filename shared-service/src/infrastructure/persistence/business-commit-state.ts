@@ -55,6 +55,8 @@ import { ReconciliationCaseLedger } from "./reconciliation-case-ledger.js";
 import type { ReconciliationScope } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import { LabExportReceiptSchema, type LabExportReceipt } from "../../../../contracts/src/lab-data-export.js";
+import type { LabCommitDraft } from "../../../../contracts/src/lab-data-commit.js";
+import { prepareLabInventories } from "./lab-inventory-ledger.js";
 import { LabCatalogLedger } from "./lab-catalog-ledger.js";
 import { VisionResultLedger } from "./vision-result-ledger.js";
 import type { VisionResultPayload } from "../../../../contracts/src/vision-result.js";
@@ -182,6 +184,19 @@ export class BusinessCommitState {
     return prepareVisionResult(task.value, binding, progress_seq, result, this.visionResults.previous(binding.task_id, binding.action_id));
   }
   labCatalog = LabCatalogLedger.empty();
+  inventoryRevision = 0;
+  unsettledInventoryIds(): string[] {
+    return [...this.inventories.values()].filter(({ value }) => value.reserved.numerator !== "0" || value.unresolved_effects.length > 0)
+      .map(entity => entity.entity_id);
+  }
+  prepareLabCommit(payload: LabCommitDraft["payload"]): () => void {
+    const next = this.labCatalog.apply(payload);
+    const replacements = payload.execution_inventory ? prepareLabInventories(payload.changes, this.devices.values().next().value, this.inventories) : [];
+    return () => {
+      for (const entity of replacements) this.indexEntity(entity);
+      this.labCatalog = next;
+    };
+  }
   private labExports = new Map<string, LabExportReceipt>();
   readLabExport(id: string): LabExportReceipt | undefined { return structuredClone(this.labExports.get(id.toLowerCase())); }
   registerLabExport(receipt: LabExportReceipt): void {
@@ -347,7 +362,7 @@ export class BusinessCommitState {
   }
   peekTask(task_id: string) { return this.tasks.get(task_id) ?? null; }
   peekDevice(device_id: string) { return this.devices.get(device_id) ?? null; }
-  peekInventory(source_id: string) { return this.inventories.get(source_id) ?? null; }
+  peekInventory(source_id: string) { return this.inventories.get(source_id.toLowerCase()) ?? null; }
   readTask(task_id: string): SimulationTaskEntity | null {
     const entity = this.tasks.get(task_id);
     return entity ? structuredClone(entity) : null;
@@ -361,7 +376,7 @@ export class BusinessCommitState {
     return entity ? structuredClone(entity) : null;
   }
   readInventory(source_id: string): SimulationInventoryEntity | null {
-    const entity = this.inventories.get(source_id);
+    const entity = this.inventories.get(source_id.toLowerCase());
     return entity ? structuredClone(entity) : null;
   }
   recoveryCommit(input: RecoveryCommitRequest, previous: JournalBoundary) {
@@ -434,7 +449,7 @@ export class BusinessCommitState {
     this.entities.set(entityKey(frozen), frozen);
     entity = frozen;
     if (entity.entity_kind === EntityKind.Device) { this.devices.set(entity.entity_id, entity); return; }
-    if (entity.entity_kind === EntityKind.Inventory) { this.inventories.set(entity.entity_id, entity); return; }
+    if (entity.entity_kind === EntityKind.Inventory) { this.inventories.set(entity.entity_id.toLowerCase(), entity); this.inventoryRevision++; return; }
     this.tasks.set(entity.entity_id, entity);
     if (entity.value.inflight_unit) this.inflightTasks.add(entity.entity_id);
     else this.inflightTasks.delete(entity.entity_id);

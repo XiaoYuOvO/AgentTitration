@@ -79,13 +79,13 @@ class LabPartReplayHandler extends ReplayHandler<JournalEventType.LabDataPart> {
 class LabSealReplayHandler extends ReplayHandler<JournalEventType.LabDataSealed> {
   override readonly event_type = JournalEventType.LabDataSealed;
   override apply(record: RecordData, { labParts, business }: ReplayContext): void {
-    business.labCatalog = business.labCatalog.apply(labParts.finish(record as LabSealRecord));
+    business.prepareLabCommit(labParts.finish(record as LabSealRecord))();
   }
 }
 class LabCatalogReplayHandler extends ReplayHandler<JournalEventType.LabDataCommitted> {
   override readonly event_type = JournalEventType.LabDataCommitted;
   override apply(record: RecordData, { business }: ReplayContext): void {
-    try { business.labCatalog = business.labCatalog.apply(record.payload as LabCommitDraft["payload"]); }
+    try { business.prepareLabCommit(record.payload as LabCommitDraft["payload"])(); }
     catch { throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Invalid catalog edit history."); }
   }
 }

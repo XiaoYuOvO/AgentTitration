@@ -117,6 +117,11 @@ describe("添加检查与前置清洗选择", () => {
     const changed = withPath(input, { ...path, knowledge: StateCertainty.Unknown, valve: { valve_version: null, output_us: output } });
     expect(advance(changed)).toMatchObject({ stage: AddStage.PreClean, clean_progress: { strategy: CleanStrategy.Pre } });
   });
+  it("同孔换瓶后使用唯一的活跃来源", () => {
+    const input = context(), snapshot = input.task.value.snapshot, source = snapshot.sources[0]!;
+    const sources = [{ ...source, active: false, source_id: fixtureId(674) }, ...snapshot.sources];
+    expect(advance({ ...input, task: { ...input.task, value: { ...input.task.value, snapshot: { ...snapshot, sources } } } }).action).toBe(ActionType.Add);
+  });
   it("停用或重复网格来源阻止阶段推进", () => {
     const input = context(), snapshot = input.task.value.snapshot, source = snapshot.sources[0];
     if (source?.kind !== SourceContainerKind.Grid) throw new Error("Grid required.");

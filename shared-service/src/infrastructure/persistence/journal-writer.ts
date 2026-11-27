@@ -861,6 +861,8 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   }
 
   readLabCatalog() { return this.business.labCatalog; }
+  get inventoryRevision() { return this.business.inventoryRevision; }
+  unsettledInventoryIds() { return this.business.unsettledInventoryIds(); }
 
   recordLabChanges(draft: LabCommitDraft, authorized: () => boolean): Promise<WriteResult> {
     const denied = this.admissionError();
@@ -870,11 +872,11 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     return this.enqueue(async () => {
       if (this.fault) return this.fault;
       if (this.recoveryPending || !authorized()) return this.rejected("Catalog edit preconditions changed.");
-      let next;
-      try { next = this.business.labCatalog.apply(checked.value.payload); }
+      let publish;
+      try { publish = this.business.prepareLabCommit(checked.value.payload); }
       catch { return this.rejected("Invalid catalog version transition."); }
       const result = await this.appendLabGroup(checked.value, authorized);
-      if (result.status === WriteStatus.Durable) this.business.labCatalog = next;
+      if (result.status === WriteStatus.Durable) publish();
       return result;
     });
   }

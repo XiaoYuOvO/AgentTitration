@@ -48,8 +48,9 @@ class InitializationFailure extends Error {
 }
 
 function initializationDraft(input: unknown, service_instance_id: string, segment_id: string): SimulationInitializationDraft {
-  const simulation = validateSimulation(input);
-  const checked = simulation.valid ? simulation : validateField(input);
+  const fixed = structuredClone(input);
+  const simulation = validateSimulation(fixed);
+  const checked = simulation.valid ? simulation : validateField(fixed);
   if (!checked.valid || !validateUuid(service_instance_id).valid) throw new InitializationFailure(InitializationErrorCode.InvalidInput);
   if (!validateSimulationSnapshotInput(checked.value.payload.snapshot).valid) throw new InitializationFailure(InitializationErrorCode.InvalidInput);
   const prepared = new BusinessCommitState().prepare(snapshotBusinessCommit(checked.value, true));

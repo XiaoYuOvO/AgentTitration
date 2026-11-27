@@ -9,7 +9,7 @@ import { defaultXyMmPerStep, gridPoint } from "../../../../contracts/src/layout-
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import type { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { PublicationStatus } from "../../ports/platform.js";
-import { immutableCopy } from "../../domain/collections.js";
+import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { validateSimulationSnapshot } from "../../domain/simulation-snapshot-validation.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
 import { AtomicFilePublisher, CandidatePreparationStatus } from "../persistence/candidate-file.js";
@@ -26,7 +26,8 @@ export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
   config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations),
 });
 export function fixtureSnapshot(base: SimulationSnapshot, layout: Layout, sources: SourceContainer[]): SimulationSnapshot {
-  if (base.layout.layout_id !== layout.layout_id || layout.version === base.layout.version) return base;
+  if (base.layout.layout_id.toLowerCase() !== layout.layout_id.toLowerCase()) return base;
+  if (layout.version === base.layout.version && sameValue(base.sources, sources)) return base;
   const { fixed_source_bindings: fixed, ...geometry } = layout;
   const bindings = snapshotSourceBindings(fixed);
   const hole = geometry.fixture_use?.waste;

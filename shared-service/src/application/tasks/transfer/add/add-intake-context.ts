@@ -51,7 +51,7 @@ function readyBatch(actionProgress: ActiveAddProgress): void {
 }
 
 function sourceBudget(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, actionProgress: ActiveAddProgress, action: Action): Source {
-  const source = findUnique(definition.snapshot.sources, value => value.kind === SourceContainerKind.Grid && value.grid.x === action.source.x && value.grid.y === action.source.y);
+  const source = findUnique(definition.snapshot.sources, value => value.kind === SourceContainerKind.Grid && value.active && value.grid.x === action.source.x && value.grid.y === action.source.y);
   check(source?.kind === SourceContainerKind.Grid && source.active, Code.PreconditionFailed);
   const requested = volumeMlToNl(action.volume_ml), calibration = definition.snapshot.calibrations.SYRINGE;
   check(actionProgress.total_steps === quantizeVolumeNl(requested, calibration).toString());

@@ -2,7 +2,7 @@ import { transferSourcePosition } from "../../../domain/transfer-location.js";
 import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { addTransferProgress } from "./add-progress.js";
 import {
-  sourceTransfer, TransferPositionContextBase, requireAddSourceDependency, TransferPositionError,
+  sourceTransfer, TransferPositionContextBase, requireActiveSourceDependency, TransferPositionError,
   type PositionMotionDecision,
 } from "../transfer/index.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
@@ -31,7 +31,7 @@ function validateBatch({ actionProgress, transfer }: ReturnType<typeof sourceSta
     && BigInt(transfer.selected_steps) > 0n && BigInt(transfer.selected_steps) + BigInt(actionProgress.delivered_steps) <= BigInt(actionProgress.total_steps));
 }
 function validateSource(task: SimulationTaskEntity, definition: ValidatedTaskDefinition, state: ReturnType<typeof sourceState>): void {
-  requireAddSourceDependency(definition, state);
+  requireActiveSourceDependency(definition, state);
   const { actionProgress, transfer, action } = state, calibration = definition.snapshot.calibrations.SYRINGE;
   check(transfer.calibration_id === calibration.calibration_id && transfer.calibration_version === calibration.version);
   const requested = volumeMlToNl(action.volume_ml), budget = findUnique(task.value.budgets, entry => entry.action_id === actionProgress.action_id && entry.action_index === actionProgress.action_index);

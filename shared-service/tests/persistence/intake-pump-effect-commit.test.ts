@@ -1,5 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { SourceContainerKind } from "../../../contracts/src/sources.js";
+import { createInitialRuntimeBundle } from "../../src/infrastructure/runtime/initial-runtime-bundle.js";
+import { RuntimeLabCatalog } from "../../src/infrastructure/runtime/runtime-lab-catalog.js";
+import { initialSourceInventory } from "../../src/domain/lab-source-validation.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { ObservationKind, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import type { DurableReceipt, FactDraft } from "../../../contracts/src/journal.js";
@@ -100,6 +104,26 @@ describe("针筒取液三实体提交与重放", () => {
     const source = replay(env); expect(source.readTask(after.task.entity_id)).toEqual(after.task); expect(source.readDevice(after.device.entity_id)).toEqual(after.device); expect(source.readInventory(after.inventory.entity_id)).toEqual(after.inventory);
     const bytes = Buffer.from(env.files.bytes); expect((await env.writer.commit(draft)).status).toBe(WriteStatus.AlreadyCommitted); expect(env.files.bytes).toEqual(bytes);
     expect((await env.writer.commit({ ...draft, commit_id: randomUUID() })).status).toBe(WriteStatus.Rejected);
+  });
+  it("正常取液预留和结算同步反映到目录余额、版本及停机检查", async () => {
+    const env = await setup(), { writer } = env, snapshot = structuredClone(env.input.task.value.snapshot);
+    const sources = snapshot.sources.filter(s => s.kind === SourceContainerKind.Fixed).map(s => ({ ...s }));
+    const initialHash = "1".repeat(64);
+    const layout = { ...createInitialRuntimeBundle().layout, fixed_source_bindings: { ...snapshot.bindings } };
+    const catalog = new RuntimeLabCatalog({ drugs: { rows: [], hash: initialHash }, batches: { rows: [], hash: initialHash },
+      layout: { record: layout, required_waste_ids: [], hash: initialHash },
+      sources: { rows: sources, hash: initialHash }, inventory: { rows: sources.map(s => initialSourceInventory(s.source_id)), hash: initialHash } },
+      () => writer.readLabCatalog(), { readInventory: id => writer.peekInventory(id), revision: () => writer.inventoryRevision });
+    const source_id = fixtureId(43);
+    const row = () => catalog.read().inventory.rows.find(s => s.source_id === source_id)!;
+    const before = row();
+    expect((await writer.commit(env.reserve)).status).toBe(WriteStatus.Durable);
+    expect(writer.unsettledInventoryIds()).toContain(source_id);
+    expect(row().version).toBe(before.version + 1);
+    expect(row().reserved).toEqual(writer.peekInventory(source_id)!.value.reserved);
+    expect((await writer.commit(settlement(env, await evidence(env)))).status).toBe(WriteStatus.Durable);
+    expect(row().remaining).toEqual({ numerator: "2500", denominator: "3" });
+    expect(row().evidence_ids).toEqual(replay(env).readInventory(source_id)!.value.evidence_ids);
   });
   it("闭合契约固定三实体、事实数量及具体操作", async () => {
     const env = await setup(), validate = createValidator(SimulationIntakePumpDraftSchema);

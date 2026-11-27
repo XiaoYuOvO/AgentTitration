@@ -43,7 +43,8 @@ export class LabCatalogLedger {
     const next = new Map(this.rows), seen = new Set<string>();
     for (const change of changes) {
       const id = key(change), current = this.rows.get(id);
-      if (seen.has(id) || (current && current.change.record.version !== change.expected_version)) throw new Error("Conflicting catalog version.");
+      const trackedByEntity = payload.execution_inventory && change.section === LabDataSchemaName.Inventory;
+      if (seen.has(id) || (current && !trackedByEntity && current.change.record.version !== change.expected_version)) throw new Error("Conflicting catalog version.");
       seen.add(id);
       next.set(id, { change: structuredClone(change), base_hash, ...sectionBasis(change, payload, current),
         initial_version: current?.initial_version ?? change.expected_version });
