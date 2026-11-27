@@ -8,6 +8,8 @@
 
 管理 CLI 的 `task preflight --runtime <目录> --plan <文件> --revision <草稿修订> --purpose mcp|management --mock|--pico-field` 查询同一计划预检。默认中文表格按来源列出计划耗量、其中清洗耗量、当前余量、已预留量、缺口及使用的标定版本。未取得的量显示“未知”。`--format json` 输出服务回执。预检通过退出 0，有阻碍退出 1。
 
+`service diagnostics --runtime <目录>` 以管理身份查询 `GET /v1/diagnostics/incidents`。输出中文补充诊断或 `--format json`，包含近期请求拒绝、服务异常、启动失败及已有存储诊断的未落盘证据。每类错误提供适用的排查动作。服务已停时用 `--offline` 读取最近保存的诊断快照。补充诊断及其截断计数不参与设备终态和业务结算。[证据范围与保留上限](../../shared-service/docs/spec/persistence-and-recovery.md)
+
 ## 范围
 
 本契约由共享服务、MCP 适配器、C# 视觉软件和管理客户端共同遵守。权限见[客户端权限](<client-access.md>)，一致性见[请求一致性](<request-consistency.md>)，输入见[动作对象](<plan-contract.md>)与[数值规则](<numeric-contract.md>)。
