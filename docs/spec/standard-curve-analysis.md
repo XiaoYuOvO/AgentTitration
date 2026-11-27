@@ -45,7 +45,7 @@
 
 ### MCP 工具 `calibrate_standard_curve`
 
-标定阶段取一帧，按液体掩膜、列剖面与找峰分窗产生候选管窗，供操作者核对。
+标定阶段取一帧，按液体掩膜、列剖面与找峰分窗产生候选管窗，并把标注图一起返回供 Agent 自行核对。标定由 Agent 完成，不要求操作者参与确认。
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
@@ -55,7 +55,7 @@
 | `row_search` | 可选 | 可能出现液体的行区间 |
 | `white_box` | 可选 | 白参考窗；缺省时取画面上缘固定区域 |
 | `manual_rois` | 可选 | 直接给管窗，跳过自动分窗 |
-| `confirm` | 布尔 | `false` 只预览；`true` 才登记标定记录 |
+| `confirm` | 布尔 | `false` 只预览；`true` 才登记标定记录。两种调用都返回标注图 |
 
 返回：
 
@@ -63,11 +63,11 @@
 |---|---|
 | `candidate_rois[]` | `tube_id`、`x0`、`x1`、`y0`、`y1`、`mask_ratio` |
 | `white_roi` | 白参考窗 |
-| `annotated_image` | 标注了管窗与峰位的 JPEG |
+| `annotated_image` | 标注了管窗与峰位的 JPEG，作为 MCP image 内容块返回 |
 | `diagnostics` | `peak_count`、`mask_ratios`、`fallback_reason` |
 | `roi_calibration_id` | 仅在 `confirm=true` 且成功登记时返回 |
 
-峰数与 `expected_tubes` 不一致时返回失败与标注图，不登记记录。
+峰数与 `expected_tubes` 不一致、或任一管窗的 `mask_ratio` 低于 0.2 时返回失败与标注图，不登记记录。登记成功时把标注图作为 artifact 与标定记录一起保存，供事后审计。
 
 ### MCP 工具 `analyze_standard_curve`
 
@@ -114,7 +114,7 @@
 ## 权限
 
 - 管理用途可读写全部标定与测量记录。
-- MCP 只读已开放摄像头的标定与测量记录，只可对已开放相机发起分析。
+- MCP 只读已开放摄像头的标定与测量记录，可对已开放相机发起标定与分析；标定写入记录 `source` 与 `created_by`。
 
 ## 数据写回
 

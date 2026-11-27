@@ -282,7 +282,7 @@ XLSX 经有界文件上传传输，JSON 使用结构化请求。请求去重比�
 
 | 段 | 字段 |
 |---|---|
-| `roi_calibrations` | `roi_calibration_id`、`version`、`camera_id`、`camera_position_id`、`width`、`height`、`rois[{tube_id,x0,x1,y0,y1}]`、`white_roi`、`source`、`created_by`、`created_at`、`evidence_id` |
+| `roi_calibrations` | `roi_calibration_id`、`version`、`camera_id`、`camera_position_id`、`width`、`height`、`rois[{tube_id,x0,x1,y0,y1}]`、`white_roi`、`source`、`created_by`、`annotated_image_path`、`created_at`、`evidence_id` |
 | `measurements` | `measurement_id`、`version`、`method`、`camera_id`、`roi_calibration_id`、`roi_calibration_version`、`anchor`、`feature`、`points[{tube_id,mass_ug,signal,residual_ug,mask_ratio}]`、`curve{slope,intercept,r2,rmse_ug,points_used}`、`sample{tube_id,signal,concentration_ug_ml,sample_volume_ml}`、`quality_warning`、`artifact_path`、`image_sha256`、`created_at` |
 
 约束：
