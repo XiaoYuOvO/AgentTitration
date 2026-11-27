@@ -164,27 +164,42 @@ async function verifyPreset({ ctx, sdk, loaderContext, interpolate, rows, client
     await fiber.await();
   }
   let taskId;
-  const executeTool = "mcp__at_lab__execute_moves";
+  const prefix = "mcp__at_lab__";
   try {
     for (const name of ["@deepseek-ai/dsh-system-prompt", "@deepseek-ai/dsh-tools", "@deepseek-ai/dsh-skill"]) await mount(name, {});
     const skill = rows.find(row => row.name === "@deepseek-ai/dsh-skill-filesystem");
     await mount(skill.name, interpolate(loaderContext, skill.config));
     const loaded = await ctx.get("skills", true).get("at-lab", { cwd: temp });
-    assert.ok(loaded.content.includes(executeTool));
+    assert.ok(loaded.content.includes("experiment_plan"));
     const example = JSON.parse(/```json\s+([^`]+)```/.exec(loaded.content)[1]);
     const mcp = rows.find(row => row.name === "@deepseek-ai/dsh-mcp-client");
     const config = interpolate(loaderContext, mcp.config);
     assert.equal(config.command, process.execPath);
-    assert.deepEqual(config.args, [installedRequire.resolve("agent-titration/mcp"), "--runtime", runtime]);
+    assert.deepEqual(config.args, [installedRequire.resolve("agent-titration/mcp"), "--runtime", runtime, "--experiment"]);
     await mount(mcp.name, config);
     const tools = ctx.get("tools", true);
-    const submitted = await tools.get(executeTool).execute({ ...example, confirm: true, mock: true, async_exec: true, service_instance_id },
-      { signal: AbortSignal.timeout(10000) });
-    const reply = JSON.parse(submitted.content[0].text);
-    assert.equal(reply.return_reason, "accepted");
-    taskId = reply.value.data.task_id;
+    async function call(name, input) {
+      const deadline = Date.now() + 5000;
+      while (!tools.get(prefix + name) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+      const tool = tools.get(prefix + name);
+      assert.ok(tool, name);
+      const reply = await tool.execute(input, { signal: AbortSignal.timeout(15000) });
+      assert.ok(!reply.isError, reply.content[0].text);
+      return JSON.parse(reply.content[0].text);
+    }
+    await call("experiment_plan", example);
+    const name = "安装验收短等待";
+    const saved = await call("experiment_plan", { ...example, operation: "save", name, notes: "验证正式预设的草稿与模拟运行" });
+    const selected = { name, revision: saved.revision };
+    assert.equal((await call("query_experiment_plans", { name })).revision, saved.revision);
+    await call("get_experiment_capabilities", { area: "execution" });
+    assert.equal((await call("preflight_experiment_draft", selected)).ready, true);
+    const submitted = await call("run_experiment_draft", selected);
+    assert.equal(submitted.simulated, true);
+    taskId = submitted.task_id;
+    assert.equal((await call("analyze_experiment_run", { task_id: taskId, wait_seconds: 5 })).status, "succeeded");
     await fibers.pop().dispose();
-    assert.equal(tools.get(executeTool), undefined);
+    assert.equal(tools.get(prefix + "experiment_plan"), undefined);
   } finally {
     for (const fiber of fibers.reverse()) await fiber.dispose();
   }

@@ -145,7 +145,9 @@ async function verifyEntrypoints() {
       const host = await run(process.execPath, [test, sdkManifest, temp, runtime, service_instance_id], options);
       process.stdout.write(host.stdout);
     }
-    const plan = await readSkillExample();
+    const example = await readSkillExample();
+    assert.equal(example.operation, "preview");
+    const plan = { move_list: example.move_list };
     const preview = await client.callTool({ name: "execute_moves", arguments: plan });
     assert.equal(preview.isError, false);
     assert.equal(JSON.parse(preview.content[0].text).return_reason, "preview");
