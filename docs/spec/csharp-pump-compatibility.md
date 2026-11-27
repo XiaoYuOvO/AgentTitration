@@ -76,7 +76,7 @@ target_request_id 指定需核对的段，没有在途段时可为 null。只有
 
 状态保留 MovingForward、MovingBackward、Paused、Idle，并继续提供 PropertyChanging 与 PropertyChanged。
 
-CurrentSpeed 表示适配器当前的目标流速状态，不能标为实测流速。暂停或补取期间对外表达停止交付；最新目标速度另行保留，恢复时采用最新值。
+受管滴定的 CurrentSpeed 取当前已登记泵段的 applied_flow_ml_min。进度页同时显示下发角速度（°/s）和折算流速（mL/min）。策略请求速度仅供分段调度。事件关联、停段与断连处理遵守[视觉协作契约](vision-collaboration.md)。
 
 TaskDuration 表示逻辑目标时长。TimeRemains 在普通暂停、任务暂停和服务补取期间冻结。补取期间原 MoveForward 调用继续等待，模型推理继续。
 

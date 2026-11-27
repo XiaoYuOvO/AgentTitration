@@ -42,7 +42,9 @@ Agent 先创建[视觉项目资源](<vision-projects.md>)，滴定动作引用�
 
 ## 体积请求
 
-首版 C# 兼容接口使用 ml，字段为 `volume_ml`，并可附带正有限数字 `target_flow_ml_min`（单位 mL/min）。服务按注射泵标定比例和配置的速度换算比例将 `target_flow_ml_min` 映射为设备合法范围 `[min_speed, max_speed]` 内的整数 `PMOVE speed_raw`；省略 `target_flow_ml_min` 时回退默认 `profile.speed_raw`。服务不以持续流速替代有限体积约束。
+C# 提交有限体积 `volume_ml` 和可选正流速 `target_flow_ml_min`（mL/min）。服务用任务固定的体积标定换算脉冲/秒，再除以每度对应的脉冲数，四舍五入为整数 °/s，并限定在轴配置与 36–7200 °/s 的交集内。省略流速时在同一范围内使用配置默认角速度。交集为空时拒绝该段。速度标定优先级见[服务配置](../../shared-service/docs/spec/runtime-and-discovery.md)。
+
+Pico 登记回执保存后，`segment_registered` 携带 binding、request_id、logical_operation_id、dose_epoch、命令中的 `speed_raw`（°/s）及按同一组系数反算的 `applied_flow_ml_min`（mL/min）。视觉端仅显示当前段已下发的角速度与折算流速。等待登记、暂停、补取、结束或断连期间清除活动速度。计量仍以确认脉冲为准。
 
 volume_ml 为正 JSON 数字，遵守 1 nl 输入步长。C# 适配器生成满足该步长的请求，低于一个可执行脉冲的正请求由服务拒绝。
 

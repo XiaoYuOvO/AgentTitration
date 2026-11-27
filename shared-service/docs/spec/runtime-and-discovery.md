@@ -108,7 +108,7 @@ service.json 保存服务设置，布局、药品与库存由数据服务管理�
 | data | 机械布局与药品数据的 JSON 路径及文件格式版本 |
 | serial | Windows 设备实例 ID、115200 波特率及连接参数；当前 COM 口为诊断信息 |
 | devices | 资源绑定、方向、参考、行程、速度范围与已验证能力 |
-| calibration | 每个泵的参考体积、脉冲对、版本、依据及可选的注射泵速度标度 `steps_per_sec_per_raw`（待实机标定，用于将 `target_flow_ml_min` 换算为 `PMOVE speed_raw`） |
+| calibration | 泵的参考体积、脉冲对、版本与依据。SYRINGE 的可选 `steps_per_sec_per_raw` 是脉冲/秒与角速度（°/s）的实测比值，使用正分数。缺省时用 `motor.microsteps / motor.step_angle_deg`（每整步细分数除以整步步距角）。省略 motor 时采用本机 32 细分、1.8°。任务固定该组系数与生效的体积标定。 |
 | actions | 滴加、三类清洗、振荡和废液位置 |
 | vision | C# 可执行路径、工作目录、模型目录、启动参数数组及可选 `launch_in_mock`（默认 false，开启后允许模拟/联调模式自动拉起外部视觉程序） |
 | media | 视频编码器默认配置（可选 `recording_defaults`，省略时使用内置初值）、图像采样、产物路径和可选的 [FFmpeg 采集程序](usb-camera-capture.md) |
