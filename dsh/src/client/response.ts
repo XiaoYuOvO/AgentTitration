@@ -24,14 +24,14 @@ export function responseBody(reply: RemoteResult<{ ok: boolean; value: ReadValue
   const { ok, value } = reply.value;
   if (!ok) throw new Error(describeFailure(value, t));
   if (!value.value) throw new Error(t("invalid"));
-  return value.value;
+  return { ...value.value, service_instance_id: value.value.service_instance_id.toLowerCase() };
 }
 
 
 export function confirmedRecord(body: ReturnType<typeof responseBody>, instance: string, requestId: string, t: Translate) {
-  if (body.service_instance_id !== instance) throw new Error(t("instanceChanged"));
+  if (body.service_instance_id !== instance.toLowerCase()) throw new Error(t("instanceChanged"));
   const record = body.data;
-  if (!Value.Check(RequestRecordSchema, [JsonValueSchema], record) || record.request_id !== requestId) throw new Error(t("invalid"));
+  if (!Value.Check(RequestRecordSchema, [JsonValueSchema], record) || record.request_id.toLowerCase() !== requestId.toLowerCase()) throw new Error(t("invalid"));
   if (record.status !== RequestStatus.Succeeded) {
     throw new Error([record.status, record.error?.code, record.error?.message, record.request_id].filter(Boolean).join(" · "));
   }

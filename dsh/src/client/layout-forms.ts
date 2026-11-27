@@ -12,7 +12,7 @@ export type Field = { label: Label; value: string | number; options?: string[]; 
 export type Draft = Partial<Record<Label, string>>;
 export type LayoutForm = {
   title: Label; fields: Field[]; existing: boolean;
-  before?: Field[]; hint?: Label; validate?(draft: Draft): boolean;
+  before?: Field[]; hint?: Label; validationError?: Label; validate?(draft: Draft): boolean;
   changes?(draft: Draft): LabChange[];
   apply(base: Layout, draft: Draft): Layout;
   read(layout: Layout, draft: Draft): Field[] | undefined;
@@ -60,7 +60,7 @@ export function platformForm(data: LayoutData, x: number, y: number, t: Translat
     { label: "wastePosition", value: sameHole(usage(row).waste, x, y) ? "yes" : "no", options: ["no", "yes"], labels: yesNo },
     { label: "dispenseDepth", value: row.waste_positions.find(w => data.wasteIds.has(w.waste_id.toLowerCase()))?.depth_z ?? "", numeric: true, optional: true, min: 0 },
   ];
-  return { title: "editPosition", fields: fields(layout, currentId), existing: true,
+  return { title: "editPosition", fields: fields(layout, currentId), existing: true, validationError: "holeUseError",
     validate: d => (d.wastePosition !== "yes" || (!d.reagent && value(d, "dispenseDepth").trim() !== "" && num(d, "dispenseDepth") >= 0))
       && (!d.reagent || (value(d, "surfaceMm").trim() !== "" && Number.isFinite(num(d, "surfaceMm")))),
     changes(d) {

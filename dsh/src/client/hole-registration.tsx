@@ -25,9 +25,9 @@ function PreviewTable({ plan, t }: { plan: HolePlan; t: Translate }) {
 type Pending = (HoleCaptureInput | HolePlanConfirm) & { service_instance_id: string; request_id: string };
 
 function readPending(key: string): Pending | undefined {
-  const raw = sessionStorage.getItem(key);
-  if (!raw) return;
   try {
+    const raw = globalThis.sessionStorage?.getItem(key);
+    if (!raw) return;
     const parsed: unknown = JSON.parse(raw);
     if (checkCatalog(HoleCaptureHttpSchema, parsed) || checkCatalog(HolePlanCommitSchema, parsed)) return parsed;
   } catch { return; }
@@ -56,8 +56,8 @@ export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props
   function submit(input: Pending) {
     run(async () => {
       setPending(input);
-      sessionStorage.setItem(key, JSON.stringify(input));
-      const finish = () => { sessionStorage.removeItem(key); setPending(undefined); };
+      globalThis.sessionStorage?.setItem(key, JSON.stringify(input));
+      const finish = () => { globalThis.sessionStorage?.removeItem(key); setPending(undefined); };
       const reply = "hole" in input ? await lab.captureHole(input) : await lab.commitHoles(input);
       if (reply.ok && reply.value.value.value?.request_registered === false) finish();
       const body = responseBody(reply, t);

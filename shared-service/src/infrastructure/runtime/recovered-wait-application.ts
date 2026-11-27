@@ -224,7 +224,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
             }, busy: blocker !== null, blocker };
         },
         settings: async input => {
-          await calibrationRecords.settings(input);
+          const catalog = labCatalog.read();
+          await calibrationRecords.settings(input, catalog.layout.record, catalog.sources.rows);
           if (device?.field && calibrationRecords.snapshot.hardware_verified) device.field.snapshot = calibrationRecords.snapshot;
         },
         save: input => calibrationRecords.save(input),
@@ -367,8 +368,9 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
     const profile = await this.prepareProfile(context, configuration, blocked);
     const snapshot = profile?.candidate ?? initial;
     const mode = this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated;
-    const calibrations = await this.loadCalibrations(context, snapshot, device_id, mode, profile?.changed ?? false);
-    const execution = fixtureSnapshot(calibrations.snapshot, catalog.layout.record, catalog.sources.rows);
+    const configured = fixtureSnapshot(snapshot, catalog.layout.record, catalog.sources.rows);
+    const calibrations = await this.loadCalibrations(context, configured, device_id, mode, profile?.changed ?? false);
+    const execution = calibrations.snapshot;
     const activateProfile = this.prepareProfileActivation(profile, execution);
     const options = { writer, device_id, service_instance_id: context.service_instance_id, snapshot: calibrations.snapshot };
     const device = blocked ? null : await this.connectDevice(context, options, configuration.config.serial.device_instance_id, profile);

@@ -23,7 +23,7 @@ export async function readLayout(props: PanelProps, signal?: AbortSignal) {
     const next = await page(props, cursor);
     if (next.instance !== instance) throw new Error(props.t("instanceChanged"));
     const geometry = next.data.layout;
-    if (geometry.layout_id !== layout.layout_id || geometry.version !== layout.version) throw new Error(props.t("layoutChanged"));
+    if (geometry.layout_id.toLowerCase() !== layout.layout_id.toLowerCase() || geometry.version !== layout.version) throw new Error(props.t("layoutChanged"));
     sources.push(...next.data.sources);
     layout.targets.push(...geometry.targets);
     layout.camera_positions.push(...geometry.camera_positions);

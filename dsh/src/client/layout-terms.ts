@@ -7,7 +7,8 @@ export const fixtureZh = {
   platformPitchX: "载物台 X 孔距（mm）", platformPitchY: "载物台 Y 孔距（mm）", platformRadius: "载物台孔半径（mm）",
   rackHoles: "试管孔数", rackPitch: "试管孔距（mm）", rackRadius: "试管孔半径（mm）",
   fixtureDefault: "现场初值 · 待保存", fixtureSaved: "已保存几何", fixtureAxes: "← Y 增大　·　X 增大 ↓", pitch: "圆心距", radius: "半径",
-  geometryError: "请核对孔径、相邻圆心距与定位依据。",
+  geometryError: "请核对孔数、孔径和相邻孔距。",
+  holeUseError: "来源孔须有液面高度。废液孔须留空来源并填写非负排液深度。",
   gridXY: "工作坐标", bindingsDetails: "全部已登记位置与固定液源", outline: "孔阵列外缘尺寸",
 };
 export const fixtureEn: Record<keyof typeof fixtureZh, string> = {
@@ -19,6 +20,7 @@ export const fixtureEn: Record<keyof typeof fixtureZh, string> = {
   platformPitchX: "Platform X pitch (mm)", platformPitchY: "Platform Y pitch (mm)", platformRadius: "Platform hole radius (mm)",
   rackHoles: "Tube holes", rackPitch: "Tube pitch (mm)", rackRadius: "Tube hole radius (mm)",
   fixtureDefault: "Field defaults · unsaved", fixtureSaved: "Saved geometry", fixtureAxes: "← Increasing Y　·　Increasing X ↓", pitch: "Pitch", radius: "Radius",
-  geometryError: "Check the hole diameter, pitch and positioning references.",
+  geometryError: "Check the hole count, diameter and pitch.",
+  holeUseError: "Enter the liquid surface height for a source. For waste, leave the source empty and enter a nonnegative dispense depth.",
   gridXY: "Work coordinates", bindingsDetails: "All registered positions and fixed supplies", outline: "Hole array envelope",
 };

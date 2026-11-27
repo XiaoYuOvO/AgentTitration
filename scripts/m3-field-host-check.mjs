@@ -28,7 +28,7 @@ import { LayoutResponseSchema } from "../dist/contracts/src/service-http.js";
 import { cleanManifest, fieldPoint } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-empty", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-interrupted", "calibration-expired", "calibration-holes", "agent-field"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-empty", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-interrupted", "calibration-expired", "calibration-holes", "calibration-axis", "agent-field"].includes(scenario));
 const calibration = scenario === "calibration-profile";
 const heartbeat = scenario === "calibration-heartbeat";
 const unknownCalibration = scenario === "calibration-unknown";
@@ -56,6 +56,7 @@ function fixtureManifest() {
   if (cleaning || attached || scenario.startsWith("calibration-")) {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
+    if (scenario === "calibration-axis") manifest.snapshot.xy_mm_per_step = { X: 120 / 19533, Y: 0.0075 };
     if (attached) addTransferFixture(manifest);
     if (scenario === "calibration-empty") {
       manifest.snapshot.resource_profiles.SYRINGE.min_position = 291980;
@@ -244,6 +245,33 @@ try {
     assert.equal(result.status, "succeeded", JSON.stringify(result));
     assert.equal((await journal()).filter(e => e.event_type === "task_accepted").length, 1);
     assert(!rows.some(r => r.tx?.match(/\|(MXY|MZ|VALVE|PMOVE)\|/)));
+  } else if (scenario === "calibration-axis") {
+    const post = (path, body, request_id = randomUUID()) => local.client.request({ method: "POST", path, body, request_id,
+      response_schema: ApiWriteResponseSchema, timeout_ms: 20000 });
+    const calibrate = () => get("/calibration", WorkbenchCalibrationResponseSchema);
+    for (const home of ["Z", "X", "Y"]) {
+      const { device_state_version } = await calibrate();
+      const moved = await post("/calibration/move", { home, expected_device_state_version: device_state_version });
+      assert.equal(moved.value.data?.status, "succeeded", JSON.stringify(moved));
+    }
+    const { layout } = await get("/lab-data/layout", LayoutResponseSchema);
+    const id = randomUUID(), expected_layout_version = layout.version;
+    const sample = await post("/calibration/holes/capture", { expected_layout_version, hole: { fixture: "platform", row: 0, column: 1 } }, id);
+    assert.equal(sample.value.data?.status, "succeeded", JSON.stringify(sample));
+    const axes = () => calibrate().then(value => value.axes);
+    const before = await axes();
+    assert.equal(before.Y.coefficient, 0.0075);
+    const pairs = [{ pulses: 19533, measured: 120, unit: "mm", speed_raw: 120 }];
+    assert.equal((await post("/calibration/save", { axis: "X", expected_revision: 0, pairs })).value.data?.status, "succeeded");
+    const published = await post("/calibration/publish", { axis: "X", expected_revision: 1 });
+    assert.equal(published.value.data?.status, "succeeded", JSON.stringify(published));
+    const after = await axes();
+    assert.deepEqual(after.Y, before.Y);
+    assert.equal(after.X.coefficient, before.X.coefficient);
+    assert.equal(after.X.published_revision, before.X.published_revision + 1);
+    const changed = await local.client.request({ method: "POST", path: "/calibration/holes/preview",
+      body: { expected_layout_version, captures: [id] }, response_schema: HolePlanResponseSchema, timeout_ms: 15000 });
+    assert.equal(changed.value.error?.code, "PRECONDITION_FAILED");
   } else if (scenario === "calibration-holes") {
     const read = () => get("/lab-data/layout", LayoutResponseSchema);
     const post = (path, body, request_id = randomUUID(), response_schema = ApiWriteResponseSchema) =>

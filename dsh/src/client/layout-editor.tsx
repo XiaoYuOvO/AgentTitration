@@ -30,5 +30,5 @@ export function LayoutEditor(props: PanelProps & { base: LayoutData; form: Layou
       {field.options ? <select required={!field.optional} value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}>
         {field.options.map(id => <option key={id} value={id}>{field.labels?.get(id) ?? id}</option>)}</select> :
         <input maxLength={field.maxLength} required={!field.optional} readOnly={field.readonly} type={field.numeric || typeof field.value === "number" ? "number" : "text"} min={field.min} max={field.max} step={field.step ?? "any"}
-          value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}/>}</label>)}{form.validate && !form.validate(draft) && <p role="alert">{t("geometryError")}</p>}</>}/>;
+          value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}/>}</label>)}{form.validate && !form.validate(draft) && <p role="alert">{t(form.validationError ?? "geometryError")}</p>}</>}/>;
 }

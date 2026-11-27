@@ -137,18 +137,20 @@ export class RuntimeCalibrationRecords {
     const record = this.axes[axis];
     const axes = { ...this.axes, [axis]: { ...record, published_revision: record.saved_revision, published_pairs: record.pairs,
       coefficient: fitCalibration(axis, record.pairs).coefficient } };
-    const snapshot = calibratedSnapshot(this.base, axes, this.geometry);
+    const current = fixtureSnapshot(this.base, layout, [...sources]);
+    const snapshot = calibratedSnapshot(current, axes, this.geometry);
     if (axis === CalibrationAxis.X || axis === CalibrationAxis.Y) {
       const label = unreachableWorkPosition(layout, sources, snapshot);
       if (label) throw new RangeError(label + " 的目标超出生效行程。");
     }
     await this.store(axes, snapshot, this.geometry);
   }
-  async settings(input: CalibrationSettings) {
+  async settings(input: CalibrationSettings, layout: Layout, sources: readonly SourceContainer[]) {
     const { lateral_max_steps, bottom_tip_mm } = input;
     if (lateral_max_steps > this.base.resource_profiles.Z.max_position) throw new RangeError("横移高度超出 Z 行程。");
     const geometry = { revision: this.geometry.revision + 1, bottom_tip_mm, lateral_max_steps };
-    await this.store(this.axes, calibratedSnapshot(this.base, this.axes, geometry), geometry);
+    const current = fixtureSnapshot(this.base, layout, [...sources]);
+    await this.store(this.axes, calibratedSnapshot(current, this.axes, geometry), geometry);
   }
   private async store(axes: Axes, snapshot: SimulationSnapshot, geometry: Records["geometry"]) {
     if (this.uncertain) throw new Error("校准文件发布结果待重启核对。");
