@@ -1,6 +1,6 @@
 # 实机问题分批整改与模拟板验收
 
-依据为[复审报告](following_problem.md)。起点为 `dsh@04173792`。第一批的三个问题各有独立的失败用例，成功滴定只验收正常业务链。每批先提交归属文档，再提交实现。每个功能首次关键验证计入轮次，第三轮仍失败时按项目约定与用户协商。
+依据为[复审报告](following_problem.md)。起点为 `dsh@04173792`。第一批的三个问题各有独立的失败用例，成功滴定只验收正常业务链。每批先提交归属文档，再提交实现。每个功能首次关键验证计入轮次，第三轮仍失败时按项目约定与用户协商。各批交付与三次独立模拟板运行记录见[验收报告](following-acceptance.md)。
 
 ## 第一批　用孔、机械归零和故障恢复
 
@@ -21,6 +21,14 @@
 | 三　Z 横移净空及液面依据 | [工作台校准](../docs/spec/workbench-calibration.md)、[移液定位](../shared-service/docs/spec/transfer-and-position.md) | [移动前抬针](../shared-service/src/application/actions/transfer/position-motion.ts)、[工作位解析](../shared-service/src/domain/transfer-location.ts)、校准发布和 DSH 预览 | 修改 Z 下端或机械参考后，旧液面依据进入待复核。以实测净空预览抬针、横移和下针，保持标定版本可追溯 |
 
 ## Pico 模拟板端到端验收
+
+验收运行揭示的三个补充问题分别按下表处理，原故障目录保留用于核对。
+
+| 问题 | 归属文档 | 代码入口 | 验收用例 |
+|---|---|---|---|
+| 准备发往 Pico 的滴定段在代次丢失后滞留预留 | [预算与恢复](../shared-service/docs/spec/titration-budget-and-resume.md)、[工作区](../dsh/docs/spec/plan-workspace.md) | [滴定段驱动](../shared-service/src/application/tasks/titration/titration-segment-executor.ts)、[按证据结算](../shared-service/src/infrastructure/persistence/titration-segment-ledger.ts) | 切换或清空代次，仅在可证明未投递时释放本段预留；先前已交付的计数不变；原任务可取消。存在发送意图的同形数据须拒绝伪造零步 |
+| 慢刷盘拖延下一次保活 | [持久化与恢复](../shared-service/docs/spec/persistence-and-recovery.md) | [心跳发送和有界汇总](../shared-service/src/infrastructure/runtime/runtime-heartbeat.ts) | 上一心跳窗口刷盘延迟 3100 ms，仍可及时发送下一次 PING；验证队列满、写失败、关闭服务和受限停止 |
+| Pico 已登记泵命令、输出前收到 ABORT 时无法结算 | [预算与恢复](../shared-service/docs/spec/titration-budget-and-resume.md)、[存储诊断](../shared-service/docs/spec/persistence-and-recovery.md)、[DSH 工作区](../dsh/docs/spec/plan-workspace.md) | [双回执计量](../shared-service/src/application/tasks/titration/titration-abort-settlement.ts)、[权威结算](../shared-service/src/infrastructure/persistence/journal-writer.ts)、[设备证据](../shared-service/src/infrastructure/device/journal-device-policy.ts)、[存储诊断入口](../dsh/src/client/preflight-resolution.tsx) | 重放第三次运行的两条原号终态，核对发往电机和执行均零的证据、预留释放及原计数。错误对象、不一致的停止状态或缺少原回执均不得被当作零步；新诊断保留可公开的原因和未落盘计数 |
 
 使用独立运行目录、USB Pico 的模拟板模式、DSH 的 `agent-titration` 预设和 DeepSeek-V41-Flash 官方模型路由。复用[录像及视觉程序](../shared-service/docs/impl/managed-vision-acceptance.md)和[DSH 验收入口](../scripts/dsh-vision-replay.mjs)。测试夹具使用已知毫米几何、公差和独立工作位，测试数据只进入验收目录。模拟参数不作为现场测量值。
 
