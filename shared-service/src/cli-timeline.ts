@@ -115,7 +115,7 @@ function formatTimeline(selection: TimelineSelection, boundary: Boundary) {
   const header = [`已持久化日志 · 可读序号 ${boundary.first_available_seq} 至 ${boundary.through_record_seq}`,
     boundary.first_available_seq > 1 && `更早的连续记录已按保留策略清理。`,
     boundary.incomplete_tail && "日志末行不完整，显示至最后已验证的完整记录。",
-    "登记前拒绝、未落盘异常可核对原命令输出及服务诊断。"].filter(Boolean).join("\n");
+    "登记前拒绝、启动异常及未落盘设备证据可凭相同运行目录调用 service diagnostics，服务已停时加 --offline。"].filter(Boolean).join("\n");
   const lines = rows.map(row => [row.recorded_at, `[${row.record_seq}]`, labels[row.event_type] ?? row.event_type,
     row.operation, row.stage, row.outcome && row.outcome !== row.state_mode && `结果 ${row.outcome}`,
     row.state_mode && `板端状态 ${row.state_mode}`, row.reason && `原因 ${row.reason}`,

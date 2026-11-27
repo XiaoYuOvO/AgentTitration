@@ -89,6 +89,8 @@ function ActiveTask({ task, ...props }: ControlProps) {
   const { t } = props;
   return <><p>{task.progress && <>{t("runsAction")} {task.action_index + 1} · {task.progress.action} / {task.progress.stage} </>}
     {task.pause && <>{t("runsPauseReason")} · {task.pause.reason}</>}{task.execution_blocked && " · " + task.execution_blocked}</p>
+    {task.execution_failure && <p role="alert">{t("runsDriverFailure")} · {task.execution_failure.count} · {t("runsFirstFailure")}
+      {" "}{task.execution_failure.first_at} · {task.execution_failure.first_code} · {t("runsLastFailure")} {task.execution_failure.last_at} · {task.execution_failure.last_code}</p>}
     {!!task.allowed_operations.length && <TaskControls {...props} key={task.pause?.pause_id ?? task.status} task={task}/>}</>;
 }
 

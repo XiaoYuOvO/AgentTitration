@@ -7,6 +7,15 @@ export enum RuntimeStartupBlockReason {
   WritableRecoveryUnavailable = "writable_recovery_unavailable",
   RuntimeValidationFailed = "runtime_validation_failed",
 }
+export enum RuntimeRecoveryPhase {
+  Validate = "validate", Credentials = "credentials", Configuration = "configuration", Read = "read", Directories = "directories",
+  Prepare = "prepare", Publish = "publish", Open = "open", Maintenance = "maintenance", Commit = "commit", Verify = "verify",
+}
+export enum RuntimeRecoveryCode {
+  InvalidInput = "invalid_input", ValidationFailed = "validation_failed", ReadFailed = "read_failed", FileFailed = "file_failed",
+  CandidateFailed = "candidate_failed", PublicationFailed = "publication_failed", WriteFailed = "write_failed",
+  VerificationFailed = "verification_failed", UnexpectedFailure = "unexpected_failure",
+}
 export enum RuntimeServiceStatus { Stopped = "stopped", Failed = "failed" }
 export enum RuntimeServiceCode {
   Ok = "ok", UnsupportedPlatform = "unsupported_platform", Occupied = "occupied", DirectoryUnavailable = "directory_unavailable",

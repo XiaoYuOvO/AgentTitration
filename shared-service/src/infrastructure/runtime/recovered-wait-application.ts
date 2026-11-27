@@ -25,6 +25,7 @@ import { VisionSocket } from "../../service/vision-socket.js";
 import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../service/external-vision-process.js";
 import { RuntimeSimulatedDevice, type RuntimeSimulatedDeviceOptions } from "./runtime-simulated-device.js";
+import { RuntimeFailureLog } from "../../domain/runtime-failures.js";
 import { RuntimeCalibrationRecords, calibrationSnapshotRefs, fixtureSnapshot } from "./runtime-calibration-records.js";
 import { RuntimeFieldDevice } from "./field-device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
@@ -177,6 +178,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
       capture_reconciliation_state: device.captureReconciliationState.bind(device), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
+      runtime_failures: device?.failures ?? new RuntimeFailureLog(context.onRuntimeFailure),
       ...(mode === DeviceMode.PicoField && { field_admission: (plan, allowEmptyReadback = false) => {
         const snapshot = executionSnapshot(), a = snapshot.actions;
         if (!requiredActionResources(plan.move_list, a.standalone_clean_route, a.attached_clean_route).length) {
@@ -344,6 +346,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       finally { await this.cameraService?.stop(); }
     }
   }
+  override runtimeFailures() { return this.application.failures.snapshot(); }
   override diagnostics(view: DiagnosticView): StorageDiagnostic {
     return storageDiagnostics(view, this.recovery.writer, this.device?.policy);
   }
@@ -425,6 +428,7 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
     }
   }
   private connectDevice(context: RuntimeApplicationContext, options: RuntimeSimulatedDeviceOptions, instance: string | null, profile: Awaited<ReturnType<RecoveredServiceApplicationStartup["prepareProfile"]>>) {
+    if (context.onRuntimeFailure) options = { ...options, onRuntimeFailure: context.onRuntimeFailure };
     const { snapshot, writer, device_id } = options;
     if (!snapshot.hardware_verified) return this.picoBench ? RuntimeSimulatedDevice.startBench(options, instance) : RuntimeSimulatedDevice.start(options);
     if (instance !== snapshot.instance_id || device_id !== snapshot.device_id) throw new Error("现场运行目录与绑定设备不符。");

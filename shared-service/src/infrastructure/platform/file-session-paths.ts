@@ -19,7 +19,7 @@ export class FileSessionPath {
   }
 
   static removable(raw: string): FileSessionPath {
-    return isLabExportPath(raw) ? this.parse(raw) : this.cleanup(raw);
+    return isLabExportPath(raw) || /^diagnostics\/incidents-[01]\.json$/u.test(raw) ? this.parse(raw) : this.cleanup(raw);
   }
 
   static retiredJournal(raw: string): FileSessionPath {

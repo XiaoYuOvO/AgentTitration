@@ -10,6 +10,7 @@ const descriptions = {
   [CliCommandKind.ServiceStatus]: ["查询当前服务实例", ""],
   [CliCommandKind.ServiceRun]: ["启动共享服务，按配置使用指定板卡模式", ""],
   [CliCommandKind.ServiceLogs]: ["查询持久化运行时间线，支持离线读取、时间范围和关联标识", ""],
+  [CliCommandKind.ServiceDiagnostics]: ["查询近期请求拒绝、启动错误及未落盘设备证据。--offline 读取已停服务快照，--format 支持 text 或 json", ""],
   [CliCommandKind.ServiceStop]: ["请求关闭当前服务并等待其释放目录", "service-instance-id reason"],
   [CliCommandKind.CredentialRotate]: ["轮换指定用途的凭据", "purpose expected-credential-version service-instance-id"],
   [CliCommandKind.CredentialRevoke]: ["撤销指定用途的凭据", "purpose expected-credential-version service-instance-id"],

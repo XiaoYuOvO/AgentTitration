@@ -12,6 +12,8 @@ import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
 import { DiagnosticTimelineQuerySchema, DiagnosticTimelineResponseSchema } from "../../../contracts/src/diagnostic-timeline.js";
+import { IncidentKind, ManagementDiagnosticsResponseSchema } from "../../../contracts/src/management-incidents.js";
+import type { ManagementDiagnosticsPort } from "../ports/management-diagnostics.js";
 import { LabFileFormat, LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
 import { workbookMedia, LabImportHttpSchema, type LabImportInput, type LabImportHttp } from "../../../contracts/src/lab-data-import.js";
 import { LabImportLimitsResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
@@ -85,6 +87,7 @@ const writePaths = new Set(["/v1/config/reload", cameraSettingsPath, credentialP
 export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort; authority: CredentialAuthority;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
   publicConfig?: () => PublicServiceConfig | null; import_bytes?: number; requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic;
+  incidents?: ManagementDiagnosticsPort;
   port?: number; vision?: VisionSocket; cameras?: ServiceCameras }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
@@ -125,6 +128,8 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   if (vision) await app.register(websocket, { options: { maxPayload: vision.limits.message_bytes, perMessageDeflate: false } });
   app.addSchema(JsonValueSchema);
   const principals = new WeakMap<FastifyRequest, Principal>();
+  const knownRoutes = new Set<string>();
+  app.addHook("onRoute", route => { knownRoutes.add(route.url); });
   const workbooks = new HttpWorkbookImport(options.service_instance_id, options.application, principal, sendError);
   const writeRequest = (request: FastifyRequest) => request.method === "POST" && writePaths.has(request.routeOptions.url ?? "");
   function requestId(request: FastifyRequest): string | null {
@@ -136,6 +141,10 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   }
   function sendError(request: FastifyRequest, reply: FastifyReply, error: ApiError): FastifyReply {
     const write = writeRequest(request);
+    const template = request.routeOptions.url;
+    options.incidents?.record({ kind: IncidentKind.Http, at: new Date().toISOString(), service_instance_id: options.service_instance_id,
+      code: Object.values(ApiErrorCode).find(c => c === error.code) ?? ApiErrorCode.InternalError,
+      status: statusFor(error), route: template && knownRoutes.has(template) ? template : null, request_id: requestId(request) });
     const body = { service_instance_id: options.service_instance_id, error: workbooks.locate(request, error) };
     return write ? send(ApiWriteResponseSchema, reply, statusFor(error), { ...body, request_id: requestId(request), request_registered: false })
       : send(ServiceResponseSchema, reply, statusFor(error), body);
@@ -261,6 +270,11 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     const { request_id, service_instance_id, ...input } = request.body;
     const result = await options.application.calibration?.reconnect?.({ request_id, service_instance_id, principal: principal(request) }, input);
     return calibrationReceipt(request, reply, request_id, result);
+  });
+  app.get("/v1/diagnostics/incidents", { onRequest: guard(Capability.ConfigManage) }, async (request, reply) => {
+    const data = options.incidents?.snapshot();
+    return data ? send(ManagementDiagnosticsResponseSchema, reply, 200, { service_instance_id: options.service_instance_id, data })
+      : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例未配置补充诊断。"));
   });
   app.get<{ Querystring: { cursor?: string } }>("/v1/diagnostics/timeline", {
     onRequest: guard(Capability.ConfigManage), schema: { querystring: DiagnosticTimelineQuerySchema },

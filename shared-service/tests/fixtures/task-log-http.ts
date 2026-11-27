@@ -15,7 +15,7 @@ import { RequestAdmission } from "../../src/service/request-admission.js";
 import { createActionContext, fixtureId } from "./action-context.js";
 import { taskLogFixture } from "./task-log.js";
 
-export async function taskLogHttpFixture() {
+export async function taskLogHttpFixture(incidents?: import("../../src/ports/management-diagnostics.js").ManagementDiagnosticsPort) {
   const env = taskLogFixture(), base = createActionContext(), instance = fixtureId(1200);
   const entry = (token: string) => ({ token: token.repeat(43), credential_version: 1, status: CredentialStatus.Active, updated_at: "1970-01-01T00:00:00.000Z" });
   const credentials = { schema_version: 1, entries: { management: entry("a"), mcp: entry("b"), vision: entry("c") } }, authority = new CredentialAuthority(credentials);
@@ -33,7 +33,7 @@ export async function taskLogHttpFixture() {
     resources: () => ({ snapshot: base.task.value.snapshot, resources: createEmptyTaskAcceptanceResources() }), context: () => ({ device: base.device, inventories: base.inventories, facts: [] }),
     storage: () => ({ writable: true, storage_epoch: 1 }), task_logs: logs };
   const app = new ServiceApplication(options), identity = { canonical_path: "H:/task-log-fixture", volume_id: "volume", directory_file_id: "directory" };
-  const server = await createHttpService({ application: app, authority, service_instance_id: instance, runtime_identity: identity,
+  const server = await createHttpService({ application: app, authority, service_instance_id: instance, runtime_identity: identity, ...(incidents && { incidents }),
     snapshot: () => ({ schema_version: 1, runtime_identity: identity, startup_status: StartupStatus.Ready, storage_status: StorageStatus.Verified,
       storage_epoch: 1, device_ready: false, device_mode: DeviceMode.Simulated, hardware_verified: false,
       capabilities: { plan_preview: true, task_submit: true, task_read: true, request_read: true, supported_actions: [ActionType.Wait] } }) });

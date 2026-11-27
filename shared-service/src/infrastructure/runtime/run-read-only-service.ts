@@ -5,6 +5,9 @@ import { resolve } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { RuntimeServiceCode, RuntimeServiceStatus } from "../../../../contracts/src/runtime-service.js";
 import type { RuntimeServiceResult } from "../../../../contracts/src/runtime-service.js";
+import { RuntimeManagementDiagnostics } from "./management-diagnostics.js";
+import { DiagnosticView } from "../../../../contracts/src/storage-fault-diagnostics.js";
+import { IncidentKind } from "../../../../contracts/src/management-incidents.js";
 import { FileStatus, PublicationStatus, RuntimeAcquireStatus, RuntimeReleaseStatus } from "../../ports/platform.js";
 import type { AcquireRuntimeResult, PlatformFault, RuntimeLease } from "../../ports/platform.js";
 import { JournalReadFailure } from "../persistence/journal-segment-types.js";
@@ -57,6 +60,7 @@ class RuntimeService {
   private service_instance_id: string | null = null;
   private code = RuntimeServiceCode.Ok;
   private diagnostic: RuntimeServiceDiagnostic = {};
+  private incidents?: RuntimeManagementDiagnostics;
   constructor(private readonly runtime: string, private readonly startup: RuntimeApplicationStartup) {}
   async run(signal: AbortSignal): Promise<RuntimeServiceAttempt> {
     let message: string | undefined;
@@ -71,11 +75,16 @@ class RuntimeService {
       if (cause instanceof RuntimeApplicationStartupError) this.diagnostic = { ...this.diagnostic, recovery_error: cause.recovery };
       this.code = cause instanceof RuntimeServiceFailure ? cause.code : cause instanceof PicoOwnershipError
         ? picoErrors[cause.code] : RuntimeServiceCode.StartupFailed;
+      this.recordStartup(this.code, this.diagnostic.recovery_error);
     }
     finally { await this.cleanup(); }
     return { result: { schema_version: 1, status: this.code === RuntimeServiceCode.Ok ? RuntimeServiceStatus.Stopped : RuntimeServiceStatus.Failed,
       code: this.code, runtime_directory: this.runtime, service_instance_id: this.service_instance_id,
       ...(message === undefined ? {} : { message }) }, diagnostic: this.diagnostic };
+  }
+  private recordStartup(code: RuntimeServiceCode, recovery?: FailedRuntimeRecovery) {
+    if (this.service_instance_id) this.incidents?.record({ kind: IncidentKind.Startup, at: new Date().toISOString(),
+      service_instance_id: this.service_instance_id, code, ...(recovery && { recovery: { phase: recovery.phase, code: recovery.code } }) });
   }
   private async start(): Promise<void> {
     const acquired = await this.ownership.acquire(this.runtime);
@@ -91,6 +100,8 @@ class RuntimeService {
       throw new RuntimeServiceFailure(RuntimeServiceCode.FileSessionFailed, started.error.message);
     }
     this.files = started.value;
+    this.incidents = await RuntimeManagementDiagnostics.open(this.files, () => this.application?.diagnostics(DiagnosticView.Records) ?? null,
+      () => this.application?.runtimeFailures() ?? [], this.service_instance_id);
     let authority: CredentialAuthority;
     try { authority = await verifyRuntimeCredentials(this.files); }
     catch (cause) {
@@ -98,14 +109,18 @@ class RuntimeService {
       const detail = cause instanceof JournalReadFailure ? cause.detail.platform_fault?.message : undefined;
       throw new RuntimeServiceFailure(RuntimeServiceCode.CredentialsUnavailable, detail ?? "无法读取或校验运行凭据。", { cause });
     }
-    this.application = await this.startup.start({ files: this.files, authority, service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity });
-    if (this.application.recovery_error) this.diagnostic = { ...this.diagnostic, recovery_error: this.application.recovery_error };
+    this.application = await this.startup.start({ files: this.files, authority, service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity,
+      onRuntimeFailure: () => this.incidents?.changed() });
+    if (this.application.recovery_error) {
+      this.diagnostic = { ...this.diagnostic, recovery_error: this.application.recovery_error };
+      this.recordStartup(RuntimeServiceCode.StartupFailed, this.application.recovery_error);
+    }
     const host = this.application, vision = host.visionSocket(), cameras = host.cameras();
     try {
       this.server = await createHttpService({ application: host.application, authority: host.authority,
         service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot(),
         publicConfig: () => host.publicConfig(), get import_bytes() { return host.importBytes; }, requestStop: () => this.managementStop.abort(), diagnostics: view => host.diagnostics(view),
-        ...(vision ? { vision } : {}), ...(cameras ? { cameras } : {}) });
+        incidents: this.incidents, ...(vision ? { vision } : {}), ...(cameras ? { cameras } : {}) });
     } catch (cause) { throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed, "共享服务 HTTP 监听启动失败。", { cause }); }
     await this.publish();
     this.application.activate();
@@ -148,6 +163,7 @@ class RuntimeService {
     try { await this.closeFilesAndRelease(); } catch (cause) { this.cleanupFailed(cause); }
   }
   private async closeFilesAndRelease(): Promise<void> {
+    await this.incidents?.close();
     if (this.files) {
       const closed = await this.files.shutdown();
       if (closed.status === FileStatus.Fault) {

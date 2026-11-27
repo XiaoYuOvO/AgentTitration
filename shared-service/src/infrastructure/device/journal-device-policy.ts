@@ -15,6 +15,7 @@ type UnpersistedEvidence = DeviceEvidence | SendIntentPayload | FactDraft;
 export type SavedObservationResult = Readonly<{ status: SavedObservationStatus.Saved; fact: SavedActionFact; receipt: DurableReceipt }> | Failure;
 export type JournalDevicePolicyOptions = Readonly<{
   writer: Pick<AuthoritativeJournalStore, "recordFact" | "status"> & Partial<Pick<AuthoritativeJournalStore, "allowDeviceSend">>; service_instance_id: string; now?: () => number;
+  onUnpersisted?: () => void;
 }>;
 
 export class JournalDevicePolicy implements DeviceSendPolicy {
@@ -119,5 +120,6 @@ export class JournalDevicePolicy implements DeviceSendPolicy {
       if (this.buffer.length >= 128 || this.bytes + bytes > 1024 * 1024) { this.dropped += 1; return; }
       this.buffer.push(structuredClone(evidence)); this.bytes += bytes;
     } catch { this.dropped += 1; }
+    finally { this.options.onUnpersisted?.(); }
   }
 }

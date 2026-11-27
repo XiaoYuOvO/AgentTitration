@@ -7,7 +7,7 @@ import { moveCalibration, prepareCalibrationMove, prepareFieldPermit, Calibratio
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationBlocker, type CalibrationMove, type CalibrationReconnectReceipt, type RecoveredCalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, RequestStatus, type ApiError, type RequestRecord } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
-import { CounterSource, Effect, EvidenceBasis, MotionMode, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
+import { CounterSource, Effect, EvidenceBasis, MotionMode, OperationPhase, ReferenceKind, TerminalCode, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { DeviceStateOperation } from "../../../../contracts/src/device-state-commit.js";
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
@@ -21,7 +21,10 @@ import { calibrationMotion, recoveredPumpResult, type CalibrationAttempt } from 
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { createSimulatedByteTransport } from "../simulation/simulated-byte-transport.js";
 import { CalibrationMoveRejected, CalibrationPartialMove } from "../../application/service-calibration.js";
-import { RuntimeDeviceCode, RuntimeDeviceCommands, RuntimeDeviceError, RuntimeDeviceNotSubmitted, RuntimeDeviceTerminalError, requireRuntimeDevice } from "./runtime-device-commands.js";
+import { RuntimeDeviceCode, RuntimeDeviceCommands, RuntimeDeviceError, RuntimeDeviceNotSubmitted, RuntimeDeviceReceiptError, RuntimeDeviceTerminalError, requireRuntimeDevice } from "./runtime-device-commands.js";
+import { RetainedResultSchedule } from "./retained-result-schedule.js";
+import { RuntimeFailureKind } from "../../../../contracts/src/runtime-failures.js";
+import { RuntimeFailureLog, technicalFailureCode } from "../../domain/runtime-failures.js";
 import { confirmResidueReference } from "./runtime-residue-reference.js";
 import { ObservationKind, WriteStatus, type Correlation } from "../../../../contracts/src/journal.js";
 import { RuntimeRackPreparation } from "./runtime-rack-preparation.js";
@@ -31,8 +34,9 @@ import { StorageFaultDeviceHalt } from "./runtime-storage-stop.js";
 import type { RuntimeFieldDevice } from "./field-device.js";
 import { defaultXyMmPerStep } from "../../../../contracts/src/layout-fixtures.js";
 
-export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot }>;
+export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot; onRuntimeFailure?: () => void }>;
 class CalibrationResultUnavailable extends Error {}
+class RetainedResultUnavailable extends Error {}
 type BenchConnection = Pick<PicoOwnership, "open" | "release">;
 type RuntimeLink = { port: RuntimeDevicePort; commands: RuntimeDeviceCommands; pulses: RuntimeHeartbeat };
 type FieldReview = { observe?: (state: DispositionReadback) => void; fault?: string };
@@ -62,13 +66,15 @@ export class RuntimeSimulatedDevice {
   private benchFirmware = "at-bench.1";
   private monitorPort: RuntimeDevicePort | undefined;
   private monitorCommands: RuntimeDeviceCommands | undefined;
-  private readonly pendingResults = new Set<number>();
+  private readonly pendingResults = new RetainedResultSchedule();
+  readonly failures: RuntimeFailureLog;
   private monitorPulses: RuntimeHeartbeat | undefined;
   private syringeTop: { generation: string | null; board_steps: number; upper: number } | undefined;
   private constructor(private readonly options: RuntimeSimulatedDeviceOptions, transport: ByteTransport, private readonly bench?: BenchConnection,
     readonly field?: RuntimeFieldDevice) {
     const { writer, service_instance_id, snapshot } = options;
-    this.policy = new JournalDevicePolicy({ writer, service_instance_id });
+    this.failures = new RuntimeFailureLog(options.onRuntimeFailure);
+    this.policy = new JournalDevicePolicy({ writer, service_instance_id, ...(options.onRuntimeFailure && { onUnpersisted: options.onRuntimeFailure }) });
     this.snapshot_refs = Object.freeze({ config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations) });
     this.link = this.bindLink(this.createPort(transport));
   }
@@ -243,8 +249,10 @@ export class RuntimeSimulatedDevice {
     return !this.closing && !this.failure && !this.recoveryBlocker && this.policy.authorization().mode === SendAuthorizationMode.Normal && this.port.snapshot().system !== null;
   }
   calibrationBlocker(): CalibrationBlocker | null {
-    if (this.recoveryBlocker) return { kind: CalibrationBlockerKind.DeviceCommunication, detail: this.recoveryBlocker };
-    if (this.failure) return this.failure;
+    if (this.recoveryBlocker || this.failure) {
+      const detail = [this.failure?.detail, this.recoveryBlocker, this.monitorFailureDetail()].filter(Boolean).join(" ");
+      return { kind: this.failure?.kind ?? CalibrationBlockerKind.DeviceCommunication, detail: detail || null };
+    }
     if (this.closing) return { kind: CalibrationBlockerKind.DeviceUnavailable, detail: null };
     if (this.current().unresolved_effects.length > 0) return { kind: CalibrationBlockerKind.UnresolvedEffects, detail: null };
     const storageFault = this.policy.status().fault;
@@ -259,6 +267,16 @@ export class RuntimeSimulatedDevice {
       return { kind: CalibrationBlockerKind.DeviceMode, detail: system.fault_code === "NONE" ? system.mode : system.fault_code };
     }
     return null;
+  }
+  private monitorFailureDetail() {
+    const rows = this.failures.snapshot();
+    const result = rows.filter(r => r.kind === RuntimeFailureKind.PicoResult).at(-1);
+    const monitor = rows.find(r => r.kind === RuntimeFailureKind.DeviceMonitor);
+    return [result, monitor].flatMap(row => {
+      if (!row) return [];
+      const label = row.kind === RuntimeFailureKind.PicoResult ? `Pico #${row.pico_id} 补查` : "监测连接";
+      return [`${label}失败 ${row.count} 次，首次 ${row.first_at} · ${row.first_code}，最近 ${row.last_at} · ${row.last_code}。请核对连接及原号读回。`];
+    }).join(" ");
   }
   checkCalibration(input: CalibrationMove, snapshot: SimulationSnapshot) {
     try { prepareCalibrationMove(this.current(), input, snapshot, "valve" in input ? 1 : undefined); return null; }
@@ -528,7 +546,10 @@ export class RuntimeSimulatedDevice {
     if (this.closing || this.reconnecting || this.stoppingForFault !== null) return;
     if (this.failure) {
       if (this.bench && !this.pending && !this.options.writer.storageFaultSignal.aborted)
-        this.pending = this.monitor(this.bench).catch(() => {}).finally(() => { this.pending = null; });
+        this.pending = this.monitor(this.bench).catch(cause => {
+          if (!(cause instanceof RetainedResultUnavailable)) this.failures.record({ kind: RuntimeFailureKind.DeviceMonitor },
+            cause instanceof RuntimeDeviceReceiptError ? cause.receiptCode : technicalFailureCode(cause));
+        }).finally(() => { this.pending = null; });
       return;
     }
     this.flushing ??= this.pulses.flushDue().catch(error => this.rememberFailure(CalibrationBlockerKind.StorageUnavailable, error))
@@ -550,33 +571,40 @@ export class RuntimeSimulatedDevice {
         const commands = new RuntimeDeviceCommands({ device: port, policy: this.policy, writer: this.options.writer,
           device_id: this.options.device_id, snapshot_refs: this.snapshot_refs });
         await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
-        for (const id of this.pendingResults) if (id > sync.snapshot.last_received_id) this.pendingResults.delete(id);
-        for (const id of [sync.snapshot.active_id, sync.snapshot.active_control_id, sync.snapshot.last_terminal_id])
-          if (id) this.pendingResults.add(id);
+        this.pendingResults.synchronize(sync.snapshot);
         this.monitorPulses = new RuntimeHeartbeat(port, this.options.writer, this.snapshot_refs);
         this.monitorCommands = commands;
         this.monitorPort = port;
       } catch (error) { await port.close(); throw error; }
     }
-    try { await this.readRetained(); await this.monitorPulses.pulse(); await this.monitorPulses.flushDue(); }
+    try { await this.monitorPulses.pulse(); await this.monitorPulses.flushDue(); await this.readRetained(); }
     catch (error) {
-      const closing = this.monitorPort;
+      const closing = this.monitorPort, pulses = this.monitorPulses;
       this.monitorPulses = undefined; this.monitorCommands = undefined; this.monitorPort = undefined;
-      await closing?.close();
+      const cleanup = await Promise.allSettled([closing?.close(), pulses.flush()]);
+      for (const item of cleanup) if (item.status === "rejected") this.failures.record({ kind: RuntimeFailureKind.DeviceMonitor }, technicalFailureCode(item.reason));
       throw error;
     }
   }
   private async readRetained(): Promise<void> {
-    if (!this.pendingResults.size || !this.monitorCommands) return;
+    const due = this.pendingResults.ready(performance.now());
+    if (!due.length || !this.monitorCommands) return;
     const state = await this.monitorCommands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
     if (state.operation !== NativeOperation.State || !("payload" in state) || !("active_id" in state.payload)
       || state.payload.active_id || state.payload.active_control_id) return;
-    for (const target_id of this.pendingResults) {
-      try { await this.monitorCommands.execute({ operation: NativeOperation.Result, params: { target_id } }); }
-      catch (error) {
-        if (!(error instanceof RuntimeDeviceError && error.code === RuntimeDeviceCode.CommandFailed)) throw error;
+    for (const target_id of due) {
+      try {
+        const result = await this.monitorCommands.execute({ operation: NativeOperation.Result, params: { target_id } });
+        if (result.operation !== NativeOperation.Result || result.result_code !== TerminalCode.Ok || result.payload.phase !== OperationPhase.Terminal) continue;
       }
-      this.pendingResults.delete(target_id);
+      catch (error) {
+        if (!(error instanceof RuntimeDeviceTerminalError && error.result.reason === "RESULT_EXPIRED")) {
+          this.pendingResults.defer(target_id, performance.now());
+          this.failures.record({ kind: RuntimeFailureKind.PicoResult, pico_id: target_id }, error instanceof RuntimeDeviceReceiptError ? error.receiptCode : technicalFailureCode(error));
+          throw new RetainedResultUnavailable(`Pico #${target_id}`, { cause: error });
+        }
+      }
+      this.pendingResults.complete(target_id);
     }
   }
   private current() { return this.options.writer.peekDevice(this.options.device_id)!.value; }

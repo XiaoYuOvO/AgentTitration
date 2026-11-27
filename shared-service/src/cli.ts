@@ -6,6 +6,7 @@ import { formatPreflight } from "./cli-preflight.js";
 import { PlanPreflightInputSchema, type PlanPreflightInput } from "../../contracts/src/plan-preflight.js";
 import { PlanPreflightResponseSchema } from "../../contracts/src/service-http.js";
 import { serviceTimeline } from "./cli-timeline.js";
+import { serviceDiagnostics } from "./cli-diagnostics.js";
 import { DeviceMode } from "../../contracts/src/simulation.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { CredentialOperation, type CredentialUpdate } from "../../contracts/src/credential-update.js";
@@ -87,6 +88,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.ServiceRun]: ["mock", "pico-diagnostics", "pico-bench", "pico-field"],
   [CliCommandKind.ServiceLogs]: ["offline", "format", "from", "to", "service-instance-id", "generation", "request-id", "task-id", "device-id", "pico-id", "limit"],
+  [CliCommandKind.ServiceDiagnostics]: ["offline", "format"],
   [CliCommandKind.CredentialRotate]: credentialOptions,
   [CliCommandKind.CredentialRevoke]: credentialOptions,
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
@@ -278,9 +280,10 @@ abstract class ConnectedCliCommand<TInput> extends CliCommand<TInput> {
   protected abstract request(context: CliContext, input: TInput): Promise<ClientResult<unknown>>;
 }
 class TimelineCommand extends CliCommand<ReadonlyMap<string, string>> {
+  constructor(private readonly query: typeof serviceTimeline) { super(); }
   override parseInput(options: ReadonlyMap<string, string>) { return options; }
   override async execute(runtime: string, options: ReadonlyMap<string, string>): Promise<CliCommandResult> {
-    try { return { value: await serviceTimeline(runtime, options), exit_code: 0 }; }
+    try { return { value: await this.query(runtime, options), exit_code: 0 }; }
     catch (error) { return { value: JSON.stringify({ kind: ClientResultKind.Failure, code: CliErrorCode.ClientError,
       message: error instanceof Error ? error.message : String(error) }), exit_code: 1 }; }
   }
@@ -741,7 +744,8 @@ class RequestStatusCommand extends ConnectedCliCommand<RequestStatusOptions> {
   }
 }
 const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>> = Object.freeze({
-  [CliCommandKind.ServiceLogs]: new TimelineCommand(),
+  [CliCommandKind.ServiceLogs]: new TimelineCommand(serviceTimeline),
+  [CliCommandKind.ServiceDiagnostics]: new TimelineCommand(serviceDiagnostics),
   [CliCommandKind.Init]: new InitCommand(),
   [CliCommandKind.ConfigReload]: new ConfigReloadCommand(),
   [CliCommandKind.ConfigGet]: new ConfigGetCommand(),

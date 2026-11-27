@@ -1,4 +1,5 @@
 import { TerminalTaskStatusSchema } from "./task-state.js";
+import { TaskDriverFailureSchema } from "./runtime-failures.js";
 export enum ServiceOperation {
   TaskSubmit = "task.submit",
   PlanPreflight = "plan.preflight",
@@ -79,6 +80,7 @@ export const TaskViewSchema = Type.Object({
   ...Type.Pick(SimulationTaskSchema, ["schema_version", "task_id", "mock", "status", "task_version", "plan_revision", "progress_seq",
     "action_index", "progress", "pause", "budgets", "inflight_unit", "created_at", "updated_at", "started_at", "finished_at"]).properties,
   allowed_operations: Type.Array(Type.Enum(TaskAllowedOperation), { uniqueItems: true }), execution_blocked: Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()]),
+  execution_failure: Type.Optional(TaskDriverFailureSchema),
 }, { additionalProperties: false });
 export const PrunedTaskViewSchema = Type.Object({ task_id: Uuid, status: TerminalTaskStatusSchema, finished_at: Timestamp,
   pruned: Type.Literal(true) }, { additionalProperties: false });

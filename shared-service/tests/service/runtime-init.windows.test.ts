@@ -123,6 +123,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实C
     const credentialPath = resolve(result.value.credential_path);
     if (credentialPath !== resolve(runtime, "credentials", "access.json")) throw new Error("凭据测试文件超出预期范围。");
     await rm(credentialPath);
+    const startupFailed = await cli(["service", "run", "--runtime", runtime, "--mock"]);
+    expect(startupFailed.exit_code).toBe(1);
+    const diagnostics = await cli(["service", "diagnostics", "--runtime", runtime, "--offline", "--format=json"]);
+    expect(diagnostics.exit_code).toBe(0);
+    expect(diagnostics.value).toMatchObject({ incidents: [expect.objectContaining({ kind: "startup", code: "credentials_unavailable" })] });
     const incomplete = await cli(["init", "--runtime", runtime]);
     expect(incomplete.exit_code).toBe(1);
     expect(incomplete.value).toMatchObject({ status: "recovery_required", code: "recovery_required" });

@@ -52,6 +52,8 @@ import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validat
 import { createValidator } from "../../../contracts/src/validation.js";
 import { fillPlanDefaults } from "../domain/fixed-plan.js";
 import { requiredActionResources } from "../domain/startup-resources.js";
+import { RuntimeFailureLog, technicalFailureCode } from "../domain/runtime-failures.js";
+import { RuntimeFailureKind } from "../../../contracts/src/runtime-failures.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import { analyzeTaskAcceptanceResources } from "../domain/task-acceptance-resources.js";
 import { AdmissionStatus } from "../ports/admission.js";
@@ -124,6 +126,7 @@ import { CameraOperation, type CameraSettings, type CameraView } from "../../../
 import type { ServiceCameras } from "./service-cameras.js";
 
 export type ServiceApplicationOptions = Readonly<{
+  runtime_failures?: RuntimeFailureLog;
   purpose_can_submit?: (purpose: ClientPurpose) => boolean;
   vision_available?: (mock: boolean) => Promise<boolean>;
   device_available?: () => boolean;
@@ -381,6 +384,7 @@ type AcceptanceBlockedCode = ServiceBlockedCode.CommitOutcomeUnknown | ServiceBl
 type ServiceExecutionBlockedCode = ServiceBlockedCode | ServiceTaskFailureCode;
 
 export class ServiceApplication implements ServiceApplicationPort {
+  readonly failures: RuntimeFailureLog;
   timeline(principal: Principal, cursor?: string) {
     return this.options.task_logs?.timeline?.(principal, cursor, this.options.simulation_device_id);
   }
@@ -412,6 +416,7 @@ export class ServiceApplication implements ServiceApplicationPort {
   private readonly reconciliationSubmission: ServiceReconciliationSubmission;
 
   constructor(options: ServiceApplicationOptions) {
+    this.failures = options.runtime_failures ?? new RuntimeFailureLog();
     if (options.initial_active_task_id === undefined) throw new Error("必须显式提供恢复后的实验名额。");
     const store = this.publishedStore = options.store;
     this.options = { ...options, store: { readPrunedTask: id => store.readPrunedTask?.(id) ?? null, readTask: id => this.readPublishedTask(store, id), readDevice: id => store.peekDevice ? publishedEntity(store.peekDevice(id)) : store.readDevice(id),
@@ -883,14 +888,18 @@ export class ServiceApplication implements ServiceApplicationPort {
     else if (this.wait?.task_id === task_id) this.wait = null;
   }
   private track(task_id: string, drive: () => Promise<ServiceTaskFailureCode | null>): void {
-    const pending = drive().catch(() => ServiceBlockedCode.DriverOutcomeUnknown).then((code) => this.serial.run(() => {
+    const record = (cause: unknown) => {
+      this.failures.record({ kind: RuntimeFailureKind.TaskDriver, task_id }, technicalFailureCode(cause));
+      return ServiceBlockedCode.DriverOutcomeUnknown;
+    };
+    const pending = Promise.resolve().then(drive).catch(record).then((code) => this.serial.run(() => {
       const task = this.options.store.readTask(task_id);
       if (this.wait?.task_id === task_id) this.wait = null;
       const closedWindow = this.titrationClosing === task_id;
       if (closedWindow) this.titrationClosing = null;
       if ((code === null || closedWindow) && task && terminal(task)) { if (this.activeTaskId === task_id) { this.activeTaskId = null; this.activePlan = null; } this.blocked.delete(task_id); }
       else if (code !== null || task?.value.status !== TaskStatus.Paused) this.blocked.set(task_id, code ?? ServiceBlockedCode.TaskNotTerminal);
-    })).catch(() => { this.blocked.set(task_id, ServiceBlockedCode.DriverOutcomeUnknown); });
+    })).catch(cause => { this.blocked.set(task_id, record(cause)); });
     this.background.add(pending);
     void pending.then(() => this.background.delete(pending));
   }
@@ -944,10 +953,12 @@ export class ServiceApplication implements ServiceApplicationPort {
   }
   private view(entity: SimulationTaskEntity, principal: Principal): TaskView {
     const task = entity.value;
+    const failure = this.failures.read({ kind: RuntimeFailureKind.TaskDriver, task_id: entity.entity_id });
     return { schema_version: task.schema_version, task_id: task.task_id, mock: task.mock, status: task.status,
       task_version: task.task_version, plan_revision: task.plan_revision, progress_seq: task.progress_seq, action_index: task.action_index,
       progress: task.progress, pause: task.pause, budgets: task.budgets, inflight_unit: task.inflight_unit,
       created_at: task.created_at, updated_at: task.updated_at, started_at: task.started_at, finished_at: task.finished_at,
-      allowed_operations: this.allowedOperations(entity, principal), execution_blocked: this.blocked.get(entity.entity_id) ?? null };
+      allowed_operations: this.allowedOperations(entity, principal), execution_blocked: this.blocked.get(entity.entity_id) ?? null,
+      ...(failure?.kind === RuntimeFailureKind.TaskDriver && { execution_failure: failure }) };
   }
 }

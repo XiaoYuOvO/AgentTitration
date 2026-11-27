@@ -16,10 +16,11 @@ import type { RuntimeWritableFileSession } from "../platform/runtime-file-sessio
 import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
 import { RuntimeRecoveryStatus } from "./runtime-recovery-types.js";
 import type { RuntimeRecoveryResult } from "./runtime-recovery-types.js";
+import type { RuntimeFailure } from "../../../../contracts/src/runtime-failures.js";
 
 export type FailedRuntimeRecovery = Extract<RuntimeRecoveryResult, { status: RuntimeRecoveryStatus.Failed }>;
 export type RuntimeApplicationContext = Readonly<{ files: RuntimeWritableFileSession; authority: CredentialAuthority;
-  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity }>;
+  service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; onRuntimeFailure?: () => void }>;
 export abstract class RuntimeApplicationHost {
   abstract readonly application: ServiceApplicationPort;
   abstract readonly startup_status: StartupStatus;
@@ -28,6 +29,7 @@ export abstract class RuntimeApplicationHost {
   publicConfig(): PublicServiceConfig | null { return null; }
   abstract snapshot(): ServiceSnapshot;
   diagnostics(view: DiagnosticView): StorageDiagnostic { return storageDiagnostics(view); }
+  runtimeFailures(): RuntimeFailure[] { return []; }
   visionSocket(): VisionSocket | undefined { return undefined; }
   cameras(): ServiceCameras | undefined { return undefined; }
   activate(): void {}

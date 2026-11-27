@@ -9,10 +9,12 @@ import type { Correlation, SendIntentPayload } from "../../../../contracts/src/j
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { prepareDeviceStateOperation } from "../../application/device/prepare-device-state-operation.js";
 import { DeviceTicketStatus } from "../../ports/device.js";
-import type { DeviceEvidence, DevicePort } from "../../ports/device.js";
+import type { DeviceEvidence, DevicePort, TransportUncertainty } from "../../ports/device.js";
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
 import type { SavedObservationResult } from "../device/journal-device-policy.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
+import { RuntimeFailureCode } from "../../../../contracts/src/runtime-failures.js";
+import { technicalFailureCode } from "../../domain/runtime-failures.js";
 
 export enum RuntimeDeviceCode {
   SynchronizationFailed = "synchronization_failed",
@@ -29,6 +31,14 @@ export class RuntimeDeviceError extends Error {
   constructor(readonly code: RuntimeDeviceCode, message: string = code) { super(message); this.name = "RuntimeDeviceError"; }
 }
 export class RuntimeDeviceNotSubmitted extends RuntimeDeviceError {}
+export class RuntimeDeviceReceiptError extends RuntimeDeviceError {
+  readonly receiptCode: RuntimeFailureCode;
+  constructor(code: RuntimeDeviceCode, receipt: Pick<TransportUncertainty, "code" | "pico_request_id">) {
+    const cause = technicalFailureCode(receipt);
+    super(code, `Pico #${receipt.pico_request_id ?? "?"} · ${code} · ${cause}`);
+    this.receiptCode = cause;
+  }
+}
 export class RuntimeDeviceTerminalError extends RuntimeDeviceError {
   constructor(readonly result: NativeResult) {
     super(RuntimeDeviceCode.CommandFailed, `${result.operation} ${result.result_code} · ${result.reason}`);
@@ -55,10 +65,10 @@ export class RuntimeDeviceCommands {
         reservation_commit_ids: [], target_operation_id: null, snapshot_refs: profileHash ? { ...this.options.snapshot_refs, config_hash: profileHash } : this.options.snapshot_refs });
       const registered = await ticket.registered;
       if (registered.status === DeviceTicketStatus.NotSubmitted) throw new RuntimeDeviceNotSubmitted(RuntimeDeviceCode.RegistrationUnavailable, registered.code);
-      requireRuntimeDevice(registered.status === DeviceTicketStatus.Registered, RuntimeDeviceCode.RegistrationUnavailable);
+      if (registered.status !== DeviceTicketStatus.Registered) throw new RuntimeDeviceReceiptError(RuntimeDeviceCode.RegistrationUnavailable, registered);
       requireRuntimeDevice((await policy.recordRegistered(registered, correlation)).status === WriteStatus.Durable, RuntimeDeviceCode.RegistrationNotDurable);
       const terminal = await ticket.terminal;
-      requireRuntimeDevice(terminal.status === DeviceTicketStatus.Terminal, RuntimeDeviceCode.TerminalUnavailable);
+      if (terminal.status !== DeviceTicketStatus.Terminal) throw new RuntimeDeviceReceiptError(RuntimeDeviceCode.TerminalUnavailable, terminal);
       let applied = false;
       for (const observation of observations) {
         const saved = await policy.recordObservation(observation, correlation);

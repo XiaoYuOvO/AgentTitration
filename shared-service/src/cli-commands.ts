@@ -5,6 +5,7 @@ export enum CliCommandKind {
   ServiceStatus = "service status",
   ServiceRun = "service run",
   ServiceLogs = "service logs",
+  ServiceDiagnostics = "service diagnostics",
   ServiceStop = "service stop",
   CredentialRotate = "credentials rotate",
   CredentialRevoke = "credentials revoke",
