@@ -6,7 +6,7 @@
 
 人工核对建立可供新任务使用的当前设备状态。MCP 与 management 用途均可提交，vision 只读取当前协作所需的处置摘要。调用方先取得用户给出的现场结果与明确授权。
 
-故障中断、超时、结果未知及服务重启后的原任务保持不可续跑。全部故障影响处置完成时，服务一并将原锁定暂停任务标为 failed，释放实验执行槽位。已经进入 interrupted 等终态的任务保持原终态。
+故障中断、超时、结果未知及服务重启后的原任务保持不可续跑。全部故障影响处置完成时，服务一并将原锁定暂停任务标为 failed，释放实验执行槽位。已中断任务没有在途单元、未决操作、核对项、库存占用和预算预留时，可提交空观察结案，释放实验槽位。任务保持 interrupted，设备、液路、库存和历史交付量沿用现有依据。
 
 核对结果、原执行事实和新任务分别关联。人工确认不能把未知历史执行量改成 0，也不能把原请求量补写成确认交付量。
 
@@ -55,7 +55,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 | expected_reconciliation_version | 当前核对单版本 |
 | expected_device_state_version | 当前设备依赖状态版本 |
 | expected_task_version | 有关联的未结束任务时必填 |
-| observations | 核对项数组。分步登记时非空；采集证据或仅结案等待中断时为空；其他结案提交所需声明 |
+| observations | 核对项数组。分步登记时非空；采集证据或仅关闭上述已结算的中断案例时为空；其他结案提交所需声明 |
 | finalize | 可省略。取 `true` 时请求按当前核对单条件结案 |
 | refresh_evidence | 可省略。取 `true` 时采集设备证据，此时省略 `finalize`，`observations` 为空 |
 | system_state_event_id | 滴定加液段故障结案使用核对单当前有效的系统状态证据 |

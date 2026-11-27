@@ -29,7 +29,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | save_vision_project | preview 校验项目，create 创建版本 1，new_version 按预期版本登记下一固定版本 | POST /vision/projects/preview、POST /vision/projects、POST /vision/projects/:project_id/versions |
 | view_camera | 按摄像头 ID 读取已开放的近期画面 | GET /cameras/:camera_id/frame |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
-| submit_device_reconciliation | 登记历史影响的人工处置或提交纯等待中断结案 | POST /reconciliations/:reconciliation_id/observations |
+| submit_device_reconciliation | 登记历史影响的人工处置或按[核对契约](../../../docs/spec/reconciliation.md)结案已结算的中断任务 | POST /reconciliations/:reconciliation_id/observations |
 
 输入 Schema 接受完整动作集合。MCP 读取[服务能力](<../../../docs/spec/client-api.md#地址认证与会话>)了解已装配的动作，提交时由服务核对计划与实时条件。`confirm=true` 且 `mock=false` 仅用于现场实例。管理用途可提交。MCP 用途须由管理配置启用 `access.mcp_field_submit_enabled`，缺省关闭。服务按[计划准入](../../../docs/spec/plan-contract.md#校验顺序与错误)复核库存、归零参考、停机、设备能力及本次计划所用资源。
 
