@@ -6,6 +6,8 @@
 
 `service logs --runtime <目录>` 以管理身份查询 `GET /v1/diagnostics/timeline`，输出中文时间线。查询固定首次读取的已持久化边界，游标续读，报告该边界及因保留策略缺失的历史范围。采用 `--offline` 时只读已停服务的目录。支持 `--format text|json|jsonl`、ISO 时间起止、服务实例、通信代次、设备、任务号、原请求号、Pico 原号及条数。每条含时间、事件序号、动作、结果、已知原因和关联标识。补查须区分原操作及补查本身，重复补查提供次数和时间范围。输出仅投影诊断字段。已有 `task logs` 仍按任务查询。
 
+管理 CLI 的 `task preflight --runtime <目录> --plan <文件> --revision <草稿修订> --purpose mcp|management --mock|--pico-field` 查询同一计划预检。默认中文表格按来源列出计划耗量、其中清洗耗量、当前余量、已预留量、缺口及使用的标定版本。未取得的量显示“未知”。`--format json` 输出服务回执。预检通过退出 0，有阻碍退出 1。
+
 ## 范围
 
 本契约由共享服务、MCP 适配器、C# 视觉软件和管理客户端共同遵守。权限见[客户端权限](<client-access.md>)，一致性见[请求一致性](<request-consistency.md>)，输入见[动作对象](<plan-contract.md>)与[数值规则](<numeric-contract.md>)。
