@@ -81,4 +81,4 @@
 
 升级前结束任务、结算在途操作，并按[人工核对](<reconciliation.md>)处理未知设备影响。关闭服务并确认独占权释放，备份运行目录和当前版本清单后替换上位机包或部署固件。重新启动时校验版本、配置、凭据和记录格式，按设备条件重建参考与运动许可。
 
-记录格式转换采用[显式迁移](<../../shared-service/docs/spec/persistence-and-recovery.md>)。回退前检查旧版本与现有配置、记录的兼容性。固件回退见[部署规格](<../../firmware/docs/spec/build-deployment.md>)。运行数据与物理状态分别核对。
+记录格式转换采用[显式迁移](<../../shared-service/docs/spec/persistence-and-recovery.md>)。回退时使用与目标构建对应的配置和记录备份。固件回退见[部署规格](<../../firmware/docs/spec/build-deployment.md>)。运行数据与物理状态分别核对。
