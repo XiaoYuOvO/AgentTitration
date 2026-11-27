@@ -303,5 +303,6 @@ export class SimulationJournalReplay {
   readLabCatalog() { return this.#business.labCatalog; }
   readTask(task_id: string) { return this.#business.readTask(task_id); }
   readDevice(device_id: string) { return this.#business.readDevice(device_id); }
+  hasUnsettledDeviceWork() { return this.#business.hasUnsettledDeviceWork(); }
   readInventory(source_id: string) { return this.#business.readInventory(source_id); }
 }

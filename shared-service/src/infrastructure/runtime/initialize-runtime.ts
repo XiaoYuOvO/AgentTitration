@@ -17,6 +17,7 @@ import type { InitializationResult } from "../persistence/initial-publication.js
 import { canonicalJson } from "../persistence/canonical-json.js";
 import { createInitialRuntimeBundle } from "./initial-runtime-bundle.js";
 import { FIELD_HANDOVER_PATH, readFieldBundle } from "./field-manifest.js";
+import { calibrationRecordPrefix } from "./runtime-calibration-records.js";
 import { createInitialCredentialPreparation, INITIAL_CREDENTIAL_PURPOSES } from "./initial-credentials.js";
 import { inspectInitializedRuntime } from "./inspect-initialized-runtime.js";
 
@@ -83,6 +84,10 @@ class RuntimeInitialization {
     await this.prepare(started.value, INITIAL_RUNTIME_PATHS.catalog, bundle.catalog);
     await this.prepare(started.value, INITIAL_RUNTIME_PATHS.inventory, bundle.inventory);
     await this.prepare(started.value, INITIAL_RUNTIME_PATHS.simulation, bundle.snapshot);
+    if ("calibration_records" in bundle && bundle.calibration_records) {
+      const prefix = calibrationRecordPrefix(bundle.snapshot.device_id, bundle.snapshot.device_mode, bundle.snapshot);
+      await this.prepare(started.value, prefix + "1.json", bundle.calibration_records);
+    }
     if ("handover" in bundle && bundle.handover) await this.prepare(started.value, FIELD_HANDOVER_PATH, bundle.handover);
     const preparedCredentials = await credentials(started.value);
     if (preparedCredentials.status === CandidatePreparationStatus.Failed) throw new RuntimeInitializationFailure(RuntimeInitializationCode.CandidateFailed, { candidate_error: preparedCredentials.error });

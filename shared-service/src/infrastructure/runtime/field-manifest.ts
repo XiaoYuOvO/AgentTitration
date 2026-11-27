@@ -16,9 +16,13 @@ import { cleaningWasteIds, validRuntimeCatalogReferences, validLayoutPositions }
 import { sameValue } from "../../domain/collections.js";
 import { validateSimulationSnapshotInput } from "../simulation/snapshot-validation.js";
 import { createInitialSimulationDevice } from "../simulation/initial-device.js";
+import { validateCalibrationRecord } from "./runtime-calibration-records.js";
 
 const validate = createValidator(FieldManifestSchema);
 type FieldManifest = Static<typeof FieldManifestSchema>;
+function quantity(amount: FieldManifest["remaining_nl"][string]) {
+  return typeof amount === "string" ? { numerator: amount, denominator: "1" } : amount;
+}
 export const FIELD_HANDOVER_PATH = "config/field-handover.json";
 
 function validateFieldBaseline({ config, layout, catalog, snapshot, remaining_nl }: FieldManifest) {
@@ -33,7 +37,9 @@ function validateFieldBaseline({ config, layout, catalog, snapshot, remaining_nl
     || !validRuntimeCatalogReferences(catalog, inventory, layout) || Object.keys(remaining_nl).length !== catalog.sources.length
     || catalog.sources.some(s => {
       const amount = remaining_nl[s.source_id];
-      return amount === undefined || (amount !== null && s.capacity_ml !== null && BigInt(amount) > BigInt(Math.floor(s.capacity_ml * 1e6)));
+      if (amount === undefined) return true;
+      const value = quantity(amount);
+      return value !== null && s.capacity_ml !== null && BigInt(value.numerator) > BigInt(Math.floor(s.capacity_ml * 1e6)) * BigInt(value.denominator);
     }))
     throw new Error("现场设备、布局、来源或库存声明不匹配。");
   return inventory;
@@ -52,7 +58,8 @@ function validateFieldAcceptance({ config, snapshot }: FieldManifest) {
 export async function readFieldBundle(path: string) {
   const checked = validate(JSON.parse(await readFile(path, "utf8")));
   if (!checked.valid) throw new Error("现场清单结构无效。");
-  const { config, layout, catalog, snapshot, evidence_id, remaining_nl, handover } = checked.value;
+  const { config, layout, catalog, snapshot, evidence_id, remaining_nl, handover, calibration_records } = checked.value;
+  if (calibration_records) validateCalibrationRecord(calibration_records);
   const inventory = validateFieldBaseline(checked.value);
   validateFieldAcceptance(checked.value);
   const empty = createInitialSimulationDevice(snapshot.device_id);
@@ -60,8 +67,8 @@ export async function readFieldBundle(path: string) {
     hardware_verified: true as const, snapshot_hash: snapshot.content_hash } };
   const inventories = catalog.sources.map(source => {
     const empty = initialExecutionInventory(source, false);
-    const amount = remaining_nl[source.source_id] ?? null;
-    const declared = amount === null ? empty : { ...empty, value: { ...empty.value, remaining: { numerator: amount, denominator: "1" },
+    const amount = quantity(remaining_nl[source.source_id] ?? null);
+    const declared = amount === null ? empty : { ...empty, value: { ...empty.value, remaining: amount,
       knowledge: StateCertainty.Known as const, basis: PhysicalBasis.OperatorDeclared as const, evidence_ids: [evidence_id], unknown_reason: null } };
     return { entity_kind: EntityKind.Inventory as const, entity_id: source.source_id, expected_version: 0 as const, replacement: declared };
   });
@@ -69,5 +76,5 @@ export async function readFieldBundle(path: string) {
     input_event_ids: [], settlement_keys: [], payload: { operation: SimulationOperation.Initialize, mock: false, snapshot, initialization_evidence_id: evidence_id },
     changes: [{ entity_kind: EntityKind.Device, entity_id: snapshot.device_id, expected_version: 0, replacement: device },
       ...inventories] };
-  return { config, layout, catalog, inventory, snapshot, draft, handover };
+  return { config, layout, catalog, inventory, snapshot, draft, handover, calibration_records };
 }

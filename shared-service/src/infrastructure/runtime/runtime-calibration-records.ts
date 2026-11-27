@@ -1,7 +1,8 @@
+import { FieldCalibrationRecordsSchema } from "../../../../contracts/src/field-manifest.js";
 import { Type, type Static } from "@sinclair/typebox";
 import { createHash, randomUUID } from "node:crypto";
 import { CalibrationAxis, fitCalibration } from "../../../../contracts/src/calibration-fit.js";
-import { CalibrationAxesSchema, CalibrationGeometrySchema, type CalibrationSettings, type CalibrationSave, type WorkbenchCalibrationView } from "../../../../contracts/src/workbench-calibration.js";
+import { CalibrationAxesSchema, type CalibrationSettings, type CalibrationSave, type WorkbenchCalibrationView } from "../../../../contracts/src/workbench-calibration.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { snapshotSourceBindings, type Layout } from "../../../../contracts/src/layout.js";
 import type { SourceContainer } from "../../../../contracts/src/sources.js";
@@ -21,9 +22,9 @@ import type { RuntimeWritableFileSession } from "../platform/runtime-file-sessio
 
 type Axes = WorkbenchCalibrationView["axes"];
 const nominal = { ...defaultXyMmPerStep, [CalibrationAxis.Z]: 1 / 6400 };
-const recordsSchema = Type.Object({ axes: CalibrationAxesSchema, geometry: CalibrationGeometrySchema }, { additionalProperties: false });
-type Records = Static<typeof recordsSchema>;
-const validate = createValidator(Type.Union([CalibrationAxesSchema, recordsSchema]));
+
+type Records = Static<typeof FieldCalibrationRecordsSchema>;
+const validate = createValidator(Type.Union([CalibrationAxesSchema, FieldCalibrationRecordsSchema]));
 const hash = (value: object) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
   config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations),
@@ -95,6 +96,19 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Reco
   if (issues.length) throw new RangeError(issues[0]!.message);
   return immutableCopy(result);
 }
+export function validateCalibrationRecord(record: Records) {
+  for (const axis of Object.values(CalibrationAxis)) {
+    const r = record.axes[axis];
+    if (r.published_revision > r.saved_revision || Boolean(r.saved_revision) !== Boolean(r.pairs.length)
+      || Boolean(r.published_revision) !== Boolean(r.published_pairs.length)) throw new Error("设备校准版本不符。");
+    if (r.pairs.length) fitCalibration(axis,r.pairs);
+    if (r.published_pairs.length && fitCalibration(axis,r.published_pairs).coefficient !== r.coefficient)
+      throw new Error("设备校准系数与校验对不符。");
+  }
+}
+export function calibrationRecordPrefix(deviceId: string, mode: DeviceMode, base: SimulationSnapshot) {
+  return "config/calibration-" + mode + "-" + deviceId + "-" + (base.calibration_base_hash ?? base.content_hash) + "-";
+}
 export class RuntimeCalibrationRecords {
   readonly holePreviewHash = hash;
   private readonly prefix: string;
@@ -105,7 +119,7 @@ export class RuntimeCalibrationRecords {
   geometry: Records["geometry"];
   snapshot: SimulationSnapshot;
   private constructor(private readonly files: RuntimeWritableFileSession, private readonly base: SimulationSnapshot, deviceId: string, mode: DeviceMode) {
-    this.prefix = "config/calibration-" + mode + "-" + deviceId + "-" + (base.calibration_base_hash ?? base.content_hash) + "-";
+    this.prefix = calibrationRecordPrefix(deviceId, mode, base);
     this.axes = initial(base);
     this.geometry = { revision: 0, bottom_tip_mm: null, lateral_max_steps: 0, ...base.z_geometry };
     this.snapshot = base;
@@ -129,14 +143,7 @@ export class RuntimeCalibrationRecords {
     const parsed = validate(JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes)));
     if (!parsed.valid) throw new Error("设备校准记录格式无效。");
     const record = "axes" in parsed.value ? parsed.value : { axes: parsed.value, geometry: this.geometry };
-    for (const axis of Object.values(CalibrationAxis)) {
-      const r = record.axes[axis];
-      if (r.published_revision > r.saved_revision || Boolean(r.saved_revision) !== Boolean(r.pairs.length)
-        || Boolean(r.published_revision) !== Boolean(r.published_pairs.length)) throw new Error("设备校准版本不符。");
-      if (r.pairs.length) fitCalibration(axis,r.pairs);
-      if (r.published_pairs.length && fitCalibration(axis,r.published_pairs).coefficient !== r.coefficient)
-        throw new Error("设备校准系数与校验对不符。");
-    }
+    validateCalibrationRecord(record);
     return record;
   }
   async save({axis, pairs}: CalibrationSave) {
