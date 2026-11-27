@@ -16,6 +16,7 @@ import { PreflightPage } from "../../../contracts/src/plan-preflight.js";
 import { IssuesPanel, usePlanPreflight, type CheckedPlan, type OpenIssue } from "./plan-preflight.js";
 import { readStockDetail } from "./catalog-pages.js";
 import { ServiceSettings } from "./service-settings.js";
+import { FieldIssueSummary } from "./field-issue-summary.js";
 import { ReconciliationPanel } from "./reconciliation-panel.js";
 import { PlanPanel } from "./plan-panel.js";
 import { CameraPanel } from "./camera-panel.js";
@@ -119,7 +120,7 @@ export function DrugPanel({ lab, t }: PanelProps) {
       navigate(next);
     }}>{t(next)}</button>);
   const pages = {
-    [View.Issues]: () => <><IssuesPanel checks={checks} open={resolve} t={t}/><div className="at-tools"><button type="button" onClick={openCalibration}>{t("calibrationCases")}</button>
+    [View.Issues]: () => <><IssuesPanel checks={checks} open={resolve} t={t}/><FieldIssueSummary lab={lab} t={t} openCalibration={openCalibration}/><div className="at-tools">
       <button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>{t("serviceSettings")}</button></div>{settings && <ServiceSettings lab={lab} t={t}/>}<ReconciliationPanel lab={lab} t={t} openCalibration={openCalibration}/></>,
     [View.Plans]: () => null,
     [View.Drugs]: () => <CatalogList lab={lab} t={t} load={readDrugs} title={t("drugs")} addLabel={t("add")}
