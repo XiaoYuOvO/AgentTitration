@@ -11,6 +11,8 @@ import { DEFAULT_TASK_LOG_LIMITS } from "../persistence/task-log-types.js";
 import type { TaskLogRange, TaskLogSnapshot, TaskLogPosition } from "../persistence/task-log-types.js";
 import { JournalReadFailure } from "../persistence/journal-segment-types.js";
 import type { JournalReadPort } from "../persistence/journal-segment-types.js";
+import type { DiagnosticTimelinePage } from "../../../../contracts/src/diagnostic-timeline.js";
+import { diagnosticTimelineRow } from "../persistence/diagnostic-timeline-row.js";
 
 type CurrentRanges = Readonly<{ closed_ranges: readonly TaskLogRange[];
   active_range: Pick<TaskLogRange, "path" | "segment_id" | "first_record_seq" | "prev_record_hash">;
@@ -22,8 +24,23 @@ type Options = Readonly<{ service_instance_id: string; files: JournalReadPort;
   pruned?: (task_id: string) => boolean; page_default: number; page_max: number }>;
 export class RuntimeTaskLogs implements TaskLogQueryPort {
   private readonly cursor: TaskLogCursor;
+  private readonly timelineCursor: TaskLogCursor;
   constructor(private readonly options: Options) {
     this.cursor = new TaskLogCursor(options.service_instance_id);
+    this.timelineCursor = new TaskLogCursor(options.service_instance_id);
+  }
+  async timeline(principal: Principal, token: string | undefined, deviceId?: string): Promise<QueryResult<DiagnosticTimelinePage>> {
+    const run = async (): Promise<QueryResult<DiagnosticTimelinePage>> => {
+      const current = this.options.current(), identity = this.options.service_instance_id;
+      const state = token ? this.timelineCursor.read(token, principal, identity) : null, capture = state ?? current.capture;
+      const snapshot = this.snapshot(current, capture), reader = new TaskLogReader(this.options.files, snapshot);
+      const page = await reader.project({ limit: Math.min(200, this.options.page_max), ...(state && { position: state.position }) }, r => diagnosticTimelineRow(r, deviceId));
+      return { status: QueryStatus.Ok, data: { items: page.items, through_record_seq: page.through_record_seq, through_record_hash: page.through_record_hash,
+        first_available_seq: (snapshot.baseline?.record_seq ?? 0) + 1, next_cursor: page.next_position && this.timelineCursor.write(principal, identity, capture, page.next_position) } };
+    };
+    try { return await (this.options.withLogRead ? this.options.withLogRead(run) : run()); }
+    catch (cause) { return { status: QueryStatus.Rejected, error: { code: cause instanceof TaskLogCursorError ? ApiErrorCode.InvalidRequest : ApiErrorCode.StorageUnavailable,
+      message: cause instanceof TaskLogCursorError ? "时间线游标失效，请重新查询。" : "运行日志验证或读取失败。", details: null } }; }
   }
   async read(principal: Principal, input: TaskLogsGetInput): Promise<QueryResult<TaskLogsPage>> {
     const read = () => this.readPage(principal, input);

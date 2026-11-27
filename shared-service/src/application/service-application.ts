@@ -379,6 +379,9 @@ type AcceptanceBlockedCode = ServiceBlockedCode.CommitOutcomeUnknown | ServiceBl
 type ServiceExecutionBlockedCode = ServiceBlockedCode | ServiceTaskFailureCode;
 
 export class ServiceApplication implements ServiceApplicationPort {
+  timeline(principal: Principal, cursor?: string) {
+    return this.options.task_logs?.timeline?.(principal, cursor, this.options.simulation_device_id);
+  }
   private readonly options: ServiceApplicationOptions;
   private tail: Promise<void> = Promise.resolve();
   private readonly serial: SerialCoordinator = { run: <T>(operation: () => T | Promise<T>): Promise<T> => {

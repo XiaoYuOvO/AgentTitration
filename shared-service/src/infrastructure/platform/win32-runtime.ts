@@ -16,7 +16,7 @@ export interface RuntimeWin32Api {
   openDirectoryNoFollow(path: string): Win32Handle;
   inspectDirectory(handle: Win32Handle): DirectoryInspection;
   ensureDirectory(path: string): void;
-  openLock(path: string): Win32Handle;
+  openLock(path: string, existingOnly?: boolean): Win32Handle;
   close(handle: Win32Handle): void;
 }
 export class Win32CallError extends Error {
@@ -141,8 +141,8 @@ export function createRuntimeWin32Api(): RuntimeWin32Api & {
         if (code !== 183) throw new Win32CallError(Win32ApiCall.CreateDirectoryW, code);
       }
     },
-    openLock(path) {
-      return rejectReparse(open(path, 0xc0000000, 0, 4, 0x00200080), Win32ValidationErrorCode.LockReparsePoint);
+    openLock(path, existingOnly) {
+      return rejectReparse(open(path, existingOnly ? 0x80000000 : 0xc0000000, 0, existingOnly ? 3 : 4, 0x00200080), Win32ValidationErrorCode.LockReparsePoint);
     },
     close(handle) {
       if (!closeHandle(handle.value)) throw failure(Win32ApiCall.CloseHandle);

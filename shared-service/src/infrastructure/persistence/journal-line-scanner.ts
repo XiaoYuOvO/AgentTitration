@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 
-type LineConsumer = { consumeLine(line: Uint8Array, segment_id: string): DurableReceipt; status(): { last_verified_boundary: DurableReceipt | null } };
+export type LineConsumer = { consumeLine(line: Uint8Array, segment_id: string): DurableReceipt; status(): { last_verified_boundary: DurableReceipt | null } };
 import { JournalReadCode, JournalReadFailure, JournalReadPhase, journalReadError } from "./journal-segment-types.js";
 import type { JournalSegmentReference, JournalSegmentSummary } from "./journal-segment-types.js";
 

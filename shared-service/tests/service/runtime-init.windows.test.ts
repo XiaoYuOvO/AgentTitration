@@ -98,6 +98,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实C
     const paths = ["config/service.json", "config/layout.json", "data/catalog.json", "data/inventory.json", "config/simulation.json",
       "credentials/access.json", "journal/manifest.json", "journal/initial.jsonl", "journal/baselines/initial.jsonl", "journal/generations/initial.json"];
     const before = await Promise.all(paths.map(path => readFile(join(runtime, path))));
+    const offline = await cli(["service", "logs", "--runtime", runtime, "--offline", "--format=json"]);
+    expect(offline.exit_code).toBe(0);
+    expect(offline.value).toMatchObject({ first_available_seq: 1, items: expect.arrayContaining([
+      expect.objectContaining({ event_type: "simulation_initialized", record_seq: 1 })]) });
+    expect(await Promise.all(paths.map(path => readFile(join(runtime, path))))).toEqual(before);
     const repeated = await cli(["--runtime", runtime, "init", "--mock"]);
     expect(repeated.exit_code).toBe(0);
     expect(repeated.value).toMatchObject({ status: "already_initialized", code: "ok" });

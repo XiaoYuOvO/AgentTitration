@@ -11,6 +11,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "@sinclair/typebox";
 import type { Static, TObject, TSchema } from "@sinclair/typebox";
 import { TaskLogsGetInputSchema } from "../../../contracts/src/task-log.js";
+import { DiagnosticTimelineQuerySchema, DiagnosticTimelineResponseSchema } from "../../../contracts/src/diagnostic-timeline.js";
 import { LabFileFormat, LabExportHttpSchema, type LabExportHttp } from "../../../contracts/src/lab-data-export.js";
 import { workbookMedia, LabImportHttpSchema, type LabImportInput, type LabImportHttp } from "../../../contracts/src/lab-data-import.js";
 import { LabImportLimitsResponseSchema, LabImportPreviewResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
@@ -260,6 +261,13 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     const { request_id, service_instance_id, ...input } = request.body;
     const result = await options.application.calibration?.reconnect?.({ request_id, service_instance_id, principal: principal(request) }, input);
     return calibrationReceipt(request, reply, request_id, result);
+  });
+  app.get<{ Querystring: { cursor?: string } }>("/v1/diagnostics/timeline", {
+    onRequest: guard(Capability.ConfigManage), schema: { querystring: DiagnosticTimelineQuerySchema },
+  }, async (request, reply) => {
+    const result = await options.application.timeline?.(principal(request), request.query.cursor);
+    return result ? query(request, reply, DiagnosticTimelineResponseSchema, result)
+      : sendError(request, reply, failure(ApiErrorCode.StorageUnavailable, "本实例未提供已持久化运行日志。"));
   });
   app.get<{ Querystring: StorageDiagnosticQuery }>("/v1/diagnostics", {
     onRequest: guard(Capability.TaskRead), schema: { querystring: StorageDiagnosticQuerySchema },

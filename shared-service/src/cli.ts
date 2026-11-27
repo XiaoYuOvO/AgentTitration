@@ -1,5 +1,11 @@
 #!/usr/bin/env node
 import { HttpMethod, ClientResultKind } from "./infrastructure/client/http-client.js";
+import { cliHelp } from "./cli-help.js";
+import { cliBusinessExit } from "./cli-exit.js";
+import { formatPreflight } from "./cli-preflight.js";
+import { PlanPreflightInputSchema, type PlanPreflightInput } from "../../contracts/src/plan-preflight.js";
+import { PlanPreflightResponseSchema } from "../../contracts/src/service-http.js";
+import { serviceTimeline } from "./cli-timeline.js";
 import { DeviceMode } from "../../contracts/src/simulation.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { CredentialOperation, type CredentialUpdate } from "../../contracts/src/credential-update.js";
@@ -71,45 +77,8 @@ const resumeOptions = ["expected-plan-revision", "pause-id"] as const;
 const budgetOptions = ["declared-current-volume-ml", "additional-budget-ml", "reason", "authorization-source"] as const;
 const validateManagementResume = createValidator(ManagementResumeInputSchema);
 const validateBudgetRevision = createValidator(TitrationBudgetManagementInputSchema);
-export enum CliCommandKind {
-  Init = "init",
-  ConfigReload = "config reload",
-  ConfigGet = "config get",
-  ServiceStatus = "service status",
-  ServiceRun = "service run",
-  ServiceStop = "service stop",
-  CredentialRotate = "credentials rotate",
-  CredentialRevoke = "credentials revoke",
-  DeviceStatus = "device status",
-  DataEdit = "data edit",
-  DataImport = "data import",
-  DataExport = "data export",
-  DataCommit = "data commit",
-  DataPreview = "data preview",
-  DataGet = "data get",
-  LayoutGet = "layout get",
-  ReconciliationGet = "reconciliation get",
-  ReconciliationSubmit = "reconciliation submit",
-  VisionCapabilities = "vision capabilities",
-  VisionModelList = "vision model list",
-  VisionModelGet = "vision model get",
-  VisionProjectList = "vision project list",
-  VisionProjectGet = "vision project get",
-  VisionProjectPreview = "vision project preview",
-  VisionProjectCreate = "vision project create",
-  VisionProjectVersion = "vision project new-version",
-  TaskPreview = "task preview",
-  TaskSubmit = "task submit",
-  TaskStatus = "task status",
-  TaskLogs = "task logs",
-  TaskArtifacts = "task artifacts",
-  TaskVisionResults = "task vision-results",
-  TaskPause = "task pause",
-  TaskResume = "task resume",
-  TaskReviseBudget = "task revise-budget",
-  TaskCancel = "task cancel",
-  RequestStatus = "request status",
-}
+export { CliCommandKind } from "./cli-commands.js";
+import { CliCommandKind } from "./cli-commands.js";
 const credentialOptions = ["purpose", "expected-credential-version", "service-instance-id", "request-id"] as const;
 const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
   [CliCommandKind.Init]: ["mock", "field-manifest"],
@@ -117,6 +86,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.ConfigGet]: [],
   [CliCommandKind.ServiceStatus]: [],
   [CliCommandKind.ServiceRun]: ["mock", "pico-diagnostics", "pico-bench", "pico-field"],
+  [CliCommandKind.ServiceLogs]: ["offline", "format", "from", "to", "service-instance-id", "generation", "request-id", "task-id", "device-id", "pico-id", "limit"],
   [CliCommandKind.CredentialRotate]: credentialOptions,
   [CliCommandKind.CredentialRevoke]: credentialOptions,
   [CliCommandKind.ServiceStop]: ["service-instance-id", "request-id", "reason"],
@@ -139,6 +109,7 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.VisionProjectVersion]: ["project-id", "expected-project-version", "project", "reason", "authorization-source", "service-instance-id", "request-id"],
   [CliCommandKind.VisionProjectCreate]: ["project", "reason", "authorization-source", "service-instance-id", "request-id"],
   [CliCommandKind.TaskPreview]: ["plan"],
+  [CliCommandKind.TaskPreflight]: ["plan", "revision", "purpose", "mock", "pico-field", "format"],
   [CliCommandKind.TaskSubmit]: ["plan", "confirm", "service-instance-id", "request-id", "mock", "pico-field"],
   [CliCommandKind.TaskStatus]: ["task-id"],
   [CliCommandKind.TaskArtifacts]: ["task-id", "limit", "cursor"],
@@ -156,7 +127,7 @@ function parseCommand(input: string): CliCommandKind {
 }
 const knownOptions = new Set(["runtime", ...Object.values(commandOptions).flat()]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
-const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "pico-bench", "pico-field", "resume-after-revision"]);
+const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "pico-bench", "pico-field", "resume-after-revision", "offline"]);
 class CliError extends Error {
   constructor(readonly code: CliErrorCode) { super(code); this.name = "CliError"; }
 }
@@ -236,7 +207,7 @@ enum ShutdownReleaseStatus {
   Unavailable = "unavailable",
 }
 type CliCommandResult = Readonly<{ value: WorkbookEditFailure | LocalImportFailure | ClientResult<unknown> | (ClientResult<unknown> & { shutdown_release: ShutdownReleaseStatus })
-  | RuntimeInitializationResult | RuntimeServiceResult; exit_code: 0 | 1; stderr?: string }>;
+  | RuntimeInitializationResult | RuntimeServiceResult | string; exit_code: 0 | 1; stderr?: string }>;
 abstract class CliCommand<TInput> {
   async run(runtime: string, options: ReadonlyMap<string, string>): Promise<CliCommandResult> {
     return this.execute(runtime, this.parseInput(options));
@@ -305,6 +276,14 @@ abstract class ConnectedCliCommand<TInput> extends CliCommand<TInput> {
     return { value, exit_code: value.kind === ClientResultKind.Response && value.status >= 200 && value.status < 300 ? 0 : 1 };
   }
   protected abstract request(context: CliContext, input: TInput): Promise<ClientResult<unknown>>;
+}
+class TimelineCommand extends CliCommand<ReadonlyMap<string, string>> {
+  override parseInput(options: ReadonlyMap<string, string>) { return options; }
+  override async execute(runtime: string, options: ReadonlyMap<string, string>): Promise<CliCommandResult> {
+    try { return { value: await serviceTimeline(runtime, options), exit_code: 0 }; }
+    catch (error) { return { value: JSON.stringify({ kind: ClientResultKind.Failure, code: CliErrorCode.ClientError,
+      message: error instanceof Error ? error.message : String(error) }), exit_code: 1 }; }
+  }
 }
 abstract class UnparameterizedCommand extends ConnectedCliCommand<void> {
   protected override parseInput(): void {}
@@ -628,6 +607,24 @@ class TaskPreviewCommand extends ConnectedCliCommand<string | undefined> {
     return client.request({ method: HttpMethod.Post, path: "/plans/preview", body: { ...plan }, response_schema: PlanPreviewResponseSchema, timeout_ms });
   }
 }
+const checkPreflightInput = createValidator(PlanPreflightInputSchema);
+type PreflightOptions = { plan: string; revision: number; purpose: string; mock: boolean; json: boolean };
+class TaskPreflightCommand extends CliCommand<PreflightOptions> {
+  override parseInput(options: ReadonlyMap<string, string>): PreflightOptions {
+    const mock = options.get("mock") === "true", field = options.get("pico-field") === "true";
+    const format = options.get("format") ?? "text";
+    if (field === mock || !["text", "json"].includes(format)) return fail(CliErrorCode.InvalidArguments);
+    return { mock, json: format === "json", purpose: required(options, "purpose"), revision: positiveVersion(required(options, "revision")),
+      plan: required(options, "plan") };
+  }
+  override async execute(runtime: string, input: PreflightOptions): Promise<CliCommandResult> {
+    const body: PlanPreflightInput = validInput(checkPreflightInput({ ...await readPlan(input.plan), revision: input.revision, mock: input.mock, purpose: input.purpose }));
+    const { client } = await createLocalServiceClient(runtime);
+    const value = await client.request({ method: HttpMethod.Post, path: "/plans/preflight", body, response_schema: PlanPreflightResponseSchema, timeout_ms });
+    if (value.kind !== ClientResultKind.Response || !value.value.data) return { value, exit_code: 1 };
+    return { value: input.json ? value : formatPreflight(value.value.data), exit_code: value.value.data.ready ? 0 : 1 };
+  }
+}
 type TaskSubmitOptions = WriteOptions & Readonly<{ plan: string | undefined; mock: boolean }>;
 class TaskSubmitCommand extends ConnectedCliCommand<TaskSubmitOptions> {
   protected override parseInput(options: ReadonlyMap<string, string>): TaskSubmitOptions {
@@ -744,6 +741,7 @@ class RequestStatusCommand extends ConnectedCliCommand<RequestStatusOptions> {
   }
 }
 const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>> = Object.freeze({
+  [CliCommandKind.ServiceLogs]: new TimelineCommand(),
   [CliCommandKind.Init]: new InitCommand(),
   [CliCommandKind.ConfigReload]: new ConfigReloadCommand(),
   [CliCommandKind.ConfigGet]: new ConfigGetCommand(),
@@ -771,6 +769,7 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
   [CliCommandKind.VisionProjectCreate]: new VisionProjectCreateCommand(),
   [CliCommandKind.VisionProjectVersion]: new VisionProjectVersionCommand(),
   [CliCommandKind.TaskPreview]: new TaskPreviewCommand(),
+  [CliCommandKind.TaskPreflight]: new TaskPreflightCommand(),
   [CliCommandKind.TaskSubmit]: new TaskSubmitCommand(),
   [CliCommandKind.TaskStatus]: new TaskStatusCommand(),
   [CliCommandKind.TaskLogs]: new TaskPageCommand("logs", TaskLogsResponseSchema),
@@ -790,10 +789,16 @@ async function execute(argv: readonly string[]): Promise<CliCommandResult> {
 
 export async function runCli(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
   try {
+    if (!argv.length || argv.includes("--help") || argv.includes("-h")) {
+      const { words } = scanArguments(argv.filter(w => w !== "--help" && w !== "-h"));
+      const help = cliHelp(words, commandOptions) ?? fail(CliErrorCode.InvalidArguments);
+      console.log(help);
+      return 0;
+    }
     const result = await execute(argv);
-    console.log(JSON.stringify(result.value));
+    console.log(typeof result.value === "string" ? result.value : JSON.stringify(result.value));
     if (result.stderr) console.error(result.stderr);
-    return result.exit_code;
+    return cliBusinessExit(result.value, result.exit_code);
   } catch (error) {
     console.log(JSON.stringify({ kind: ClientResultKind.Failure, code: error instanceof LocalServiceClientError || error instanceof CliError ? error.code : CliErrorCode.ClientError }));
     return 1;

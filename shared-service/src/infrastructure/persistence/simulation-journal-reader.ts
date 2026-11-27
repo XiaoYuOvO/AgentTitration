@@ -6,7 +6,7 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import { FileStatus } from "../../ports/platform.js";
 import type { FileHandle, PlatformFault } from "../../ports/platform.js";
 import { GENESIS_HASH } from "./journal-codec.js";
-import { JournalLineScanner } from "./journal-line-scanner.js";
+import { JournalLineScanner, type LineConsumer } from "./journal-line-scanner.js";
 import { DEFAULT_JOURNAL_READ_LIMITS, JournalReadCode, JournalReadFailure, JournalReadPhase,
   JournalSegmentKind, JournalSegmentReferenceSchema, JournalSegmentStatus, journalReadError, openJournalRange } from "./journal-segment-types.js";
 import type { JournalReadError, JournalReadLimits, JournalReadPort, JournalSegmentReference, JournalSegmentResult, JournalSegmentSummary } from "./journal-segment-types.js";
@@ -30,23 +30,16 @@ function validateLimits(limits: JournalReadLimits): void {
     throw new RangeError("Invalid journal reader byte limits.");
   }
 }
-export class SimulationJournalReader {
-  private readonly replay: SimulationJournalReplay;
+export class JournalSegmentReader {
   private readonly limits: JournalReadLimits;
-  private failure: JournalReadError | null = null;
-  private reading = false;
-  private activeRead = false;
-  private activeComplete = false;
+  protected failure: JournalReadError | null = null;
+  protected reading = false;
+  protected activeRead = false;
+  protected activeComplete = false;
 
-  constructor(private readonly files: JournalReadPort, storage_epoch: number, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS, history?: RetainedJournalHistory) {
+  constructor(private readonly files: JournalReadPort, private readonly consumer: LineConsumer, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS) {
     validateLimits(limits);
     this.limits = { ...limits };
-    this.replay = new SimulationJournalReplay(storage_epoch, history);
-  }
-  restoreRetention(saved: RetentionBaseline["state"]) { this.replay.restoreRetention(saved); }
-  configureTailQuarantineEvidence(evidence: readonly TailQuarantineEvidence[]): void {
-    if (this.reading || this.failure || this.activeRead) throw new Error("Tail evidence must be configured before reading segments.");
-    this.replay.configureTailQuarantineEvidence(evidence);
   }
   async readSegment(input: JournalSegmentReference): Promise<JournalSegmentResult> {
     if (this.reading) return rejected(journalReadError(JournalReadPhase.Accept, JournalReadCode.Busy, "A journal segment is already being read."), null);
@@ -64,26 +57,13 @@ export class SimulationJournalReader {
   }
   status() {
     return { reading: this.reading, active_segment_read: this.activeRead, stopped: this.failure !== null,
-      last_verified_boundary: this.replay.status().last_verified_boundary, error: this.failure ? copyError(this.failure) : null };
+      last_verified_boundary: this.consumer.status().last_verified_boundary, error: this.failure ? copyError(this.failure) : null };
   }
-  acceptPublishedPrefix(evidence?: TailQuarantineEvidence): void {
-    if (evidence) this.replay.includePublishedTail(evidence);
-    this.activeComplete = true;
-  }
-  recoverySource(): SimulationJournalReplay {
-    if (this.reading || this.failure || !this.activeComplete) throw new Error("Journal segments are not complete for recovery.");
-    return this.replay.finalizeForRecovery();
-  }
-  readLabCatalog() { return this.replay.readLabCatalog(); }
-  readTask(task_id: string) { return this.replay.readTask(task_id); }
-  readDevice(device_id: string) { return this.replay.readDevice(device_id); }
-  readInventory(source_id: string) { return this.replay.readInventory(source_id); }
-
   private checkStart(reference: JournalSegmentReference): void {
     if (reference.kind === JournalSegmentKind.Closed && reference.last_record_seq < reference.first_record_seq) {
       throw new JournalReadFailure(journalReadError(JournalReadPhase.Verify, JournalReadCode.InvalidReference, "A closed journal segment must contain records."));
     }
-    const boundary = this.replay.status().last_verified_boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
+    const boundary = this.consumer.status().last_verified_boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
     if (reference.first_record_seq !== boundary.record_seq + 1 || reference.prev_record_hash !== boundary.record_hash) {
       throw new JournalReadFailure(journalReadError(JournalReadPhase.Verify, JournalReadCode.BoundaryMismatch, "Journal segment start does not follow the verified prefix."));
     }
@@ -92,7 +72,7 @@ export class SimulationJournalReader {
     const handle = await this.open(reference.path, reference.kind === JournalSegmentKind.Closed);
     let scanner: JournalLineScanner | undefined, result: JournalSegmentResult;
     try {
-      scanner = new JournalLineScanner(this.replay, reference, this.limits.max_line_bytes);
+      scanner = new JournalLineScanner(this.consumer, reference, this.limits.max_line_bytes);
       result = await this.scan(handle, reference, scanner);
     } catch (cause) { result = rejected(caught(cause), scanner?.summary(false) ?? null); }
     const closeFault = await this.close(handle);
@@ -162,4 +142,31 @@ export class SimulationJournalReader {
     this.failure = copyError(error);
     return rejected(error, summary);
   }
+}
+
+export class SimulationJournalReader extends JournalSegmentReader {
+  private readonly replay: SimulationJournalReplay;
+  constructor(files: JournalReadPort, storage_epoch: number, limits: JournalReadLimits = DEFAULT_JOURNAL_READ_LIMITS, history?: RetainedJournalHistory) {
+    const replay = new SimulationJournalReplay(storage_epoch, history);
+    super(files, replay, limits);
+    this.replay = replay;
+  }
+  restoreRetention(saved: RetentionBaseline["state"]) { this.replay.restoreRetention(saved); }
+  configureTailQuarantineEvidence(evidence: readonly TailQuarantineEvidence[]): void {
+    if (this.reading || this.failure || this.activeRead) throw new Error("Tail evidence must be configured before reading segments.");
+    this.replay.configureTailQuarantineEvidence(evidence);
+  }
+  acceptPublishedPrefix(evidence?: TailQuarantineEvidence): void {
+    if (evidence) this.replay.includePublishedTail(evidence);
+    this.activeComplete = true;
+  }
+  recoverySource(): SimulationJournalReplay {
+    if (this.reading || this.failure || !this.activeComplete) throw new Error("Journal segments are not complete for recovery.");
+    return this.replay.finalizeForRecovery();
+  }
+  readLabCatalog() { return this.replay.readLabCatalog(); }
+  readTask(task_id: string) { return this.replay.readTask(task_id); }
+  readDevice(device_id: string) { return this.replay.readDevice(device_id); }
+  readInventory(source_id: string) { return this.replay.readInventory(source_id); }
+
 }

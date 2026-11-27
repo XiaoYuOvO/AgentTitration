@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "../../src/cli.js";
 import { createLocalServiceClient } from "../../src/infrastructure/client/local-service-client.js";
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import { ClientResultKind, ClientWriteOutcome, ClientFailureCode } from "../../src/infrastructure/client/http-client.js";
 
 vi.mock("../../src/infrastructure/client/local-service-client.js", async importOriginal => {
   const original = await importOriginal<typeof import("../../src/infrastructure/client/local-service-client.js")>();
@@ -10,8 +12,36 @@ vi.mock("../../src/infrastructure/client/local-service-client.js", async importO
   })) };
 });
 beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+const testId = "22222222-2222-4222-8222-222222222222";
+const correlation = { purpose: ClientPurpose.Management, session_id: testId, service_instance_id: testId, request_id: testId };
 
 describe("CLI 参数消费与拒绝顺序", () => {
+  it.each([
+    { argv: ["--help"], label: "service logs" }, { argv: ["task", "-h"], label: "task preflight" },
+    { argv: ["service", "logs", "-h"], label: "--pico-id" },
+  ])("离线帮助无需运行目录，列出 $label", async ({ argv, label }) => {
+    expect(await runCli(argv)).toBe(0);
+    expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining(label));
+    expect(createLocalServiceClient).not.toHaveBeenCalled();
+  });
+  it.each([["failed", 1], ["unknown", 2], ["accepted", 0], ["running", 0], ["succeeded", 0]] as const)(
+    "HTTP 成功后根据登记请求 %s 判定退出码", async (status, exit) => {
+      const context = await createLocalServiceClient(".");
+      vi.mocked(context.client.request).mockResolvedValueOnce({ kind: ClientResultKind.Response, status: 202, correlation,
+        value: { service_instance_id: testId, data: { status, request_registered: true } } });
+      vi.mocked(createLocalServiceClient).mockResolvedValueOnce(context);
+      expect(await runCli(["request", "status", "--runtime=.", "--purpose=management",
+        "--request-id=22222222-2222-4222-8222-222222222222"])).toBe(exit);
+    });
+  it("送达不明保留原请求号并以 2 退出", async () => {
+    const context = await createLocalServiceClient(".");
+    vi.mocked(context.client.request).mockResolvedValueOnce({ kind: ClientResultKind.Failure, status: null,
+      code: ClientFailureCode.Timeout, write_outcome: ClientWriteOutcome.Uncertain, correlation });
+    vi.mocked(createLocalServiceClient).mockResolvedValueOnce(context);
+    expect(await runCli(["task", "pause", "--runtime=.", "--service-instance-id=" + context.service_instance_id,
+      "--request-id=" + testId, "--task-id=" + testId, "--expected-task-version=1"])).toBe(2);
+    expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining(testId));
+  });
   it.each([
     ["service", "status", "--runtime", "."],
     ["service", "--runtime=.", "status"],

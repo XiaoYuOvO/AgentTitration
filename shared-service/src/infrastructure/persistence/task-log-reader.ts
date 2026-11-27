@@ -16,7 +16,7 @@ import type { TaskLogLimits, TaskLogPage, TaskLogPosition, TaskLogRange, TaskLog
 
 const validTask = createValidator(Uuid), itemsByteLimit = 1048576 - 8192;
 type Position = { range_index: number; byte_offset: number; previous: JournalBoundary };
-type Page = { items: TaskLogEntry[]; position: Position; scanned: number; scanned_bytes: number; output_bytes: number; stopped: boolean };
+type Page<T> = { items: T[]; project: (row: RecordData) => T | null; position: Position; scanned: number; scanned_bytes: number; output_bytes: number; stopped: boolean };
 function taskChange(value: unknown, id: string): boolean {
   return value !== null && typeof value === "object" && "entity_kind" in value && value.entity_kind === EntityKind.Task
     && "entity_id" in value && typeof value.entity_id === "string" && value.entity_id.toLowerCase() === id;
@@ -43,15 +43,19 @@ export class TaskLogReader {
   }
   async read(input: Readonly<{ task_id: string; limit?: number; position?: TaskLogPosition }>): Promise<TaskLogPage> {
     check(validTask(input.task_id).valid, "Invalid task log task identity.");
-    const task_id = input.task_id.toLowerCase(), limit = input.limit ?? Math.min(50, this.limits.page_max);
+    const task_id = input.task_id.toLowerCase();
+    return this.project(input, row => matches(row, task_id) ? metadata(row, task_id) : null);
+  }
+  async project<T>(input: Readonly<{ limit?: number; position?: TaskLogPosition }>, project: (row: RecordData) => T | null) {
+    const limit = input.limit ?? Math.min(50, this.limits.page_max);
     check(Number.isSafeInteger(limit) && limit > 0 && limit <= this.limits.page_max, "Invalid task log page limit.");
     const start = input.position ?? { range_index: 0, byte_offset: 0, previous: this.snapshot.baseline ?? { record_seq: 0, record_hash: GENESIS_HASH } };
     this.validatePosition(start);
-    const page: Page = { items: [], position: { ...start, previous: { ...start.previous } }, scanned: 0, scanned_bytes: 0, output_bytes: 0, stopped: false };
+    const page: Page<T> = { items: [], project, position: { ...start, previous: { ...start.previous } }, scanned: 0, scanned_bytes: 0, output_bytes: 0, stopped: false };
     while (page.position.range_index < this.snapshot.ranges.length && !this.full(page, limit)) {
       const range = this.snapshot.ranges[page.position.range_index]!;
       if (page.position.byte_offset === range.byte_length) this.advance(page, range);
-      else await this.readRange(page, range, task_id, limit);
+      else await this.readRange(page, range, limit);
     }
     return immutableCopy({ items: page.items, through_record_seq: this.snapshot.through.record_seq, through_record_hash: this.snapshot.through.record_hash,
       next_position: page.position.range_index === this.snapshot.ranges.length ? null : page.position });
@@ -67,13 +71,13 @@ export class TaskLogReader {
     check(position.byte_offset <= range.byte_length && position.previous.record_seq >= range.first_record_seq - 1 && position.previous.record_seq <= range.last_record_seq, "Task log position is outside its range.");
     if (position.byte_offset === 0) check(position.previous.record_seq === range.first_record_seq - 1 && position.previous.record_hash === range.prev_record_hash, "Task log starting boundary mismatch.");
   }
-  private full(page: Page, limit: number): boolean { return page.stopped || page.items.length >= limit || page.scanned >= this.limits.scan_records || page.scanned_bytes >= this.limits.scan_bytes; }
-  private advance(page: Page, range: TaskLogRange): void {
+  private full<T>(page: Page<T>, limit: number): boolean { return page.stopped || page.items.length >= limit || page.scanned >= this.limits.scan_records || page.scanned_bytes >= this.limits.scan_bytes; }
+  private advance<T>(page: Page<T>, range: TaskLogRange): void {
     check(page.position.previous.record_seq === range.last_record_seq && page.position.previous.record_hash === range.last_record_hash,
       "Task log range end mismatch.", JournalReadPhase.Verify, JournalReadCode.BoundaryMismatch);
     page.position.range_index++; page.position.byte_offset = 0;
   }
-  private async readRange(page: Page, range: TaskLogRange, task_id: string, limit: number): Promise<void> {
+  private async readRange<T>(page: Page<T>, range: TaskLogRange, limit: number): Promise<void> {
     const opened = await openJournalRange(this.files, range.path, range.sha256 !== undefined);
     if (opened.status === FileStatus.Fault) throw new JournalReadFailure(journalReadError(JournalReadPhase.Open, JournalReadCode.OpenFailed, "Task log open failed.", opened.error));
     let failure: JournalReadError | null = null;
@@ -81,7 +85,7 @@ export class TaskLogReader {
       const lines = new TaskLogLineReader(this.files, opened.value, page.position.byte_offset, range.byte_length, this.limits);
       while (page.position.byte_offset < range.byte_length && !this.full(page, limit)) {
         const line = await lines.next(); check(line !== null, "Task log ended before its boundary.", JournalReadPhase.Read, JournalReadCode.LengthMismatch);
-        this.consume(page, range, line, task_id);
+        this.consume(page, range, line);
       }
       if (page.position.byte_offset === range.byte_length) this.advance(page, range);
     } catch (cause) { failure = readError(cause); }
@@ -89,14 +93,15 @@ export class TaskLogReader {
     if (close_fault) failure = { ...(failure ?? journalReadError(JournalReadPhase.Close, JournalReadCode.CloseFailed, "Task log close failed.", close_fault)), close_fault };
     if (failure) throw new JournalReadFailure(failure);
   }
-  private consume(page: Page, range: TaskLogRange, line: Uint8Array, task_id: string): void {
+  private consume<T>(page: Page<T>, range: TaskLogRange, line: Uint8Array): void {
     if (page.scanned_bytes + line.byteLength > this.limits.scan_bytes) { page.stopped = true; return; }
     let record: RecordData;
     try { record = this.codec.verifyLine(line, page.position.previous); }
     catch (cause) { throw new JournalReadFailure(journalReadError(JournalReadPhase.Decode, JournalReadCode.InvalidRecord, cause instanceof Error ? cause.message : "Invalid task log record.")); }
     check(record.segment_id === range.segment_id && record.record_seq <= range.last_record_seq, "Task log segment identity mismatch.", JournalReadPhase.Verify, JournalReadCode.BoundaryMismatch);
-    if (matches(record, task_id)) {
-      const entry = metadata(record, task_id), bytes = Buffer.byteLength(JSON.stringify(entry)) + 1;
+    const entry = page.project(record);
+    if (entry !== null) {
+      const bytes = Buffer.byteLength(JSON.stringify(entry)) + 1;
       if (page.output_bytes + bytes > itemsByteLimit) { page.stopped = true; return; }
       page.items.push(entry); page.output_bytes += bytes;
     }

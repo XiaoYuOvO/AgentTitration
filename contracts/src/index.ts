@@ -16,6 +16,7 @@ export * from "./calibration-fit.js";
 export * from "./journal.js";
 export * from "./journal-schema.js";
 export * from "./task-log.js";
+export * from "./diagnostic-timeline.js";
 export * from "./tail-quarantine.js";
 export * from "./device-observation.js";
 export * from "./device-state-commit.js";

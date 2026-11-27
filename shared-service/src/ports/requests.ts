@@ -25,6 +25,7 @@ export type ReadArtifactContent = (id: string, range: string | undefined, curren
 export type LabExportFile = { receipt: LabExportReceipt; bytes: Uint8Array };
 export type NormalizedWorkbook = { input: LabImportInput; locate(error: ApiError): ApiError };
 export interface ServiceApplicationPort {
+  timeline?(principal: Principal, cursor?: string): Promise<QueryResult<import("../../../contracts/src/diagnostic-timeline.js").DiagnosticTimelinePage>> | undefined;
   readonly calibration?: {
     readDisposition?(principal: Principal): QueryResult<FieldDispositionView | null>;
     read(principal: Principal): QueryResult<WorkbenchCalibrationView>;

@@ -50,7 +50,7 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
     this.#api = api;
   }
 
-  async acquire(runtime: string, expected?: RuntimeDirectoryIdentity): Promise<AcquireRuntimeResult> {
+  async acquire(runtime: string, expected?: RuntimeDirectoryIdentity, existingOnly = false): Promise<AcquireRuntimeResult> {
     const handles: Win32Handle[] = [];
     try {
       if (runtime.length === 0 || runtime.includes("\0")) throw new Win32CallError(Win32ValidationErrorCode.RuntimePath, 123);
@@ -66,14 +66,14 @@ export class WindowsRuntimeOwnership implements RuntimeOwnershipPort {
         throw new Win32CallError(Win32ValidationErrorCode.RuntimePath, 4390);
       }
       const locksPath = win32.join(identity.canonical_path, "locks");
-      api.ensureDirectory(locksPath);
+      if (!existingOnly) api.ensureDirectory(locksPath);
       const locksDirectory = api.openDirectoryNoFollow(locksPath);
       handles.push(locksDirectory);
       const locks = api.inspectDirectory(locksDirectory);
       if (locks.identity.volume_id !== identity.volume_id) {
         throw new Win32CallError(Win32ValidationErrorCode.LocksDirectoryIdentity, 4390);
       }
-      handles.push(api.openLock(win32.join(locks.identity.canonical_path, "service.lock")));
+      handles.push(api.openLock(win32.join(locks.identity.canonical_path, "service.lock"), existingOnly));
       const lease: RuntimeLease = Object.freeze({ id: Symbol("runtime-lease"), identity });
       this.#held.set(lease.id, { lease, handles, state: RuntimeLeaseState.Active, file_session: null });
       return { status: RuntimeAcquireStatus.Owned, lease };
