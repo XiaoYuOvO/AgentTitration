@@ -29,9 +29,12 @@ def simulate(config, elapsed):
     from devices.configuration import Profile
     from devices.simulator import MemoryUart, MemoryValve
 
+    profile = Profile(config, "simulation")
+    switches = {i: (axis.home_direction, axis.upper if axis.home_direction > 0 else axis.lower)
+                for axis in profile.axes.values() if axis.board == "B1" and axis.home_direction for i in axis.channels}
     return at1(
-        Profile(config, "simulation"),
-        buses({"B1": MemoryUart(4), "B2": MemoryUart(5)}, elapsed),
+        profile,
+        buses({"B1": MemoryUart(4, switches), "B2": MemoryUart(5)}, elapsed),
         MemoryValve(),
         elapsed,
     )

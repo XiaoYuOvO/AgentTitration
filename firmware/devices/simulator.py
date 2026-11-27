@@ -2,7 +2,7 @@ from devices.board import checksum, valid_packet, rtu_frame
 
 
 class MemoryUart:
-    def __init__(self, width):
+    def __init__(self, width, home_switches=None):
         self.width = width
         self.travel_mode = 0
         self.counts = [0] * width
@@ -10,6 +10,8 @@ class MemoryUart:
         self.switches = [1] * (2 * width)
         self.faults = [0] * width
         self.moving = {}
+        self.home_switches = dict(home_switches or {})
+        self.home_paths = {}
         self.reply = b""
         self.handlers = {
             "ALLPulse": lambda a, p: self.values(self.counts, True),
@@ -38,7 +40,10 @@ class MemoryUart:
         for i in self.selected(axis, args):
             if i in self.moving:
                 delta, remaining, home = self.moving.pop(i)
-                self.counts[i] += delta // 2
+                if home:
+                    del self.home_paths[i]
+                else:
+                    self.counts[i] += delta // 2
             self.states[i] = state
 
     def move(self, axis, args, home):
@@ -46,6 +51,12 @@ class MemoryUart:
             raise ValueError("disabled")
         delta = int(args[0])
         if delta:
+            if home:
+                start = self.counts[axis]
+                direction, switch = self.home_switches.get(axis, (0, 0))
+                distance = (switch - start) * direction
+                hit = delta * direction > 0 and 0 <= distance <= abs(delta)
+                self.home_paths[axis] = (start, switch if hit else start + delta, hit)
             self.states[axis] = 2 if home else 3
             self.moving[axis] = (delta, 3, home)
 
@@ -60,10 +71,19 @@ class MemoryUart:
             side = 2 * i + int(delta > 0)
             if left:
                 self.moving[i] = (delta, left - 1, home)
-                if home and left == 2:
-                    self.switches[side] = 0
+                if home:
+                    start, end, hit = self.home_paths[i]
+                    self.counts[i] = start + (end - start) * (3 - left) // 2
+                    if left == 1 and hit:
+                        self.switches[side] = 0
             else:
-                self.counts[i] = 0 if home else self.counts[i] + delta
+                if home:
+                    start, end, hit = self.home_paths.pop(i)
+                    self.counts[i] = 0 if hit else end
+                    if hit:
+                        self.home_switches[i] = (self.home_switches[i][0], 0)
+                else:
+                    self.counts[i] += delta
                 self.switches[side] = 1
                 self.states[i] = 1
                 del self.moving[i]

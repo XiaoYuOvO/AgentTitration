@@ -23,9 +23,10 @@ def checked_mode(config):
 
 
 class Axis:
-    def __init__(self, name, board, channels, limits):
+    def __init__(self, name, board, channels, limits, direction, margin):
         self.name, self.board, self.channels = name, board, channels
-        self.lower, self.upper, self.max_delta, self.speed, self.home = limits
+        self.lower, self.upper, self.max_delta, self.speed = limits[:4]
+        self.home_direction, self.home_margin = direction, margin
         self.version = 1
         self.reference = "NONE"
         self.position = self.counts = None
@@ -52,13 +53,27 @@ ROUTES = {
 }
 
 
+def home_settings(schema, setting, span, park):
+    if schema == 1:
+        if type(setting) is int and abs(setting) <= 2147483647:
+            direction = (setting > 0) - (setting < 0)
+            return direction, max(0, abs(setting) - span - park)
+    elif setting is None:
+        return 0, 0
+    elif isinstance(setting, dict) and set(setting) == {"direction", "margin_steps"}:
+        direction, margin = setting["direction"], setting["margin_steps"]
+        if type(direction) is int and direction in (-1, 1) and type(margin) is int and margin >= 0:
+            return direction, margin
+    raise ValueError("invalid home direction or margin")
+
+
 class Profile:
     def __init__(self, config, mode):
         values = config[mode]
         version = values.get("profile_version", config["profile_version"])
         if (
             type(config["schema_version"]) is not int
-            or config["schema_version"] != 1
+            or config["schema_version"] not in (1, 2)
             or type(version) is not int
             or version < 1
         ):
@@ -81,26 +96,29 @@ class Profile:
             or not 0 < self.settle < 60000
         ):
             raise ValueError("invalid valve configuration")
+        park = values.get("z_home_park_steps", 0)
+        if type(park) is not int or park < 0:
+            raise ValueError("invalid Z home parking offset")
+        self.z_home_park_steps = park
         for name, limits in values["axes"].items():
             board, channels = ROUTES[name]
             if (
                 len(limits) != 5
-                or not all(type(v) is int for v in limits)
+                or not all(type(v) is int for v in limits[:4])
                 or not limits[0] < limits[1]
                 or not 0 < limits[2] <= limits[1] - limits[0]
                 or limits[3] <= 0
-                or abs(limits[4]) > 2147483647
                 or (mode == "field" and board == "B2" and name != "SYRINGE")
             ):
                 raise ValueError("invalid hardware profile: " + name)
-            self.axes[name] = Axis(name, board, channels, limits)
-        park = values.get("z_home_park_steps", 0)
+            direction, margin = home_settings(config["schema_version"], limits[4], limits[1] - limits[0], park if name == "Z" else 0)
+            axis = Axis(name, board, channels, limits, direction, margin)
+            if direction and (name not in ("X", "Y", "Z") or abs(self.home_search(axis)) > 2147483647):
+                raise ValueError("invalid home search: " + name)
+            self.axes[name] = axis
         z = self.axes.get("Z")
-        if type(park) is not int or (
-            park != 0 and not (z and z.home < 0 and 0 < park <= z.max_delta and z.lower <= 0 <= z.upper)
-        ):
+        if park and not (z and z.home_direction < 0 and park <= z.max_delta and z.lower <= 0 <= z.upper):
             raise ValueError("invalid Z home parking offset")
-        self.z_home_park_steps = park
         self.syringe_abort = values.get("syringe_abort", False)
         if type(self.syringe_abort) is not bool or (self.syringe_abort and "SYRINGE" not in self.axes):
             raise ValueError("invalid syringe abort capability")
@@ -109,3 +127,7 @@ class Profile:
         return (
             self.mode == "simulation" and name in ("SYRINGE", "WATER")
         ) or (name == "SYRINGE" and self.syringe_abort)
+
+    def home_search(self, axis):
+        park = self.z_home_park_steps if axis.name == "Z" else 0
+        return axis.home_direction * (axis.upper - axis.lower + park + axis.home_margin)

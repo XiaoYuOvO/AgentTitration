@@ -118,6 +118,8 @@ class Travel:
         prefix = fields(
             reason, ("P" if halted else "F") if full else "U", "BOARD" if full else "UNKNOWN"
         )
+        if halted and not self.started and (self.op == "HOME" or full):
+            prefix = fields(reason, "N,SW")
         if self.op == "HOME":
             return fields(prefix, d.platform, *d.coordinates())
         sent = self.deltas if self.started else (0,) * len(self.axes)
@@ -196,6 +198,8 @@ class Travel:
                 active = switches[2 * i + int(delta > 0)] == 0
                 if i in running and active:
                     triggered.add(i)
+                if states[i] == 1 and i in running and i not in triggered:
+                    raise ValueError("HOME_LIMIT_NOT_SEEN")
                 settled &= states[i] == 1 and counts[i] == 0 and not active
             if not settled or len(triggered) != len(self.channels):
                 stable = None
@@ -256,8 +260,8 @@ def home(s, r, now, group, speed, timeout, z_max_steps=0):
     names = ("X", "Y") if group == "XY" else (group,)
     require(group == "Z" or s.device.safe_z(z_max_steps), "UNSAFE_Z")
     axes = [s.device.profile.axes.get(name) for name in names]
-    require(all(a and a.home for a in axes), "UNSUPPORTED")
-    travel(s, r, now, names, tuple(a.home for a in axes), (speed,) * len(axes), None, timeout)
+    require(all(a and a.home_direction for a in axes), "UNSUPPORTED")
+    travel(s, r, now, names, tuple(s.device.profile.home_search(a) for a in axes), (speed,) * len(axes), None, timeout)
 
 
 class ValveTravel:

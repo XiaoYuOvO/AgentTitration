@@ -34,11 +34,16 @@ def caps(s, record, now, page):
         else [profile.axes.get(name)]
     )
     if all(axes):
+        axis = axes[0]
+        home = (
+            (profile.home_search(axis), profile.z_home_park_steps if name == "Z" else 0, axis.home_margin)
+            if len(axes) == 1 and axis.home_direction else ()
+        )
         return fields(
             base,
             "STEP",
             1,
-            int(all(a.home for a in axes)),
+            int(all(a.home_direction for a in axes)),
             int(profile.can_abort(name)),
             1,
             1,
@@ -49,6 +54,7 @@ def caps(s, record, now, page):
             1,
             min(a.speed for a in axes),
             1,
+            *home,
         )
     if name == "VALVE" and profile.valves:
         return fields(

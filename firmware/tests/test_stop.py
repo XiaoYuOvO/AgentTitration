@@ -91,6 +91,29 @@ class StopTests(unittest.TestCase):
         self.sync()
         self.assertIn("TERMINAL,HALTED", self.command("RESULT", str(target)))
 
+    def test_home_fault_result_and_explicit_recovery(self):
+        self.prepare()
+        device = self.session.device
+        board = device.boards["B1"].link.uart
+        self.start("HOME", "Z,200,1000")
+        target = self.n
+        self.wait_running(board)
+        board.faults[3] = 3
+        result, = self.await_results()
+        self.assertEqual(result[3], "FAILED")
+        self.assertTrue(result[4].startswith("BOARD_FAULT,P,BOARD,"))
+        self.assertTrue(result[4].endswith(",UNKNOWN,?"))
+        self.assertEqual(device.mode, "FAULT")
+        self.assertIn("HOME,TERMINAL,FAILED;" + result[4], self.command("RESULT", str(target)))
+        self.assertTrue(self.command("PROBE", "B1,1000").endswith(",0,0,0,3"))
+        self.start("RECOVER", str(device.version) + ",1")
+        refused, = self.await_results()
+        self.assertEqual(refused[3:], ["REJECTED", "BOARD_FAULT,N,SW"])
+        self.assertEqual(device.mode, "FAULT")
+        board.faults[3] = 0
+        self.assertIn(",UNARMED", self.command("RECOVER", str(device.version) + ",1"))
+        self.assertFalse(device.armed)
+
     def test_stop_second_board_even_when_first_times_out(self):
         device = self.session.device
         writes = []

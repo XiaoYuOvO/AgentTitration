@@ -107,8 +107,11 @@ def prepare_empty_syringe(client, snapshot, operator, outlet, xyz=False):
         system = client.query("STATE", "SYSTEM")
         client.query("ARM", system[3] + "," + sync[5])
         if xyz:
-            client.query("HOME", "Z,200,60000", 64)
-            client.query("HOME", "XY,150,60000", 64)
+            profiles = snapshot["resource_profiles"]
+            for group in ("Z", "XY"):
+                speed = min(profiles[name]["speed_raw"] for name in group)
+                timeout = min(profiles[name]["operation_timeout_ms"] for name in group)
+                client.query("HOME", "%s,%d,%d" % (group, speed, timeout), timeout / 1000 + 4)
         valve = client.query("STATE", "VALVE")
         delay = snapshot["actions"]["standalone_clean"]["valve_settle_ms"]
         client.query("VALVE", "%d,%d,%s" % (outlet, delay, valve[4]))

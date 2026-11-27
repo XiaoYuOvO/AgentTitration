@@ -54,6 +54,7 @@ def probe_steps(d, board, now):
     require(all(v in (0, 1, 2, 3, 4) for v in states), "BOARD_PROTOCOL")
     active = any(v in (2, 3) for v in states)
     status = "FAULT" if 4 in states else "RUNNING" if active else "IDLE"
+    errors = (yield board.query("Error_Value")) if d.mode == "FAULT" else ()
     yield Done(
         fields(
             "NONE,N,BOARD",
@@ -61,7 +62,7 @@ def probe_steps(d, board, now):
             board.name,
             status,
             "COMMAND",
-            *(counts if len(counts) == 5 else counts + (None,)),
+            *((counts if len(counts) == 5 else counts + (None,)) + tuple(errors)),
         )
     )
 

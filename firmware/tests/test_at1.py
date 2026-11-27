@@ -108,7 +108,8 @@ class At1Tests(unittest.TestCase):
         self.assertEqual(board.counts[3], 16000)
         moves = [call.args[0].split(b"*")[0] for call in board.write.call_args_list
                  if call.args[0].startswith((b"#ORGRST", b"#RUN"))]
-        self.assertEqual(moves, [b"#ORGRST,1,3,-50,0,200", b"#RUN,1,3,16000,200"])
+        expected_search = -(2000000 + 16000)
+        self.assertEqual(moves, [b"#ORGRST,1,3,%d,0,200" % expected_search, b"#RUN,1,3,16000,200"])
         self.command("HOME", "XY,150,1000")
 
     def test_lateral_move_and_home_detect_external_z_drift(self):
@@ -222,5 +223,5 @@ class At1Tests(unittest.TestCase):
             if reply:
                 break
         self.assertEqual(uart.counts, [0] * 5)
-        self.assertEqual(reply[-1][3], "UNKNOWN")
-        self.assertIn("BOARD_MODE", reply[-1][4])
+        self.assertEqual(reply[-1][3], "FAILED")
+        self.assertIn("BOARD_MODE,N,SW,", reply[-1][4])
