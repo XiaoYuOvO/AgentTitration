@@ -41,7 +41,7 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
       invalid(`${path}/home_group`, "归零配置与资源归零组不匹配。");
   }
   function zeroTargets(): void {
-    for (const name of [DeviceResource.Z, DeviceResource.Syringe] as const) {
+    for (const name of (snapshot.hardware_verified ? [DeviceResource.Z] as const : [DeviceResource.Z, DeviceResource.Syringe] as const)) {
       const resource = resources[name];
       if (resource.min_position <= resource.max_position && (resource.min_position > 0 || resource.max_position < 0)) {
         out(`/resource_profiles/${name}`, name === DeviceResource.Z ? "Z 行程不包含安全高度 0。" : "针筒行程不包含空位 0。");
@@ -53,7 +53,7 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
     const [referenceNl, referenceSteps] = calibrationRatio(snapshot.calibrations.SYRINGE);
     const capacitySteps = capacity * referenceSteps / referenceNl, syringe = resources.SYRINGE;
     if (capacitySteps === 0n) add("/actions/syringe_capacity_nl", SnapshotValidationCode.ZeroSteps, "针筒容量量化后不足 1 脉冲。");
-    if (syringe.min_position <= syringe.max_position && capacitySteps > BigInt(syringe.max_position)) out("/actions/syringe_capacity_nl", "针筒容量超过正向行程。");
+    if (syringe.min_position <= syringe.max_position && capacitySteps > BigInt(syringe.max_position - (snapshot.hardware_verified ? syringe.min_position : 0))) out("/actions/syringe_capacity_nl", "针筒容量超过正向行程。");
     return { capacity, referenceNl, referenceSteps };
   }
   function cleanAmounts(clean: CleanStrategyConfiguration, path: string, ratio: ReturnType<typeof syringeCapacity>): void {

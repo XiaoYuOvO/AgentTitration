@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { FieldDispositionResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { deviceDiagnostics } from "./device-diagnostics.js";
 import { ToolHandler, registerTools, text } from "./tool-server.js";
 import { planningServer } from "./planning-server.js";
@@ -129,8 +130,9 @@ class RequestStatusTool extends ToolHandler<typeof RequestStatusSchema> {
 }
 class DiagnosticsTool extends ToolHandler<typeof DiagnosticsSchema> {
   readonly name = McpToolName.GetLabDiagnostics;
-  readonly description = "查询服务、设备状态摘要、存储故障或缓冲计数。设备证据可按摘要中的版本和事实路径分页追溯。";
+  readonly description = "查询服务、设备状态、校准现场处置进度、存储故障或缓冲计数。设备证据可按摘要中的版本和事实路径分页追溯。";
   private readonly sections = Object.freeze({
+    [McpDiagnosticSection.Calibration]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/calibration/disposition", response_schema: FieldDispositionResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Config]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/config", response_schema: ConfigResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Service]: (client: McpConnection["client"]) => client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }),
     [McpDiagnosticSection.Devices]: async (client: McpConnection["client"], input: Static<typeof DiagnosticsSchema>) => {

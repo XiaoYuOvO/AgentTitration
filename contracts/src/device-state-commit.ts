@@ -52,7 +52,7 @@ const zMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: c
 const rackMotion = closed({ kind: Type.Literal(ObservationKind.Terminal), result: closed({ ...RackResultSchema.properties,
   result_code: Type.Union([Type.Literal(TerminalCode.Ok), Type.Literal(TerminalCode.Unknown)]) }) });
 export const DeviceStateObservationSchema = Type.Union([DeviceObservationSchema.anyOf[1],
-  closed({ ...DeviceObservationSchema.anyOf[2].properties, resource: positionResource }), closed({ kind: Type.Literal(ObservationKind.Terminal), result: ProbeResultSchema }), capabilityObservation, ConfirmedIdleHaltSchema, valve, syringeMotion, platformState, xyMotion, zMotion, rackMotion, arm, syringeReference, enable, disarm, home]);
+  closed({ ...DeviceObservationSchema.anyOf[2].properties, resource: Type.Union([positionResource, Type.Literal(DeviceResource.Valve)]) }), closed({ kind: Type.Literal(ObservationKind.Terminal), result: ProbeResultSchema }), capabilityObservation, ConfirmedIdleHaltSchema, valve, syringeMotion, platformState, xyMotion, zMotion, rackMotion, arm, syringeReference, enable, disarm, home]);
 export const DeviceStateEvidenceSchema = closed({ event_id: Uuid,
   fact: closed({ ...FactIdentitySchema.properties, observation: DeviceStateObservationSchema }) });
 const observedPayload = closed({ operation: Type.Literal(DeviceStateOperation.Observe), mock: Type.Boolean(),

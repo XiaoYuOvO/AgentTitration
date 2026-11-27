@@ -41,7 +41,7 @@ try {
   const [generated] = new WorkspaceTypertGenerator(stage).generate([manifest.name], ["host"]);
   assert.ok(generated?.remote, "生成器未发现现场数据 Remote 方法");
   const methods = ["query", "previewChanges", "commitChanges", "previewImport", "commitImport", "exportData", "listCameras", "cameraFrame", "saveCamera",
-    "readCalibration", "moveCalibration", "saveCalibration", "publishCalibration", "settingsCalibration", "reconnectCalibration",
+    "readCalibration", "moveCalibration", "saveCalibration", "publishCalibration", "settingsCalibration", "reconnectCalibration", "dispositionCalibration",
     "captureHole", "previewHoles", "commitHoles", "preflightPlan", "previewPlan", "queryPlans", "savePlan",
     "runOperationQuery", "runOperationSubmit", "readServiceConfig", "reloadServiceConfig"];
   for (const method of methods) {

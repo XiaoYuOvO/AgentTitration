@@ -28,6 +28,7 @@ export enum RuntimeDeviceCode {
 export class RuntimeDeviceError extends Error {
   constructor(readonly code: RuntimeDeviceCode, message: string = code) { super(message); this.name = "RuntimeDeviceError"; }
 }
+export class RuntimeDeviceNotSubmitted extends RuntimeDeviceError {}
 export class RuntimeDeviceTerminalError extends RuntimeDeviceError {
   constructor(readonly result: NativeResult) {
     super(RuntimeDeviceCode.CommandFailed, `${result.operation} ${result.result_code} · ${result.reason}`);
@@ -45,14 +46,15 @@ export class RuntimeDeviceCommands {
   private readonly options: RuntimeDeviceCommandsOptions;
   constructor(options: RuntimeDeviceCommandsOptions) { this.options = { ...options, snapshot_refs: { ...options.snapshot_refs } }; }
   async execute(command: NativeCommandDescription, project = false, operation = DeviceStateOperation.Observe, trace?: Correlation,
-    inspect?: (saved: Saved) => void): Promise<NativeResult> {
+    inspect?: (saved: Saved) => void, profileHash?: string): Promise<NativeResult> {
     const operation_id = randomUUID(), correlation = { purpose: ClientPurpose.Management, ...trace, operation_id }, observations: DeviceEvidence[] = [];
     const { device, policy } = this.options;
     const unsubscribe = device.observe(evidence => { if (evidence.operation_id === operation_id) observations.push(evidence); });
     try {
       const ticket = device.submit({ operation_id, unit_id: null, command, correlation, resources: [], member_effects: [],
-        reservation_commit_ids: [], target_operation_id: null, snapshot_refs: this.options.snapshot_refs });
+        reservation_commit_ids: [], target_operation_id: null, snapshot_refs: profileHash ? { ...this.options.snapshot_refs, config_hash: profileHash } : this.options.snapshot_refs });
       const registered = await ticket.registered;
+      if (registered.status === DeviceTicketStatus.NotSubmitted) throw new RuntimeDeviceNotSubmitted(RuntimeDeviceCode.RegistrationUnavailable, registered.code);
       requireRuntimeDevice(registered.status === DeviceTicketStatus.Registered, RuntimeDeviceCode.RegistrationUnavailable);
       requireRuntimeDevice((await policy.recordRegistered(registered, correlation)).status === WriteStatus.Durable, RuntimeDeviceCode.RegistrationNotDurable);
       const terminal = await ticket.terminal;

@@ -64,7 +64,8 @@ export enum McpReturnReason {
 }
 export { DshClientCode as McpAdapterCode, DshClientError as McpAdapterError } from "../service-client-error.js";
 export enum McpDetail { Status = "status", Logs = "logs", VisionResults = "vision_results", Artifacts = "artifacts" }
-export enum McpDiagnosticSection { Config = "config", Service = "service", Devices = "devices", Records = "records", Metrics = "metrics" }
+export enum McpDiagnosticSection {
+  Calibration = "calibration", Config = "config", Service = "service", Devices = "devices", Records = "records", Metrics = "metrics" }
 function describedUuid(description: string): typeof Uuid { return { ...Uuid, description }; }
 const requestPurpose: typeof Purpose = { ...Purpose, default: ClientPurpose.Mcp };
 export const ExecuteMovesSchema = Type.Object({

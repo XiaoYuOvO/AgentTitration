@@ -1,3 +1,4 @@
+import { RebuildStep } from "../../../../contracts/src/calibration-disposition.js";
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { CounterSource, Effect, EvidenceBasis, OperationPhase, ReferenceKind, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
@@ -6,7 +7,7 @@ import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { DurableFact } from "./business-commit-state.js";
 
 export const calibrationMotion: ReadonlySet<NativeOperation> = new Set([
-  NativeOperation.Home, NativeOperation.MoveXy, NativeOperation.MoveZ, NativeOperation.PumpMove, NativeOperation.Valve,
+  NativeOperation.Home, NativeOperation.MoveXy, NativeOperation.MoveZ, NativeOperation.PumpMove, NativeOperation.Valve, NativeOperation.Reference,
 ]);
 
 type SyringeMove = { steps: number; before_version: number };
@@ -30,6 +31,7 @@ export type CalibrationAttempt = {
   generation: string;
   target_id: number;
   issued_seq: number;
+  steps: RebuildStep[];
   syringe: SyringeMove | null;
   registered: boolean;
   terminal: boolean;
@@ -50,6 +52,18 @@ function applyOriginalFact(attempt: CalibrationAttempt | undefined, { draft, rec
   }
 }
 
+function affectedSteps(command: Send["payload"]["command"]): RebuildStep[] {
+  if (command.operation === NativeOperation.PumpMove || command.operation === NativeOperation.Reference) return [RebuildStep.Pump];
+  if (command.operation === NativeOperation.Valve) return [RebuildStep.Valve];
+  if (command.operation === NativeOperation.MoveZ) return [RebuildStep.Z];
+  if (command.operation === NativeOperation.MoveXy) return [...(command.params.dx ? [RebuildStep.X] : []), ...(command.params.dy ? [RebuildStep.Y] : [])];
+  if (command.operation === NativeOperation.Home) {
+    if (command.params.group === DeviceResource.X) return [RebuildStep.X];
+    if (command.params.group === DeviceResource.Y) return [RebuildStep.Y];
+    if (command.params.group === DeviceResource.Z) return [RebuildStep.Z];
+  }
+  return [RebuildStep.X, RebuildStep.Y];
+}
 export function readCalibrationAttempts(facts: Iterable<DurableFact>): CalibrationAttempt[] {
   const attempts = new Map<string, CalibrationAttempt>();
   for (const fact of facts) {
@@ -60,7 +74,7 @@ export function readCalibrationAttempts(facts: Iterable<DurableFact>): Calibrati
       const { command, operation_id, pico_request_id } = draft.payload;
       if (calibrationMotion.has(command.operation)) {
         attempts.set(operation_id, { request_id: correlation.request_id, operation_id, service_instance_id: fact.service_instance_id,
-          generation: draft.payload.communication_generation, target_id: pico_request_id, issued_seq: fact.receipt.record_seq,
+          generation: draft.payload.communication_generation, target_id: pico_request_id, issued_seq: fact.receipt.record_seq, steps: affectedSteps(command),
           syringe: command.operation === NativeOperation.PumpMove && command.params.pump === DeviceResource.Syringe
             ? { steps: command.params.delta_steps, before_version: command.params.pump_version } : null,
           registered: false, terminal: false, completed_seq: null, recovered: false });
@@ -80,9 +94,7 @@ export function readCalibrationAttempts(facts: Iterable<DurableFact>): Calibrati
 }
 
 export function pendingCalibrationAttempts(attempts: readonly CalibrationAttempt[]) {
-  const completed = attempts.filter(a => a.completed_seq !== null);
-  return attempts.filter(a => !a.terminal && !a.recovered && (a.syringe !== null
-    || !completed.some(next => next.generation !== a.generation && next.completed_seq! > a.issued_seq)));
+  return attempts.filter(a => !a.terminal && !a.recovered);
 }
 
 export type SyringeZeroEvidence = {
@@ -90,6 +102,7 @@ export type SyringeZeroEvidence = {
   upper: number;
   resource_version: number;
   readback_id: number;
+  request_id: string;
 };
 
 type Send = Extract<DurableFact["draft"], { event_type: JournalEventType.SendIntent }>;
@@ -119,7 +132,7 @@ function syringeZeroReadback(send: Send, draft: Observation, upper: number, vers
   const state = observation.state;
   if (state.ref_kind !== ReferenceKind.Manual || state.estimated_steps !== upper || state.resource_version !== version
     || state.board_steps === null || state.board_source !== CounterSource.Command || state.busy || state.fault_code !== "NONE") return;
-  return { board_steps: state.board_steps, upper, resource_version: version, readback_id: send.payload.pico_request_id };
+  return { request_id: send.correlation.request_id!, board_steps: state.board_steps, upper, resource_version: version, readback_id: send.payload.pico_request_id };
 }
 
 export function readSyringeZero(facts: Iterable<DurableFact>): SyringeZeroEvidence | undefined {

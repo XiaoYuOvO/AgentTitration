@@ -1,4 +1,5 @@
 import { FieldHandoverRecordSchema } from "../../../../contracts/src/field-handover.js";
+import { CalibrationEvidenceRecordSchema } from "../../../../contracts/src/calibration-disposition.js";
 import { FieldInitializationRecordSchema } from "../../../../contracts/src/simulation-commit.js";
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
@@ -262,6 +263,10 @@ class BudgetRevisionEventValidator extends JournalEventValidator<JournalEventTyp
     return checked;
   }
 }
+class CalibrationEvidenceValidator extends JournalEventValidator<JournalEventType.CalibrationReviewed> {
+  override readonly event_type = JournalEventType.CalibrationReviewed;
+  override readonly validate = createValidator(CalibrationEvidenceRecordSchema);
+}
 class LabExportValidator extends JournalEventValidator<JournalEventType.LabDataExported> {
   override readonly event_type = JournalEventType.LabDataExported;
   private readonly validator = createValidator(LabExportRecordSchema);
@@ -298,7 +303,7 @@ class SegmentPublishedEventValidator extends JournalEventValidator<JournalEventT
   private readonly validator = createValidator(SegmentPublishedRecordSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
-type SimulationJournalEvent = JournalEventType.VisionArtifactCommitted | JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
+type SimulationJournalEvent = JournalEventType.CalibrationReviewed | JournalEventType.VisionArtifactCommitted | JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | JournalEventType.SegmentPublished | JournalEventType.ReconciliationCommitted | JournalEventType.VisionProjectCommitted | JournalEventType.BudgetRevisionCommitted | JournalEventType.VisionContextCommitted | JournalEventType.VisionReadyObserved | JournalEventType.TailIsolated | JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation
   | JournalEventType.TaskAccepted | JournalEventType.TaskControlCommitted | JournalEventType.EffectCommitted | JournalEventType.FieldHandover | JournalEventType.FieldInitialized | JournalEventType.SimulationInitialized | JournalEventType.RecoveryCommitted | JournalEventType.DeviceStateCommitted | JournalEventType.TaskPositionRefreshed | JournalEventType.WaterLifecycleCommitted | JournalEventType.ShakeLifecycleCommitted | JournalEventType.AddLifecycleCommitted | JournalEventType.DropwiseLifecycleCommitted | JournalEventType.TitrationLifecycleCommitted | JournalEventType.StartupLifecycleCommitted | JournalEventType.SimulationLiquidReset;
 export function createSimulationJournalCodec(): JournalCodec {
   const validators: JournalEventValidators<SimulationJournalEvent> = Object.freeze({
@@ -306,6 +311,7 @@ export function createSimulationJournalCodec(): JournalCodec {
     [JournalEventType.VisionArtifactCommitted]: new VisionArtifactValidator(),
     [JournalEventType.VisionResultCommitted]: new VisionResultValidator(),
     [JournalEventType.VisionReadyObserved]: new VisionReadyEventValidator(),
+    [JournalEventType.CalibrationReviewed]: new CalibrationEvidenceValidator(),
     [JournalEventType.LabDataExported]: new LabExportValidator(),
     [JournalEventType.LabDataPart]: new LabPartValidator(),
     [JournalEventType.LabDataSealed]: new LabSealValidator(),

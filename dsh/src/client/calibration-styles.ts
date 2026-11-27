@@ -10,6 +10,7 @@ export const calibrationStyles = `
 .at-cal .at-cal-actions,.at-cal .at-cal-meta{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}
 .at-cal .at-cal-axis summary{cursor:pointer;padding:.8rem 1rem;line-height:1.7}.at-cal-axis summary:focus-visible{outline:2px solid var(--at-accent)}
 .at-cal-axis summary>strong{display:inline-block;min-width:5rem}.at-cal-axis summary span{display:inline-block;margin-inline-end:1.35rem}.at-cal-axis summary b{font-weight:550}
+#calibration-disposition code{overflow-wrap:anywhere}#calibration-disposition dd{margin:.1rem 0 .6rem}#calibration-disposition fieldset{min-inline-size:0}
 .at-cal .at-cal-body{border-top:1px solid var(--cal-line);padding:1rem}.at-cal-body p{margin:.65rem 0}
 .at-cal .at-cal-editor{padding:.45rem 0 1rem;gap:.6rem}.at-cal .at-cal-editor legend,.at-cal-table caption{text-align:start;font-weight:600}
 .at-cal .at-cal-pair{border-inline-start:2px solid var(--cal-line);padding:.2rem .7rem}.at-cal-pair .at-cal-meta,.at-cal-pair small{margin-top:.45rem}

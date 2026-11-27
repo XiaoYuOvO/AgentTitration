@@ -1,3 +1,4 @@
+import { FieldDispositionViewSchema } from "./calibration-disposition.js";
 import { Type, type Static } from "@sinclair/typebox";
 import { CalibrationAxis, CalibrationPairSchema } from "./calibration-fit.js";
 import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
@@ -7,7 +8,7 @@ import { Steps } from "./device.js";
 import { response } from "./service-http.js";
 import { DeviceMode } from "./simulation.js";
 
-export enum CalibrationOperation { Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move", Reconnect = "calibration_reconnect", HoleCapture = "calibration_hole_capture" }
+export enum CalibrationOperation { Disposition = "calibration_disposition", Settings = "calibration_settings", Save = "calibration_save", Publish = "calibration_publish", Move = "calibration_move", Reconnect = "calibration_reconnect", HoleCapture = "calibration_hole_capture" }
 export enum ValveSetting { Intake = "intake", Dispense = "dispense" }
 export enum CalibrationBlockerKind {
   TaskOccupied = "task_occupied", CalibrationInProgress = "calibration_in_progress", DeviceUnavailable = "device_unavailable",
@@ -39,12 +40,13 @@ export const WorkbenchCalibrationViewSchema = Type.Object({
   mode: Type.Enum(DeviceMode), device_id: Uuid, device_state_version: PositiveInteger, busy: Type.Boolean(), axes: CalibrationAxesSchema,
   blocker: Type.Optional(Type.Union([calibrationBlocker, Type.Null()])),
   can_reconnect: Type.Optional(Type.Boolean()),
-  recovered_move: Type.Optional(recoveredMove),
+  recovered_move: Type.Optional(recoveredMove), disposition: Type.Optional(FieldDispositionViewSchema),
   x_right_board_steps: Type.Optional(Steps),
   position_read_error: Type.Optional(Type.String({ minLength: 1 })),
   geometry: CalibrationGeometrySchema, positions: Type.Record(Type.Enum(CalibrationAxis), axisPosition, closed),
 }, closed);
 export type WorkbenchCalibrationView = Static<typeof WorkbenchCalibrationViewSchema>;
+export const FieldDispositionResponseSchema = response(Type.Union([FieldDispositionViewSchema, Type.Null()]));
 export const WorkbenchCalibrationResponseSchema = response(WorkbenchCalibrationViewSchema);
 const revision = { axis: Type.Enum(CalibrationAxis), expected_revision: NonNegativeInteger };
 export const CalibrationSaveSchema = Type.Object({ ...revision, pairs: Type.Array(CalibrationPairSchema, { minItems: 1, maxItems: 1000 }) }, closed);

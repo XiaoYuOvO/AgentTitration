@@ -1,3 +1,4 @@
+import { CalibrationEvidenceKind, CalibrationEvidenceSchema, type CalibrationEvidence } from "../../../../contracts/src/calibration-disposition.js";
 import { TaskSubmissionReceipts } from "./task-submission-receipts.js";
 import { fieldHandoverMatches } from "./field-handover.js";
 import { readCalibrationAttempts, readSyringeZero, xyHomeEvents } from "./calibration-journal.js";
@@ -186,6 +187,20 @@ export class BusinessCommitState {
   }
   readonly taskReceipts = new TaskSubmissionReceipts();
   labCatalog = LabCatalogLedger.empty();
+  private calibrationEvidence = new Map<string, CalibrationEvidence>();
+  calibrationReviews() { return [...this.calibrationEvidence.values()]; }
+  private reviewKey(evidence: CalibrationEvidence) {
+    if (evidence.kind === CalibrationEvidenceKind.Incident) return evidence.incident.original_request_id;
+    return evidence.kind === CalibrationEvidenceKind.EmptyLimit ? evidence.device_id : evidence.operation_id;
+  }
+  prepareCalibrationEvidence(evidence: CalibrationEvidence) {
+    if (!this.devices.has(evidence.device_id)) throw new Error("校准处置设备身份不符。");
+    const key = this.reviewKey(evidence), prior = this.calibrationEvidence.get(key);
+    if (evidence.kind === CalibrationEvidenceKind.Incident && evidence.incident.revision !==
+      (prior?.kind === CalibrationEvidenceKind.Incident ? prior.incident.revision : 0) + 1) throw new Error("校准处置版本不连续。");
+    const frozen = immutableCopy(evidence);
+    return () => this.calibrationEvidence.set(key, frozen);
+  }
   inventoryRevision = 0;
   unsettledInventoryIds(): string[] {
     return [...this.inventories.values()].filter(({ value }) => value.reserved.numerator !== "0" || value.unresolved_effects.length > 0)
@@ -254,7 +269,7 @@ export class BusinessCommitState {
     const facts = [...this.facts.values()].filter(f => !ids.has(f.draft.correlation.task_id ?? "") || requiredOperations.has(f.draft.payload.operation_id));
     return { entities, facts, settlements, taskReceipts: this.taskReceipts.checkpoint(), commits: [...this.commits], retiredSettlements: [...retired],
       prunedTasks: [...this.prunedTasks.values(), ...expired], positionAnchors: [...this.positionAnchors].filter(([id]) => !ids.has(id)),
-      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), visionResults: this.visionResults.checkpoint(ids), visionArtifacts: this.visionArtifacts.checkpoint(ids), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
+      simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), visionResults: this.visionResults.checkpoint(ids), visionArtifacts: this.visionArtifacts.checkpoint(ids), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()], calibrationEvidence: this.calibrationReviews(),
       startup: this.startupLedger.checkpoint(ids), vision: this.visionLedger.checkpoint(ids),
       segments: this.segmentLedger.checkpoint(ids), refills: this.refillLedger.checkpoint(ids), reconciliation: this.reconciliation.checkpoint(ids) };
   }
@@ -279,6 +294,11 @@ export class BusinessCommitState {
     this.visionResults.restore(saved.visionResults);
     if (saved.visionArtifacts !== undefined) this.visionArtifacts.restore(saved.visionArtifacts);
     this.labCatalog = LabCatalogLedger.restore(saved.labCatalog);
+    const validateReview = createValidator(CalibrationEvidenceSchema);
+    for (const record of saved.calibrationEvidence ?? []) {
+      if (!validateReview(record).valid || !this.devices.has(record.device_id)) throw new Error("校准处置基线无效。");
+      this.calibrationEvidence.set(this.reviewKey(record), immutableCopy(record));
+    }
     const validateExport = createValidator(LabExportReceiptSchema);
     for (const receipt of saved.labExports) {
       if (!validateExport(receipt).valid) throw new Error("Invalid lab export checkpoint.");
@@ -400,6 +420,7 @@ export class BusinessCommitState {
     copy.visionLedger = this.visionLedger.fork();
     copy.taskReceipts.restore(this.taskReceipts.checkpoint());
     copy.labCatalog = this.labCatalog;
+    copy.calibrationEvidence = new Map(this.calibrationEvidence);
     copy.labExports = new Map(this.labExports);
     copy.visionProjects = this.visionProjects.copy();
     copy.visionResults = this.visionResults.copy();
@@ -667,7 +688,8 @@ export class BusinessCommitState {
   }
   private readonly conflicts = {
     [JournalEventType.TaskAccepted]: () => null,
-    [JournalEventType.FieldHandover]: draft => draft.event_type === JournalEventType.FieldHandover && (this.unfinishedTaskIds().length || !fieldHandoverMatches(this.peekDevice(draft.payload.device_id) ?? undefined, this.facts.get(draft.input_event_ids[0]), draft)) ? reject(WriteRejectionCode.IdentityConflict, "Invalid field handover.") : null,
+    [JournalEventType.FieldHandover]: draft => draft.event_type === JournalEventType.FieldHandover && (this.unfinishedTaskIds().length || !fieldHandoverMatches(this.peekDevice(draft.payload.device_id) ?? undefined, this.facts.get(draft.input_event_ids[0]), draft,
+        id => this.operationFacts(id), this.calibrationEvidence.get(draft.payload.device_id))) ? reject(WriteRejectionCode.IdentityConflict, "Invalid field handover.") : null,
     [JournalEventType.FieldInitialized]: (draft: SimulationBusinessDraft) =>
       draft.event_type === JournalEventType.FieldInitialized && !this.initializationMatches(draft) ? reject(WriteRejectionCode.IdentityConflict, "Invalid field initialization evidence.") : null,
     [JournalEventType.SimulationInitialized]: (draft: SimulationBusinessDraft) =>

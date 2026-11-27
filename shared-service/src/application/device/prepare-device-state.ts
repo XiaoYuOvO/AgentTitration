@@ -97,12 +97,30 @@ class YResourceProjector extends PositionResourceProjector<DeviceResource.Y> { o
 class ZResourceProjector extends PositionResourceProjector<DeviceResource.Z> { override readonly resource = DeviceResource.Z; }
 class RackResourceProjector extends PositionResourceProjector<DeviceResource.Rack> { override readonly resource = DeviceResource.Rack; }
 class CameraResourceProjector extends PositionResourceProjector<DeviceResource.Camera> { override readonly resource = DeviceResource.Camera; }
-const positionResources: { readonly [P in DeviceStatePositionResource]: PositionResourceProjector<P> } = Object.freeze({
+class ObservedValveProjector {
+  project(context: DeviceStateContext, state: StateMap[ObservationKind.ResourceState]["state"]): ObservationChanges {
+    context.assertConnected();
+    context.assertProtocolVersion(state.state_version);
+    const prior = context.input.device.value.liquid_path;
+    requireState(state.resource_version >= (prior.valve.valve_version ?? 0));
+    const output = !state.busy && state.fault_code === "NONE" ? state.output_us : null;
+    const output_us = context.reported<number>(output, prior.valve.output_us, PhysicalBasis.BoardReported);
+    const fields = { ...prior, version: prior.version + 1, skip_basis: null };
+    const syringe_contents = prior.syringe_contents, valve_version = state.resource_version;
+    if (syringe_contents.knowledge === StateCertainty.Unknown) return { liquid_path: { ...fields, syringe_contents,
+      knowledge: StateCertainty.Unknown, valve: { valve_version, output_us } } };
+    if (output_us.knowledge === StateCertainty.Unknown) return { liquid_path: { ...fields, syringe_contents,
+      knowledge: StateCertainty.Unknown, valve: { valve_version, output_us } } };
+    return { liquid_path: { ...fields, knowledge: StateCertainty.Known, syringe_contents, valve: { valve_version, output_us } } };
+  }
+}
+const positionResources = Object.freeze({
+  [DeviceResource.Valve]: new ObservedValveProjector(),
   [DeviceResource.Syringe]: new SyringeResourceProjector(), [DeviceResource.Water]: new WaterResourceProjector(), [DeviceResource.Uv]: new UvResourceProjector(),
   [DeviceResource.X]: new XResourceProjector(), [DeviceResource.Y]: new YResourceProjector(), [DeviceResource.Z]: new ZResourceProjector(), [DeviceResource.Rack]: new RackResourceProjector(), [DeviceResource.Camera]: new CameraResourceProjector(),
 });
 class ResourceStateProjector extends StateProjector<ObservationKind.ResourceState> {
-  override resource(observation: StateMap[ObservationKind.ResourceState]): DeviceStatePositionResource { return observation.resource; }
+  override resource(observation: StateMap[ObservationKind.ResourceState]): DeviceStatePositionResource | DeviceResource.Valve { return observation.resource; }
   override matches(command: NativeCommandDescription, observation: StateMap[ObservationKind.ResourceState]): boolean {
     return command.operation === NativeOperation.State && command.params.resource === observation.resource;
   }

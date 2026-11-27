@@ -4,6 +4,7 @@ import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js
 import { LabEditMode, type LabImportFile } from "../../../contracts/src/lab-data-import.js";
 import { ApiWriteResponseSchema, CameraDirectoryResponseSchema, CameraFrameResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import type { CameraSettings } from "../../../contracts/src/usb-camera.js";
+import type { DispositionInput } from "../../../contracts/src/calibration-disposition.js";
 import { CalibrationBoardRead, WorkbenchCalibrationResponseSchema, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationSave, type CalibrationReconnect } from "../../../contracts/src/workbench-calibration.js";
 import { HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { exportLabBytes, exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
@@ -71,6 +72,9 @@ export class LabDataApplication {
 
   moveCalibration(body: CalibrationMove, identity: WriteIdentity, signal?: AbortSignal) {
     return confirmedPost(this.management, "/calibration/move", body, identity, signal, 120000);
+  }
+  dispositionCalibration(body: DispositionInput, identity: WriteIdentity, signal?: AbortSignal) {
+    return confirmedPost(this.management, "/calibration/disposition", body, identity, signal, 120000);
   }
   reconnectCalibration(body: CalibrationReconnect, identity: WriteIdentity, signal?: AbortSignal) {
     return confirmedPost(this.management, "/calibration/reconnect", body, identity, signal, 120000);

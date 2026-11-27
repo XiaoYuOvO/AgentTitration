@@ -1,3 +1,4 @@
+import type { CalibrationEvidence } from "../../../../contracts/src/calibration-disposition.js";
 import type { BusinessJournalEvent as BusinessEvent } from "../../../../contracts/src/journal-entity-delta.js";
 import type { RetainedJournalHistory } from "./retention-archive.js";
 import type { RetentionBaseline } from "./retention-baseline.js";
@@ -32,7 +33,7 @@ export class JournalReplayError extends Error {
   constructor(readonly code: JournalReplayErrorCode, message: string) { super(message); this.name = "JournalReplayError"; }
 }
 type FactEvent = JournalEventType.SendIntent | JournalEventType.ProtocolRegistered | JournalEventType.DeviceObservation;
-type ReplayEvent = JournalEventType.VisionArtifactCommitted | JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
+type ReplayEvent = JournalEventType.CalibrationReviewed | JournalEventType.VisionArtifactCommitted | JournalEventType.VisionResultCommitted | JournalEventType.LabDataPart | JournalEventType.LabDataSealed | JournalEventType.LabDataExported | JournalEventType.LabDataCommitted | JournalEventType.HeartbeatWindow | JournalEventType.HeartbeatFailure | FactEvent | BusinessEvent | JournalEventType.TailIsolated | JournalEventType.VisionReadyObserved
   | JournalEventType.VisionProjectCommitted | JournalEventType.ReconciliationCommitted | JournalEventType.SegmentPublished;
 type ReplayContext = Readonly<{ labParts: LabCommitParts; business: BusinessCommitState; isolation: TailQuarantineJournalState; receipt: DurableReceipt; previous: DurableReceipt | null }>;
 abstract class ReplayHandler<E extends ReplayEvent = ReplayEvent> {
@@ -64,6 +65,14 @@ class VisionReadyReplayHandler extends ReplayHandler<JournalEventType.VisionRead
     const draft = { event_type: this.event_type, correlation: record.correlation, payload: record.payload } as VisionReadyObservationDraft;
     try { business.replayVisionReady(draft, receipt, record.service_instance_id); }
     catch (error) { throw new JournalReplayError(JournalReplayErrorCode.InvalidFact, error instanceof Error ? error.message : "Invalid vision readiness prefix."); }
+  }
+}
+class CalibrationReviewReplayHandler extends ReplayHandler<JournalEventType.CalibrationReviewed> {
+  override readonly event_type = JournalEventType.CalibrationReviewed;
+  override apply(record: RecordData, { business }: ReplayContext) {
+    const evidence = record.payload as CalibrationEvidence;
+    if (evidence.request_id !== record.correlation.request_id) throw new Error("校准现场处置编号不符。");
+    business.prepareCalibrationEvidence(evidence)();
   }
 }
 class LabExportReplayHandler extends ReplayHandler<JournalEventType.LabDataExported> {
@@ -179,6 +188,7 @@ const handlers = Object.freeze({
   [JournalEventType.HeartbeatFailure]: { event_type: JournalEventType.HeartbeatFailure, apply() {} },
   [JournalEventType.SegmentPublished]: new SegmentPublicationReplayHandler(),
   [JournalEventType.VisionReadyObserved]: new VisionReadyReplayHandler(),
+  [JournalEventType.CalibrationReviewed]: new CalibrationReviewReplayHandler(),
   [JournalEventType.LabDataExported]: new LabExportReplayHandler(),
   [JournalEventType.LabDataPart]: new LabPartReplayHandler(),
   [JournalEventType.LabDataSealed]: new LabSealReplayHandler(),

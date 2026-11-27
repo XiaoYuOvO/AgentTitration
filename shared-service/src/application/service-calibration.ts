@@ -1,3 +1,5 @@
+import { ClientPurpose } from "../../../contracts/src/common.js";
+import type { DispositionInput, FieldDispositionView } from "../../../contracts/src/calibration-disposition.js";
 import { CalibrationAxis, fitCalibration } from "../../../contracts/src/calibration-fit.js";
 import { CounterSource } from "../../../contracts/src/device-results.js";
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationSave, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationMoveReceipt,
@@ -24,6 +26,7 @@ export interface CalibrationPort {
   hasMoveRequest?(requestId: string): boolean;
   recoveredRequest?(requestId: string, original: RequestRecord | undefined): RequestRecord | undefined;
   move(input: CalibrationMove, ctx: RequestContext): Promise<CalibrationMoveReceipt>;
+  disposition?(input: DispositionInput, ctx: RequestContext, authorized: () => boolean): Promise<FieldDispositionView>;
   checkReconnect?(): ApiError | null;
   reconnect?(ctx: RequestContext, authorized: () => boolean): Promise<CalibrationReconnectReceipt>;
 }
@@ -31,10 +34,20 @@ export type CalibrationBoardCounts = Record<CalibrationAxis, number> & { xRight:
 export class CalibrationMoveRejected extends Error {
   constructor(cause: Error) { super(cause.message, { cause }); this.name = "CalibrationMoveRejected"; }
 }
+export class CalibrationPartialMove extends Error {
+  constructor(cause: unknown, readonly completed_operations: string[]) {
+    super(cause instanceof Error ? cause.message : "点动已发生部分效果。", { cause });
+  }
+}
 const failure = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
 export class ServiceCalibration {
   private moving = false;
   constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator, private readonly occupied: () => boolean) {}
+  readDisposition(principal: Principal) {
+    const denied = this.options.authorize(principal, ServiceCapability.TaskRead);
+    return denied ? { status: QueryStatus.Rejected as const, error: denied }
+      : { status: QueryStatus.Ok as const, data: this.options.calibration?.view().disposition ?? null };
+  }
   read(principal: Principal) {
     const denied = this.options.authorize(principal,ServiceCapability.ConfigManage);
     const port = this.options.calibration;
@@ -119,6 +132,14 @@ export class ServiceCalibration {
       try { return await port.move(input,ctx); } finally { this.moving = false; }
     });
   }
+  disposition(ctx: RequestContext, input: DispositionInput) {
+    const authorized = () => ctx.principal.purpose === ClientPurpose.Management && this.options.validateCurrentIdentity(ctx.principal) === null;
+    return this.write(ctx, CalibrationOperation.Disposition, input, port => {
+      if (!authorized()) return failure(ApiErrorCode.PermissionDenied, "仅现场管理端可提交校准处置。");
+      if (!port.disposition || this.moving || this.occupied()) return failure(ApiErrorCode.ExperimentBusy, "设备当前不能处置校准请求。");
+      return port.view().device_state_version === input.expected_device_state_version ? null : failure(ApiErrorCode.PreconditionFailed, "设备状态版本已改变，请刷新。");
+    }, port => port.disposition!(input, ctx, authorized));
+  }
   reconnect(ctx: RequestContext, input: CalibrationReconnect) {
     const requestedDuringMotion = this.moving;
     const authorized = () => this.options.authorize(ctx.principal, ServiceCapability.ConfigManage) === null;
@@ -141,7 +162,7 @@ export class ServiceCalibration {
     if (!port) return Promise.resolve({ status: AdmissionStatus.Rejected, request_registered: false, error: failure(ApiErrorCode.DeviceNotReady,"当前实例未配置校准服务。") });
     return this.serial.run(() => this.options.admission.admit<T>({ context, operation, canonical_content: input, control_priority: false }, {
       validateCurrentIdentity: principal => this.options.authorize(principal, ServiceCapability.ConfigManage),
-      check: () => operation === CalibrationOperation.Reconnect || this.options.storage().writable
+      check: () => operation === CalibrationOperation.Reconnect || operation === CalibrationOperation.Disposition || this.options.storage().writable
         ? check(port) : failure(ApiErrorCode.StorageUnavailable,"设备或存储不可写。"),
       execute: async () => {
         try { return { status: RequestStatus.Succeeded, task_id: null, result: await run(port), error: null }; }
@@ -149,7 +170,8 @@ export class ServiceCalibration {
           const move = operation === CalibrationOperation.Move;
           const uncertain = move && !(e instanceof CalibrationMoveRejected);
           return { status: uncertain ? RequestStatus.Unknown : RequestStatus.Failed, task_id: null, result: null,
-            error: failure(move ? ApiErrorCode.DeviceNotReady : ApiErrorCode.PreconditionFailed,e instanceof Error ? e.message : "校准操作未完成。") };
+            error: { code: move ? ApiErrorCode.DeviceNotReady : ApiErrorCode.PreconditionFailed, message: e instanceof Error ? e.message : "校准操作未完成。",
+              details: e instanceof CalibrationPartialMove ? { completed_operations: e.completed_operations, executed_steps: null } : null } };
         }
       },
     }));

@@ -1,3 +1,5 @@
+import { CalibrationEvidenceSchema, type CalibrationEvidence } from "../../../../contracts/src/calibration-disposition.js";
+import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { labCommitRecords } from "./lab-commit-parts.js";
 import type { HeartbeatWindow, HeartbeatFailure } from "../../../../contracts/src/heartbeat-journal.js";
 export enum JournalWriterErrorCode {
@@ -846,6 +848,24 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
+  calibrationReviews() { return this.business.calibrationReviews(); }
+  recordCalibrationEvidence(evidence: CalibrationEvidence) {
+    const fixed = createValidator(CalibrationEvidenceSchema)(structuredClone(evidence));
+    if (!fixed.valid) return Promise.resolve(this.rejected("校准处置记录无效。"));
+    const denied = this.admissionError();
+    if (denied) return Promise.resolve(denied);
+    return this.enqueue(async () => {
+      if (this.fault) return this.fault;
+      const item = fixed.value;
+      let publish;
+      try { publish = this.business.prepareCalibrationEvidence(item); } catch { return this.rejected("校准处置版本已变化。"); }
+      if (this.recoveryPending) return this.rejected("日志恢复尚未完成。");
+      const result = await this.append({ event_type: JournalEventType.CalibrationReviewed,
+        correlation: { purpose: ClientPurpose.Management, request_id: item.request_id }, payload: item }, null);
+      if (result.status === WriteStatus.Durable) publish();
+      return result;
+    });
+  }
   readLabExport(id: string) { return this.business.readLabExport(id); }
   recordLabExport(draft: LabExportDraft, authorized: () => boolean): Promise<WriteResult> {
     const denied = this.admissionError();

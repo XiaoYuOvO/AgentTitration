@@ -21,6 +21,8 @@ export type PanelCalibrationSave = Static<typeof CalibrationSaveHttpSchema> & Js
 export type PanelCalibrationSettings = Static<typeof CalibrationSettingsHttpSchema> & JsonObject;
 export type PanelCalibrationPublish = Static<typeof CalibrationPublishHttpSchema> & JsonObject;
 export type PanelCalibrationMove = Static<typeof CalibrationMoveHttpSchema> & JsonObject;
+import type { DispositionHttpSchema } from "../../../contracts/src/calibration-disposition.js";
+export type PanelCalibrationDisposition = Static<typeof DispositionHttpSchema> & JsonObject;
 export type PanelCalibrationReconnect = Static<typeof CalibrationReconnectHttpSchema> & JsonObject;
 export type PanelCamera = Static<typeof CameraIdSchema> & JsonObject;
 export type PanelCameraSettings = Static<typeof PanelCameraSettingsSchema> & JsonObject;

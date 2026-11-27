@@ -22,19 +22,20 @@ import { ExperimentRuns } from "../dist/dsh/src/plans/experiment-run.js";
 import { createMcpServer } from "../dist/dsh/src/mcp/server.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
+import { FieldDispositionResponseSchema, WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
 import { HolePlanResponseSchema } from "../dist/contracts/src/hole-registration.js";
 import { LayoutResponseSchema } from "../dist/contracts/src/service-http.js";
 import { cleanManifest, fieldPoint } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
-assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-expired", "calibration-holes", "agent-field"].includes(scenario));
+assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-empty", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-interrupted", "calibration-expired", "calibration-holes", "agent-field"].includes(scenario));
 const calibration = scenario === "calibration-profile";
 const heartbeat = scenario === "calibration-heartbeat";
 const unknownCalibration = scenario === "calibration-unknown";
 const rejectedCalibration = scenario === "calibration-rejected";
 const expiredCalibration = scenario === "calibration-expired";
-const lostPumpReply = scenario === "calibration-hold" || expiredCalibration;
+const interruptedCalibration = scenario === "calibration-interrupted";
+const lostPumpReply = scenario === "calibration-hold" || expiredCalibration || interruptedCalibration;
 const cleaning = scenario.startsWith("clean");
 const dropwise = scenario.startsWith("dropwise");
 const attached = scenario.startsWith("add") || dropwise;
@@ -56,6 +57,16 @@ function fixtureManifest() {
     const evidence = createHash("sha256").update("clean fixture").digest("hex");
     const manifest = cleanManifest("stdio-fixture", evidence, "25000000");
     if (attached) addTransferFixture(manifest);
+    if (scenario === "calibration-empty") {
+      manifest.snapshot.resource_profiles.SYRINGE.min_position = 291980;
+      for (const actions of [manifest.snapshot.actions, manifest.config.actions]) {
+        actions.syringe_capacity_nl = "380";
+        for (const strategy of [actions.pre_clean, actions.post_clean, actions.standalone_clean]) {
+          strategy.aspirate.delta_steps = 10;
+          strategy.syringe_dispense.delta_steps = -10;
+        }
+      }
+    }
     if (scenario === "clean") {
       manifest.layout.fixed_source_bindings = { ...manifest.layout.fixed_source_bindings, syringe_clean: null };
       manifest.snapshot.bindings = snapshotSourceBindings(manifest.layout.fixed_source_bindings);
@@ -106,7 +117,7 @@ let control = new AbortController();
 let running;
 let openings = 0, pumpId, suppressed = false, firstPortionId, heldPortion;
 let suppressNextHeartbeat = false, heartbeatRequest, calibrationRequest;
-let loseSyringeReference = false;
+let loseSyringeReference = false, interruptNextRead = false, interrupted = false;
 try {
   const manifest = fixtureManifest(), path = join(dir, "fixture-manifest.json");
   peer.stdin.write(JSON.stringify(manifest.snapshot) + "\n");
@@ -139,6 +150,11 @@ try {
         lines.on("line", receive); return () => lines.off("line", receive);
       }, async write(bytes) {
         const tx = Buffer.from(bytes).toString().trim();
+        if (interruptedCalibration && !interrupted && interruptNextRead && tx.includes("|STATE|SYSTEM")) {
+          interrupted = true;
+          throw Error("测试中断解除保持后的系统复核");
+        }
+        if (interruptedCalibration && tx.includes("|RECOVER|")) interruptNextRead = true;
         if (suppressNextHeartbeat && !heartbeatRequest && tx.includes("|PING|")) heartbeatRequest = tx.split("|")[2];
         if (unknownCalibration && tx.includes("|VALVE|")) calibrationRequest = tx.split("|")[2];
         if (!pumpId && tx.includes(["clean-drop", "add-drop"].includes(scenario) ? "|PMOVE|SYRINGE,-162000," : "|PMOVE|")) pumpId = tx.split("|")[2];
@@ -347,7 +363,14 @@ try {
       assert.equal(blocked.can_reconnect, true);
     }
     const boundary = rows.length;
-    const result = await post("reconnect", randomUUID(), { confirmed_stopped: true, expected_device_state_version: blocked.device_state_version });
+    let result = await post("reconnect", randomUUID(), { confirmed_stopped: true, expected_device_state_version: blocked.device_state_version });
+    if (interruptedCalibration) {
+      assert.equal(result.value.data.status, "failed");
+      const beforeRetry = rows.length, current = await readCalibration();
+      result = await post("reconnect", randomUUID(), { confirmed_stopped: true, expected_device_state_version: current.device_state_version });
+      assert(!rows.slice(beforeRetry).some(row => row.tx?.includes("|RECOVER|")));
+      assert(interrupted);
+    }
     const recovered = await readCalibration();
     const replay = rows.slice(boundary);
     assert.equal(rows.filter(row => row.tx?.includes("|PMOVE|")).length, 1);
@@ -358,6 +381,31 @@ try {
       assert.match(recovered.blocker.detail, /RESULT_EXPIRED/);
       assert(!recovered.recovered_move);
       assert(!replay.some(row => row.tx?.includes("|RECOVER|")));
+      const disposition = async body => {
+        const before = await readCalibration();
+        const receipt = await post("disposition", randomUUID(), { original_request_id: request, expected_device_state_version: before.device_state_version, ...body });
+        assert.equal(receipt.value.data?.status, "succeeded", JSON.stringify(receipt));
+        return receipt.value.data.result;
+      };
+      const agent = (await createLocalServiceClient(runtime, ClientPurpose.Mcp)).client;
+      const readCase = await agent.request({ method: "GET", path: "/calibration/disposition", timeout_ms: 5000, response_schema: FieldDispositionResponseSchema });
+      assert.equal(readCase.value.data.current_case.original_request_id, request);
+      assert.equal(readCase.value.data.current_case.stage, "observation");
+      const refused = await agent.request({ method: "POST", path: "/calibration/disposition", request_id: randomUUID(), timeout_ms: 5000,
+        response_schema: ApiWriteResponseSchema, body: { action: "observe", original_request_id: request, expected_device_state_version: recovered.device_state_version,
+          safe_to_home: false, visible_liquid: "模拟空筒", liquid_disposition: "现场已核对" } });
+      assert.equal(refused.status, 403);
+      assert.equal(recovered.disposition.current_case.stage, "observation");
+      assert.equal((await disposition({ action: "observe", safe_to_home: false, visible_liquid: "模拟空筒", liquid_disposition: "现场已核对" })).current_case.stage, "confirmation");
+      const alignment = await disposition({ action: "rebuild" });
+      assert.equal(alignment.current_case.stage, "pump_alignment");
+      assert.equal(alignment.current_case.completed[0].step, "valve");
+      assert.equal((await disposition({ action: "confirm_top" })).current_case, null);
+      const original = await get("/requests/management/" + request, RequestResponseSchema);
+      assert.equal(original.status, "unknown");
+      assert.equal(original.result.executed_steps, null);
+      assert.equal(original.result.disposition.stage, "complete");
+      assert.equal(rows.filter(row => row.tx?.includes("|PMOVE|")).length, 1);
     } else {
       assert.equal(result.value.data?.status, "succeeded", JSON.stringify(result));
       assert.deepEqual(result.value.data.result.recovered_move, { request_id: request, executed_steps: 220000 });
@@ -407,6 +455,30 @@ try {
     assert.equal((await get("/calibration", WorkbenchCalibrationResponseSchema)).busy, false);
     assert.equal(rows.filter(row => row.tx?.includes("|PMOVE|")).length, 1);
     assert(rows.some(row => row.rx?.includes("|REJECTED|BAD_ARGUMENT,N,SW*")));
+  } else if (scenario === "calibration-empty") {
+    const status = () => get("/calibration", WorkbenchCalibrationResponseSchema);
+    const write = async (path, body) => {
+      const before = await status();
+      const result = await local.client.request({ method: "POST", path: "/calibration/" + path, request_id: randomUUID(),
+        response_schema: ApiWriteResponseSchema, body: { ...body, expected_device_state_version: before.device_state_version }, timeout_ms: 10000 });
+      assert.equal(result.value.data?.status, "succeeded", JSON.stringify(result));
+      return (await status()).disposition;
+    };
+    await write("move", { valve: "intake" });
+    assert.equal((await write("move", { confirm_syringe_zero: true })).at_lower, false);
+    assert.equal((await write("move", { axis: "SYRINGE", speed_raw: 200, pulses: -20 })).at_lower, true);
+    const checked = await write("disposition", { action: "confirm_empty_limit" });
+    assert.equal(checked.lower_confirmed, true);
+    assert.equal(checked.empty_registered, false);
+    assert.equal((await write("move", { valve: "dispense" })).empty_registered, true);
+    const boundary = rows.length;
+    await get("/calibration?read_board=1", WorkbenchCalibrationResponseSchema);
+    await get("/calibration?read_board=1", WorkbenchCalibrationResponseSchema);
+    assert(!rows.slice(boundary).some(row => /\|(ARM|HOME|MXY|MZ|VALVE|PMOVE|ENABLE)\|/.test(row.tx)));
+    const handovers = (await journal()).filter(row => row.event_type === "field_handover");
+    assert.equal(handovers.length, 1);
+    assert.equal(handovers[0].payload.empty_position, 291980);
+    assert.equal((await write("move", { confirm_syringe_zero: true })).lower_confirmed, false);
   } else if (calibration) {
     const position = async () => (await get("/calibration", WorkbenchCalibrationResponseSchema)).positions.SYRINGE;
     const movement = async (command, request_id = randomUUID()) => {
@@ -437,6 +509,8 @@ try {
     assert.equal(fresh.x_right_board_steps, 0);
     const reads = rows.slice(beforeRead).filter(row => row.tx && !row.tx.includes("|PING|")).map(row => row.tx.split("|")[3]);
     assert.deepEqual(reads, ["STATE", "PROBE", "PROBE", "STATE", "STATE", "STATE", "STATE", "STATE", "PROBE", "PROBE"]);
+    const same = await get("/calibration?read_board=1", WorkbenchCalibrationResponseSchema);
+    assert.equal(same.device_state_version, fresh.device_state_version);
     const requests = rows.filter(row => row.tx && !row.tx.includes("|PING|")).map(row => row.tx);
     const disarm = requests.findIndex(frame => frame.includes("|DISARM|"));
     assert(requests[disarm - 1]?.includes("|STATE|SYSTEM*"));

@@ -4,6 +4,8 @@ import { RequestStatus, type JsonValue } from "../../../contracts/src/runtime.js
 import { RequestRecordSchema } from "../../../contracts/src/service-requests.js";
 import { ValveSetting, WorkbenchCalibrationViewSchema, type CalibrationSettings, type CalibrationMove, type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
 import { AxisCalibration, axisLabel } from "./calibration-pairs.js";
+import type { DispositionInput } from "../../../contracts/src/calibration-disposition.js";
+import { CalibrationDisposition } from "./calibration-disposition.js";
 import { calibrationStyles } from "./calibration-styles.js";
 import { checkCatalog } from "./catalog-validation.js";
 import { confirmedRecord, responseBody, type LabRemote, type PanelProps } from "./response.js";
@@ -81,7 +83,7 @@ function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: 
   const version = { expected_device_state_version: baseline.data.device_state_version };
   const needsClearance = axis === CalibrationAxis.Syringe && baseline.data.positions.SYRINGE.absolute_steps === null;
   useEffect(() => { setClearance(false); setAtTop(false); }, [baseline.instance, version.expected_device_state_version]);
-  return <section className="at-cal-jog"><h2>{t("calMotion")}</h2><fieldset disabled={locked || baseline.data.busy || !!baseline.data.position_read_error}>
+  return <section className="at-cal-jog" id="calibration-manual-jog" tabIndex={-1}><h2>{t("calMotion")}</h2><fieldset disabled={locked || baseline.data.busy || !!baseline.data.position_read_error}>
     <div className="at-cal-fields"><label>{t("calAxis")}<select value={axis} onChange={e => { setAxis(e.target.value as CalibrationAxis); setClearance(false); }}>
       {Object.values(CalibrationAxis).map(a => <option key={a} value={a}>{axisLabel(a, t)}</option>)}</select></label>
     <label>{t("calPulses")}<input type="number" step="1" value={pulses} onChange={e => { setPulses(e.target.value); setClearance(false); }}/></label>
@@ -102,25 +104,36 @@ function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: 
   </fieldset></section>;
 }
 
-export function CalibrationPanel({ lab, t, visible }: PanelProps & { visible: boolean }) {
+function DispositionSection({ baseline, submit, loading, t }: { baseline: Baseline; submit: (input: DispositionInput) => void; loading: boolean; t: Translate }) {
+  const view = baseline.data.disposition;
+  return view && <CalibrationDisposition key={baseline.instance + (view.current_case?.revision ?? "") + baseline.data.device_state_version}
+    data={view} version={baseline.data.device_state_version} disabled={loading} t={t} submit={submit}/>;
+}
+export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelProps & { visible: boolean; focusDisposition?: boolean }) {
   const [baseline, setBaseline] = useState<Baseline>();
   const [reading, setReading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [sending, setSending] = useState(false);
   const [pending, setPending] = useState<Submission>();
   const [error, setError] = useState("");
+  const [readError, setReadError] = useState("");
+  const displayError = readError || error;
   const [receipt, setReceipt] = useState("");
   const active = useRef(false);
   const recoveredMove = baseline?.data.recovered_move;
+  const fieldViewReady = Boolean(baseline?.data.disposition);
+  useEffect(() => {
+    if (visible && focusDisposition && fieldViewReady) document.getElementById("calibration-disposition")?.focus();
+  }, [visible, focusDisposition, fieldViewReady]);
   useEffect(() => {
     if (recoveredMove) setPending(current => current?.identity.request_id === recoveredMove.request_id ? undefined : current);
   }, [recoveredMove]);
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) { setError(""); return; }
     const controller = new AbortController();
     setReading(true);
-    void read(lab, t, controller.signal).then(next => { if (!controller.signal.aborted) setBaseline(next); }, (e: unknown) => {
-      if (!controller.signal.aborted) { setBaseline(undefined); setError(e instanceof Error ? e.message : t("unavailable")); }
+    void read(lab, t, controller.signal).then(next => { if (!controller.signal.aborted) { setBaseline(next); setReadError(""); } }, (e: unknown) => {
+      if (!controller.signal.aborted) { setBaseline(undefined); setReadError(e instanceof Error ? e.message : t("unavailable")); }
     }).finally(() => { if (!controller.signal.aborted) setReading(false); });
     return () => controller.abort();
   }, [lab, t, refresh, visible]);
@@ -141,6 +154,8 @@ export function CalibrationPanel({ lab, t, visible }: PanelProps & { visible: bo
       }
       const confirmed = confirmedRecord(body, identity.service_instance_id, identity.request_id, t);
       setReceipt(describe(confirmed.result, t));
+      if (confirmed.result && typeof confirmed.result === "object" && "current_case" in confirmed.result && !confirmed.result.current_case)
+        setPending(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("unavailable"));
     } finally {
@@ -159,7 +174,7 @@ export function CalibrationPanel({ lab, t, visible }: PanelProps & { visible: bo
     <header><h1>{t("calibration")}</h1>{baseline && <span className="at-cal-mode" role="status">
       {t("calManual")} · {baseline.data.mode} · {calibrationStatus(baseline.data, t)}</span>}
       <button type="button" disabled={loading} onClick={() => { setError(""); setRefresh(n => n + 1); }}>{t("refresh")}</button></header>
-    {error && <p role="alert">{error}</p>}
+    {displayError && <p role="alert">{displayError}</p>}
     {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
       <button type="button" disabled={loading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
     {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
@@ -168,6 +183,7 @@ export function CalibrationPanel({ lab, t, visible }: PanelProps & { visible: bo
       reconnect={() => submit(id => lab.reconnectCalibration({ ...id, confirmed_stopped: true,
         expected_device_state_version: baseline.data.device_state_version }), true)} t={t}/>}
     {baseline && <><PositionPanel data={baseline.data} t={t}/>
+      <DispositionSection baseline={baseline} submit={input => submit(id => lab.dispositionCalibration({ ...input, ...id }), true)} t={t} loading={loading}/>
       <ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
       <GeometryPanel key={baseline.instance + baseline.data.geometry.revision} value={baseline.data.geometry} locked={locked || baseline.data.busy}
         t={t} save={input => submit(id => lab.settingsCalibration({ ...input, ...id }))}/>

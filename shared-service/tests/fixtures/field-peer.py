@@ -99,7 +99,7 @@ def main():
             session.registry.commands["PMOVE"].pattern = "tsuuuu"
         if scenario == "calibration-profile":
             install_reference_loss_fixture(session)
-        if scenario in ("calibration-hold", "calibration-expired"):
+        if scenario in ("calibration-hold", "calibration-expired", "calibration-interrupted"):
             device = session.device
             uart = device.boards["B2"].link.uart
             status = uart.handlers["ALLRunStatus"]

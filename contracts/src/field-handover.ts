@@ -1,5 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { EntityKind, NonNegativeInteger, PositiveInteger, Sha256, Timestamp, Uuid, type DeepReadonly } from "./common.js";
+import { Steps } from "./device.js";
 import { JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
 import { SimulationDeviceEntitySchema } from "./simulation-device.js";
 
@@ -14,7 +15,7 @@ export const FieldHandoverSchema = Type.Object({
   }, { additionalProperties: false })),
 }, { additionalProperties: false });
 export type FieldHandover = Static<typeof FieldHandoverSchema>;
-const payload = { declaration: FieldHandoverSchema, device_id: Uuid, service_instance_id: Uuid, communication_generation: Uuid };
+const payload = { initial_snapshot_hash: Sha256, empty_position: Steps, lower_confirmation: Type.Optional(Uuid), declaration: FieldHandoverSchema, device_id: Uuid, service_instance_id: Uuid, communication_generation: Uuid };
 const fields = { commit_id: Uuid, input_event_ids: Type.Tuple([Uuid]), settlement_keys: Type.Tuple([]), changes: Type.Tuple([
   Type.Object({ entity_kind: Type.Literal(EntityKind.Device), entity_id: Uuid, expected_version: NonNegativeInteger, replacement: SimulationDeviceEntitySchema }, { additionalProperties: false }),
 ]) };

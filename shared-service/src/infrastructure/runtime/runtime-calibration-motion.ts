@@ -187,20 +187,38 @@ async function calibrationCounts(commands: Pick<RuntimeDeviceCommands, "execute"
   return { [CalibrationAxis.X]: x, xRight, [CalibrationAxis.Y]: y, [CalibrationAxis.Z]: z, [CalibrationAxis.Syringe]: syringe };
 }
 
-export async function readCalibrationCounts(commands: Pick<RuntimeDeviceCommands, "execute">): Promise<CalibrationBoardCounts> {
-  const state = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true);
+async function sampleCalibrationCounts(commands: Pick<RuntimeDeviceCommands, "execute">, project: boolean) {
+  const fingerprints: object[] = [];
+  const state = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, project);
   check(state.operation === NativeOperation.State && state.result_code === TerminalCode.Ok && "active_count" in state.payload, "无法核对设备系统状态。");
   const system = state.payload;
   check([MotionMode.Idle, MotionMode.Unarmed].includes(system.mode) && !system.active_count
     && !system.active_id && !system.active_control_id && system.fault_code === "NONE", "设备尚未处于可读取计数的静止状态。");
+  fingerprints.push({ state_version: system.state_version, mode: system.mode, armed: system.armed, comm_state: system.comm_state });
   const before = await calibrationCounts(commands, false);
   for (const resource of [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, DeviceResource.Z, DeviceResource.Syringe] as const) {
-    await commands.execute({ operation: NativeOperation.State, params: { resource } }, true);
+    const observed = await commands.execute({ operation: NativeOperation.State, params: { resource } }, project);
+    check(observed.operation === NativeOperation.State && observed.result_code === TerminalCode.Ok, "资源读回不完整。");
+    const { payload } = observed;
+    if ("age_ms" in payload) { const { age_ms: _age, ...physical } = payload; fingerprints.push(physical); }
+    else fingerprints.push(payload);
   }
-  const after = await calibrationCounts(commands, true);
+  const after = await calibrationCounts(commands, project);
   check(Object.values(CalibrationAxis).every(axis => before[axis] === after[axis]) && before.xRight === after.xRight,
     "采样期间板端计数发生变化，请停稳后刷新。");
-  return after;
+  return { counts: after, signature: JSON.stringify([...fingerprints, after]) };
+}
+export class CalibrationCountSampler {
+  private last: { generation: string | null; version: number; signature: string } | undefined;
+  async read(commands: Pick<RuntimeDeviceCommands, "execute">, current: () => SimulationDevice) {
+    const initial = current();
+    const known = this.last?.generation === initial.communication_generation && this.last?.version === initial.device_state_version;
+    let sample = await sampleCalibrationCounts(commands, !known);
+    if (known && this.last?.signature !== sample.signature) sample = await sampleCalibrationCounts(commands, true);
+    const state = current();
+    this.last = { generation: state.communication_generation, version: state.device_state_version, signature: sample.signature };
+    return sample.counts;
+  }
 }
 async function confirmSyringeZero(commands: Pick<RuntimeDeviceCommands, "execute">, current: () => SimulationDevice,
   input: Extract<CalibrationMove, { confirm_syringe_zero: true }>, snapshot: SimulationSnapshot, trace: Correlation): Promise<CalibrationMoveReceipt> {

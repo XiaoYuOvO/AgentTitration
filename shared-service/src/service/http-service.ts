@@ -1,3 +1,4 @@
+import { DispositionHttpSchema } from "../../../contracts/src/calibration-disposition.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { AuthenticationStatus } from "./credentials.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
@@ -51,7 +52,7 @@ import type { VisionSocket } from "./vision-socket.js";
 import type { ServiceCameras } from "../application/service-cameras.js";
 import { CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
 import { CameraIdSchema, CameraSettingsHttpSchema } from "../../../contracts/src/usb-camera.js";
-import { CalibrationReadQuerySchema, CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, CalibrationReconnectHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
+import { FieldDispositionResponseSchema, CalibrationReadQuerySchema, CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, CalibrationReconnectHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { HoleCaptureHttpSchema, HolePlanCommitSchema, HolePlanInputSchema, HolePlanResponseSchema } from "../../../contracts/src/hole-registration.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
@@ -202,6 +203,11 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
     return result ? query(request, reply, WorkbenchCalibrationResponseSchema, result)
       : sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "当前实例未配置校准服务。"));
   });
+  app.get(calibrationPath + "/disposition", { onRequest: guard(Capability.TaskRead) }, (request, reply) => {
+    const result = options.application.calibration?.readDisposition?.(principal(request));
+    return result ? query(request, reply, FieldDispositionResponseSchema, result)
+      : sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "当前实例未配置校准服务。"));
+  });
   function calibrationReceipt(request: FastifyRequest, reply: FastifyReply, id: string, result: AdmissionResult<JsonValue> | undefined) {
     if (!result) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "当前实例未配置校准服务。"));
     if (result.status === AdmissionStatus.Rejected) return sendError(request, reply, result.error);
@@ -243,6 +249,11 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
   app.post<{ Body: Static<typeof CalibrationMoveHttpSchema> }>(calibrationPath + "/move", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationMoveHttpSchema } }, async (request, reply) => {
     const { request_id, service_instance_id, ...input } = request.body;
     const result = await options.application.calibration?.move({ request_id, service_instance_id, principal: principal(request) }, input);
+    return calibrationReceipt(request, reply, request_id, result);
+  });
+  app.post<{ Body: Static<typeof DispositionHttpSchema> }>(calibrationPath + "/disposition", { onRequest: guard(Capability.ConfigManage), schema: { body: DispositionHttpSchema } }, async (request, reply) => {
+    const { request_id, service_instance_id, ...input } = request.body;
+    const result = await options.application.calibration?.disposition?.({ request_id, service_instance_id, principal: principal(request) }, input);
     return calibrationReceipt(request, reply, request_id, result);
   });
   app.post<{ Body: Static<typeof CalibrationReconnectHttpSchema> }>(calibrationPath + "/reconnect", { onRequest: guard(Capability.ConfigManage), schema: { body: CalibrationReconnectHttpSchema } }, async (request, reply) => {

@@ -175,7 +175,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
       capture_reconciliation_state: () => device.captureReconciliationState(), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
-      ...(mode === DeviceMode.PicoField && { field_admission: (plan) => device?.healthy() && device.field ? device.field.missing(plan, executionSnapshot()) : ["device"] }),
+      ...(mode === DeviceMode.PicoField && { field_admission: (plan, allowEmptyReadback = false) => device?.healthy() && device.field ? device.field.missing(plan, executionSnapshot(), device.syringeCalibrationPosition(device.field.snapshot) !== null, allowEmptyReadback) : [device?.calibrationAdmissionBlocker() ?? "device"],
+        prepare_field_admission: async () => { if (device?.healthy()) await device.prepareEmptyHandover(); } }),
       purpose_can_submit: purpose => this.authority.purposeCanSubmit(purpose),
       ...(visionPort && { vision_available: (mock: boolean) => visionPort.availableForPlan(mock) }),
       ...(device && { device_available: () => device.healthy() }),
@@ -213,8 +214,9 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           const state = writer.peekDevice(config.data.simulation_device_id)!.value, r = state.resources, connected = device?.healthy() ?? false;
           const blocker = this.calibrationBlocker(state.unresolved_effects.length > 0);
           const recovered_move = device?.recoveredCalibrationMove();
+          const disposition = device?.dispositionView();
           return { mode, device_id: state.device_id, device_state_version: state.device_state_version, axes: calibrationRecords.axes,
-            ...(recovered_move && { recovered_move }),
+            ...(recovered_move && { recovered_move }), ...(disposition && { disposition }),
             geometry: calibrationRecords.geometry, positions: {
               X: calibrationPosition(r.X, connected), Y: calibrationPosition(r.Y, connected), Z: calibrationPosition(r.Z, connected),
               SYRINGE: { ...calibrationPosition(r.SYRINGE, connected),
@@ -236,6 +238,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         recoveredRequest: (id, original) => device?.recoveredCalibrationRequest(id, original),
         move: (input, ctx) => device!.moveCalibration(input, calibrationRecords.snapshot, { request_id: ctx.request_id, purpose: ctx.principal.purpose }),
         ...(device?.field && {
+          disposition: (input, ctx, authorized) => device.disposeCalibration(input, { request_id: ctx.request_id, purpose: ctx.principal.purpose }, authorized),
           checkReconnect: () => this.journalWritable() && calibrationRecords.usable ? device.checkReconnect()
             : { code: ApiErrorCode.StorageUnavailable, message: "权威日志或校准记录当前不可用。", details: null },
           reconnect: (ctx, authorized) => device.reconnect({ request_id: ctx.request_id, purpose: ctx.principal.purpose },
@@ -367,11 +370,10 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
     const calibrations = await this.loadCalibrations(context, snapshot, device_id, mode, profile?.changed ?? false);
     const execution = fixtureSnapshot(calibrations.snapshot, catalog.layout.record, catalog.sources.rows);
     const activateProfile = this.prepareProfileActivation(profile, execution);
-    const options = { writer, device_id, service_instance_id: context.service_instance_id, snapshot };
-    const device = blocked ? null : await this.connectDevice(context, options, configuration.config.serial.device_instance_id, profile?.changed ?? false);
+    const options = { writer, device_id, service_instance_id: context.service_instance_id, snapshot: calibrations.snapshot };
+    const device = blocked ? null : await this.connectDevice(context, options, configuration.config.serial.device_instance_id, profile);
     try {
-      await activateProfile?.();
-      if (device?.field && calibrations.snapshot.hardware_verified) device.field.snapshot = calibrations.snapshot;
+      await this.activateAfterVerification(device?.field, activateProfile);
       const cameras = await startRuntimeCameras(context.files, context.runtime_identity.canonical_path,
         configuration.config.media.camera_ffmpeg_executable, this.cameraSource);
       return new RecoveredServiceApplicationHost(context, recovered, device, archives, mode, calibrations, cameras);
@@ -381,12 +383,17 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
       throw cause;
     }
   }
+  private async activateAfterVerification(field: RuntimeFieldDevice | undefined, activate: (() => Promise<void>) | null) {
+    if (!field || !activate) return;
+    if (field.profileVerified) await activate();
+    else field.activateVerifiedProfile = activate;
+  }
   private async prepareProfile(context: RuntimeApplicationContext, { snapshot, config }: ReadyRecovery["configuration"], blocked: boolean) {
     if (!snapshot.hardware_verified) return null;
     const store = new RuntimeFieldProfile(context.files, snapshot), candidate = configuredFieldSnapshot(snapshot, config.devices);
-    const revision = await store.pending(candidate);
+    const { revision, lowerRevision } = await store.pending(candidate);
     if (blocked && revision !== null) throw new FieldProfileError("请先处理未完任务、库存占用或未决设备影响，再启用新现场配置。");
-    return { candidate, changed: candidate !== snapshot || revision !== null,
+    return { candidate, lowerRevision, changed: candidate !== snapshot || revision !== null,
       activate: async (execution: typeof snapshot) => { if (revision !== null) await store.activate(revision, candidate, execution); } };
   }
   private prepareProfileActivation(profile: Awaited<ReturnType<RecoveredServiceApplicationStartup["prepareProfile"]>>,
@@ -403,11 +410,11 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
       throw cause;
     }
   }
-  private connectDevice(context: RuntimeApplicationContext, options: RuntimeSimulatedDeviceOptions, instance: string | null, changed: boolean) {
+  private connectDevice(context: RuntimeApplicationContext, options: RuntimeSimulatedDeviceOptions, instance: string | null, profile: Awaited<ReturnType<RecoveredServiceApplicationStartup["prepareProfile"]>>) {
     const { snapshot, writer, device_id } = options;
     if (!snapshot.hardware_verified) return this.picoBench ? RuntimeSimulatedDevice.startBench(options, instance) : RuntimeSimulatedDevice.start(options);
     if (instance !== snapshot.instance_id || device_id !== snapshot.device_id) throw new Error("现场运行目录与绑定设备不符。");
-    const field = new RuntimeFieldDevice(snapshot, writer, context, changed);
+    const field = new RuntimeFieldDevice(snapshot, writer, context, profile?.changed, profile?.lowerRevision);
     return RuntimeSimulatedDevice.start(options, PicoOwnership.acquire(snapshot.instance_id), field);
   }
 }

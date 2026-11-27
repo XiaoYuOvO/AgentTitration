@@ -14,6 +14,7 @@ import type { CredentialUpdate, CredentialReceipt } from "../../../contracts/src
 import type { ServiceShutdownAccepted } from "../../../contracts/src/service-shutdown.js";
 import type { CameraSettings, CameraView } from "../../../contracts/src/usb-camera.js";
 import type { CalibrationSettings, CalibrationMove, CalibrationMoveReceipt, CalibrationPublish, CalibrationSave, CalibrationReconnect, CalibrationReconnectReceipt, WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
+import type { DispositionInput, FieldDispositionView } from "../../../contracts/src/calibration-disposition.js";
 import type { CalibrationAxis } from "../../../contracts/src/calibration-fit.js";
 import type { HoleCapture } from "../../../contracts/src/layout-fixtures.js";
 import type { HoleCaptureInput, HolePlan, HolePlanConfirm, HolePlanInput } from "../../../contracts/src/hole-registration.js";
@@ -25,6 +26,7 @@ export type LabExportFile = { receipt: LabExportReceipt; bytes: Uint8Array };
 export type NormalizedWorkbook = { input: LabImportInput; locate(error: ApiError): ApiError };
 export interface ServiceApplicationPort {
   readonly calibration?: {
+    readDisposition?(principal: Principal): QueryResult<FieldDispositionView | null>;
     read(principal: Principal): QueryResult<WorkbenchCalibrationView>;
     readBoard(principal: Principal): Promise<QueryResult<WorkbenchCalibrationView>>;
     captureHole(context: RequestContext, input: HoleCaptureInput): Promise<AdmissionResult<HoleCapture>>;
@@ -32,6 +34,7 @@ export interface ServiceApplicationPort {
     publish(context: RequestContext, input: CalibrationPublish): Promise<AdmissionResult<WorkbenchCalibrationView["axes"][CalibrationAxis]>>;
     settings(context: RequestContext, input: CalibrationSettings): Promise<AdmissionResult<WorkbenchCalibrationView["geometry"]>>;
     move(context: RequestContext, input: CalibrationMove): Promise<AdmissionResult<CalibrationMoveReceipt>>;
+    disposition?(context: RequestContext, input: DispositionInput): Promise<AdmissionResult<FieldDispositionView>>;
     reconnect?(context: RequestContext, input: CalibrationReconnect): Promise<AdmissionResult<CalibrationReconnectReceipt>>;
   };
   readonly holeRegistration?: {

@@ -69,14 +69,19 @@ export class RuntimeFieldProfile {
   }
 
   async pending(candidate: FieldSnapshot) {
-    let previous: Activation | null = null;
+    let previous: Activation | null = null, lowerRevision = 0;
+    let lower = this.initial.resource_profiles.SYRINGE.min_position;
     for (let revision = 1; ; revision++) {
       const current = await this.read(revision);
       if (current === null) break;
+      const nextLower = current.axes.SYRINGE!.min_position;
+      if (nextLower !== lower) { lowerRevision = revision; lower = nextLower; }
       previous = current;
     }
-    if (candidate.content_hash === (previous?.profile_hash ?? this.initial.content_hash)) return null;
-    return (previous?.revision ?? 0) + 1;
+    const next = (previous?.revision ?? 0) + 1;
+    if (candidate.resource_profiles.SYRINGE.min_position !== lower) lowerRevision = next;
+    const revision = candidate.content_hash === (previous?.profile_hash ?? this.initial.content_hash) ? null : next;
+    return { revision, lowerRevision };
   }
 
   async activate(revision: number, candidate: FieldSnapshot, execution: FieldSnapshot) {

@@ -58,13 +58,14 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Reco
   }
   if (axes.SYRINGE.published_revision) {
     const { numerator, denominator } = positiveDecimalRatio(axes.SYRINGE.coefficient! * 1e6);
-    const usable = BigInt(profiles.SYRINGE.max_position) * BigInt(numerator) / BigInt(denominator);
+    const travel = profiles.SYRINGE.max_position - (base.hardware_verified ? profiles.SYRINGE.min_position : 0);
+    const usable = BigInt(travel) * BigInt(numerator) / BigInt(denominator);
     if (usable < BigInt(actions.syringe_capacity_nl)) {
       actions.syringe_capacity_nl = usable.toString();
       const fullSteps = Number(usable * BigInt(denominator) / BigInt(numerator));
       for (const key of ["pre_clean", "post_clean", "standalone_clean"] as const) {
         const clean = actions[key];
-        if (clean.aspirate.delta_steps === profiles.SYRINGE.max_position && clean.aspirate.delta_steps > fullSteps)
+        if (clean.aspirate.delta_steps === travel && clean.aspirate.delta_steps > fullSteps)
           Object.assign(actions, { [key]: { ...clean, aspirate: { ...clean.aspirate, delta_steps: fullSteps },
             syringe_dispense: { ...clean.syringe_dispense, delta_steps: -fullSteps } } });
       }

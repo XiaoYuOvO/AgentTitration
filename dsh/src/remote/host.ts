@@ -20,7 +20,8 @@ import { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
 import { PanelCameraSettingsSchema } from "./inputs.js";
 import type { PanelCamera, PanelCameraSettings } from "./types.js";
 import { CalibrationSettingsHttpSchema, CalibrationSaveHttpSchema, CalibrationPublishHttpSchema, CalibrationMoveHttpSchema, CalibrationReconnectHttpSchema } from "../../../contracts/src/workbench-calibration.js";
-import type { PanelCalibrationSettings, PanelCalibrationSave, PanelCalibrationPublish, PanelCalibrationMove, PanelCalibrationReconnect } from "./types.js";
+import { DispositionHttpSchema } from "../../../contracts/src/calibration-disposition.js";
+import type { PanelCalibrationDisposition, PanelCalibrationSettings, PanelCalibrationSave, PanelCalibrationPublish, PanelCalibrationMove, PanelCalibrationReconnect } from "./types.js";
 import { HoleCaptureHttpSchema, HolePlanInputSchema, HolePlanCommitSchema } from "../../../contracts/src/hole-registration.js";
 import type { PanelHoleCapture, PanelHolePreview, PanelHoleCommit } from "./types.js";
 const EmptyPanelInput = Type.Object({}, { additionalProperties: false });
@@ -58,6 +59,11 @@ class LabPanelRemote {
   moveCalibration(input: PanelCalibrationMove, signal: AbortSignal): Promise<PanelResult> {
     return checked(CalibrationMoveHttpSchema, input, ({ service_instance_id, request_id, ...body }) =>
       this.lab.moveCalibration(body, { service_instance_id, request_id }, signal));
+  }
+  @Remote
+  dispositionCalibration(input: PanelCalibrationDisposition, signal: AbortSignal): Promise<PanelResult> {
+    return checked(DispositionHttpSchema, input, ({ service_instance_id, request_id, ...body }) =>
+      this.lab.dispositionCalibration(body, { service_instance_id, request_id }, signal));
   }
   @Remote
   reconnectCalibration(input: PanelCalibrationReconnect, signal: AbortSignal): Promise<PanelResult> {
