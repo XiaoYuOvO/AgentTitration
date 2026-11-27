@@ -29,6 +29,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | save_vision_project | preview 校验项目，create 创建版本 1，new_version 按预期版本登记下一固定版本 | POST /vision/projects/preview、POST /vision/projects、POST /vision/projects/:project_id/versions |
 | view_camera | 按摄像头 ID 读取已开放的近期画面 | GET /cameras/:camera_id/frame |
 | analyze_standard_curve | 取一张九管同框画面，按固定 ROI 计算标曲并给出样品浓度，登记测量记录 | POST /measurements/standard-curve |
+| calibrate_standard_curve | 预览或登记 ROI 标定：自动分窗返回候选管窗与标注图，确认后写入 | POST /measurements/standard-curve/calibrations |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或按[核对契约](../../../docs/spec/reconciliation.md)结案已结算的中断任务 | POST /reconciliations/:reconciliation_id/observations |
 

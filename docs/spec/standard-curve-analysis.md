@@ -4,7 +4,8 @@
 
 | 名称 | 含义 |
 |---|---|
-| ROI 标定 | 九管在同一张照片中的固定矩形窗（像素坐标）与白参考窗，绑定相机、分辨率与相机位 |
+| ROI 标定 | 九管在同一张照片中的矩形窗（像素坐标）与白参考窗，绑定相机、分辨率与相机位；由标定工具产出，带版本 |
+| 标定候选 | 标定预览返回的一组管窗：由液体掩膜、列剖面与找峰分窗得到，尚未写入 |
 | 标曲点 | 一个标曲管的蛋白质量（µg）与图像信号 |
 | 标曲 | 信号对质量的直线拟合结果：斜率、截距、R²、反解质量 RMSE |
 | 测量记录 | 一次分析的结果：所用 ROI 标定、标曲、各点残差与样品浓度 |
@@ -42,6 +43,32 @@
 
 ## 接口
 
+### MCP 工具 `calibrate_standard_curve`
+
+标定阶段取一帧，按液体掩膜、列剖面与找峰分窗产生候选管窗，供操作者核对。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `camera_id` | UUID | 必须已对 Agent 开放 |
+| `expected_tubes` | 整数 | 期望管数，默认 9 |
+| `detect_band` | 可选 | 找管用的行区间（图像高度分数） |
+| `row_search` | 可选 | 可能出现液体的行区间 |
+| `white_box` | 可选 | 白参考窗；缺省时取画面上缘固定区域 |
+| `manual_rois` | 可选 | 直接给管窗，跳过自动分窗 |
+| `confirm` | 布尔 | `false` 只预览；`true` 才登记标定记录 |
+
+返回：
+
+| 字段 | 内容 |
+|---|---|
+| `candidate_rois[]` | `tube_id`、`x0`、`x1`、`y0`、`y1`、`mask_ratio` |
+| `white_roi` | 白参考窗 |
+| `annotated_image` | 标注了管窗与峰位的 JPEG |
+| `diagnostics` | `peak_count`、`mask_ratios`、`fallback_reason` |
+| `roi_calibration_id` | 仅在 `confirm=true` 且成功登记时返回 |
+
+峰数与 `expected_tubes` 不一致时返回失败与标注图，不登记记录。
+
 ### MCP 工具 `analyze_standard_curve`
 
 | 参数 | 类型 | 说明 |
@@ -68,8 +95,9 @@
 
 | 路由 | 行为 |
 |---|---|
+| POST /v1/measurements/standard-curve/calibrations | 预览或登记 ROI 标定，写请求字段同其他写接口 |
 | POST /v1/measurements/standard-curve | 分析并登记测量记录，写请求字段同其他写接口 |
-| GET /v1/lab-data/roi-calibrations | 查询固定 ROI 标定 |
+| GET /v1/lab-data/roi-calibrations | 查询 ROI 标定 |
 | GET /v1/lab-data/measurements | 查询测量记录，有界分页 |
 
 ## 校验与失败
