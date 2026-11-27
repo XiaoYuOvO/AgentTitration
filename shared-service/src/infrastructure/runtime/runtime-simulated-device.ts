@@ -12,7 +12,7 @@ import { DeviceStateOperation } from "../../../../contracts/src/device-state-com
 import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { SendAuthorizationMode, SynchronizationStatus, type ByteTransport } from "../../ports/device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
-import { RuntimeHeartbeat } from "./runtime-heartbeat.js";
+import { HeartbeatStorageError, RuntimeHeartbeat } from "./runtime-heartbeat.js";
 import { createDevicePort, type RuntimeDevicePort } from "../device/at1-device-port.js";
 import { JournalDevicePolicy } from "../device/journal-device-policy.js";
 import { createNativeCommandRegistry } from "../device/parallel-command.js";
@@ -555,7 +555,8 @@ export class RuntimeSimulatedDevice {
     this.flushing ??= this.pulses.flushDue().catch(error => this.rememberFailure(CalibrationBlockerKind.StorageUnavailable, error))
       .finally(() => { this.flushing = null; });
     if (this.pending !== null) return;
-    this.pending = this.pulses.pulse().catch(error => this.rememberFailure(CalibrationBlockerKind.DeviceCommunication, error))
+    this.pending = this.pulses.pulse().catch(error => this.rememberFailure(
+      error instanceof HeartbeatStorageError ? CalibrationBlockerKind.StorageUnavailable : CalibrationBlockerKind.DeviceCommunication, error))
       .finally(() => { this.pending = null; });
   }
   private async monitor(bench: BenchConnection): Promise<void> {

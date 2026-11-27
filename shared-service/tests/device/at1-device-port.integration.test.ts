@@ -2,7 +2,7 @@ import { NativeOperation, DeviceResource } from "../../../contracts/src/device.j
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
 import { TerminalCode } from "../../../contracts/src/device-results.js";
-import { WriteStatus } from "../../../contracts/src/journal.js";
+import { WriteRejectionCode, WriteStatus } from "../../../contracts/src/journal.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { NativeCommandDescription } from "../../../contracts/src/device.js";
@@ -82,6 +82,7 @@ describe("唯一发送器与独立模拟 Pico", () => {
       expect(rows).toHaveLength(0);
       await heartbeat.pulse();
       expect(rows).toHaveLength(1);
+      await heartbeat.flush();
       expect(files.calls).toEqual(["append", "sync"]);
       const window = rows[0]!;
       if (window.event_type !== JournalEventType.HeartbeatWindow) throw new Error("Expected heartbeat window");
@@ -104,6 +105,35 @@ describe("唯一发送器与独立模拟 Pico", () => {
       await expect(heartbeat.pulse()).rejects.toThrow();
       expect(files.calls.filter(call => call === "sync")).toHaveLength(4);
       expect(rows[3]).toMatchObject({ event_type: JournalEventType.HeartbeatFailure, payload: { registered: false, pico_request_id: null } });
+    });
+  });
+
+  it("保活窗口等候持久化期间仍可发送 PING 和停止；排空等待全部证据并报告拒绝", async () => {
+    await withPort(async (port, writes) => {
+      const held = deferred<WriteResult>(), ids: number[] = [];
+      let rejected = false;
+      const heartbeat = new RuntimeHeartbeat(port, { recordHeartbeat: async row => {
+        if (row.event_type === JournalEventType.HeartbeatWindow) ids.push(row.payload.first_request_id);
+        return rejected ? { status: WriteStatus.Rejected, code: WriteRejectionCode.Validation, message: "queue full" } : held.promise;
+      } }, descriptor({ operation: NativeOperation.Ping, params: {} }).snapshot_refs);
+      await port.synchronize();
+      await heartbeat.pulse();
+      await execute(port, { operation: NativeOperation.Ping, params: {} });
+      await heartbeat.pulse();
+      await heartbeat.pulse();
+      expect(writes).toHaveLength(5);
+      const current = system(await execute(port, { operation: NativeOperation.State, params: { resource: DeviceResource.System } }));
+      expect(await execute(port, { operation: NativeOperation.Halt, params: { target_id: 0, state_version: current.state_version } })).toMatchObject({ result_code: TerminalCode.Ok });
+      let drained = false;
+      const draining = heartbeat.flush().then(() => { drained = true; });
+      await Promise.resolve();
+      expect(drained).toBe(false);
+      held.resolve({ status: WriteStatus.Durable, receipt: receipt() });
+      await draining;
+      expect(ids).toEqual([1, 3]);
+      rejected = true;
+      await heartbeat.pulse();
+      await expect(heartbeat.flush()).rejects.toThrow("保活证据未持久化");
     });
   });
 

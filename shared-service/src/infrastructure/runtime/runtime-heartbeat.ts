@@ -10,6 +10,7 @@ import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js
 
 type Trace = { operation_id: string; frames: string[]; started: number };
 type HeartbeatDevice = Pick<RuntimeDevicePort, "snapshot" | "observe" | "submitHeartbeat">;
+export class HeartbeatStorageError extends Error {}
 
 function successfulPing(terminal: DeviceTerminal, generation: string | null) {
   if (terminal.status === DeviceTicketStatus.Terminal && terminal.communication_generation === generation
@@ -25,6 +26,8 @@ function failureReason(registration: Registered | TransportUncertainty, terminal
 
 export class RuntimeHeartbeat {
   private window: HeartbeatWindow | null = null;
+  private readonly writing = new Set<Promise<void>>();
+  private writeError: HeartbeatStorageError | undefined;
   private opened = 0;
   private lastSuccess: { at: string; tick: number } | null = null;
 
@@ -32,18 +35,31 @@ export class RuntimeHeartbeat {
     private readonly refs: SendIntentPayload["snapshot_refs"], private readonly tick = () => performance.now()) {}
 
   async flush(): Promise<void> {
+    this.submitWindow();
+    await Promise.all(this.writing);
+    this.checkStorage();
+  }
+  private checkStorage() {
+    if (this.writeError) throw this.writeError;
+  }
+  private submitWindow() {
     const payload = this.window;
     if (!payload) return;
     this.window = null;
-    const saved = await this.writer.recordHeartbeat({ event_type: JournalEventType.HeartbeatWindow, payload });
-    if (saved.status !== WriteStatus.Durable) throw new Error("Heartbeat window was not durable.");
+    const saving = this.writer.recordHeartbeat({ event_type: JournalEventType.HeartbeatWindow, payload }).then(saved => {
+      if (saved.status !== WriteStatus.Durable) this.writeError ??= new HeartbeatStorageError(`保活证据未持久化：${saved.code}。`);
+    }, cause => { this.writeError ??= new HeartbeatStorageError("保活证据写入失败。", { cause }); });
+    this.writing.add(saving);
+    void saving.then(() => this.writing.delete(saving));
   }
 
   async flushDue(): Promise<void> {
-    if (this.window && this.tick() - this.opened >= 30_000) await this.flush();
+    this.checkStorage();
+    if (this.window && this.tick() - this.opened >= 30_000) this.submitWindow();
   }
 
   async pulse(): Promise<void> {
+    this.checkStorage();
     const trace: Trace = { operation_id: randomUUID(), started: this.tick(), frames: [] };
     const evidence: DeviceEvidence[] = [];
     const generation = this.device.snapshot().communication_generation;
@@ -75,12 +91,12 @@ export class RuntimeHeartbeat {
     }
   }
 
-  private async success(trace: Trace, registration: Registered, state_version: number, remaining: number): Promise<void> {
+  private success(trace: Trace, registration: Registered, state_version: number, remaining: number): void {
     const end = this.tick(), at = new Date().toISOString();
     const duration_ms = Math.max(0, Math.round(end - trace.started));
     const { pico_request_id: id, communication_generation } = registration;
     if (this.window && (this.window.state_version !== state_version || this.window.communication_generation !== communication_generation
-      || this.window.last_request_id + 1 !== id || end - this.opened >= 30_000)) await this.flush();
+      || this.window.last_request_id + 1 !== id || end - this.opened >= 30_000)) this.submitWindow();
     if (!this.window) {
       this.opened = end;
       this.window = { communication_generation, state_version, first_request_id: id, last_request_id: id,
@@ -97,6 +113,6 @@ export class RuntimeHeartbeat {
     window.min_duration_ms = Math.min(window.min_duration_ms, duration_ms);
     window.max_duration_ms = Math.max(window.max_duration_ms, duration_ms);
     window.samples.push({ operation_id: trace.operation_id, completed_at: at, duration_ms, frames: [...trace.frames] });
-    if (window.count >= 60) await this.flush();
+    if (window.count >= 60) this.submitWindow();
   }
 }
