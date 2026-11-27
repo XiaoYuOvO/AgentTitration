@@ -66,7 +66,7 @@ function CaseFields({ data, instance, refresh, ...props }: Props & { data: Recon
       expected_device_state_version: data.device_state_version, ...(paused && { expected_task_version: paused.task_version }),
       observations: evidence ? [] : obs, reason: reason.trim(), authorization_source: auth.trim(), ...(evidence ? { refresh_evidence: true,
         ...(!data.stop_event_id && data.operations.length && { confirm_stop: true }) } :
-        initial ? {} : { finalize: true, ...(data.system_state_event_id && { system_state_event_id: data.system_state_event_id }) }) } });
+        initial ? {} : { finalize: true, ...(data.operations.length > 0 && data.system_state_event_id && { system_state_event_id: data.system_state_event_id }) }) } });
   }
   return <><fieldset className="at-run-form" disabled={write.locked || data.status !== ReconciliationStatus.Open}>
     <legend>{t("runsRemaining")} · {items.length}</legend>

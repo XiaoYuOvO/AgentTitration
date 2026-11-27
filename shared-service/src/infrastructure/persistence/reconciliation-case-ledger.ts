@@ -4,7 +4,6 @@ import { EffectDestinationKind, JournalEventType } from "../../../../contracts/s
 import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import { ReconciliationItemKind, ReconciliationScope, ReconciliationStatus } from "../../../../contracts/src/reconciliation-query.js";
 import type { ReconciliationCase, ReconciliationItem, ReconciliationSummary, SavedReconciliationObservation } from "../../../../contracts/src/reconciliation-query.js";
-import { ActionType } from "../../../../contracts/src/plan.js";
 import { ApiErrorCode } from "../../../../contracts/src/runtime.js";
 import type { ReconciliationSubmitInput } from "../../../../contracts/src/reconciliation-submit.js";
 import { checkReconciliationSubmission } from "../../domain/reconciliation-submission.js";
@@ -68,14 +67,13 @@ function remaining(sources: Sources, ids: Set<string>, intents: readonly SendInt
   return items;
 }
 
-function canFinalizeWait(current: ReconciliationCase, entities: Entities): boolean {
+function canFinalizeSettledInterruption(current: ReconciliationCase, entities: Entities): boolean {
   if (current.tasks.length === 0 || current.remaining_items.length > 0 || current.operations.length > 0 || current.inventories.length > 0) return false;
   if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Inventory && entity.value.reserved.numerator !== "0")) return false;
   return current.tasks.every(({ task_id }) => {
     const task = entities.get(`task/${task_id}`);
     return task?.entity_kind === EntityKind.Task && task.value.status === TaskStatus.Interrupted && task.value.inflight_unit === null
-      && task.value.budgets.every(budget => budget.reserved_steps === "0")
-      && task.value.plan.move_list.every(action => action.action === ActionType.Wait);
+      && task.value.budgets.every(budget => budget.reserved_steps === "0");
   });
 }
 function coversItem(item: ReconciliationItem, saved: SavedReconciliationObservation, deviceVersion: number, stop: ReconciliationStop | null): boolean {
@@ -130,7 +128,7 @@ export class ReconciliationCaseLedger {
     const motion = input.finalize && !dosePlan && input.system_state_event_id ? planMotionReconciliation(current, input, entities, facts) : null;
     if (input.system_state_event_id !== undefined && !dosePlan && !motion) return ApiErrorCode.PreconditionFailed;
     const updates = motion?.stocks ?? (input.finalize ? planInventoryReconciliation(current, input, entities, this.sources) : null);
-    if (input.finalize && !dosePlan && !updates && !canFinalizeWait(current, entities)) return ApiErrorCode.PreconditionFailed;
+    if (input.finalize && !dosePlan && !updates && !canFinalizeSettledInterruption(current, entities)) return ApiErrorCode.PreconditionFailed;
     return { current, anchor, updates, dosePlan, motion };
   }
 

@@ -188,7 +188,7 @@ class ReconciliationTool extends ToolHandler<typeof GetDeviceReconciliationSchem
 }
 class SubmitReconciliationTool extends ToolHandler<typeof SubmitDeviceReconciliationSchema> {
   readonly name = McpToolName.SubmitDeviceReconciliation;
-  readonly description = "登记历史影响的人工处置，或结案纯等待中断。";
+  readonly description = "登记历史影响的人工处置，或结案无未决影响和预留的中断任务。";
   constructor(connect: Connect) { super(SubmitDeviceReconciliationSchema, connect); }
   override async execute(input: Static<typeof SubmitDeviceReconciliationSchema>, signal: AbortSignal): Promise<CallToolResult> {
     const { reconciliation_id, service_instance_id: expected, request_id: provided, ...body } = input;
