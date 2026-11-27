@@ -6,20 +6,22 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ApiWriteResponseSchema, CameraDirectoryResponseSchema } from "../dist/contracts/src/service-http.js";
+import { fieldHoleArrays, gridPoint } from "../dist/contracts/src/layout-fixtures.js";
 import { initialSourceInventory } from "../dist/shared-service/src/domain/lab-source-validation.js";
 import { createLocalServiceClient } from "../dist/shared-service/src/infrastructure/client/local-service-client.js";
 import { initializeRuntime } from "../dist/shared-service/src/infrastructure/runtime/initialize-runtime.js";
 import { runPicoBenchService } from "../dist/shared-service/src/infrastructure/runtime/run-read-only-service.js";
 import { configureReplay, hashReplaySnapshot, loadReplayMedia, replayProject, saveJson } from "./managed-vision-replay.mjs";
 
-const [runtimeArg, instance, video, metadata, executable, option] = process.argv.slice(2);
-assert(runtimeArg && instance && video && metadata && executable && (!option || option === "--prepare-only"),
-  "用法：node scripts/dsh-vision-replay.mjs RUNTIME DEVICE_INSTANCE VIDEO MODEL_JSON VISION_EXE [--prepare-only]");
+const [runtimeArg, instance, video, metadata, executable, ...options] = process.argv.slice(2);
+assert(runtimeArg && instance && video && metadata && executable && options.every(value => ["--prepare-only", "--acid-titration"].includes(value)),
+  "用法：node scripts/dsh-vision-replay.mjs RUNTIME DEVICE_INSTANCE VIDEO MODEL_JSON VISION_EXE [--acid-titration] [--prepare-only]");
+const acidTitration = options.includes("--acid-titration");
 const runtime = resolve(runtimeArg);
 const json = async path => JSON.parse(await readFile(path, "utf8"));
 const media = await loadReplayMedia(resolve(video), resolve(metadata), resolve(executable));
 const manifestPath = join(runtime, "dsh-replay-inputs.json");
-const inputs = { ...media.inputs, instance };
+const inputs = { ...media.inputs, instance, ...(acidTitration && { scenario: "acid_titration" }) };
 
 async function prepare() {
   await mkdir(runtime, { recursive: true });
@@ -34,6 +36,15 @@ async function prepare() {
   const configPath = join(runtime, "config/service.json"), config = await json(configPath);
   const { snapshot } = configureReplay(config, instance, resolve(metadata), resolve(executable), "complete");
   snapshot.sources = snapshot.sources.filter(row => row.kind === "fixed");
+  if (acidTitration) {
+    const layout = snapshot.layout;
+    layout.hole_arrays = structuredClone(fieldHoleArrays);
+    layout.hole_arrays.platform.tolerances = { pitch_mm: 0.5, angle_deg: 1, center_mm: 0.25 };
+    layout.source_grid = { origin: { x: 5, y: 5 }, x_vector: { x: 30, y: 0 }, y_vector: { x: 0, y: 30 } };
+    layout.fixture_use = { liquids: [], tube_notes: [], waste: { x: 1, y: 0 } };
+    const waste = gridPoint(layout.source_grid, 1, 0);
+    for (const position of layout.waste_positions) Object.assign(position, waste);
+  }
   const layout = { ...snapshot.layout, fixed_source_bindings: snapshot.bindings };
   for (const name of ["pre_clean", "post_clean", "standalone_clean"]) config.actions[name].waste_id = snapshot.actions[name].waste_id;
   const hashed = hashReplaySnapshot(snapshot);
@@ -74,6 +85,10 @@ async function setupVision(local) {
     const model = await call("query_lab_data", { section: "vision_models", model_id });
     assert.deepEqual(model.labels.map(label => label.label_id), Object.values(media.model.classes).map(label => label.id));
     const project = replayProject(camera.camera_id, model_id);
+    if (acidTitration) {
+      project.name = "空管加样与硫酸酸化 · 亚硫酸钠录像模拟";
+      project.end_points[0].titrator_concentration_mol_l = 0.25;
+    }
     const projects = await call("query_lab_data", { section: "vision_projects", limit: 200 });
     let saved = projects.items.find(item => item.name === project.name);
     if (!saved) {
@@ -116,5 +131,5 @@ async function serve() {
 }
 
 await prepare();
-if (option === "--prepare-only") console.log(manifestPath);
+if (options.includes("--prepare-only")) console.log(manifestPath);
 else await serve();
