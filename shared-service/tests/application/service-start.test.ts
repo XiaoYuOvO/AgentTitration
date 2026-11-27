@@ -145,14 +145,23 @@ describe("单Start服务受理与后台执行", { timeout: 30000 }, () => {
       await env.app.drain();
       const task = env.writer.readTask(id)!;
       const intents = taskRecords(env, id).filter(record => record.event_type === JournalEventType.SendIntent);
-      expect(intents.map(record => record.payload.command.operation)).toEqual([NativeOperation.Disarm, NativeOperation.Enable, NativeOperation.Arm,
-        NativeOperation.RackMove, NativeOperation.RackMove]);
-      expect(intents[1].payload.command.params.board).toBe(Board.B2);
+      expect(intents.map(record => record.payload.command.operation)).toEqual([NativeOperation.State, NativeOperation.Disarm, NativeOperation.Enable,
+        NativeOperation.Arm, NativeOperation.RackMove, NativeOperation.RackMove]);
+      expect(intents[0].payload.command.params).toEqual({ resource: DeviceResource.System });
+      const stateFact = taskRecords(env, id).find(record => record.event_type === JournalEventType.DeviceObservation
+        && record.correlation.operation_id === intents[0].correlation.operation_id && record.payload.observation.kind === ObservationKind.Terminal);
+      expect(stateFact?.payload.observation.result).toMatchObject({ operation: NativeOperation.State, result_code: TerminalCode.Ok,
+        payload: { active_count: 0, active_control_id: 0, active_id: 0, armed: true, mode: MotionMode.Idle, fault_code: "NONE" } });
+      expect(intents[1].payload.command.params.state_version).toBe(stateFact!.payload.observation.result.payload.state_version);
+      expect(intents[2].payload.command.params.board).toBe(Board.B2);
       const steps = lifecycle(env, id);
       expect(steps.map(record => record.payload.operation)).toEqual([StartupLifecycleOperation.ReservePreparation, StartupLifecycleOperation.SettlePreparation,
+        StartupLifecycleOperation.ReservePreparation, StartupLifecycleOperation.SettlePreparation,
         StartupLifecycleOperation.ReservePreparation, StartupLifecycleOperation.SettlePreparation, StartupLifecycleOperation.ReserveArm,
         StartupLifecycleOperation.SettleArm, StartupLifecycleOperation.Inspect]);
       expect(steps[0].payload.changes[0].replacement.value.inflight_unit.unit_id).toBe(intents[0].payload.unit_id);
+      expect(steps[1].payload.input_event_ids).toContain(stateFact!.event_id);
+      expect(steps[1].record_seq).toBeLessThan(intents[1].record_seq);
       expect(steps.at(-1).payload.action_result.progress.dependency_versions.resource_versions.RACK).toBe(rackVersion);
       expect(task.value).toMatchObject({ status: TaskStatus.Succeeded, action_index: 2, inflight_unit: null });
       replay(env, id);

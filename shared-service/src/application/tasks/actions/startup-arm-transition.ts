@@ -1,7 +1,7 @@
 import { reservePhysical, deviceBoundarySettlement } from "../primitives/index.js";
 import { startupNextCommand, type StartupPreparationCommand, type StartupInspectionInput } from "../../actions/basic/index.js";
 import { ObservationKind } from "../../../../../contracts/src/journal.js";
-import { TerminalCode } from "../../../../../contracts/src/device-results.js";
+import { TerminalCode, type SystemState } from "../../../../../contracts/src/device-results.js";
 import type { ActiveStartupProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { StartupStage } from "../../../../../contracts/src/action-progress.js";
@@ -99,6 +99,10 @@ export function startupArmResources(command: StartupPreparationCommand) {
   if (command.operation === NativeOperation.State) return [command.params.resource] as const;
   return command.operation === NativeOperation.Home ? zResources : systemResources;
 }
+function quiescentSystemState(state: SystemState) {
+  return !state.active_count && !state.active_id && !state.active_control_id && state.fault_code === "NONE"
+    && (state.mode === MotionMode.Idle && state.armed || state.mode === MotionMode.Unarmed && !state.armed);
+}
 function startupObservation(command: StartupPreparationCommand, saved: SavedStartupArmObservation, before: SimulationDevice) {
   const { event_id, ...fact } = saved.fact, { observation } = fact;
   let evidence = fact;
@@ -107,8 +111,7 @@ function startupObservation(command: StartupPreparationCommand, saved: SavedStar
       && observation.result.result_code === TerminalCode.Ok, StartupArmErrorCode.InvalidFact);
     const resource = command.params.resource, payload = observation.result.payload;
     if (resource === DeviceResource.System) {
-      check("active_count" in payload && !payload.active_count && !payload.active_id && !payload.active_control_id
-        && payload.fault_code === "NONE" && (payload.mode === MotionMode.Idle && payload.armed || payload.mode === MotionMode.Unarmed && !payload.armed), StartupArmErrorCode.InvalidFact);
+      check("active_count" in payload && quiescentSystemState(payload), StartupArmErrorCode.InvalidFact);
       evidence = { ...fact, observation: { kind: ObservationKind.SystemState, state: payload } };
     } else if (resource === DeviceResource.Platform) {
       check("platform_version" in payload, StartupArmErrorCode.InvalidFact);

@@ -241,7 +241,16 @@ function preparedLiquid(saved: Awaited<ReturnType<typeof state>>) {
     expect(record.record_seq).toBeGreaterThan(lastReference.record_seq);
     expect(record.payload.observation.state).toMatchObject({ resource_version: current.resources[resource].resource_version, ref_kind: "MANUAL", estimated_steps: 0 });
   }
-  for (const resource of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) expect(current.resources[resource].stopped.knowledge).toBe("unknown");
+  const probe = intents.find(record => record.payload.command.operation === NativeOperation.Probe && record.payload.command.params.board === Board.B1)!;
+  const motionStop = saved.observations.find(record => record.correlation.operation_id === probe.correlation.operation_id
+    && record.payload.observation.kind === ObservationKind.Terminal);
+  expect(motionStop?.payload.observation).toMatchObject({ kind: ObservationKind.Terminal, result: { operation: NativeOperation.Probe,
+    result_code: TerminalCode.Ok, payload: { board: Board.B1, run_state: "IDLE", counter_source: "COMMAND" } } });
+  expect(motionStop!.record_seq).toBeGreaterThan(probe.record_seq);
+  expect(motionStop!.record_seq).toBeLessThan(reset.record_seq);
+  for (const axis of [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const) {
+    expect(current.resources[axis].stopped).toMatchObject({ knowledge: "known", value: true, basis: "board_reported", evidence_ids: [motionStop!.event_id] });
+  }
   const stopped = saved.observations.find(record => record.record_seq < reset.record_seq && record.payload.observation.kind === ObservationKind.Terminal
     && record.payload.observation.result.operation === NativeOperation.Halt)!;
   expect(stopped.record_seq).toBeGreaterThan(halt.record_seq);
