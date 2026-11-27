@@ -179,13 +179,15 @@ R REJECTED 的 data 统一为 `reason,N,SW`，不追加操作字段。其他单�
 
 R code 为 OK、REJECTED、FAILED、HALTED、ABORTED、UNKNOWN。ABORTED 只表示被有效 ABORT 终结的未完整单泵段。effect 为 N 无设备影响、F 步骤完整完成、P 已知未完整执行、U 影响不确定。basis 为 SW、BOARD、OPERATOR、OUTPUT、UNKNOWN。
 
+执行故障依原命令证据返回 FAILED/N、FAILED/P 或 UNKNOWN/U。未发出运动时可用 N/SW，板端证实已中断时使用 P/BOARD，执行影响缺乏依据时使用 U/UNKNOWN。主动停止仍按 HALTED 或 ABORTED 结案，只有影响已知才能使用这两种终态。HOME 中断后所涉轴参考失效，板端停止计数不能替代归零位置或总运动量。原请求与 RESULT 内嵌结果共用同一终态和证据。
+
 | 操作 | 附加字段顺序 |
 |---|---|
 | `SYNC` | `challenge,firmware_version,profile_version,last_received_id,comm_state,mode,state_version,active_id,active_operation,active_count,last_terminal_id,active_control_id,active_control_operation,max_frame_bytes,max_parallel_members,heartbeat_timeout_ms,max_operation_ms` |
 | `PING` | `state_version,heartbeat_remaining_ms` |
 | `ARM`、`DISARM`、`RECOVER` | `state_version,mode` |
 | `REF` | `resource_version,ref_kind,reference_steps` |
-| `PROBE` | `state_version,board,run_state,counter_source,count0,count1,count2,count3,count4` |
+| `PROBE` | `state_version,board,run_state,counter_source,count0,count1,count2,count3,count4`。Pico 锁存 FAULT 时附加该板各通道的 `Error_Value`，按通道顺序返回，B1 四项，B2 五项。已有结果可仅含计数字段，缺少驱动读回时标为未知 |
 | `ENABLE` | `state_version,board,enable_status` |
 | `MXY` | `platform_version,dx_requested,dy_requested,dx_sent,dy_sent,xl_board_delta,xr_board_delta,y_board_delta` |
 | `MZ`、`PMOVE`、`CMOVE`、`RMOVE` | `resource_version,requested_steps,sent_steps,board_delta` |
@@ -193,7 +195,7 @@ R code 为 OK、REJECTED、FAILED、HALTED、ABORTED、UNKNOWN。ABORTED 只表�
 | `HOME` | `platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est` |
 | `HALT` | `target_id,state_version,mode,b1_stop_state,b2_stop_state,target_operation,target_phase,target_result_code;target_data` |
 | `ABORT` | `target_id,state_version,mode,pump,resource_version,b1_stop_state,b2_stop_state,requested_steps,executed_steps,target_phase,target_result_code;target_data` |
-| `CAPS` | `page,next_page,resource,unit,can_move,can_home,can_abort,can_halt,can_report_executed_steps,ref_required,min_position,max_position,max_delta,min_speed,max_speed,verified` |
+| `CAPS` | `page,next_page,resource,unit,can_move,can_home,can_abort,can_halt,can_report_executed_steps,ref_required,min_position,max_position,max_delta,min_speed,max_speed,verified[,home_search_steps,home_park_steps,home_margin_steps]` |
 | `STATE SYSTEM` | `state_version,mode,armed,comm_state,last_received_id,active_id,active_operation,active_count,last_terminal_id,active_control_id,active_control_operation,heartbeat_remaining_ms,fault_code` |
 | `STATE PLATFORM` | `state_version,platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est,z_safe`；主机软件模拟在末尾附加 `z_stopped`，表示此次查询时 Z 执行单元已停止且无活动停止事务。Pico 固件通过 B1 PROBE 提供停机依据。 |
 | `STATE` 单资源 | `state_version,resource_version,ref_kind,estimated_steps,board_steps,board_source,output_us,busy,age_ms,fault_code` |
@@ -209,6 +211,8 @@ ABORT 的 executed_steps 是确认的有符号执行脉冲，不以 sent_steps �
 ref_kind 为 NONE、HOME、MANUAL、UNKNOWN。board_source 和 counter_source 为 COMMAND、ENCODER、UNKNOWN；ENCODER 需要明确硬件证据。run_state 为 IDLE、RUNNING、FAULT、UNKNOWN。enable_status 为 CONFIRMED、UNKNOWN。停止状态为 NOT_SENT、SENT、CONFIRMED、UNKNOWN。
 
 CAPS 的 unit 为 STEP、US、NONE，末页 next_page=-1。can_abort、can_halt 与 can_report_executed_steps 分别表示受控单泵中止、设备停止与执行量反馈已验证，值为 0 或 1。服务开放 ABORT 需要对应泵 can_abort=1、can_report_executed_steps=1，并满足当前参考与液路条件。
+
+支持 HOME 的 X、Y、Z 单轴页同时返回有符号搜索量、停靠偏移量和非负增量，单位均为脉冲。搜索量绝对值等于板端轴跨度加停靠偏移量和增量，方向由符号表示。页内上下端点描述板端允许范围，主机使用自己配置的工作范围和本次命令期限。旧页缺这三个字段时，读回标为搜索范围未知。板端已观察到归零中，随后电机停稳但始终未捕获归零限位，原因码为 `HOME_LIMIT_NOT_SEEN`。
 
 并发组合资源为 PAR_MOVE_WATER 与 PAR_SYRINGE_WATER，分别表示跨板移位取水与同板双泵清洗。verified=1 才开放。SYNC 的 max_parallel_members 只表示结构上限。
 

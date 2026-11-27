@@ -52,7 +52,7 @@ python firmware/tools/pump_speed_fit.py <取液段.json> <排液段.json>
 python firmware/tools/sampling.py --port COM10 --snapshot <现场快照.json> --operator <操作者> --outlet 1501 --prepare-empty-syringe
 ```
 
-基本准备使能 B2 注射泵、建立当前位置参考并切阀。具备 XYZ 归零能力的现场配置在交接时一并复读 XYZ。需要归零时，核对 Z 位于可在 60 秒内完成归零的区域且停靠高度具备横移净空，再加上 `--prepare-xyz`。工具先归零 Z 并停靠，再归零 XY。引用已有的 XYZ、空筒参考及出口输出时可省略两个准备选项，直接生成交接声明。
+基本准备使能 B2 注射泵、建立当前位置参考并切阀。具备 XYZ 归零能力的现场配置在交接时一并复读 XYZ。执行 `--prepare-xyz` 前，用 `--session-only` 读回配置版本、轴能力与派生搜索量，核对停靠点横移净空、各轴安全余量和按工作速度从最远端触限、释放、稳定及停靠的总耗时。现场安全余量和最坏耗时待测。维护端使用快照中的轴速度与期限，先归零 Z 并停靠，再以两个轴共同支持的速度及期限归零 XY。引用已有的 XYZ、空筒参考及出口输出时可直接生成交接声明。[归零范围](../spec/pico-firmware.md)
 
 两板停机、泵计数、归零与阀状态均由维护工具读取。声明绑定业务口实例、快照摘要、资源版本及最后请求编号。生成后关闭维护端，直接启动共享服务接管。额外业务请求会改变编号。[现场计划交接](../../../shared-service/docs/impl/runtime-service.md#现场计划交接)
 
