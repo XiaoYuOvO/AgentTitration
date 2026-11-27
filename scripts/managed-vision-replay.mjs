@@ -20,7 +20,7 @@ export async function fileIdentity(path) {
   return { path, size_bytes, sha256: hash.digest("hex") };
 }
 
-export async function prepareReplay(instance, video, metadata, executable, scenario) {
+export async function loadReplayMedia(video, metadata, executable) {
   const probe = await promisify(execFile)("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries",
     "stream=width,height,r_frame_rate,duration", "-of", "json", video], { windowsHide: true });
   const [stream] = JSON.parse(probe.stdout).streams;
@@ -31,13 +31,19 @@ export async function prepareReplay(instance, video, metadata, executable, scena
   const onnx = metadata.slice(0, -5) + ".onnx";
   const [recording, description, network, program] = await Promise.all([video, metadata, onnx, executable].map(fileIdentity));
   const model = JSON.parse(await readFile(metadata, "utf8"));
-  await mkdir("artifacts", { recursive: true });
-  const dir = await mkdtemp(resolve("artifacts", "managed-vision-"));
-  const runtime = join(dir, "runtime");
-  const initialized = await initializeRuntime(runtime);
-  assert.equal(initialized.result.status, "initialized", JSON.stringify(initialized));
-  const configPath = join(runtime, "config/service.json");
-  const config = JSON.parse(await readFile(configPath, "utf8"));
+  const key = "acceptance-" + recording.sha256;
+  const camera = {
+    async list() { return [{ key, name: basename(video) }]; },
+    async openRaw(selected, signal) {
+      assert.equal(selected, key);
+      return { format, frames: ffmpegRawFrames("ffmpeg", ["-re", "-i", video], format, signal), shared: createSharedCameraBuffer(format) };
+    },
+    encodeJpeg: (bytes, size, signal) => encodeBgr24ToJpeg("ffmpeg", bytes, size, signal),
+  };
+  return { camera, model, inputs: { recording, description, network, program, stream: { ...format, duration_s: Number(stream.duration) } } };
+}
+
+export function configureReplay(config, instance, metadata, executable, scenario) {
   config.serial.device_instance_id = instance;
   config.actions.attached_clean_route = "syringe_only";
   config.vision = { launch_in_mock: true, executable, working_directory: dirname(executable),
@@ -47,26 +53,36 @@ export async function prepareReplay(instance, video, metadata, executable, scena
   snapshot.actions.attached_clean_route = config.actions.attached_clean_route;
   snapshot.calibrations.SYRINGE.steps_per_sec_per_raw = { numerator: "1", denominator: "1" };
   if (scenario !== "complete") snapshot.resource_profiles.SYRINGE.operation_timeout_ms = 2500;
+  return { previousHash, snapshot };
+}
+
+export function hashReplaySnapshot(snapshot) {
   const hashed = { ...snapshot, content_hash: createHash("sha256").update(canonicalJson(snapshot)).digest("hex") };
   const valid = validateSimulationSnapshotInput(hashed);
   assert(valid.valid, JSON.stringify(valid));
+  return hashed;
+}
+
+export async function prepareReplay(instance, video, metadata, executable, scenario) {
+  const media = await loadReplayMedia(video, metadata, executable);
+  await mkdir("artifacts", { recursive: true });
+  const dir = await mkdtemp(resolve("artifacts", "managed-vision-"));
+  const runtime = join(dir, "runtime");
+  const initialized = await initializeRuntime(runtime);
+  assert.equal(initialized.result.status, "initialized", JSON.stringify(initialized));
+  const configPath = join(runtime, "config/service.json");
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+  const { previousHash, snapshot } = configureReplay(config, instance, metadata, executable, scenario);
+  const hashed = hashReplaySnapshot(snapshot);
   const source = snapshot.sources.find(s => s.kind === "grid" && s.grid.x === 0 && s.grid.y === 0);
   const resources = { schema_version: 1, projects: [], models: [], batches: [{ schema_version: 1,
     batch_id: source.batch_id, version: 1, drug_id: randomUUID(), concentration: { value: 0.1, unit: "mol/L" } }] };
   await Promise.all([saveJson(configPath, config), saveJson(join(runtime, config.data.simulation_snapshot_path), hashed),
     saveJson(join(runtime, "data/vision-resources.json"), resources)]);
-  const inputs = { recording, description, network, program, instance, stream: { ...format, duration_s: Number(stream.duration) },
-    starting_snapshot_hash: previousHash, replay_snapshot_hash: hashed.content_hash, volume_basis: "simulated_nominal", source_id: source.source_id };
+  const inputs = { ...media.inputs, instance, starting_snapshot_hash: previousHash, replay_snapshot_hash: hashed.content_hash,
+    volume_basis: "simulated_nominal", source_id: source.source_id };
   await saveJson(join(dir, "inputs.json"), inputs);
-  const key = "acceptance-" + recording.sha256;
-  return { runtime, dir, inputs, model, camera: {
-    async list() { return [{ key, name: basename(video) }]; },
-    async openRaw(selected, signal) {
-      assert.equal(selected, key);
-      return { format, frames: ffmpegRawFrames("ffmpeg", ["-re", "-i", video], format, signal), shared: createSharedCameraBuffer(format) };
-    },
-    encodeJpeg: (bytes, size, signal) => encodeBgr24ToJpeg("ffmpeg", bytes, size, signal),
-  } };
+  return { runtime, dir, inputs, model: media.model, camera: media.camera };
 }
 
 export function replayProject(camera_id, model_id) {

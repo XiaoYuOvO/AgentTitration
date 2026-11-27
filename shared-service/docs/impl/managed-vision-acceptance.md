@@ -22,6 +22,16 @@ node scripts/managed-vision-acceptance.mjs $businessInstance $recording $modelJs
 | `metering.json` | 逐段请求、速度、确认步数、来源库存及处置前余液 |
 | `mcp.json`、`frames.json`、`acceptance.json` | MCP 调用、业务口收发、任务终态和产物索引 |
 
+## DSH 会话与录像模拟板
+
+DSH 与共享服务指向同一个独立验收目录。先构建当前服务、MCP 和 DSH 插件，使用管理口按上节启动裸 Pico 模拟板。运行以下命令启动持续服务。在命令末尾加 `--prepare-only` 可提前创建目录并核对输入文件，此时串口保持空闲。
+
+```powershell
+node scripts/dsh-vision-replay.mjs $runtime $businessInstance $recording $modelJson $visionExe
+```
+
+目录首次使用时应为空。重复启动核对同一设备和输入文件，沿用已保存的目录、试剂和项目。启动成功后，`dsh-replay-ready.json` 保存共享服务、摄像头、模型和终点项目编号。通过 DSH 登记两种试剂及其来源与余量。供液格位初始空置，0 号目标管容量为 25 mL。固定清洗水源采用模拟初始化的库存。录像中的样品量为 10 mL，模拟滴定剂浓度为 0.1 mol/L。由模型会话保存计划，再对指定修订运行并分析。结束时通过服务管理入口关闭实例或在前台按 Ctrl+C。[DSH 验收入口](../../../scripts/dsh-vision-replay.mjs)
+
 ## 指定录像的参考结果
 
 `KMnO4_Na2SO3_4/record.mp4` 长 206.12 秒，640 × 480，25 fps。模型为 `kmno4.onnx`。终点条件为 `transparent` 概率超过 0.8 并持续 10 秒。本次完整回放从视觉开始至上报用时 202.245 秒，记录的末段连续超过阈值 10.019 秒，最后一帧为 0.96853。MCP 在视觉占用期间取得了同源 JPEG。19 张 JPEG、1 个逐帧 JSON 和 1 个 H.264 Matroska 录像通过哈希核对。录像按实际收到的帧以 25 fps 封装，解码得到 4,856 帧，容器时长 194.20 秒。判断保持时间使用运行中的时钟，逐帧时刻可在 JSON 中查询。
