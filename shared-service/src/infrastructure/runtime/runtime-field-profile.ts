@@ -20,7 +20,8 @@ const hash = (value: object) => createHash("sha256").update(canonicalJson(value)
 const equals = (a: object, b: object) => canonicalJson(a) === canonicalJson(b);
 export class FieldProfileError extends Error {}
 
-export function configuredFieldSnapshot(base: FieldSnapshot, config: ServiceConfig["devices"]): FieldSnapshot {
+export function configuredFieldSnapshot(base: FieldSnapshot, settings: ServiceConfig): FieldSnapshot {
+  const config = settings.devices;
   if (!config.hardware_verified) throw new FieldProfileError("现场设备配置缺少验收依据。");
   const resource_profiles = config.resources;
   for (const key of Object.keys(base.resource_profiles) as (keyof typeof resource_profiles)[]) {
@@ -31,9 +32,16 @@ export function configuredFieldSnapshot(base: FieldSnapshot, config: ServiceConf
     if (!equals(candidate, permitted)) throw new FieldProfileError(`现场配置 ${key} 包含不能从 service.json 更新的字段。`);
   }
   const profile_version = config.profile_version ?? base.profile_version;
-  if (profile_version === base.profile_version && equals(resource_profiles, base.resource_profiles)) return base;
+  function cleanSpeeds<T extends FieldSnapshot["actions"]["post_clean"]>(clean: T, speeds: ServiceConfig["actions"]["post_clean"]) {
+    return { ...clean, aspirate: { ...clean.aspirate, speed_raw: speeds.aspirate.speed_raw },
+      syringe_dispense: { ...clean.syringe_dispense, speed_raw: speeds.syringe_dispense.speed_raw } };
+  }
+  const actions = { ...base.actions, pre_clean: cleanSpeeds(base.actions.pre_clean, settings.actions.pre_clean),
+    post_clean: cleanSpeeds(base.actions.post_clean, settings.actions.post_clean),
+    standalone_clean: cleanSpeeds(base.actions.standalone_clean, settings.actions.standalone_clean) };
+  if (profile_version === base.profile_version && equals(resource_profiles, base.resource_profiles) && equals(actions, base.actions)) return base;
   const { content_hash, ...initial } = base;
-  const content = { ...initial, profile_version, resource_profiles, calibration_base_hash: base.calibration_base_hash ?? content_hash };
+  const content = { ...initial, profile_version, resource_profiles, actions, calibration_base_hash: base.calibration_base_hash ?? content_hash };
   return { ...content, content_hash: hash(content) };
 }
 

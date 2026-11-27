@@ -407,7 +407,7 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
   }
   private async prepareProfile(context: RuntimeApplicationContext, { snapshot, config }: ReadyRecovery["configuration"], blocked: boolean) {
     if (!snapshot.hardware_verified) return null;
-    const store = new RuntimeFieldProfile(context.files, snapshot), candidate = withSyringeSpeedSettings(configuredFieldSnapshot(snapshot, config.devices), config.calibration.SYRINGE);
+    const store = new RuntimeFieldProfile(context.files, snapshot), candidate = withSyringeSpeedSettings(configuredFieldSnapshot(snapshot, config), config.calibration.SYRINGE);
     const { revision, lowerRevision } = await store.pending(candidate);
     if (blocked && revision !== null) throw new FieldProfileError("请先处理未完任务、库存占用或未决设备影响，再启用新现场配置。");
     return { candidate, lowerRevision, changed: candidate !== snapshot || revision !== null,
