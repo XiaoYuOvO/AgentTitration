@@ -71,7 +71,7 @@ Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部
 
 ## 现场轴配置启用
 
-设备空闲时，停止共享服务，编辑 `run/config/service.json` 的 `devices.resources`，再启动共享服务。X、Y、Z 和 SYRINGE 支持更新 `min_position`、`max_position`、`max_delta`、`min_speed`、`max_speed` 和 `speed_raw`。首次编辑可省略 `devices.profile_version`，沿用初始化版本。Pico 的 `field.profile_version` 变化时在这里填入同一版号。只收紧主机范围时可保留原版号。扩大范围须受 Pico CAPS 的边界约束。更新 SYRINGE 上界后需按新配置人工对准上端。
+设备空闲时，停止共享服务，编辑 `run/config/service.json` 的 `devices.resources`，再启动共享服务。X、Y、Z 和 SYRINGE 支持更新 `min_position`、`max_position`、`max_delta`、`min_speed`、`max_speed` 和 `speed_raw`。清洗速度取同一文件中 actions.pre_clean、post_clean 和 standalone_clean 各自的 aspirate.speed_raw 与 syringe_dispense.speed_raw。首次编辑可省略 `devices.profile_version`，沿用初始化版本。Pico 的 `field.profile_version` 变化时在这里填入同一版号。只收紧主机范围时可保留原版号。扩大范围须受 Pico CAPS 的边界约束。更新 SYRINGE 上界后需按新配置人工对准上端。
 
 服务按原初始化快照及日志摘要恢复，在已恢复的布局、库存和校准上生成候选执行快照。更改须在无未完任务、库存占用和未决设备影响时启用，并通过整份快照校验、Pico SYNC 版本核对和四轴 CAPS 核对。服务以原子文件追加启用记录，记录初始化摘要、现场配置版本、轴范围及执行配置摘要，同一配置重启复用最近一条记录。通过后再提供业务操作。校准文件沿用初始化摘要定位，历史任务沿用各自的快照。启动发现不通过的条件时报告失败原因，改正配置后可用同一目录重启。
 
