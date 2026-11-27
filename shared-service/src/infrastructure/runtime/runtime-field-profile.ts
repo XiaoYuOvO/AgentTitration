@@ -25,7 +25,8 @@ export function configuredFieldSnapshot(base: FieldSnapshot, config: ServiceConf
   const resource_profiles = config.resources;
   for (const key of Object.keys(base.resource_profiles) as (keyof typeof resource_profiles)[]) {
     const previous = base.resource_profiles[key], candidate = resource_profiles[key];
-    const permitted = { ...previous, max_speed: Math.min(previous.max_speed, MAX_MOTOR_SPEED) };
+    const permitted = { ...previous, max_speed: candidate.max_speed === previous.max_speed
+      ? previous.max_speed : Math.min(previous.max_speed, MAX_MOTOR_SPEED) };
     if (fieldProfileAxes.some(axis => axis === key)) for (const field of editable) permitted[field] = candidate[field];
     if (!equals(candidate, permitted)) throw new FieldProfileError(`现场配置 ${key} 包含不能从 service.json 更新的字段。`);
   }

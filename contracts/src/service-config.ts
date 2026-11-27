@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
-import { Board, MotorSpeedSchema, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
+import { Board, DeviceResource, MotorSpeedSchema, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { CalibrationSchema } from "./simulation.js";
 import { AxisDirection, ResourceConfigurationSchema, StandaloneCleanRoute } from "./simulation-snapshot.js";
 import { VisionRecordingSchema } from "./vision-project.js";
@@ -28,6 +28,14 @@ const cleanFields = { waste_id: Type.String({ format: "uuid" }), intake_duty_u16
   valve_settle_ms: NonNegativeInteger, before_dispense_wait_ms: NonNegativeInteger,
   aspirate: pumpStep, syringe_dispense: pumpStep, water_dispense: pumpStep };
 const clean = Type.Object(cleanFields, { additionalProperties: false });
+const fieldResource = (max_speed: typeof MotorSpeedSchema) => Type.Intersect([ResourceConfigurationSchema,
+  Type.Object({ max_speed, speed_raw: MotorSpeedSchema })]);
+const fieldAxis = fieldResource(MotorSpeedSchema);
+const fieldPeripheral = fieldResource(NonNegativeInteger);
+const fieldResources = Type.Object({
+  [DeviceResource.X]: fieldAxis, [DeviceResource.Y]: fieldAxis, [DeviceResource.Z]: fieldAxis, [DeviceResource.Syringe]: fieldAxis,
+  [DeviceResource.Water]: fieldPeripheral, [DeviceResource.Uv]: fieldPeripheral, [DeviceResource.Camera]: fieldPeripheral, [DeviceResource.Rack]: fieldPeripheral,
+}, { additionalProperties: false });
 export const ServiceConfigSchema = Type.Object({
   schema_version: SchemaVersion,
   data: Type.Object({ layout_path: Type.Literal(INITIAL_RUNTIME_PATHS.layout), catalog_path: Type.Literal(INITIAL_RUNTIME_PATHS.catalog),
@@ -37,8 +45,7 @@ export const ServiceConfigSchema = Type.Object({
     Type.Object({ basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled,
       resources: Type.Record(ReferenceResourceSchema, UnverifiedResourceConfigurationSchema) }, { additionalProperties: false }),
     Type.Object({ basis: Type.Literal(ConfigurationBasis.FieldAcceptance), hardware_verified: Type.Literal(true),
-      profile_version: Type.Optional(ProtocolVersion), resources: Type.Record(ReferenceResourceSchema, Type.Intersect([ResourceConfigurationSchema,
-        Type.Object({ max_speed: MotorSpeedSchema, speed_raw: MotorSpeedSchema })])) }, { additionalProperties: false }),
+      profile_version: Type.Optional(ProtocolVersion), resources: fieldResources }, { additionalProperties: false }),
   ]),
   calibration: Type.Record(PumpSchema, Type.Union([
     Type.Object({ ...CalibrationSchema.properties, basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled }, { additionalProperties: false }),
