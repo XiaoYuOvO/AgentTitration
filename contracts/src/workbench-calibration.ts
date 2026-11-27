@@ -31,7 +31,8 @@ const axisPosition = Type.Object({
   reference: Type.Union([Type.Enum(ReferenceKind), Type.Null()]), counter_source: Type.Enum(CounterSource),
 }, closed);
 export const CalibrationGeometrySchema = Type.Object({ revision: NonNegativeInteger, ...ZGeometrySchema.properties }, closed);
-export const CalibrationReadQuerySchema = Type.Object({ read_board: Type.Optional(Type.Literal("1")) }, closed);
+export enum CalibrationBoardRead { Current = "1" }
+export const CalibrationReadQuerySchema = Type.Object({ read_board: Type.Optional(Type.Enum(CalibrationBoardRead)) }, closed);
 const recoveredMove = Type.Object({ request_id: Uuid, executed_steps: Steps }, closed);
 export type RecoveredCalibrationMove = Static<typeof recoveredMove>;
 export const WorkbenchCalibrationViewSchema = Type.Object({

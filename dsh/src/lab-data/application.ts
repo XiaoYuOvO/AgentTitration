@@ -4,7 +4,7 @@ import type { LabChangesInput } from "../../../contracts/src/lab-data-changes.js
 import { LabEditMode, type LabImportFile } from "../../../contracts/src/lab-data-import.js";
 import { ApiWriteResponseSchema, CameraDirectoryResponseSchema, CameraFrameResponseSchema, LabChangesPreviewResponseSchema } from "../../../contracts/src/service-http.js";
 import type { CameraSettings } from "../../../contracts/src/usb-camera.js";
-import { WorkbenchCalibrationResponseSchema, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationSave, type CalibrationReconnect } from "../../../contracts/src/workbench-calibration.js";
+import { CalibrationBoardRead, WorkbenchCalibrationResponseSchema, type CalibrationSettings, type CalibrationMove, type CalibrationPublish, type CalibrationSave, type CalibrationReconnect } from "../../../contracts/src/workbench-calibration.js";
 import { HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { exportLabBytes, exportLabData } from "../../../shared-service/src/infrastructure/client/lab-export.js";
 import { importLabFile, type LabImportContent } from "../../../shared-service/src/infrastructure/client/lab-import.js";
@@ -51,7 +51,7 @@ export class LabDataApplication {
 
   readCalibration(signal?: AbortSignal) {
     return withService(this.management, null, async ({ client }) => httpResult(await client.request({
-      method: HttpMethod.Get, path: "/calibration?read_board=1", response_schema: WorkbenchCalibrationResponseSchema, timeout_ms: 15000,
+      method: HttpMethod.Get, path: `/calibration?read_board=${CalibrationBoardRead.Current}`, response_schema: WorkbenchCalibrationResponseSchema, timeout_ms: 15000,
     }, signal)), undefined, signal);
   }
   captureHole(body: HoleCaptureInput, identity: WriteIdentity, signal?: AbortSignal) {

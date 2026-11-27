@@ -1,9 +1,18 @@
 param(
-    [string]$DshCli = 'G:\Deepseek Harness Desktop v0.2.0-rc-2\dependencies\dsh\node_modules\@deepseek-ai\dsh\lib\bin.js'
+    [string]$DshCli
 )
 
 $ErrorActionPreference = 'Stop'
-$cli = (Resolve-Path -LiteralPath $DshCli).Path
+if ($DshCli) {
+    $cli = (Resolve-Path -LiteralPath $DshCli).Path
+    $launch = 'node.exe'
+    $cliArgs = @($cli)
+} else {
+    $installed = Get-Command dsh.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $launch = if ($installed) { $installed.Source } else { Join-Path $env:LOCALAPPDATA 'deepseek-harness\bin\dsh.cmd' }
+    if (-not (Test-Path -LiteralPath $launch -PathType Leaf)) { throw '未找到 DSH，请用 -DshCli 指定 bin.js。' }
+    $cliArgs = @()
+}
 $env:AGENT_TITRATION_RUNTIME_DIRECTORY = $PSScriptRoot
 $env:DSH_HOME = Join-Path $PSScriptRoot 'dsh'
 $profile = Join-Path $env:DSH_HOME 'profiles\web\package.json'
@@ -13,7 +22,7 @@ if (-not (Test-Path -LiteralPath $profile -PathType Leaf)) {
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    & node.exe $cli web --host 127.0.0.1 --port 51142 --no-open
+    & $launch @cliArgs web --host 127.0.0.1 --port 51142 --no-open
     exit $LASTEXITCODE
 } finally {
     Pop-Location
