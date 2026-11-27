@@ -259,7 +259,7 @@ CLI 通过[本机编辑器设置](../../shared-service/docs/spec/runtime-and-dis
 | 路由 | 行为 |
 |---|---|
 | GET /v1/lab-data/schema | 按资源或操作读取首版字段 schema |
-| GET /v1/lab-data/{section} | 查询 drugs、batches、sources、inventory、layout、roi_calibrations 或 measurements，支持有界分页 |
+| GET /v1/lab-data/{section} | 查询 drugs、batches、sources、inventory 或 layout，支持有界分页 |
 | POST /v1/lab-data/changes/preview | 校验类型化修改与影响，返回错误或可提交变更 |
 | POST /v1/lab-data/changes | 明确提交通过检查的修改 |
 | POST /v1/lab-data/imports/preview | 解析 JSON/XLSX 并返回编辑差异、冲突与运行影响 |
@@ -275,24 +275,6 @@ CLI 通过[本机编辑器设置](../../shared-service/docs/spec/runtime-and-dis
 无基线导入通过当前预览建立新提交依据，只允许明确的创建和更新。
 
 XLSX 经有界文件上传传输，JSON 使用结构化请求。请求去重比较规范化变更，不以 ZIP 压缩字节判断业务是否相同。文件大小、行数与输出上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
-
-## 测量记录与固定 ROI 标定
-
-图像定量结果作为两段新数据保存，与药品、来源、库存共用同一套检查点与版本规则。
-
-| 段 | 字段 |
-|---|---|
-| `roi_calibrations` | `roi_calibration_id`、`version`、`camera_id`、`camera_position_id`、`width`、`height`、`rois[{tube_id,x0,x1,y0,y1}]`、`white_roi`、`source`、`created_by`、`annotated_image_path`、`created_at`、`evidence_id` |
-| `measurements` | `measurement_id`、`version`、`method`、`camera_id`、`roi_calibration_id`、`roi_calibration_version`、`anchor`、`feature`、`points[{tube_id,mass_ug,signal,residual_ug,mask_ratio}]`、`curve{slope,intercept,r2,rmse_ug,points_used}`、`sample{tube_id,signal,concentration_ug_ml,sample_volume_ml}`、`quality_warning`、`artifact_path`、`image_sha256`、`created_at` |
-
-约束：
-
-- ROI 标定的分辨率与相机位必须与该相机当前状态一致，否则分析拒绝执行。
-- 测量记录只新增、不修改；重新分析产生新记录并引用原标定版本。
-- 标定与记录均随运行目录的数据身份绑定，导入导出按[实验数据往返](#导入、导出与并发编辑)规则处理。
-- 两者都只由已登记相机与已受理请求产生，不接受直接文件编辑。
-
-查询与写入见[标准曲线分析](standard-curve-analysis.md)。
 
 ## 持久化与恢复
 
