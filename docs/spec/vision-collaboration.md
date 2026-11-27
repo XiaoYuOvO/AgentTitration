@@ -182,7 +182,7 @@ C# 在线且主动报告不可用时，服务阻止新段，等待当前有限�
 
 | operation | 业务 payload |
 |---|---|
-| vision_ready | vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash、camera_ready、model_ready |
+| vision_ready | vision_session_id、plan_revision、vision_project_id、vision_project_version、project_hash、camera_ready、model_ready；本机直连相机就绪时回传 camera_device_key，见[摄像头契约](usb-cameras.md) |
 | titration_segment | vision_session_id、plan_revision、dose_epoch、logical_operation_id、volume_ml、可选 target_flow_ml_min |
 | brake_segment | vision_session_id、plan_revision、dose_epoch、target_request_id |
 | stop_titration_run | vision_session_id、plan_revision、logical_operation_id、dose_epoch、target_request_id；当前逻辑泵运行无在途段时，后两项为 null |
