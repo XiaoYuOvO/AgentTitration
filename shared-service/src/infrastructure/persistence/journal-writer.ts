@@ -68,7 +68,7 @@ import { randomUUID } from "node:crypto";
 import type { BusinessCommitDraft, CommitResult, DurableReceipt, FactDraft, StorageFault, WriteResult } from "../../../../contracts/src/journal.js";
 import type { TitrationSegmentBatchFact, TitrationSegmentBatchInput, TitrationSegmentBatchResult } from "../../application/tasks/titration/titration-segment-execution.js";
 import { WriteRejectionCode, WriteStatus } from "../../../../contracts/src/journal.js";
-import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
 import type { SavedPumpObservation } from "../../application/tasks/primitives/index.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
@@ -496,21 +496,17 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       return { failure: { status: WriteStatus.Rejected, failure: this.rejected(error instanceof Error ? error.message : "Invalid next window batch.") } as TitrationSegmentBatchResult };
     }
   }
-  settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, draft: SimulationTitrationSegmentDraft): Promise<CommitResult> {
-    const denied = this.admissionError();
-    if (denied) return Promise.resolve(denied);
-    if (this.options.enable_simulation_commits !== true || !isTitrationSegmentNotSent(draft)) {
-      return Promise.resolve(this.rejected("An unsent simulation settlement is required."));
-    }
-    try {
-      const snapshot = snapshotBusinessCommit(draft, true);
-      const binding = immutableCopy(draft.payload.binding);
-      const guard = () => binding.service_instance_id === this.options.service_instance_id
-        && sameVisionScope(binding, connectedVisionBinding(session, binding_id));
-      return this.#commitSnapshot(snapshot, guard);
-    } catch (error) {
-      return Promise.resolve(this.rejected(error instanceof Error ? error.message : "Invalid unsent segment settlement."));
-    }
+  settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, build: () => SimulationTitrationSegmentDraft): Promise<CommitResult> {
+    return this.withOwnedBinding(session, binding_id, "Finite segments require an active simulation journal.",
+      "Original binding required for unsent segment settlement.", async binding => {
+        try {
+          const draft = build();
+          if (!isTitrationSegmentNotSent(draft) || !sameVisionScope(binding, draft.payload.binding)) return this.rejected("An unsent segment from the original binding is required.");
+          const reader = draft.changes[0].replacement.value.pause?.reason === PauseReason.DeviceNotReady ? ownedVisionBinding : connectedVisionBinding;
+          return this.#appendSnapshot(snapshotBusinessCommit(draft, true), () => sameVisionScope(binding, reader(session, binding_id)),
+            undefined, snapshot => this.business.prepare(snapshot));
+        } catch (error) { return this.rejected(error instanceof Error ? error.message : "Invalid unsent segment settlement."); }
+      });
   }
   startTitrationRefill(session: TitrationVisionSession, binding_id: string, inputRequest: TitrationRefillWriteInput): Promise<CommitResult> {
     const denied = this.admissionError(); if (denied) return Promise.resolve(denied);

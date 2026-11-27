@@ -12,6 +12,8 @@ import { PlanLibrary } from "./library.js";
 import { SavePlanSchema } from "./inputs.js";
 import { businessData, planningBudget, planningFailure, PlanningError, type RunReceipt } from "./planning-view.js";
 import { acceptedTaskId } from "./accepted-task.js";
+import { isUnsentTitrationPause } from "./unsent-titration-pause.js";
+import { runZh } from "../client/run-labels.js";
 import { RunLibrary, type RunKey } from "./run-library.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
 import { ActionType } from "../../../contracts/src/plan.js";
@@ -130,6 +132,7 @@ export class ExperimentRuns {
     return { name: record.plan.name, revision: record.plan.revision, task_id: key, simulated: record.mock,
       status: task.status, fresh: reply.fresh, wait_result: reply.return_reason, finished_at: task.finished_at,
       ...("pruned" in task ? { pruned: true } : { action_index: task.action_index, blocked: task.execution_blocked, ...residueResumeIdentity(task, connection.service_instance_id),
+        ...(isUnsentTitrationPause(task) ? { pause_reason: task.pause!.reason, next_action: runZh.runsUnsentTitration } : {}),
         allowed_operations: task.allowed_operations, budgets: task.budgets.map(b => ({ action_index: b.action_index, used_steps: b.used_steps, reserved_steps: b.reserved_steps })) }),
       planned: record.budget, measurement: "未取得逐管实测液量" };
   }

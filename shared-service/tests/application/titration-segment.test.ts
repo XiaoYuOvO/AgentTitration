@@ -31,6 +31,15 @@ function selectedSteps(input: TitrationSegmentInput): bigint {
 }
 
 describe("滴定有限加液段纯候选", () => {
+  it("撤销未发送段时保留预留后发布的新代次和针筒状态", async () => {
+    const { input } = await fixture(), reservation = TitrationSegmentReservation.create(input);
+    const base = segmentCurrent(reservation);
+    const newDevice = { ...base.device, version: base.device.version + 1, value: { ...base.device.value,
+      device_state_version: base.device.value.device_state_version + 1, communication_generation: randomUUID() } };
+    const settled = reservation.settleNotSent({ ...base, device: newDevice }, randomUUID(), randomUUID(), true);
+    expect(settled.changes[1].replacement.value).toEqual({ ...newDevice.value, device_state_version: newDevice.value.device_state_version + 1 });
+    expect(settled.changes[1].replacement.value.liquid_path.syringe_contents.knowledge).toBe(StateCertainty.Unknown);
+  });
   it.each([false, true])("消费窗口并预留单个目标管排液段，原机械Done和已用保持（完整取液=%s）", async completed => {
     const { input } = await fixture(completed), before = structuredClone(input), parent = segmentParent(input), steps = selectedSteps(input);
     expect(createValidator(TitrationSegmentRequestSchema)(input.request).valid).toBe(true);

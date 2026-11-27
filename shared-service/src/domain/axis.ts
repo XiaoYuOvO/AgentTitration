@@ -128,5 +128,5 @@ export function layoutAxes(snapshot: SimulationSnapshot): Axes {
     const ratio = positiveDecimalRatio(mm[axis]);
     return { ...profiles[axis], logic_to_steps: { numerator: ratio.denominator, denominator: ratio.numerator } };
   };
-  return { ...createAxes(profiles), X: new XAxis(profile(DeviceResource.X)), Y: new YAxis(profile(DeviceResource.Y)) };
+  return createAxes({ ...profiles, X: profile(DeviceResource.X), Y: profile(DeviceResource.Y) });
 }

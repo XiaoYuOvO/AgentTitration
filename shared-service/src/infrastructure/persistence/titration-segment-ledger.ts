@@ -1,4 +1,4 @@
-import { TaskStatus, TaskRequirementKind } from "../../../../contracts/src/task-state.js";
+import { PauseReason, TaskStatus, TaskRequirementKind, type TaskPause } from "../../../../contracts/src/task-state.js";
 import { ActiveSegmentPhase } from "../../../../contracts/src/titration-progress.js";
 import { DeviceResource } from "../../../../contracts/src/device.js";
 import { deviceBoundarySettlement, reservedSyringeDevice, settledDispenseDevice } from "../../application/tasks/primitives/index.js";
@@ -12,7 +12,7 @@ import type { DurableReceipt } from "../../../../contracts/src/journal.js";
 import type { SavedTitrationSegment } from "../../../../contracts/src/titration-segment.js";
 import type { SavedVisionWindow } from "../../../../contracts/src/vision-window-commit.js";
 import { isTitrationSegmentEffect, isTitrationSegmentNotSent, isTitrationSegmentReserve, segmentCorrelation } from "../../application/tasks/titration/titration-segment-effect-draft.js";
-import { segmentExecutionUnit, unsentSegmentDevice } from "../../application/tasks/titration/titration-segment-transition.js";
+import { segmentExecutionUnit, unsentDevicePause, unsentSegmentDevice } from "../../application/tasks/titration/titration-segment-transition.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import type { DurableFact, EffectBefore } from "./business-commit-state.js";
 import { reservedEffectEvidence } from "./reserved-effect-facts.js";
@@ -55,14 +55,14 @@ function reserveChangesMatch(context: TitrationSegmentContext, draft: Simulation
 }
 
 function settledTaskMatches(current: EffectBefore, draft: SimulationTitrationSegmentDraft, context: TitrationSegmentContext,
-  unit: ReturnType<typeof segmentExecutionUnit>, status: TaskStatus, steps: bigint) {
+  unit: ReturnType<typeof segmentExecutionUnit>, status: TaskStatus, steps: bigint, devicePause?: TaskPause) {
   const value = current.task.value, entity = draft.changes[0].replacement, updated_at = new Date(draft.payload.now_ms).toISOString();
   const used_steps = (BigInt(context.progress.used_steps) + steps).toString();
   const progress = { ...unit.next_progress, used_steps, dependency_versions: context.dependencies(draft.changes[1].replacement) };
   const budgets = value.budgets.map((item, index) => index === context.budget_index
     ? { ...item, used_steps, reserved_steps: (BigInt(item.reserved_steps) - context.steps).toString() } : item);
-  const pause = status === TaskStatus.Paused && value.pause ? { ...value.pause,
-    required_items: [{ kind: TaskRequirementKind.VisionReady, vision_session_id: progress.vision_session_id }] } : null;
+  const pause = devicePause ?? (status === TaskStatus.Paused && value.pause ? { ...value.pause,
+    required_items: [{ kind: TaskRequirementKind.VisionReady, vision_session_id: progress.vision_session_id }] } : null);
   return sameValue(entity.value, { ...value, status, pause, updated_at, progress, budgets, inflight_unit: null,
     progress_seq: value.progress_seq + 1, task_version: value.task_version + 1, finished_at: status === TaskStatus.Cancelled ? updated_at : null });
 }
@@ -110,22 +110,24 @@ export class TitrationSegmentLedger {
     if (!entry || entry.settle) return false;
     const reserve = entry.reserve.commit, current = beforeFor(state.entities, reserve);
     const status = deviceBoundarySettlement(reserve.changes[0].replacement, current.task);
-    if (status === null || !this.matchesReservedDevice(entry, current, draft.payload.now_ms)) return false;
+    if (status === null || draft.payload.now_ms < Date.parse(current.task.value.updated_at)) return false;
+    const exactDevice = matchesPublishedEntity(current.device, reserve.changes[1].replacement);
     const context = segmentContext(entry.before, entry.window, reserve);
     const unit = reserve.changes[0].replacement.value.inflight_unit as ReturnType<typeof segmentExecutionUnit>;
     if (isTitrationSegmentNotSent(draft)) {
-      return status === TaskStatus.Running && this.matchesNotSent(state, draft, entry, context)
-        && settledTaskMatches(current, draft, context, unit, status, 0n);
+      const pause = draft.changes[0].replacement.value.pause?.reason === PauseReason.DeviceNotReady
+        ? unsentDevicePause(draft.commit_id, context.progress.action_id) : undefined;
+      return status === TaskStatus.Running && (exactDevice || !!pause)
+        && this.matchesNotSent(state, draft, entry, context, current)
+        && settledTaskMatches(current, draft, context, unit, pause ? TaskStatus.Paused : status, 0n, pause);
     }
+    if (!exactDevice) return false;
     const result = this.resolveTerminal(state, draft, entry, context, unit, current);
     if (!result) return false;
     return this.matchesTerminalResult(draft, result) && settledTaskMatches(current, draft, context, unit, status, result.steps);
   }
   private matchesTerminalResult(draft: SimulationTitrationSegmentDraft, result: { device: EffectBefore["device"]; eventIds: readonly string[] }): boolean {
     return sameValue(draft.changes[1].replacement, result.device) && sameValue(draft.input_event_ids, result.eventIds);
-  }
-  private matchesReservedDevice(entry: StoredSegment, current: EffectBefore, now_ms: number): boolean {
-    return now_ms >= Date.parse(current.task.value.updated_at) && matchesPublishedEntity(current.device, entry.reserve.commit.changes[1].replacement);
   }
   private resolveTerminal(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, context: TitrationSegmentContext,
     unit: ReturnType<typeof segmentExecutionUnit>, current: EffectBefore) {
@@ -144,11 +146,11 @@ export class TitrationSegmentLedger {
     const device = settledDispenseDevice(context, current.device, unit, evidence.binding, evidence.saved, draft.commit_id);
     return { device, steps: context.steps, eventIds: [evidence.saved.fact.event_id] };
   }
-  private matchesNotSent(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, context: TitrationSegmentContext): boolean {
+  private matchesNotSent(state: State, draft: SimulationTitrationSegmentDraft, entry: StoredSegment, context: TitrationSegmentContext, current: EffectBefore): boolean {
     const { commit, receipt } = entry.reserve;
     if ([...state.facts.values()].some(fact => fact.draft.payload.operation_id === commit.correlation.operation_id)) return false;
     return segmentIdentity(draft, context) && sameValue(draft.input_event_ids, [receipt.event_id])
-      && sameValue(draft.changes[1].replacement, unsentSegmentDevice(entry.before.device, commit.changes[1].replacement));
+      && sameValue(draft.changes[1].replacement, unsentSegmentDevice(entry.before.device, current.device, commit.changes[1].replacement));
   }
 
   remember(entities: State["entities"], windows: WindowReader, draft: SimulationBusinessDraft, receipt: DurableReceipt): void {

@@ -6,7 +6,7 @@ import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.j
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../contracts/src/journal-schema.js";
 import { EffectCommitPhase } from "../../../../../contracts/src/simulation-commit.js";
 import { ActiveSegmentPhase } from "../../../../../contracts/src/titration-progress.js";
-import { TaskRequirementKind, TaskStatus } from "../../../../../contracts/src/task-state.js";
+import { PauseReason, TaskAllowedOperation, TaskRequirementKind, TaskStatus } from "../../../../../contracts/src/task-state.js";
 import type { TaskPause } from "../../../../../contracts/src/task-state.js";
 import {
   deviceBoundarySettlement, pumpTransition, settledDispenseDevice, type PumpTransition, nextPumpVersion,
@@ -39,7 +39,16 @@ export function segmentExecutionUnit(before: TitrationSegmentContext) {
   return unit;
 }
 
-export function unsentSegmentDevice(prior: SegmentCurrent["device"], current: SegmentCurrent["device"]) {
+export function unsentDevicePause(pause_id: string, action_id: string): TaskPause {
+  return { pause_id, action_id, reason: PauseReason.DeviceNotReady, locked: false, reconciliation_id: null,
+    required_items: [{ kind: TaskRequirementKind.DeviceReady }], allowed_operations: [TaskAllowedOperation.Cancel] };
+}
+
+export function unsentSegmentDevice(prior: SegmentCurrent["device"], current: SegmentCurrent["device"], reserved: SegmentCurrent["device"]) {
+  if (!matchesPublishedEntity(current, reserved)) {
+    requirePump(current.entity_id === reserved.entity_id && current.version > reserved.version);
+    return { ...current, version: nextPumpVersion(current.version), value: { ...current.value, device_state_version: nextPumpVersion(current.value.device_state_version) } };
+  }
   const before = prior.value, previous = before.liquid_path;
   const pathVersion = nextPumpVersion(current.value.liquid_path.version);
   const skip_basis = previous.skip_basis?.liquid_path_version === previous.version && previous.invalidated_by === null
@@ -75,16 +84,17 @@ export class TitrationSegmentReservation {
     const { device, steps, eventIds } = projectTitrationAbort(this.before, current.device, binding, facts);
     return this.settled(current, device, steps, eventIds, status);
   }
-  settleNotSent(current: SegmentCurrent, reserve_event_id: string, commit_id: string): PumpTransition {
-    const status = this.requireReserved(current, commit_id);
+  settleNotSent(current: SegmentCurrent, reserve_event_id: string, commit_id: string, deviceLost = false): PumpTransition {
+    const status = this.requireReserved(current, commit_id, deviceLost);
     requirePump(status === TaskStatus.Running);
     requirePump(validId(reserve_event_id).valid, PumpContextErrorCode.InvalidFact);
-    const device = unsentSegmentDevice(this.before.device, current.device);
-    return this.settled(current, device, 0n, [reserve_event_id], status);
+    const device = unsentSegmentDevice(this.before.device, current.device, this.reservation.changes[1].replacement);
+    const pause = deviceLost ? unsentDevicePause(commit_id, this.before.progress.action_id) : undefined;
+    return this.settled(current, device, 0n, [reserve_event_id], pause ? TaskStatus.Paused : status, pause);
   }
-  private requireReserved(current: SegmentCurrent, commit_id: string) {
+  private requireReserved(current: SegmentCurrent, commit_id: string, deviceLost = false) {
     const status = deviceBoundarySettlement(this.reservation.changes[0].replacement, current.task);
-    requirePump(status !== null && matchesPublishedEntity(current.device, this.reservation.changes[1].replacement));
+    requirePump(status !== null && (deviceLost || matchesPublishedEntity(current.device, this.reservation.changes[1].replacement)));
     requirePump(validId(commit_id).valid, PumpContextErrorCode.InvalidIdentity);
     requirePump(validTime(current.now_ms).valid && current.now_ms >= Date.parse(current.task.value.updated_at));
     return status;
@@ -96,16 +106,16 @@ export class TitrationSegmentReservation {
       && binding.communication_generation === current.device.value.communication_generation, PumpContextErrorCode.InvalidIdentity);
     return status;
   }
-  private settled(current: SegmentCurrent, device: SegmentCurrent["device"], steps: bigint, eventIds: readonly string[], status: TaskStatus): PumpTransition {
+  private settled(current: SegmentCurrent, device: SegmentCurrent["device"], steps: bigint, eventIds: readonly string[], status: TaskStatus, devicePause?: TaskPause): PumpTransition {
     const used = (BigInt(this.before.progress.used_steps) + steps).toString();
     const progress: ActiveTitrationProgress = { ...this.unit.next_progress, used_steps: used, dependency_versions: this.before.dependencies(device) };
     const updated = updatedSyringeTask(current.task, progress, null, current.now_ms);
     const budgets = updated.value.budgets.map((budget, index) => index === this.before.budget_index
       ? { ...budget, used_steps: used, reserved_steps: (BigInt(budget.reserved_steps) - this.before.steps).toString() } : budget);
     const pending = updated.value.pause;
-    const pause: TaskPause | null = status === TaskStatus.Paused && pending ? { ...pending,
+    const pause: TaskPause | null = devicePause ?? (status === TaskStatus.Paused && pending ? { ...pending,
       required_items: [{ kind: TaskRequirementKind.VisionReady, vision_session_id: progress.vision_session_id }],
-    } : null;
+    } : null);
     const task = { ...updated, value: { ...updated.value, status, budgets, pause,
       finished_at: status === TaskStatus.Cancelled ? updated.value.updated_at : null } };
     return pumpTransition(EffectCommitPhase.Settle, this.unit, current, task, device, eventIds);

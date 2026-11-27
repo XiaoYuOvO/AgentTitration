@@ -23,7 +23,7 @@ export type TitrationSegmentBatchResult =
 export interface TitrationSegmentStore extends Pick<SimulationBusinessPort, "readTask" | "readDevice" | "commit" | "commitFromCurrent"> {
   status(): Readonly<{ storage_epoch: number; fault: StorageFault | null }>;
   reserveTitrationSegment(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentWriteInput): Promise<CommitResult>;
-  settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, draft: SimulationTitrationSegmentDraft): Promise<CommitResult>;
+  settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, build: () => SimulationTitrationSegmentDraft): Promise<CommitResult>;
   settleTitrationSegmentBatch?(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentBatchInput): Promise<TitrationSegmentBatchResult>;
   readTitrationSegment(request_id: string): SavedTitrationSegment | null;
   readLatestVisionWindow(task_id: string): SavedVisionWindow | null;

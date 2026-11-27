@@ -78,11 +78,6 @@ export class TitrationSegmentExecutor {
       binding, request: input.request, execution_identity: input.execution_identity, communication_generation: generation, now_ms: write.now_ms };
     return { input, transaction: reservation, draft_input, correlation: segmentCorrelation(draft_input), write, binding, epoch: gate.storage_epoch, generation };
   }
-  private isReservationCurrent(stage: PreparedExecution): boolean {
-    const current = this.current(stage.input), changes = stage.transaction.reservation.changes;
-    return current !== null && currentReservedTask(current.task, changes[0].replacement.version, stage.transaction.unit) && current.device.version === changes[1].replacement.version && current.device.value.communication_generation === stage.generation
-      && this.options.device.snapshot().communication_generation === stage.generation;
-  }
   private recordedResult(request_id: string, fallback: SavedTitrationSegment | null): TitrationSegmentExecutionResult {
     const saved = this.options.store.readTitrationSegment(request_id) ?? fallback; if (!saved) return this.block(Code.ReservationInvalidated);
     return { status: saved.settle ? Status.Succeeded : Status.Pending, receipt: structuredClone(saved.settle?.receipt ?? saved.reserve.receipt) };
@@ -109,25 +104,31 @@ export class TitrationSegmentExecutor {
       if (result?.status === WriteStatus.Rejected) return { status: Status.Rejected, code: Code.InvalidState } as const;
       if (result?.status === WriteStatus.AlreadyCommitted) return this.recordedResult(input.request.request_id, null);
       return this.resolveDurableReceipt(result, stage, Code.ReserveNotDurable);
-    }, receipt => {
-      if (!this.isReservationCurrent(stage)) return this.block(Code.ReservationInvalidated);
-      if (!this.connected(session, binding_id, stage.binding)) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
-      if (!this.authorized(stage.epoch)) return this.block(Code.StorageEpochChanged);
-      return brake?.signal.aborted || brake?.stopBeforeSend?.aborted ? this.settleNotSent(session, binding_id, stage, receipt) : null;
-    }, new TerminalObservations(stage.transaction.unit.operation_id),
+    }, receipt => this.confirmBeforeSend(session, binding_id, stage, receipt, brake), new TerminalObservations(stage.transaction.unit.operation_id),
     async (observations, reserve) => {
       const dispatched = await this.dispatch(session, binding_id, stage, observations.values, session.connectionLoss(binding_id), brake, allowNextWindow);
       return dispatched ?? this.settleNotSent(session, binding_id, stage, reserve);
     });
   }
-  private async settleNotSent(session: TitrationVisionSession, binding_id: string, stage: PreparedExecution, reserve: DurableReceipt): Promise<TitrationSegmentExecutionResult> {
-    const current = this.current(stage.input);
-    if (!current) return this.block(Code.ReservationInvalidated);
-    const commit_id = stage.input.settle_commit_id;
-    const transition = stage.transaction.settleNotSent(current, reserve.event_id, commit_id);
-    const draft = titrationSegmentEffectDraft(transition, { ...stage.draft_input, commit_id, now_ms: current.now_ms,
-      execution_identity: stage.input.execution_identity, communication_generation: stage.generation });
-    const result = await this.options.store.settleNotSentTitrationSegment(session, binding_id, draft);
+  private confirmBeforeSend(session: TitrationVisionSession, binding_id: string, stage: PreparedExecution, receipt: DurableReceipt, brake?: TitrationBrakeControl) {
+    const current = this.current(stage.input), changes = stage.transaction.reservation.changes;
+    if (!current || !currentReservedTask(current.task, changes[0].replacement.version, stage.transaction.unit)) return this.block(Code.ReservationInvalidated);
+    if (!this.storageHealthy(stage.epoch)) return this.block(Code.StorageEpochChanged);
+    if (this.options.device.snapshot().communication_generation !== stage.generation || current.device.value.communication_generation !== stage.generation)
+      return this.settleNotSent(session, binding_id, stage, receipt, true);
+    if (current.device.version !== changes[1].replacement.version) return this.block(Code.ReservationInvalidated);
+    if (!this.connected(session, binding_id, stage.binding)) return this.block(TitrationSegmentExecutionCode.VisionUnavailable);
+    if (!this.authorized(stage.epoch)) return this.block(Code.StorageEpochChanged);
+    return brake?.signal.aborted || brake?.stopBeforeSend?.aborted ? this.settleNotSent(session, binding_id, stage, receipt) : null;
+  }
+  private async settleNotSent(session: TitrationVisionSession, binding_id: string, stage: PreparedExecution, reserve: DurableReceipt, deviceLost = false): Promise<TitrationSegmentExecutionResult> {
+    const result = await this.options.store.settleNotSentTitrationSegment(session, binding_id, () => {
+      const current = this.current(stage.input);
+      if (!current) throw new PumpContextError(PumpContextErrorCode.InvalidState);
+      const commit_id = stage.input.settle_commit_id;
+      const transition = stage.transaction.settleNotSent(current, reserve.event_id, commit_id, deviceLost);
+      return titrationSegmentEffectDraft(transition, { ...stage.draft_input, commit_id, now_ms: current.now_ms });
+    });
     const receipt = this.resolveDurableReceipt(result, stage, Code.SettleNotDurable);
     return "status" in receipt ? receipt : { status: Status.Succeeded, receipt };
   }

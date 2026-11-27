@@ -93,6 +93,11 @@ it("受理回复丢失后按原请求查回，服务实例更换时不重投", a
     expect(await runs.analyze(connection, { task_id: task, wait_seconds: 0 }, signal)).toMatchObject({
       residue_resume: { task_id: task, service_instance_id: instance, expected_task_version: 23, expected_plan_revision: 1,
         pause_id, residue_disposition: { endpoint_event_id } } });
+    request.mockResolvedValueOnce(ok({ task_id: task, status: "paused", action_index: 2, budgets: [], allowed_operations: ["cancel"],
+      pause: { reason: "device_not_ready", required_items: [{ kind: "device_ready" }] }, progress: { action: "titrate", stage: "vision" } }));
+    const disconnected = await runs.analyze(connection, { task_id: task, wait_seconds: 0 }, signal);
+    expect(disconnected).toMatchObject({ pause_reason: "device_not_ready", next_action: expect.stringContaining("取消原任务"), allowed_operations: ["cancel"] });
+    expect(disconnected).not.toHaveProperty("residue_resume");
     expect(submitted).toHaveLength(1);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
