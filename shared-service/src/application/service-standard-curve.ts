@@ -1,13 +1,13 @@
 import { CurveAnchor } from "../../../contracts/src/standard-curve.js";
 import type {
-  AnalysisRequest, AnalysisResult, CalibrationRequest, CalibrationDiagnostics, CalibrationResult, RoiBox, TubeRoi,
+  AnalysisReply, AnalysisRequest, CalibrationDiagnostics, CalibrationReply, CalibrationRequest, CalibrationResult, RoiBox, TubeRoi,
 } from "../../../contracts/src/standard-curve.js";
 import { analyzeFrame, MinimumMaskRatio, proposeCalibration } from "./standard-curve-analysis.js";
 import { sampleRoi } from "../infrastructure/imaging/pixels.js";
 import type { BgrFrame } from "../infrastructure/imaging/pixels.js";
 
 export type CapturedFrame = Readonly<{ frame: BgrFrame; captured_at: string }>;
-export type StandardCurveFrames = Readonly<{ capture: () => Promise<CapturedFrame> }>;
+export type StandardCurveFrames = Readonly<{ capture: (cameraId: string) => Promise<CapturedFrame> }>;
 export type StandardCurvePorts = Readonly<{
   frames: StandardCurveFrames;
   encodeJpeg: (frame: BgrFrame) => Promise<Buffer | null>;
@@ -19,8 +19,8 @@ export enum StandardCurveCode {
 }
 export type StandardCurveFailure = Readonly<{ code: StandardCurveCode; message: string; diagnostics?: CalibrationDiagnostics }>;
 export type StandardCurveOutcome<T> = Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: StandardCurveFailure }>;
-export type CalibrationReply = Readonly<{ result: CalibrationResult; annotated_image_jpeg_base64: string | null }>;
-export type AnalysisReply = Readonly<{ result: AnalysisResult; image_jpeg_base64: string | null }>;
+
+
 
 type Colour = readonly [number, number, number];
 const border = 2;
@@ -46,7 +46,7 @@ export class ServiceStandardCurve {
   constructor(private readonly ports: StandardCurvePorts) {}
 
   async calibrate(request: CalibrationRequest): Promise<StandardCurveOutcome<CalibrationReply>> {
-    const captured = await this.ports.frames.capture().catch(() => null);
+    const captured = await this.ports.frames.capture(request.camera_id).catch(() => null);
     if (captured === null) return { ok: false, error: { code: StandardCurveCode.FrameUnavailable, message: "取图失败。" } };
     const frame = { ...captured.frame, data: Buffer.from(captured.frame.data) };
     const proposal = request.manual_rois === undefined
@@ -64,7 +64,7 @@ export class ServiceStandardCurve {
   }
 
   async analyze(request: AnalysisRequest): Promise<StandardCurveOutcome<AnalysisReply>> {
-    const captured = await this.ports.frames.capture().catch(() => null);
+    const captured = await this.ports.frames.capture(request.camera_id).catch(() => null);
     if (captured === null) return { ok: false, error: { code: StandardCurveCode.FrameUnavailable, message: "取图失败。" } };
     const result = analyzeFrame(captured.frame, request);
     const annotated = await this.encodeAnnotated(captured.frame, request.rois, request.white_roi, request.anchor === CurveAnchor.White);

@@ -53,7 +53,9 @@ import type { ServiceApplicationPort } from "../ports/requests.js";
 import { Capability, type CredentialAuthority } from "./credentials.js";
 import type { VisionSocket } from "./vision-socket.js";
 import type { ServiceCameras } from "../application/service-cameras.js";
-import { CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
+import type { ServiceStandardCurve } from "../application/service-standard-curve.js";
+import { AnalysisRequestSchema, CalibrationRequestSchema } from "../../../contracts/src/standard-curve.js";
+import { CalibrationReplyResponseSchema, AnalysisReplyResponseSchema, CameraDirectoryResponseSchema, CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
 import { CameraIdSchema, CameraSettingsHttpSchema } from "../../../contracts/src/usb-camera.js";
 import { FieldDispositionResponseSchema, CalibrationReadQuerySchema, CalibrationSettingsHttpSchema, CalibrationMoveHttpSchema, CalibrationPublishHttpSchema, CalibrationSaveHttpSchema, CalibrationReconnectHttpSchema, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { HoleCaptureHttpSchema, HolePlanCommitSchema, HolePlanInputSchema, HolePlanResponseSchema } from "../../../contracts/src/hole-registration.js";
@@ -88,7 +90,7 @@ export type HttpServiceOptions = Readonly<{ application: ServiceApplicationPort;
   service_instance_id: string; runtime_identity: RuntimeDirectoryIdentity; snapshot: () => ServiceSnapshot;
   publicConfig?: () => PublicServiceConfig | null; import_bytes?: number; requestStop?: () => void; diagnostics?: (view: DiagnosticView) => StorageDiagnostic;
   incidents?: ManagementDiagnosticsPort;
-  port?: number; vision?: VisionSocket; cameras?: ServiceCameras }>;
+  port?: number; vision?: VisionSocket; cameras?: ServiceCameras; standardCurve?: ServiceStandardCurve }>;
 const validateUuid = createValidator(Uuid);
 const logQuerySchema = Type.Object({ limit: Type.Optional(Type.String({ pattern: "^[1-9][0-9]*(?![\\s\\S])", maxLength: 16 })),
   cursor: TaskLogsGetInputSchema.properties.cursor }, { additionalProperties: false });
@@ -435,7 +437,24 @@ export async function createHttpService(options: HttpServiceOptions): Promise<Fa
       return send(CameraFrameResponseSchema, reply.header("cache-control", "no-store"), 200, { service_instance_id: options.service_instance_id, data: result });
     } finally { reply.raw.off("close", close); }
   });
-  app.post<{ Params: CameraParams; Body: Static<typeof CameraSettingsHttpSchema> }>(cameraSettingsPath, {
+  app.post<{ Body: Static<typeof CalibrationRequestSchema> }>("/v1/measurements/standard-curve/calibrations", {
+    onRequest: guard(Capability.TaskRead), schema: { body: CalibrationRequestSchema },
+  }, async (request, reply) => {
+    if (!options.standardCurve) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "摄像头采集未配置。"));
+    const outcome = await options.standardCurve.calibrate(request.body);
+    if (!outcome.ok) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, outcome.error.message));
+    return send(CalibrationReplyResponseSchema, reply.header("cache-control", "no-store"), 200,
+      { service_instance_id: options.service_instance_id, data: outcome.value });
+  });
+  app.post<{ Body: Static<typeof AnalysisRequestSchema> }>("/v1/measurements/standard-curve", {
+    onRequest: guard(Capability.TaskRead), schema: { body: AnalysisRequestSchema },
+  }, async (request, reply) => {
+    if (!options.standardCurve) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, "摄像头采集未配置。"));
+    const outcome = await options.standardCurve.analyze(request.body);
+    if (!outcome.ok) return sendError(request, reply, failure(ApiErrorCode.DeviceNotReady, outcome.error.message));
+    return send(AnalysisReplyResponseSchema, reply.header("cache-control", "no-store"), 200,
+      { service_instance_id: options.service_instance_id, data: outcome.value });
+  });  app.post<{ Params: CameraParams; Body: Static<typeof CameraSettingsHttpSchema> }>(cameraSettingsPath, {
     onRequest: guard(Capability.ConfigManage), schema: { params: CameraIdSchema, body: CameraSettingsHttpSchema },
   }, async (request, reply) => {
     const { service_instance_id, request_id, ...settings } = request.body;

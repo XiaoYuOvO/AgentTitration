@@ -61,3 +61,11 @@ export type MeasurementPoint = Static<typeof MeasurementPointSchema>;
 export type CurveFit = Static<typeof CurveFitSchema>;
 export type SampleResult = Static<typeof SampleResultSchema>;
 export type AnalysisResult = Static<typeof AnalysisResultSchema>;
+
+const image = Type.Union([Type.String({ minLength: 4 }), Type.Null()]);
+export const CalibrationReplySchema = Type.Object({
+  result: CalibrationResultSchema, annotated_image_jpeg_base64: image,
+}, strict);
+export const AnalysisReplySchema = Type.Object({ result: AnalysisResultSchema, image_jpeg_base64: image }, strict);
+export type CalibrationReply = Static<typeof CalibrationReplySchema>;
+export type AnalysisReply = Static<typeof AnalysisReplySchema>;

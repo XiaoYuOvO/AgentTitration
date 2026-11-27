@@ -6,6 +6,7 @@ import type { TBoolean, TNull, TObject, TOptional, TOptionalWithFlag, TSchema, T
 import { Uuid } from "./common.js";
 import { ApiErrorSchema } from "./runtime.js";
 import { StorageDiagnosticSchema } from "./storage-fault-diagnostics.js";
+import { AnalysisReplySchema, CalibrationReplySchema } from "./standard-curve.js";
 import { VisionArtifactPageSchema } from "./vision-artifact.js";
 import { VisionResultsPageSchema } from "./vision-result.js";
 import { TaskLogsPageSchema } from "./task-log.js";
@@ -46,6 +47,8 @@ export const LabImportPreviewResponseSchema: ApiResponseSchema<typeof LabImportP
 export const LabChangesPreviewResponseSchema: ApiResponseSchema<typeof LabChangesPreviewSchema> = response(LabChangesPreviewSchema);
 export const LayoutResponseSchema: ApiResponseSchema<typeof LayoutPageSchema> = response(LayoutPageSchema);
 export const LabDataSchemaResponseSchema: ApiResponseSchema<typeof LabDataSchemaViewSchema> = response(LabDataSchemaViewSchema);
+export const CalibrationReplyResponseSchema: ApiResponseSchema<typeof CalibrationReplySchema> = response(CalibrationReplySchema);
+export const AnalysisReplyResponseSchema: ApiResponseSchema<typeof AnalysisReplySchema> = response(AnalysisReplySchema);
 export const ReconciliationResponseSchema: ApiResponseSchema<typeof ReconciliationCaseSchema> = response(ReconciliationCaseSchema);
 export const ReconciliationListResponseSchema: ApiResponseSchema<typeof ReconciliationPageSchema> = response(ReconciliationPageSchema);
 export const VisionCapabilitiesResponseSchema: ApiResponseSchema<typeof VisionCapabilitiesSchema> = response(VisionCapabilitiesSchema);

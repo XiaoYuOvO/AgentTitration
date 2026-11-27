@@ -115,12 +115,12 @@ class RuntimeService {
       this.diagnostic = { ...this.diagnostic, recovery_error: this.application.recovery_error };
       this.recordStartup(RuntimeServiceCode.StartupFailed, this.application.recovery_error);
     }
-    const host = this.application, vision = host.visionSocket(), cameras = host.cameras();
+    const host = this.application, vision = host.visionSocket(), cameras = host.cameras(), standardCurve = host.standardCurve();
     try {
       this.server = await createHttpService({ application: host.application, authority: host.authority,
         service_instance_id: this.service_instance_id, runtime_identity: this.lease.identity, snapshot: () => host.snapshot(),
         publicConfig: () => host.publicConfig(), get import_bytes() { return host.importBytes; }, requestStop: () => this.managementStop.abort(), diagnostics: view => host.diagnostics(view),
-        incidents: this.incidents, ...(vision ? { vision } : {}), ...(cameras ? { cameras } : {}) });
+        incidents: this.incidents, ...(vision ? { vision } : {}), ...(cameras ? { cameras } : {}), ...(standardCurve ? { standardCurve } : {}) });
     } catch (cause) { throw new RuntimeServiceFailure(RuntimeServiceCode.ListenFailed, "共享服务 HTTP 监听启动失败。", { cause }); }
     await this.publish();
     this.application.activate();

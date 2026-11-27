@@ -52,6 +52,8 @@ import { createDefaultVisionRecording } from "../../../../contracts/src/vision-p
 import { startRuntimeCameras } from "./runtime-cameras.js";
 import type { CameraSource } from "../../ports/camera.js";
 import type { ServiceCameras } from "../../application/service-cameras.js";
+import { ServiceStandardCurve } from "../../application/service-standard-curve.js";
+import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { GENESIS_HASH } from "../persistence/journal-codec.js";
 import type { DiagnosticView, StorageDiagnostic } from "../../../../contracts/src/storage-fault-diagnostics.js";
 import { storageDiagnostics } from "./storage-fault-diagnostics.js";
@@ -328,6 +330,19 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   }
   override visionSocket(): VisionSocket | undefined { return this.vision; }
   override cameras(): ServiceCameras | undefined { return this.cameraService; }
+  override standardCurve(): ServiceStandardCurve | undefined {
+    const cameras = this.cameraService;
+    if (!cameras) return undefined;
+    return new ServiceStandardCurve({
+      frames: { capture: async (cameraId) => {
+        const snapshot = await cameras.rawSnapshot(cameraId, ClientPurpose.Management, () => true);
+        if ("error" in snapshot) throw new Error(snapshot.error.message);
+        return { frame: { data: snapshot.bgr24, width: snapshot.width, height: snapshot.height, stride: snapshot.width * 3 },
+          captured_at: snapshot.captured_at };
+      } },
+      encodeJpeg: async frame => cameras.encodeAnnotatedJpeg(frame.data, { width: frame.width, height: frame.height, fps: 0 }),
+    });
+  }
   private scheduleArchives() {
     const generation = this.recovery.writer.activeGeneration();
     if (generation) this.archives.schedule(generation.closed_segments);
