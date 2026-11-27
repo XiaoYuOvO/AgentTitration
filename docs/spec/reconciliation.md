@@ -78,7 +78,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 核对可解除当前主机的未知影响阻塞，完成原任务处置。Pico 故障解除、参考和运动许可仍需满足已验证的 AT1 条件。resolved 不表示设备自动取得运动许可。
 
-`refresh_evidence: true` 使用当前版本并提交空 `observations`。系统状态证据依赖本实例、本通信纪元的双板停止确认，系统空闲时返回 `system_state_event_id`。后续结案使用当前仍有效的证据。移动、排液、回零和清洗分别使用自己的授权流程。
+`refresh_evidence: true` 使用当前版本并提交空 `observations`。系统状态证据依赖本实例、本通信纪元的双板停止确认，系统空闲时返回 `system_state_event_id`。当前核对单缺停止证据且 Pico 无在途命令时，管理端可明确增加 `confirm_stop: true` 授权停止两板。服务复读时使用当前系统版本发送无活动目标 HALT，核实停止后采集系统状态。已有有效停止证据时仅采集系统状态。后续结案使用当前仍有效的证据。移动、排液、回零和清洗分别使用自己的授权流程。
 
 原段未知量继续显示为未知，并通过 resolved_by 指向核对单。人工声明供新任务使用，不重算旧任务预算或伪造旧段结果。
 
