@@ -1,4 +1,5 @@
-import { RebuildStep } from "../../../../contracts/src/calibration-disposition.js";
+import { RebuildStep, type CalibrationCase } from "../../../../contracts/src/calibration-disposition.js";
+import { recordHomeFault, retainedHomeFault } from "./calibration-home-fault.js";
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
 import { CounterSource, Effect, EvidenceBasis, OperationPhase, ReferenceKind, TerminalCode, type NativeResult } from "../../../../contracts/src/device-results.js";
@@ -37,6 +38,7 @@ export type CalibrationAttempt = {
   terminal: boolean;
   completed_seq: number | null;
   recovered: boolean;
+  first_home_fault?: CalibrationCase["first_home_fault"];
 };
 
 function applyOriginalFact(attempt: CalibrationAttempt | undefined, { draft, receipt, service_instance_id }: DurableFact) {
@@ -47,6 +49,8 @@ function applyOriginalFact(attempt: CalibrationAttempt | undefined, { draft, rec
   if (draft.event_type === JournalEventType.ProtocolRegistered) attempt.registered = true;
   else if (draft.payload.observation.kind === ObservationKind.Terminal) {
     const result = draft.payload.observation.result;
+    if (result.operation === NativeOperation.Home && "payload" in result && result.payload.first_fault)
+      recordHomeFault(attempt, draft.payload.observed_at, result.payload.first_fault);
     attempt.terminal = result.result_code === TerminalCode.Ok || (result.effect === Effect.None && result.result_code !== TerminalCode.Failed);
     if (result.result_code === TerminalCode.Ok) attempt.completed_seq = receipt.record_seq;
   }
@@ -64,20 +68,32 @@ function affectedSteps(command: Send["payload"]["command"]): RebuildStep[] {
   }
   return [RebuildStep.X, RebuildStep.Y];
 }
+function applyRetainedFault(fact: DurableFact, homes: ReadonlyMap<string, CalibrationAttempt>) {
+  const { draft } = fact;
+  if (draft.event_type !== JournalEventType.DeviceObservation || draft.payload.observation.kind !== ObservationKind.Terminal) return;
+  const retained = retainedHomeFault(draft.payload.observation.result);
+  if (!retained) return;
+  const original = homes.get(`${draft.payload.originating_service_instance_id}/${draft.payload.originating_communication_generation}/${retained.id}`);
+  if (original) recordHomeFault(original, draft.payload.observed_at, retained.sample);
+}
 export function readCalibrationAttempts(facts: Iterable<DurableFact>): CalibrationAttempt[] {
   const attempts = new Map<string, CalibrationAttempt>();
+  const homes = new Map<string, CalibrationAttempt>();
   for (const fact of facts) {
     const { draft } = fact;
     const { correlation } = draft;
+    applyRetainedFault(fact, homes);
     if (correlation.purpose !== ClientPurpose.Management || correlation.task_id || !correlation.request_id) continue;
     if (draft.event_type === JournalEventType.SendIntent) {
       const { command, operation_id, pico_request_id } = draft.payload;
       if (calibrationMotion.has(command.operation)) {
-        attempts.set(operation_id, { request_id: correlation.request_id, operation_id, service_instance_id: fact.service_instance_id,
+        const attempt = { request_id: correlation.request_id, operation_id, service_instance_id: fact.service_instance_id,
           generation: draft.payload.communication_generation, target_id: pico_request_id, issued_seq: fact.receipt.record_seq, steps: affectedSteps(command),
           syringe: command.operation === NativeOperation.PumpMove && command.params.pump === DeviceResource.Syringe
             ? { steps: command.params.delta_steps, before_version: command.params.pump_version } : null,
-          registered: false, terminal: false, completed_seq: null, recovered: false });
+          registered: false, terminal: false, completed_seq: null, recovered: false };
+        attempts.set(operation_id, attempt);
+        if (command.operation === NativeOperation.Home) homes.set(`${attempt.service_instance_id}/${attempt.generation}/${attempt.target_id}`, attempt);
       }
       continue;
     }

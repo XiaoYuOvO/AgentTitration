@@ -1,6 +1,7 @@
 import { CapabilityUnit, EnableStatus, ProbeRunState, StopState } from "./device-results.js";
 import { MotionMode, OperationPhase, ReferenceKind, ResultPresence, Effect, EvidenceBasis, CommunicationState, CounterSource, TerminalCode } from "./device-results.js";
 import { DeviceResource } from "./device.js";
+import { HomeFaultSchema } from "./home-fault.js";
 import { ObservationKind, TransportPhase } from "./journal.js";
 import { JournalEventType } from "./journal-schema.js";
 import { Type } from "@sinclair/typebox";
@@ -43,7 +44,7 @@ export const CapabilityResultSchema = terminal(NativeOperation.Capabilities, Cap
 export const ReferenceResultSchema = terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) }));
 export const EnableResultSchema = terminal(NativeOperation.Enable, closed({ state_version: ProtocolVersion, board: BoardSchema, enable_status: enumeration([EnableStatus.Confirmed, EnableStatus.Unknown]) }));
 export const DisarmResultSchema = terminal(NativeOperation.Disarm, closed({ state_version: ProtocolVersion, mode }));
-export const HomeResultSchema = terminal(NativeOperation.Home, closed({ platform_version: ProtocolVersion,
+export const HomeResultSchema = terminal(NativeOperation.Home, closed({ platform_version: ProtocolVersion, first_fault: Type.Optional(HomeFaultSchema),
   x_ref: reference, x_est: nullable(Steps), y_ref: reference, y_est: nullable(Steps), z_ref: reference, z_est: nullable(Steps) }));
 export const ArmResultSchema = terminal(NativeOperation.Arm, closed({ state_version: ProtocolVersion, mode }));
 export const PlatformStateResultSchema = terminal(NativeOperation.State, platform);

@@ -37,6 +37,10 @@ class HomeRangeTests(unittest.TestCase):
             if result:
                 break
         self.assertIn("HOME_LIMIT_NOT_SEEN", result[0][4])
+        sample = result[0][4].split(",H1,")[1].split(",")
+        self.assertEqual(sample[:3], ["HOME_LIMIT_NOT_SEEN", "Z", "SEARCH"])
+        self.assertEqual(sample[4], "4")
+        self.assertEqual(sample[-1], "300000")
         self.assertEqual(board.counts[3], 300000)
         self.assertEqual(self.session.device.profile.axes["Z"].reference, "UNKNOWN")
         self.assertIn("HOME_LIMIT_NOT_SEEN", self.command("RESULT", str(original)))

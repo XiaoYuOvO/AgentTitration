@@ -1,4 +1,11 @@
 export const openErrorBoundaries = {
+  "contracts/src/home-fault.ts": {
+    "HomeFaultSchema.reason": "保留 HOME 首次执行异常的原始 AT1 标识。",
+    "HomeFaultSample.reason": "首发样本随 HOME 结果和历史观测透传协议原因。",
+  },
+  "shared-service/src/infrastructure/device/ordinary-result-handlers.ts": {
+    "HomeResultHandler.readFault.reason": "从 H1 原始样本解码首次 AT1 故障原因。",
+  },
   "contracts/src/calibration-disposition.ts": {
     "readback.fault_code": "保存本次 STATE SYSTEM 原始故障标识，便于原请求处置和日志重放。",
     "DispositionReadback.fault_code": "现场处置读回类型保留同一设备扩展故障标识。",

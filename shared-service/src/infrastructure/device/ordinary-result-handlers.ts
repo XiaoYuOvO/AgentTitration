@@ -1,4 +1,5 @@
 import { NativeOperation } from "../../../../contracts/src/device.js";
+import { HomeFaultStage, HomeGroup, type HomeFaultSample } from "../../../../contracts/src/home-fault.js";
 import { Effect, ReferenceKind, TerminalCode } from "../../../../contracts/src/device-results.js";
 import type { MovePayload, NativeResultPayloadMap, ResultHead } from "../../../../contracts/src/device-results.js";
 import { checkResultHead, ResultHandler } from "./result-handler.js";
@@ -49,9 +50,19 @@ class HomeResultHandler extends ResultHandler<NativeOperation.Home> {
     const reference = () => fields.enumeration(Object.values(ReferenceKind));
     const estimate = () => fields.nullableInteger(MIN_STEPS, MAX_STEPS, true);
     const payload: NativeResultPayloadMap[NativeOperation.Home] = { platform_version: fields.integer(1, MAX_STEPS),
-      x_ref: reference(), x_est: estimate(), y_ref: reference(), y_est: estimate(), z_ref: reference(), z_est: estimate() };
+      x_ref: reference(), x_est: estimate(), y_ref: reference(), y_est: estimate(), z_ref: reference(), z_est: estimate(),
+      ...(fields.remaining && { first_fault: this.readFault(code, fields) }) };
     checkResultHead(this.operation, code, head);
     return { operation: this.operation, result_code: code, ...head, payload };
+  }
+  private readFault(code: NonRejectedCode, fields: ResultFields): HomeFaultSample {
+    if ((code !== TerminalCode.Failed && code !== TerminalCode.Unknown) || fields.identifier() !== "H1") throw new ResultDataError();
+    const reason = fields.reason(), group = fields.enumeration(Object.values(HomeGroup)), stage = fields.enumeration(Object.values(HomeFaultStage));
+    const elapsed_ms = fields.integer(0, MAX_STEPS), channel = fields.nullableInteger(1, 4);
+    const channels = Array.from({ length: 4 }, () => ({ run: fields.nullableInteger(0, 4),
+      negative_switch: fields.nullableInteger(0, 1), positive_switch: fields.nullableInteger(0, 1),
+      driver_error: fields.nullableInteger(0, 4), pulse_count: fields.nullableInteger(MIN_STEPS, MAX_STEPS, true) }));
+    return { reason, group, stage, elapsed_ms, channel, channels };
   }
 }
 class ValveResultHandler extends ResultHandler<NativeOperation.Valve> {

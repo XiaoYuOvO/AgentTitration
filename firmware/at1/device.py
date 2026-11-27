@@ -125,6 +125,8 @@ class Device:
                 job.iterator.close()
                 return self.finish(job, Done(fields(str(exc), "N,SW"), "REJECTED"))
             self.fault = str(exc)
+            if job.record.op == "HOME" and self.motion:
+                self.motion.home_sample.freeze(self.fault, self.elapsed(now, job.start))
             self.revoke()
             self.begin_stop(None, now, self.fault)
             return b""

@@ -1,4 +1,5 @@
 from at1.wire import fields, require
+from at1.home_sample import HomeSample
 from devices.operations import Done, Wait, TravelMode
 
 
@@ -10,6 +11,7 @@ class Travel:
         self.started = False
         self.before = None
         self.relative = relative
+        self.home_sample = HomeSample(axes) if op == "HOME" else None
         self.channels = {
             i: (delta, speed) for a, delta, speed in zip(axes, deltas, speeds) for i in a.channels
         }
@@ -28,22 +30,38 @@ class Travel:
             args.extend((delta, 0, speed) if home else (delta, speed))
         return self.board.write("ALLORGRST" if home else "ALLRUN", 0, *args)
 
+    def read(self, name):
+        values = yield self.board.query(name)
+        if self.home_sample:
+            self.home_sample.values[name] = values
+        return values
+
+    def check_channel(self, valid, i, reason):
+        if not valid:
+            if self.home_sample:
+                self.home_sample.channel = i + 1
+            raise ValueError(reason)
+
     def wait_for_run(self, channels):
         while True:
-            states = yield self.board.query("ALLRunStatus")
-            require(all(states[i] in (1, 3) for i in channels), "BOARD_FAULT")
+            if self.home_sample:
+                self.home_sample.reset("PARK")
+            states = yield from self.read("ALLRunStatus")
+            for i in channels:
+                self.check_channel(states[i] in (1, 3), i, "BOARD_FAULT")
             if all(states[i] == 1 for i in channels):
                 return
 
     def park_z(self, steps):
         board = self.board
         channel = self.axes[0].channels[0]
-        limits = yield board.query("SwitchStatus")
-        require(all(limits[2 * channel : 2 * channel + 2]), "LIMIT_ACTIVE")
+        self.home_sample.reset("PARK")
+        limits = yield from self.read("SwitchStatus")
+        self.check_channel(all(limits[2 * channel : 2 * channel + 2]), channel, "LIMIT_ACTIVE")
         yield board.write("RUN", channel, steps, self.speeds[0])
         yield from self.wait_for_run((channel,))
-        limits = yield board.query("SwitchStatus")
-        require(all(limits[2 * channel : 2 * channel + 2]), "LIMIT_ACTIVE")
+        limits = yield from self.read("SwitchStatus")
+        self.check_channel(all(limits[2 * channel : 2 * channel + 2]), channel, "LIMIT_ACTIVE")
 
     def snapshot(self):
         d = self.device
@@ -121,7 +139,8 @@ class Travel:
         if halted and not self.started and (self.op == "HOME" or full):
             prefix = fields(reason, "N,SW")
         if self.op == "HOME":
-            return fields(prefix, d.platform, *d.coordinates())
+            data = fields(prefix, d.platform, *d.coordinates())
+            return fields(data, self.home_sample.frozen) if self.home_sample.frozen else data
         sent = self.deltas if self.started else (0,) * len(self.axes)
         if self.op == "MXY":
             return fields(prefix, d.platform, *self.deltas, *sent, *changes["X"], *changes["Y"])
@@ -131,22 +150,21 @@ class Travel:
     def run(self):
         board = self.board
         home = self.op == "HOME"
-        states = yield board.query("ALLRunStatus")
-        faults = yield board.query("Error_Value")
-        limits = yield board.query("SwitchStatus")
-        self.before = yield board.query("ALLPulse")
-        require(all(states[i] == 1 and faults[i] == 0 for i in self.channels), "BOARD_FAULT")
-        require(
-            all(limits[i * 2 + int(delta > 0)] for i, (delta, _) in self.channels.items() if delta),
-            "LIMIT_ACTIVE",
-        )
+        states = yield from self.read("ALLRunStatus")
+        faults = yield from self.read("Error_Value")
+        limits = yield from self.read("SwitchStatus")
+        self.before = yield from self.read("ALLPulse")
+        for i in self.channels:
+            self.check_channel(states[i] == 1 and faults[i] == 0, i, "BOARD_FAULT")
+        for i, (delta, _) in self.channels.items():
+            self.check_channel(not delta or limits[i * 2 + int(delta > 0)], i, "LIMIT_ACTIVE")
         if self.op == "MXY" or (home and self.axes[0].name in ("X", "Y")):
             z = self.device.profile.axes["Z"]
             i = z.channels[0]
             if z.counts != (self.before[i],) or states[i] != 1 or faults[i] != 0:
                 z.reset_reference(self.device.now)
                 self.device.platform += 1
-                raise ValueError("UNSAFE_Z")
+                self.check_channel(False, i, "UNSAFE_Z")
         for axis in self.axes:
             if not home and not self.relative and axis.counts != tuple(self.before[i] for i in axis.channels):
                 axis.reset_reference(self.device.now)
@@ -157,6 +175,8 @@ class Travel:
             mode = yield TravelMode(board)
             require(mode == 0, "BOARD_MODE")
         if any(self.deltas):
+            if home:
+                self.home_sample.reset("SEARCH")
             self.started = True
             yield self.packet(home)
         park = 0
@@ -168,16 +188,14 @@ class Travel:
                     yield from self.park_z(park)
         else:
             yield from self.wait_for_run(self.channels)
-        after = yield board.query("ALLPulse")
-        faults = yield board.query("Error_Value")
-        require(all(faults[i] == 0 for i in self.channels), "BOARD_FAULT")
-        require(
-            all(
-                after[i] == (park if home else self.before[i] + delta)
-                for i, (delta, _) in self.channels.items()
-            ),
-            "COUNT_MISMATCH",
-        )
+        if home:
+            self.home_sample.reset("VERIFY")
+        after = yield from self.read("ALLPulse")
+        faults = yield from self.read("Error_Value")
+        for i in self.channels:
+            self.check_channel(faults[i] == 0, i, "BOARD_FAULT")
+        for i, (delta, _) in self.channels.items():
+            self.check_channel(after[i] == (park if home else self.before[i] + delta), i, "COUNT_MISMATCH")
         if syringe:
             require(after[1:] == self.before[1:], "COUNT_MISMATCH")
         yield Done(self.report(after))
@@ -186,20 +204,21 @@ class Travel:
         running, triggered = set(), set()
         stable = None
         while True:
-            states = yield self.board.query("ALLRunStatus")
-            switches = yield self.board.query("SwitchStatus")
-            counts = yield self.board.query("ALLPulse")
-            faults = yield self.board.query("Error_Value")
+            self.home_sample.reset("SEARCH")
+            states = yield from self.read("ALLRunStatus")
+            switches = yield from self.read("SwitchStatus")
+            counts = yield from self.read("ALLPulse")
+            faults = yield from self.read("Error_Value")
             settled = True
             for i, (delta, _) in self.channels.items():
-                require(states[i] in (1, 2) and faults[i] == 0, "BOARD_FAULT")
+                self.check_channel(states[i] in (1, 2) and faults[i] == 0, i, "BOARD_FAULT")
                 if states[i] == 2:
                     running.add(i)
                 active = switches[2 * i + int(delta > 0)] == 0
                 if i in running and active:
                     triggered.add(i)
                 if states[i] == 1 and i in running and i not in triggered:
-                    raise ValueError("HOME_LIMIT_NOT_SEEN")
+                    self.check_channel(False, i, "HOME_LIMIT_NOT_SEEN")
                 settled &= states[i] == 1 and counts[i] == 0 and not active
             if not settled or len(triggered) != len(self.channels):
                 stable = None

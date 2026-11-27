@@ -2,6 +2,7 @@ import { Type, type Static, type TProperties, type TObject } from "@sinclair/typ
 import { ClientPurpose, NonNegativeInteger, PositiveInteger, Sha256, Timestamp, Uuid } from "./common.js";
 import { Board, Identifier, Steps } from "./device.js";
 import { MotionMode, ProbeRunState } from "./device-results.js";
+import { HomeFaultSchema } from "./home-fault.js";
 import { JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
 
 export enum DispositionAction {
@@ -47,6 +48,7 @@ const readback = Type.Object({ observed_at: Timestamp, mode: Type.Enum(MotionMod
     driver_errors: Type.Optional(Type.Array(NonNegativeInteger, { minItems: 4, maxItems: 5 })) }, closed), { minItems: 2, maxItems: 2 }) }, closed);
 export type DispositionReadback = Static<typeof readback>;
 export const CalibrationCaseSchema = Type.Object({ original_request_id: Uuid, active_request_id: Type.Union([Uuid, Type.Null()]), operation_ids: Type.Array(Uuid, { minItems: 1, uniqueItems: true }),
+  first_home_fault: Type.Optional(Type.Object({ pico_id: PositiveInteger, observed_at: Timestamp, sample: HomeFaultSchema }, closed)),
   pico_ids: Type.Optional(Type.Array(PositiveInteger)), observed_state: Type.Optional(readback), latest_state: Type.Optional(readback),
   stage: Type.Enum(RecoveryStage), steps: Type.Array(Type.Enum(RebuildStep), { minItems: 1, uniqueItems: true }),
   completed: Type.Array(Type.Object({ step: Type.Enum(RebuildStep), request_id: Uuid }, closed)), observation: Type.Union([Type.Object(observation, closed), Type.Null()]),

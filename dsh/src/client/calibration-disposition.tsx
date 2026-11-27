@@ -1,12 +1,27 @@
 import { useState } from "react";
 import { Board } from "../../../contracts/src/device.js";
+import { HomeFaultStage } from "../../../contracts/src/home-fault.js";
 import { DispositionAction, RebuildStep, RecoveryStage, type CalibrationCase, type DispositionInput, type DispositionReadback, type FieldDispositionView } from "../../../contracts/src/calibration-disposition.js";
 import type { Translate } from "./locale.js";
 
 type Props = { data: FieldDispositionView; version: number; disabled: boolean; submit(input: DispositionInput): void; t: Translate };
+const stageLabel = { [HomeFaultStage.Precheck]: "calHomePrecheck", [HomeFaultStage.Search]: "calHomeSearchStage",
+  [HomeFaultStage.Park]: "calHomeParkStage", [HomeFaultStage.Verify]: "calHomeVerify" } as const;
+function HomeFaultEvidence({ fault, t }: { fault: NonNullable<CalibrationCase["first_home_fault"]>; t: Translate }) {
+  const s = fault.sample;
+  return <section><h4>{t("calFirstHomeFault")} · {s.reason}</h4>
+    <p>Pico #{fault.pico_id} · {t("calRecordedAt")} {fault.observed_at} · {t("calHomeElapsed")} {s.elapsed_ms} ms</p>
+    <p>{t("calHomeGroup")} {s.group} · {t(stageLabel[s.stage])} · {t("calHomeChannel")} {s.channel ? "B1 CH" + s.channel : "?"}</p>
+    <table><thead><tr><th>B1</th><th>{t("calHomeRunState")}</th><th>{t("calMinusLimit")}</th><th>{t("calPlusLimit")}</th>
+      <th>{t("calDriverErrors")}</th><th>{t("calHomeCount")}</th></tr></thead>
+      <tbody>{s.channels.map((row, i) => <tr key={i}><th>{["X", "X", "Y", "Z"][i]} CH{i + 1}</th><td>{row.run ?? "?"}</td>
+        <td>{row.negative_switch ?? "?"}</td><td>{row.positive_switch ?? "?"}</td><td>{row.driver_error ?? "?"}</td>
+        <td>{row.pulse_count ?? "?"}</td></tr>)}</tbody></table><p>{t("calHomeSwitchValues")}</p></section>;
+}
 export function DispositionEvidence({ incident, t }: { incident: CalibrationCase; t: Translate }) {
   const state = incident.latest_state ?? incident.observed_state;
   return <>{!!incident.pico_ids?.length && <p>Pico · {incident.pico_ids.map(id => "#" + id).join(", ")}</p>}
+    {incident.first_home_fault && <HomeFaultEvidence fault={incident.first_home_fault} t={t}/>}
     {incident.observed_state && <p>{t("calOriginalState")} · {incident.observed_state.mode} · {incident.observed_state.fault_code} · {incident.observed_state.observed_at}</p>}
     {state && <Readback state={state} t={t}/>}
   </>;

@@ -15,6 +15,7 @@ MODULES = {
         "wire",
         "inspection",
         "movement",
+        "home_sample",
         "prepare",
         "stopping",
     ),

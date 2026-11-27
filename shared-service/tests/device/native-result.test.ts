@@ -20,6 +20,23 @@ it("HOME 故障的原回执和 RESULT 内嵌数据使用同一影响与证据", 
     ok: true, result: { payload: { driver_errors: [0,0,0,3] } } });
 });
 
+it("HOME 保留首次样本，查询及嵌套停止使用相同数据", () => {
+  const body = "BOARD_FAULT,P,BOARD,8,MANUAL,0,MANUAL,0,UNKNOWN,?";
+  const sample = ",H1,BOARD_FAULT,Z,SEARCH,123,4,?,?,?,?,?,1,1,1,0,0,1,1,1,0,0,2,0,1,3,-2147483648";
+  const data = body + sample;
+  const terminal = decode("FAILED", data, NativeOperation.Home);
+  const fault = { reason: "BOARD_FAULT", group: "Z", stage: "SEARCH", elapsed_ms: 123, channel: 4,
+    channels: [{ run: null, pulse_count: null }, {}, {}, { driver_error: 3, pulse_count: -2147483648 }] };
+  expect(terminal).toMatchObject({ ok: true, result: { payload: { first_fault: fault } } });
+  const halt = `NONE,F,BOARD,41,100,FAULT,CONFIRMED,CONFIRMED,HOME,TERMINAL,FAILED;${data}`;
+  expect(decode("OK", halt, NativeOperation.Halt)).toMatchObject({ ok: true, result: { payload: { target_data: { payload: { first_fault: fault } } } } });
+  const query = `NONE,N,SW;42,HALT,TERMINAL,OK;${halt}`;
+  expect(query.length + 30).toBeLessThan(1024);
+  expect(decode("OK", query, NativeOperation.Result)).toMatchObject({ ok: true, result: { payload: { original_data: { payload: { target_data: { payload: { first_fault: fault } } } } } } });
+  expect(decode("FAILED", data + ",0", NativeOperation.Home)).toEqual(bad);
+  expect(decode("OK", "NONE,F,BOARD,8,MANUAL,0,MANUAL,0,HOME,0" + sample, NativeOperation.Home)).toEqual(bad);
+});
+
 describe("通用结果字段", () => {
   it.each(["COMMAND", "ENCODER", "UNKNOWN"])("保留计数来源：%s", (source) => {
     const fields = new ResultFields(source);

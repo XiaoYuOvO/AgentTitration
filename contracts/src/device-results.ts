@@ -18,6 +18,8 @@ export enum ResultPresence {
   NotStarted = "NOT_STARTED",
 }
 import { NativeOperation, type Board, type CapabilityResource, type Pump } from "./device.js";
+import type { HomeFaultSample } from "./home-fault.js";
+import type { DeepReadonly } from "./common.js";
 
 export enum CommunicationState {
   Unsynced = "UNSYNCED",
@@ -100,6 +102,7 @@ export type MoveXyPayload = Readonly<{
 export type ValvePayload = Readonly<{ valve_version: number; applied_us: number | null; settle_elapsed_ms: number }>;
 export type HomePayload = Readonly<{
   platform_version: number;
+  first_fault?: DeepReadonly<HomeFaultSample>;
   x_ref: ReferenceKind; x_est: number | null;
   y_ref: ReferenceKind; y_est: number | null;
   z_ref: ReferenceKind; z_est: number | null;

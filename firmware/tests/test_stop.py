@@ -102,7 +102,12 @@ class StopTests(unittest.TestCase):
         result, = self.await_results()
         self.assertEqual(result[3], "FAILED")
         self.assertTrue(result[4].startswith("BOARD_FAULT,P,BOARD,"))
-        self.assertTrue(result[4].endswith(",UNKNOWN,?"))
+        body, sample = result[4].split(",H1,")
+        self.assertTrue(body.endswith(",UNKNOWN,?"))
+        reason, group, stage, elapsed, channel, *readings = sample.split(",")
+        self.assertEqual((reason, group, stage, channel), ("BOARD_FAULT", "Z", "SEARCH", "4"))
+        self.assertGreater(int(elapsed), 0)
+        self.assertEqual(readings[18], "3")
         self.assertEqual(device.mode, "FAULT")
         self.assertIn("HOME,TERMINAL,FAILED;" + result[4], self.command("RESULT", str(target)))
         self.assertTrue(self.command("PROBE", "B1,1000").endswith(",0,0,0,3"))
@@ -111,6 +116,7 @@ class StopTests(unittest.TestCase):
         self.assertEqual(refused[3:], ["REJECTED", "BOARD_FAULT,N,SW"])
         self.assertEqual(device.mode, "FAULT")
         board.faults[3] = 0
+        self.assertIn("HOME,TERMINAL,FAILED;" + result[4], self.command("RESULT", str(target)))
         self.assertIn(",UNARMED", self.command("RECOVER", str(device.version) + ",1"))
         self.assertFalse(device.armed)
 

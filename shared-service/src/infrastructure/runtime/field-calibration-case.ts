@@ -11,8 +11,10 @@ export function currentCalibrationCase(attempts: CalibrationAttempt[], reviews: 
   for (const review of reviews) {
     if (review.kind === CalibrationEvidenceKind.RecoveredPump) retired.add(review.operation_id);
     if (review.kind !== CalibrationEvidenceKind.Incident) continue;
-    if (review.incident.stage !== RecoveryStage.Complete) return { ...review.incident, pico_ids: review.incident.pico_ids ??
-      attempts.filter(a => review.incident.operation_ids.includes(a.operation_id)).map(a => a.target_id) };
+    if (review.incident.stage !== RecoveryStage.Complete) {
+      const original = attempts.filter(a => review.incident.operation_ids.includes(a.operation_id));
+      return { ...caseEvidence(original), ...review.incident };
+    }
     for (const id of review.incident.operation_ids) retired.add(id);
   }
   const open = attempts.filter(a => !a.terminal && !retired.has(a.operation_id)), first = open[0];
@@ -22,7 +24,11 @@ export function currentCalibrationCase(attempts: CalibrationAttempt[], reviews: 
   if (required.has(RebuildStep.X) || required.has(RebuildStep.Y)) required.add(RebuildStep.Z);
   if (required.has(RebuildStep.Pump)) required.add(RebuildStep.Valve);
   return { original_request_id: first.request_id, active_request_id: null, stage: RecoveryStage.Observation, observation: null, executed_steps: null,
-    operation_ids: original.map(a => a.operation_id), pico_ids: original.map(a => a.target_id), steps: Object.values(RebuildStep).filter(step => required.has(step)), completed: [], revision: 0 } satisfies CalibrationCase;
+    operation_ids: original.map(a => a.operation_id), ...caseEvidence(original), steps: Object.values(RebuildStep).filter(step => required.has(step)), completed: [], revision: 0 } satisfies CalibrationCase;
+}
+function caseEvidence(original: CalibrationAttempt[]) {
+  const first_home_fault = original.find(a => a.first_home_fault)?.first_home_fault;
+  return { pico_ids: original.map(a => a.target_id), ...(first_home_fault && { first_home_fault }) };
 }
 
 type Inputs<A extends DispositionAction> = Extract<DispositionInput, { action: A }>;
