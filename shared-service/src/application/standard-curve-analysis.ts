@@ -1,6 +1,6 @@
-import { CurveAnchor, CurveFeature, RoiCalibrationSource } from "../../../contracts/src/standard-curve.js";
+import { CurveAnchor, CurveFeature } from "../../../contracts/src/standard-curve.js";
 import type {
-  AnalysisRequest, AnalysisResult, CalibrationDiagnostics, CurveFit, MeasurementPoint, RoiCalibration, SampleResult, TubeRoi,
+  AnalysisRequest, AnalysisResult, CalibrationDiagnostics, CurveFit, MeasurementPoint, RoiBox, SampleResult, TubeRoi,
 } from "../../../contracts/src/standard-curve.js";
 import { defaultDetectOptions, detectTubeWindows } from "../infrastructure/imaging/segment.js";
 import type { DetectOptions } from "../infrastructure/imaging/segment.js";
@@ -12,7 +12,7 @@ import type { BgrFrame, Rgb } from "../infrastructure/imaging/pixels.js";
 export const MinimumMaskRatio = 0.2;
 
 export type CalibrationProposal = Readonly<{
-  rois: TubeRoi[]; white_roi: RoiCalibration["white_roi"]; diagnostics: CalibrationDiagnostics;
+  rois: TubeRoi[]; white_roi: RoiBox; diagnostics: CalibrationDiagnostics;
 }>;
 
 export function proposeCalibration(
@@ -33,8 +33,8 @@ export function proposeCalibration(
   };
 }
 
-function colorsOf(frame: BgrFrame, calibration: RoiCalibration): Map<number, { color: Rgb; mask_ratio: number }> {
-  return new Map(calibration.rois.map(roi => [roi.tube_id, sampleRoi(frame, roi, true)]));
+function colorsOf(frame: BgrFrame, rois: readonly TubeRoi[]): Map<number, { color: Rgb; mask_ratio: number }> {
+  return new Map(rois.map(roi => [roi.tube_id, sampleRoi(frame, roi, true)]));
 }
 
 function tubeColor(samples: Map<number, { color: Rgb; mask_ratio: number }>, tubeId: number): { color: Rgb; mask_ratio: number } {
@@ -43,13 +43,13 @@ function tubeColor(samples: Map<number, { color: Rgb; mask_ratio: number }>, tub
   return sample;
 }
 
-export function analyzeFrame(frame: BgrFrame, calibration: RoiCalibration, request: AnalysisRequest): Omit<AnalysisResult, "measurement_id" | "artifact_path"> {
-  const samples = colorsOf(frame, calibration);
+export function analyzeFrame(frame: BgrFrame, request: AnalysisRequest): AnalysisResult {
+  const samples = colorsOf(frame, request.rois);
   const standards = [...request.standards].sort((left, right) => left.mass_ug - right.mass_ug).slice(0, request.fit_points);
   if (standards.length < 3) throw new RangeError("参与拟合的标曲点少于三个。");
   const standardColors = standards.map(standard => tubeColor(samples, standard.tube_id).color);
   const reference: Rgb[] = request.anchor === CurveAnchor.White
-    ? [sampleRoi(frame, calibration.white_roi, false).color] : standardColors;
+    ? [sampleRoi(frame, request.white_roi, false).color] : standardColors;
   const standardOd = opticalDensity(standardColors, request.anchor, reference);
   const points: MeasurementPoint[] = standards.map((standard, index) => ({
     tube_id: standard.tube_id, mass_ug: standard.mass_ug,
@@ -69,4 +69,4 @@ export function analyzeFrame(frame: BgrFrame, calibration: RoiCalibration, reque
 
 export const defaultFeature = CurveFeature.OdB;
 export const defaultAnchor = CurveAnchor.Gain;
-export const calibrationSourceOf = (manual: boolean): RoiCalibrationSource => (manual ? RoiCalibrationSource.Manual : RoiCalibrationSource.Auto);
+

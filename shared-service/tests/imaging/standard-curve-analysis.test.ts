@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CurveAnchor, CurveFeature, RoiCalibrationSource } from "../../../contracts/src/standard-curve.js";
-import type { AnalysisRequest, RoiCalibration } from "../../../contracts/src/standard-curve.js";
+import { CurveAnchor, CurveFeature } from "../../../contracts/src/standard-curve.js";
+import type { AnalysisRequest, TubeRoi } from "../../../contracts/src/standard-curve.js";
 import { analyzeFrame, proposeCalibration } from "../../../shared-service/src/application/standard-curve-analysis.js";
 import type { BgrFrame } from "../../../shared-service/src/infrastructure/imaging/pixels.js";
 
@@ -29,22 +29,13 @@ function synthetic(massOf: (index: number) => number): BgrFrame {
   });
 }
 
-function calibrationOf(rois: readonly { index: number; x0: number; x1: number }[]): RoiCalibration {
-  return {
-    schema_version: 1, roi_calibration_id: "00000000-0000-4000-8000-000000000401", version: 1,
-    camera_id: "00000000-0000-4000-8000-000000000001", camera_position_id: "00000000-0000-4000-8000-000000000002",
-    width: Width, height: Height,
-    rois: rois.map(roi => ({ tube_id: roi.index, x0: roi.x0, x1: roi.x1, y0: 0, y1: Height })),
-    white_roi: { x0: 0, x1: 20, y0: 0, y1: 20 },
-    source: RoiCalibrationSource.Auto, created_by: "test", annotated_image_path: null,
-    created_at: "2026-11-27T00:00:00.000Z", evidence_id: "00000000-0000-4000-8000-000000000402",
-  };
-}
-
+const roisOf = (start = 4): TubeRoi[] => Array.from({ length: Columns }, (_, index) => ({
+  tube_id: index, x0: Math.round(index * ColumnWidth) + start, x1: Math.round((index + 1) * ColumnWidth) - start, y0: 0, y1: Height,
+}));
 function requestOf(fitPoints = 8): AnalysisRequest {
   const masses = [0, 14, 28, 42, 56, 70, 84, 100];
   return {
-    camera_id: "00000000-0000-4000-8000-000000000001", roi_calibration_id: "00000000-0000-4000-8000-000000000401",
+    camera_id: "00000000-0000-4000-8000-000000000001", rois: roisOf(), white_roi: { x0: 0, x1: 8, y0: 0, y1: 8 },
     standards: masses.map((mass, index) => ({ tube_id: index, mass_ug: mass })),
     sample: { tube_id: 8, sample_volume_ml: 2 }, anchor: CurveAnchor.Gain, feature: CurveFeature.OdB, fit_points: fitPoints,
   };
@@ -67,9 +58,7 @@ describe("标准曲线分析与标定", () => {
 
   it("九管分析得到正斜率与样品浓度", () => {
     const masses = [0, 14, 28, 42, 56, 70, 84, 100, 50];
-    const result = analyzeFrame(synthetic(index => masses[index]!), calibrationOf(
-      Array.from({ length: 9 }, (_, index) => ({ index, x0: Math.round(index * ColumnWidth) + 4, x1: Math.round((index + 1) * ColumnWidth) - 4 })),
-    ), requestOf());
+    const result = analyzeFrame(synthetic(index => masses[index]!), requestOf());
     expect(result.curve.slope).toBeGreaterThan(0);
     expect(result.curve.r2).toBeGreaterThan(0.99);
     expect(result.sample.concentration_ug_ml).toBeGreaterThan(22);
@@ -79,14 +68,12 @@ describe("标准曲线分析与标定", () => {
   });
 
   it("fit_points 按质量升序截取参与拟合的点", () => {
-    const result = analyzeFrame(synthetic(index => [0, 14, 28, 42, 56, 70, 84, 100, 50][index]!), calibrationOf(
-      Array.from({ length: 9 }, (_, index) => ({ index, x0: Math.round(index * ColumnWidth) + 4, x1: Math.round((index + 1) * ColumnWidth) - 4 })),
-    ), requestOf(6));
+    const result = analyzeFrame(synthetic(index => [0, 14, 28, 42, 56, 70, 84, 100, 50][index]!), requestOf(6));
     expect(result.curve.points_used).toBe(6);
     expect(result.points.map(point => point.mass_ug)).toEqual([0, 14, 28, 42, 56, 70]);
   });
 
   it("缺少标定窗时拒绝分析", () => {
-    expect(() => analyzeFrame(synthetic(() => 20), calibrationOf([{ index: 0, x0: 4, x1: 90 }]), requestOf())).toThrow(RangeError);
+    expect(() => analyzeFrame(synthetic(() => 20), { ...requestOf(), rois: roisOf().slice(0, 3) })).toThrow(RangeError);
   });
 });

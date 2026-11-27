@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { randomUUID } from "node:crypto";
 import { CurveAnchor, CurveFeature } from "../../../contracts/src/standard-curve.js";
-import type { AnalysisRequest, CalibrationRequest, Measurement, RoiCalibration } from "../../../contracts/src/standard-curve.js";
+import type { AnalysisRequest, CalibrationRequest, TubeRoi } from "../../../contracts/src/standard-curve.js";
+import { analyzeFrame } from "../../../shared-service/src/application/standard-curve-analysis.js";
 import { ServiceStandardCurve, StandardCurveCode } from "../../../shared-service/src/application/service-standard-curve.js";
-import type { StandardCurveStore } from "../../../shared-service/src/application/service-standard-curve.js";
 import type { BgrFrame } from "../../../shared-service/src/infrastructure/imaging/pixels.js";
 
 const Width = 900, Height = 300, Stride = Width * 3, Columns = 9, ColumnWidth = Width / Columns, GapWidth = 10;
 const CameraId = "00000000-0000-4000-8000-000000000001";
+const Masses = [0, 14, 28, 42, 56, 70, 84, 100, 50];
 
 function frameOf(masses: readonly number[]): BgrFrame {
   const data = Buffer.alloc(Stride * Height);
@@ -23,83 +23,71 @@ function frameOf(masses: readonly number[]): BgrFrame {
   return { data, width: Width, height: Height, stride: Stride };
 }
 
-function storeOf(): StandardCurveStore & { calibrations: RoiCalibration[]; measurements: Measurement[] } {
-  const calibrations: RoiCalibration[] = [], measurements: Measurement[] = [];
-  return { calibrations, measurements,
-    readCalibration: async id => calibrations.find(row => row.roi_calibration_id === id) ?? null,
-    appendCalibration: async row => { calibrations.push(row); },
-    appendMeasurement: async row => { measurements.push(row); } };
-}
-
-function serviceOf(frames: readonly BgrFrame[], store: StandardCurveStore) {
+function serviceOf(frames: readonly BgrFrame[]) {
   let index = 0;
   return new ServiceStandardCurve({
-    frames: { capture: async () => ({ frame: frames[Math.min(index++, frames.length - 1)]!,
-      jpeg: Buffer.from("jpeg"), captured_at: "2026-11-27T00:00:00.000Z" }) },
-    store, encodeJpeg: async () => Buffer.from("annotated"), ids: () => randomUUID(), clock: () => "2026-11-27T00:00:00.000Z" });
+    frames: { capture: async () => ({ frame: frames[Math.min(index++, frames.length - 1)]!, captured_at: "2026-11-27T00:00:00.000Z" }) },
+    encodeJpeg: async () => Buffer.from("annotated"),
+  });
 }
 
-const calibrationRequest: CalibrationRequest = {
-  camera_id: CameraId, camera_position_id: "00000000-0000-4000-8000-000000000002",
-  expected_tubes: 9, confirm: true, created_by: "agent:at-lab",
-};
-const analysisRequest = (roiCalibrationId: string, fitPoints = 8): AnalysisRequest => ({
-  camera_id: CameraId, roi_calibration_id: roiCalibrationId, fit_points: fitPoints,
-  standards: [0, 14, 28, 42, 56, 70, 84, 100].map((mass, index) => ({ tube_id: index, mass_ug: mass })),
+const roisOf = (start = 4): TubeRoi[] => Array.from({ length: Columns }, (_, index) => ({
+  tube_id: index, x0: Math.round(index * ColumnWidth) + start, x1: Math.round((index + 1) * ColumnWidth) - start, y0: 0, y1: Height,
+}));
+const analysisRequest = (rois: readonly TubeRoi[], fitPoints = 8): AnalysisRequest => ({
+  camera_id: CameraId, rois: [...rois], white_roi: { x0: 0, x1: 8, y0: 0, y1: 8 }, fit_points: fitPoints,
+  standards: Masses.slice(0, 8).map((mass, index) => ({ tube_id: index, mass_ug: mass })),
   sample: { tube_id: 8, sample_volume_ml: 2 }, anchor: CurveAnchor.Gain, feature: CurveFeature.OdB,
 });
+const calibrationRequest: CalibrationRequest = { camera_id: CameraId, expected_tubes: 9 };
 
 describe("标定与计算服务", () => {
-  it("预览不登记，确认后写入标定并返回标注图", async () => {
-    const store = storeOf(), service = serviceOf([frameOf([0, 14, 28, 42, 56, 70, 84, 100, 50])], store);
-    const preview = await service.calibrate({ ...calibrationRequest, confirm: false });
-    expect(preview.ok).toBe(true);
-    if (preview.ok) expect(preview.value.roi_calibration_id).toBeNull();
-    expect(store.calibrations).toHaveLength(0);
-    const confirmed = await service.calibrate(calibrationRequest);
-    expect(confirmed.ok).toBe(true);
-    if (confirmed.ok) {
-      expect(confirmed.value.roi_calibration_id).not.toBeNull();
-      expect(confirmed.value.annotated_image_jpeg_base64).toBe(Buffer.from("annotated").toString("base64"));
-      expect(confirmed.value.candidate_rois).toHaveLength(9);
+  it("标定返回候选管窗与标注图，不保存任何记录", async () => {
+    const service = serviceOf([frameOf(Masses)]);
+    const outcome = await service.calibrate(calibrationRequest);
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      expect(outcome.value.result.candidate_rois).toHaveLength(9);
+      expect(outcome.value.result.diagnostics.fallback_reason).toBeNull();
+      expect(outcome.value.annotated_image_jpeg_base64).toBe(Buffer.from("annotated").toString("base64"));
     }
-    expect(store.calibrations).toHaveLength(1);
   });
 
-  it("管数不符时返回失败并给诊断", async () => {
-    const store = storeOf(), service = serviceOf([frameOf([0, 14, 28, 42, 56, 70, 84, 100, 50])], store);
+  it("管数不符时返回失败与诊断", async () => {
+    const service = serviceOf([frameOf(Masses)]);
     const outcome = await service.calibrate({ ...calibrationRequest, expected_tubes: 12 });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.error.diagnostics?.peak_count).toBe(9);
-    expect(store.calibrations).toHaveLength(0);
   });
 
-  it("确认标定后计算登记测量记录", async () => {
-    const store = storeOf(), service = serviceOf([frameOf([0, 14, 28, 42, 56, 70, 84, 100, 50])], store);
-    const calibration = await service.calibrate(calibrationRequest);
-    expect(calibration.ok).toBe(true);
-    if (!calibration.ok) return;
-    const analysis = await service.analyze(analysisRequest(calibration.value.roi_calibration_id!));
-    expect(analysis.ok).toBe(true);
-    if (analysis.ok) {
-      expect(analysis.value.curve.r2).toBeGreaterThan(0.99);
-      expect(analysis.value.sample.concentration_ug_ml).toBeGreaterThan(22);
+  it("手工管窗跳过自动分窗", async () => {
+    const service = serviceOf([frameOf(Masses)]);
+    const outcome = await service.calibrate({ ...calibrationRequest, manual_rois: roisOf() });
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) expect(outcome.value.result.diagnostics.peak_count).toBe(9);
+  });
+
+  it("计算返回标曲与样品浓度", async () => {
+    const service = serviceOf([frameOf(Masses)]);
+    const outcome = await service.analyze(analysisRequest(roisOf()));
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      expect(outcome.value.result.curve.r2).toBeGreaterThan(0.99);
+      expect(outcome.value.result.sample.concentration_ug_ml).toBeGreaterThan(22);
+      expect(outcome.value.result.points).toHaveLength(8);
+      expect(outcome.value.image_jpeg_base64).not.toBeNull();
     }
-    expect(store.measurements).toHaveLength(1);
-    expect(store.measurements[0]!.image_sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("标定不存在或分辨率不符时拒绝计算", async () => {
-    const store = storeOf(), service = serviceOf([frameOf([0, 14, 28, 42, 56, 70, 84, 100, 50])], store);
-    const missing = await service.analyze(analysisRequest(randomUUID()));
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.error.code).toBe(StandardCurveCode.CalibrationNotFound);
+  it("直接分析时缺管窗由分析拒绝", () => {
+    expect(() => analyzeFrame(frameOf(Masses), analysisRequest(roisOf().slice(0, 3)))).toThrow(RangeError);
+  });
 
-    const calibration = await service.calibrate(calibrationRequest);
-    if (!calibration.ok) throw new Error("标定失败。");
-    store.calibrations[0] = { ...store.calibrations[0]!, width: Width + 10 };
-    const mismatch = await service.analyze(analysisRequest(calibration.value.roi_calibration_id!));
-    expect(mismatch.ok).toBe(false);
-    if (!mismatch.ok) expect(mismatch.error.code).toBe(StandardCurveCode.CalibrationFailed);
+  it("取图失败返回不可用", async () => {
+    const service = new ServiceStandardCurve({ frames: { capture: async () => { throw new Error("no camera"); } },
+      encodeJpeg: async () => null });
+    const outcome = await service.analyze(analysisRequest(roisOf()));
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) expect(outcome.error.code).toBe(StandardCurveCode.FrameUnavailable);
   });
 });
