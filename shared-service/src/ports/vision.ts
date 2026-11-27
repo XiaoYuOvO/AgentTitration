@@ -16,6 +16,7 @@ export type VisionProjectDelivery = Readonly<{
   layout: SimulationSnapshot["layout"]; mechanical_stage: TitrationStage.Source | TitrationStage.Target | TitrationStage.Vision; dose_epoch: null;
   budget_nl: string; used_steps: string; reserved_steps: string; syringe_capacity_nl: string;
   syringe_contents: Extract<SyringeContents, { knowledge: StateCertainty.Known }>;
+  camera_device_key?: string;
   camera_stream?: VisionCameraStream | null;
 }>;
 export interface VisionPort {

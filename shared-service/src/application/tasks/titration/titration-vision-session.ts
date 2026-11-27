@@ -20,6 +20,8 @@ import {
 export enum VisionSessionPhase { Loading = "loading", Ready = "ready", Failed = "failed" }
 export type VisionPreparationRequest = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<ActionType.Titrate>; binding_id: string }>;
 export type VisionCameraProvider = Readonly<{
+  readonly directShowDevice?: boolean;
+  deviceKeyForVision?(id: string): Promise<string | undefined>;
   acquireVision(id: string, abort?: AbortSignal): Promise<Pick<VisionCameraLease, "stream" | "release"> | undefined>;
 }>;
 export type TitrationVisionSessionOptions = Readonly<{
@@ -119,13 +121,18 @@ export class TitrationVisionSession {
   async #perform(session: Session): Promise<VisionReady> {
     this.#active(session); this.#unchanged(session);
     const cameraId = session.context.project.content.camera_id;
-    let cameraStream = null;
+    let cameraStream = null, cameraDeviceKey: string | undefined;
     if (cameraId !== undefined && (!session.context.task.value.mock || this.#options.cameras !== undefined)) {
       requireVision(this.#options.cameras !== undefined, Code.Unavailable);
-      const lease = await this.#options.cameras.acquireVision(cameraId, session.controller.signal);
-      requireVision(lease !== undefined, Code.Unavailable);
-      session.cameraLease = lease;
-      cameraStream = lease.stream;
+      if (this.#options.cameras.directShowDevice) {
+        cameraDeviceKey = await this.#options.cameras.deviceKeyForVision?.(cameraId);
+        requireVision(cameraDeviceKey !== undefined, Code.Unavailable);
+      } else {
+        const lease = await this.#options.cameras.acquireVision(cameraId, session.controller.signal);
+        requireVision(lease !== undefined, Code.Unavailable);
+        session.cameraLease = lease;
+        cameraStream = lease.stream;
+      }
     }
     const connections = this.#options.vision.connections();
     let connection = connections.find(value => value.state === VisionConnectionState.Available && value.binding_id === null);
@@ -138,7 +145,7 @@ export class TitrationVisionSession {
     }
     this.#unchanged(session); this.#active(session);
     session.binding = session.context.binding(this.#options.service_instance_id, session.request.binding_id, connection.connection_id);
-    const delivery = session.context.delivery(session.binding, cameraStream); this.#active(session);
+    const delivery = session.context.delivery(session.binding, cameraStream, cameraDeviceKey); this.#active(session);
     const returned = await this.#options.vision.deliver(delivery, session.controller.signal); this.#active(session);
     const checked = validReady(returned);
     requireVision(checked.valid && checked.value.camera_ready && checked.value.model_ready && sameValue(checked.value.binding, session.binding), Code.InvalidReady);

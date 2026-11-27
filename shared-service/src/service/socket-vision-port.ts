@@ -28,7 +28,7 @@ type RecordReport<T, R> = (binding: VisionBinding, request_id: string, report: T
 type ReportWriters = Readonly<{ result: RecordReport<VisionResultReport, { event_id: string; progress_seq: number }>;
   artifact: RecordReport<VisionArtifactReport, { event_id: string; artifact_id: string }> }>;
 const readyPayload = createValidator(Type.Object({ vision_session_id, plan_revision, vision_project_id, vision_project_version, project_hash,
-  camera_ready: Type.Boolean(), model_ready: Type.Boolean() }, { additionalProperties: false }));
+  camera_device_key: Type.Optional(Type.Union([Type.String(), Type.Null()])), camera_ready: Type.Boolean(), model_ready: Type.Boolean() }, { additionalProperties: false }));
 const { dose_epoch, logical_operation_id, volume_ml, target_flow_ml_min } = TitrationSegmentRequestSchema.properties;
 const segmentPayload = createValidator(Type.Object({ vision_session_id, plan_revision, dose_epoch, logical_operation_id, volume_ml, target_flow_ml_min }, { additionalProperties: false }));
 const brakePayload = createValidator(Type.Object({ vision_session_id, plan_revision, dose_epoch, target_request_id: Uuid }, { additionalProperties: false }));
@@ -49,7 +49,7 @@ const reviewHandlers = Object.freeze({
 } as const);
 type ReviewInput = Parameters<TitrationRunVision["review"]>[0];
 
-function matchReady(binding: VisionBinding, request: VisionSocketRequest): VisionReady | undefined {
+function matchReady(binding: VisionBinding, request: VisionSocketRequest, expectedCamera?: string): VisionReady | undefined {
   if (request.operation !== VisionSocketOperation.Ready) return undefined;
   const parsed = readyPayload(request.payload);
   if (!parsed.valid) return undefined;
@@ -57,6 +57,7 @@ function matchReady(binding: VisionBinding, request: VisionSocketRequest): Visio
   if (ready.vision_session_id !== binding.vision_session_id || ready.plan_revision !== binding.plan_revision
     || ready.vision_project_id !== binding.vision_project_id || ready.vision_project_version !== binding.vision_project_version
     || ready.project_hash !== binding.project_hash) return undefined;
+  if (ready.camera_ready && expectedCamera !== undefined && expectedCamera !== ready.camera_device_key) return undefined;
   return { binding, camera_ready: ready.camera_ready, model_ready: ready.model_ready };
 }
 
@@ -210,7 +211,7 @@ export class SocketVisionPort implements VisionPort, TitrationRunVision {
       const active = AbortSignal.any([signal, control.signal, peer.connection_loss]);
       const artifact_directory = await this.prepareDirectory(binding);
       active.throwIfAborted();
-      const ready = await peer.exchange(VisionSocketEvent.Context, { ...delivery, artifact_directory }, request => matchReady(binding, request), active);
+      const ready = await peer.exchange(VisionSocketEvent.Context, { ...delivery, artifact_directory }, request => matchReady(binding, request, delivery.camera_device_key), active);
       if (this.reports) {
         this.watchReport(peer, binding, control.signal, VisionSocketOperation.Result, VisionSocketEvent.ResultRecorded, resultPayload, this.reports.result);
         this.watchReport(peer, binding, control.signal, VisionSocketOperation.Artifact, VisionSocketEvent.ArtifactRecorded, artifactPayload, this.reports.artifact);

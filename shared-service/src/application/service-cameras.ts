@@ -188,6 +188,14 @@ export class ServiceCameras {
     return { camera_id: record.camera_id, sequence: frame.sequence, captured_at: frame.captured_at, jpeg_base64: frame.jpeg.toString("base64") };
   }
 
+  get directShowDevice() { return this.source.directShowDevice === true; }
+
+  async deviceKeyForVision(id: string): Promise<string | undefined> {
+    await this.refresh();
+    const record = this.find(id, ClientPurpose.Management);
+    return record && !this.scanFailed ? this.online.get(record.key) : undefined;
+  }
+
   async availableForVision(id: string): Promise<boolean> {
     const record = this.find(id, ClientPurpose.Management);
     if (!record || this.active.get(record.key)?.vision !== undefined) return false;

@@ -162,6 +162,7 @@ export async function encodeBgr24ToJpeg(program: string, bgr24: Buffer, format: 
 }
 
 export class DirectShowCameraSource implements CameraSource {
+  readonly directShowDevice = true;
   constructor(private readonly program: string) {}
 
   async list(signal: AbortSignal): Promise<readonly CameraDevice[]> {

@@ -83,7 +83,7 @@ export class TitrationVisionContext {
       vision_project_id: this.project.vision_project_id, vision_project_version: this.project.vision_project_version, project_hash: this.project.content_hash });
     requireVision(checked.valid, TitrationVisionErrorCode.InvalidInput); return immutableCopy(checked.value);
   }
-  delivery(binding: VisionBinding, camera_stream: VisionCameraStream | null = null): VisionProjectDelivery {
+  delivery(binding: VisionBinding, camera_stream: VisionCameraStream | null = null, camera_device_key?: string): VisionProjectDelivery {
     requireVision(sameValue(binding, this.binding(binding.service_instance_id, binding.binding_id, binding.connection_id)), TitrationVisionErrorCode.InvalidInput);
     const contents = this.device.value.liquid_path.syringe_contents; requireVision(contents.knowledge === StateCertainty.Known);
     const stage = this.progress.stage;
@@ -91,6 +91,6 @@ export class TitrationVisionContext {
     return immutableCopy({ binding, project: this.project, models: this.models, layout: this.task.value.snapshot.layout,
       mechanical_stage: stage, dose_epoch: null, budget_nl: this.progress.budget_nl, used_steps: this.progress.used_steps,
       reserved_steps: this.progress.reserved_steps, syringe_capacity_nl: this.task.value.snapshot.actions.syringe_capacity_nl,
-      syringe_contents: contents, ...(camera_stream !== null ? { camera_stream } : {}) });
+      syringe_contents: contents, ...(camera_device_key && { camera_device_key }), ...(camera_stream !== null ? { camera_stream } : {}) });
   }
 }
