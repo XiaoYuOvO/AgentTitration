@@ -33,13 +33,14 @@ GET /v1/reconciliations 使用 scope=open、resolved 或 all，默认 open，支
 | 核对项 kind | value | 依据要求 |
 |---|---|---|
 | stopped | resource_id、stopped=true | 已验证设备观测的 evidence_id |
-| axis_reference | `resource_id=SYRINGE`、`reference_disposition=reestablish_before_motion` | 人工确认在下次运动前重建参考 |
+| axis_reference | 受影响轴、`reference_disposition=reestablish_before_motion` | 人工确认在下次运动前重建参考，位置和参考保持未知 |
+| valve_state | `resource_id=VALVE`、`reference_disposition=reestablish_before_motion` | 人工确认在下次移液前重新设定并读回阀位，当前阀位保持未知 |
 | syringe_contents | `resource_id=SYRINGE`、`volume_ml=0`、`source=null` | 人工声明针筒已空 |
 | target_contents | `tube_id`、`declared_current_volume_ml` | 人工声明目标管当前液量 |
 | source_stock | source_id、batch_id、declared_volume_ml | 对未知来源吸液影响的现场库存声明 |
 | historical_effect | `operation_id`、`disposition` | 人工说明已处理或确认无法重建的历史影响 |
 
-`valve_state` 可作为待核对项出现在详情中。当前提交接口支持上表的声明类型。已知余液的后续使用受来源、容量和参考行程约束。
+一般运动中断按实际受影响的轴、阀、针筒和来源列项。先取得本实例当前通信代次的双板停止与无在途、许可关闭系统读回，再按原操作登记未知历史量和各项现场声明。原任务为锁定暂停或中断、受影响的操作均可追溯、来源余额和目标管液量在登记容量内时，可一次提交结案。保存新的现场库存、释放受影响的预留并终止原锁定任务。轴和阀的延后重建声明保留资源未知状态。完成结案后进入正常校准，实机用到该资源时复核其当前参考和阀位。专用滴定段仍按其分段预算、终点和在途段约束结案。
 
 每项保存 basis、evidence_ids、note 和观察时间。basis 使用 device_verified 或 operator_declared。人工声明保存授权来源，不标为传感器实测。
 
