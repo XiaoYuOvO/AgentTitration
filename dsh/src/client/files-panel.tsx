@@ -72,7 +72,7 @@ function ExportForm({ lab, t }: PanelProps) {
     e.preventDefault();
     reset();
     void op.run(signal => exportFile(lab, { scope, format }, t, signal), setDownload);
-  }}><h2>{t("export")}</h2><fieldset disabled={op.busy}><legend>{t("scope")}</legend>
+  }}><h2>{t("export")}</h2><fieldset className="at-export-scope" disabled={op.busy}><legend>{t("scope")}</legend>
     {exportSections.map(section => <label key={section}><input type="checkbox" checked={scope.includes(section)} onChange={e => {
       reset();
       setScope(e.target.checked ? [...scope, section] : scope.filter(item => item !== section));

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { LabRemote, PanelProps } from "./response.js";
+import { DirectoryReadError } from "./directory-read-error.js";
 import type { Translate } from "./locale.js";
 
 export type Baseline<R> = { instance: string; record: R };
@@ -42,7 +43,7 @@ export function CatalogList<P extends { next_cursor: string | null }, R>(props: 
     <button type="button" onClick={refresh}>{t("refresh")}</button></header>
     <label>{t("filter")}<input type="search" value={filter} onChange={e => setFilter(e.target.value)}/></label>
     {result.state === LoadState.Loading && <p role="status">{t("loading")}</p>}
-    {result.state === LoadState.Error && <div role="alert"><p>{result.message}</p><button type="button" onClick={() => setReload(n => n + 1)}>{t("retry")}</button></div>}
+    {result.state === LoadState.Error && <DirectoryReadError message={result.message} t={t} retry={() => setReload(n => n + 1)}/>}
     {result.state === LoadState.Ready && props.rows(result.page, filter, result.instance, record => setEditor({ record, instance: result.instance }))}
     <nav aria-label={props.title}><button type="button" disabled={!cursors.length} onClick={() => { setFilter(""); setCursors(values => values.slice(0, -1)); }}>{t("previous")}</button>
       <button type="button" disabled={!next} onClick={() => { if (next) { setFilter(""); setCursors(values => [...values, next]); } }}>{t("next")}</button></nav></>;

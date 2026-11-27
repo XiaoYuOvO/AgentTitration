@@ -1,0 +1,15 @@
+export enum ClientFailureCode {
+  DiscoveryUnavailable = "DISCOVERY_UNAVAILABLE",
+  DiscoveryInvalid = "DISCOVERY_INVALID",
+  DiscoveryTooLarge = "DISCOVERY_TOO_LARGE",
+  DirectoryMismatch = "DIRECTORY_MISMATCH",
+  Timeout = "TIMEOUT",
+  DiscoveryChanged = "DISCOVERY_CHANGED",
+  InstanceMismatch = "INSTANCE_MISMATCH",
+  RequestIdMismatch = "REQUEST_ID_MISMATCH",
+  InvalidResponse = "INVALID_RESPONSE",
+  ResponseTooLarge = "RESPONSE_TOO_LARGE",
+  RequestTooLarge = "REQUEST_TOO_LARGE",
+  TransportError = "TRANSPORT_ERROR",
+  ServiceRejected = "SERVICE_REJECTED",
+}

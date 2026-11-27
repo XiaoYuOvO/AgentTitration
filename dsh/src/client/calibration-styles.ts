@@ -1,9 +1,9 @@
 export const calibrationStyles = `
-.at-cal{--cal-line:var(--dsw-alias-border-l1,#879499);font-variant-numeric:tabular-nums;padding-bottom:2rem}
+.at-cal{--cal-line:var(--at-section-line);font-variant-numeric:tabular-nums;padding-bottom:2rem}
 .at-cal .at-cal-mode,.at-cal-meta,.at-cal-axis summary span{font-size:.85em}
 .at-cal .at-cal-jog,.at-cal .at-cal-axis{border:1px solid var(--cal-line);border-radius:.5rem;margin:.65rem 0}
 .at-cal .at-cal-jog{padding:.7rem 1rem}.at-cal .at-cal-jog h2{margin:.2rem 0}
-.at-cal .at-cal-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:.65rem;align-items:end}
+.at-cal .at-cal-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:.8rem var(--at-column-gap);align-items:end}
 .at-cal .at-cal-fields label{display:grid;gap:.28rem;max-width:none;align-content:end;font-size:.9em}
 .at-cal .at-cal-fields input,.at-cal .at-cal-fields select{min-width:0;width:100%;box-sizing:border-box}
 .at-cal .at-cal-fields button,.at-cal .at-cal-editor>button{justify-self:start}

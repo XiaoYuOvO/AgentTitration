@@ -20,6 +20,8 @@ import { CredentialEntrySchema, DiscoverySchema } from "../../../../contracts/sr
 import type { ClientPurpose, Discovery, JsonObject, RuntimeDirectoryIdentity } from "../../../../contracts/src/runtime.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { DiscoveryFailureCode, DiscoveryReader, sameDirectory } from "./discovery.js";
+import { ClientFailureCode } from "./failure-code.js";
+export { ClientFailureCode } from "./failure-code.js";
 import { decodeUtf8Json } from "./utf8-json.js";
 
 const validateUuid = createValidator(Uuid);
@@ -28,22 +30,6 @@ const validateToken = createValidator(CredentialEntrySchema.anyOf[0].properties.
 const validateDiscovery = createValidator(DiscoverySchema);
 const previewPaths: ReadonlySet<string> = new Set(["/plans/preflight", "/plans/preview", "/vision/projects/preview", "/lab-data/changes/preview", "/lab-data/imports/preview",
   "/calibration/holes/preview"]);
-
-export enum ClientFailureCode {
-  DiscoveryUnavailable = "DISCOVERY_UNAVAILABLE",
-  DiscoveryInvalid = "DISCOVERY_INVALID",
-  DiscoveryTooLarge = "DISCOVERY_TOO_LARGE",
-  DirectoryMismatch = "DIRECTORY_MISMATCH",
-  Timeout = "TIMEOUT",
-  DiscoveryChanged = "DISCOVERY_CHANGED",
-  InstanceMismatch = "INSTANCE_MISMATCH",
-  RequestIdMismatch = "REQUEST_ID_MISMATCH",
-  InvalidResponse = "INVALID_RESPONSE",
-  ResponseTooLarge = "RESPONSE_TOO_LARGE",
-  RequestTooLarge = "REQUEST_TOO_LARGE",
-  TransportError = "TRANSPORT_ERROR",
-  ServiceRejected = "SERVICE_REJECTED",
-}
 
 const discoveryFailures: Readonly<Record<DiscoveryFailureCode, ClientFailureCode>> = Object.freeze({
   [DiscoveryFailureCode.DiscoveryUnavailable]: ClientFailureCode.DiscoveryUnavailable,

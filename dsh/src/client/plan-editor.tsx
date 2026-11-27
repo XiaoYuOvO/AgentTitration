@@ -23,9 +23,9 @@ function StepRow({ step, index, count, change, remove, shift, t }: { step: Step;
     <div className="at-tools"><label>{t("operation")}<select aria-label={t("operation")} value={step.action} onChange={e =>
       change({ ...blankStep(e.target.value as ActionType), key: step.key })}>{Object.values(ActionType).map(action =>
         <option key={action} value={action}>{t(`act_${action}`)}</option>)}</select></label>
-      <button type="button" disabled={!index} onClick={() => shift(-1)}>{t("moveUp")}</button>
+      <div className="at-tools"><button type="button" disabled={!index} onClick={() => shift(-1)}>{t("moveUp")}</button>
       <button type="button" disabled={index === count - 1} onClick={() => shift(1)}>{t("moveDown")}</button>
-      <button type="button" onClick={remove}>{t("remove")}</button></div>
+      <button type="button" onClick={remove}>{t("remove")}</button></div></div>
     <div className="at-fields">{stepFields[step.action].map(field => <label key={field}>{t(field)}
       <input required={field !== StepField.Clean && field !== StepField.Depth && field !== StepField.Immersion} type={field === StepField.Project ? "text" : "number"} step="any"
         value={step.fields[field] ?? ""} onChange={e => change({ ...step, fields: { ...step.fields, [field]: e.target.value } })}/></label>)}</div></fieldset></details>;
@@ -60,9 +60,12 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
     finally { setBusy(false); }
   }
   return <><header><h1>{t(record ? "editPlan" : "newPlan")}</h1><button type="button" disabled={busy} onClick={close}>{t("discard")}</button></header>
-    <form onChange={() => { changed(); setUnbound([]); }} onSubmit={e => { e.preventDefault(); void submit(false); }}>
-    <fieldset disabled={busy}><label>{t("planName")}<input required maxLength={120} disabled={!!record} value={name} onChange={e => setName(e.target.value)}/></label>
+    <form className="at-plan-form" onChange={() => { changed(); setUnbound([]); }} onSubmit={e => { e.preventDefault(); void submit(false); }}>
+    <fieldset disabled={busy}><div className="at-plan-section">
+      <label>{t("planName")}<input required maxLength={120} disabled={!!record} value={name} onChange={e => setName(e.target.value)}/></label>
       <label>{t("planNotes")}<textarea required maxLength={8000} value={notes} onChange={e => setNotes(e.target.value)}/></label>
+    </div>
+    <section className="at-plan-section">
       <h2>{t("initialVolumes")}</h2>{tubes.map(tube => <div className="at-tools" key={tube.key}>
         <label>{t("target_tube")}<input type="number" min="0" required value={tube.id} onChange={e =>
           setTubes(tubes.map(row => row === tube ? { ...row, id: e.target.value } : row))}/></label>
@@ -70,11 +73,13 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
           setTubes(tubes.map(row => row === tube ? { ...row, ml: e.target.value } : row))}/></label>
         <button type="button" onClick={() => { changed(); setTubes(tubes.filter(row => row !== tube)); }}>{t("remove")}</button></div>)}
       <button type="button" onClick={() => { changed(); setTubes([...tubes, { key: crypto.randomUUID(), id: "", ml: "" }]); }}>{t("addTube")}</button>
+    </section>
+    <section className="at-plan-section">
       <h2>{t("planSteps")}</h2>{steps.map((step, i) => <StepRow key={step.key} step={step} index={i} count={steps.length} t={t}
         change={value => { changed(); setSteps(steps.map(row => row.key === step.key ? value : row)); }}
         remove={() => { changed(); setSteps(steps.filter(row => row !== step)); }} shift={delta => { changed(); move(i, delta); }}/>)}
       <button type="button" onClick={() => { changed(); setSteps([...steps, blankStep()]); }}>{t("addStep")}</button>
-    </fieldset>
+    </section></fieldset>
     {error && <p role="alert">{error}</p>}
     {budget && <section aria-live="polite"><h2>{t("planBudget")}</h2>{budget.length ? <table><thead><tr>
       {(["target_tube","initialMlTube","additionMl","maximumMl","capacity"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
