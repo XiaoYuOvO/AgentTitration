@@ -26,7 +26,8 @@ type Drug = DrugPage["items"][number];
 
 const styles = `
 .at-condition{display:grid;gap:.35rem;justify-items:start;margin:.65rem 0;padding:.85rem;border-inline-start:3px solid var(--at-accent)}
-.at-condition p{margin:0}.at-condition small{overflow-wrap:anywhere}.at-return{display:flex;align-items:center;gap:.75rem;margin:.5rem 0 1rem;flex-wrap:wrap}
+.at-condition p{margin:0}.at-condition small{font-size:.875em;overflow-wrap:anywhere}.at-condition code{font:inherit;font-family:ui-monospace,monospace}
+.at-lab-panel :is(.at-run-list,#calibration-disposition) label:has(>input[type=checkbox]){display:flex;align-items:center;gap:.5rem;max-width:100%}.at-lab-panel :is(.at-run-list,#calibration-disposition) input[type=checkbox]{width:auto;flex:none;margin:0}.at-return{display:flex;align-items:center;gap:.75rem;margin:.5rem 0 1rem;flex-wrap:wrap}
 .at-lab-panel .at-tools label:has(select){display:grid;gap:.25rem;max-width:none}.at-lab-panel .at-tools select{font:inherit;color:inherit;padding:.35rem}
 
 .at-lab-panel{color:var(--dsw-alias-label-primary,inherit);font:inherit;overflow:auto;height:100%;box-sizing:border-box;padding:clamp(1rem,4vw,3rem)}
@@ -97,7 +98,11 @@ export function DrugPanel({ lab, t }: PanelProps) {
     if (next === View.Calibration) { setFocusDisposition(true); setVisitedCalibration(true); }
     if (next === View.Layout) setVisitedLayout(true);
     if (next === View.Issues) setSettings(issue.resource.startsWith("permission/") || ["requests", "storage", "vision"].includes(issue.resource));
-    if (next === View.Plans) { setVisitedPlans(true); if (issue.resource !== "mode") setEditTarget({ name: plan.name, revision: plan.revision }); }
+    if (next === View.Plans) {
+      setVisitedPlans(true);
+      if (issue.resource === "mode") requestAnimationFrame(() => document.getElementById("plan-execution-mode")?.focus());
+      else setEditTarget({ name: plan.name, revision: plan.revision });
+    }
     const generation = navigation.current;
     if (next === View.Sources && issue.resource.startsWith("inventory/"))
       void readStockDetail(lab, issue.resource.slice(10), plan.report.service_instance_id, t)

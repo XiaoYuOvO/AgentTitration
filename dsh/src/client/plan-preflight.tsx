@@ -52,8 +52,8 @@ export function usePlanPreflight({ lab, t }: PanelProps) {
   return { mock, purpose, setMock, setPurpose, checked, busy, check, error };
 }
 export type PlanChecks = ReturnType<typeof usePlanPreflight>;
-export function PreflightTarget({ checks, t }: { checks: PlanChecks; t: Translate }) {
-  return <div className="at-tools"><label>{t("executionMode")}<select value={String(checks.mock)}
+export function PreflightTarget({ checks, t, modeId }: { checks: PlanChecks; t: Translate; modeId?: string }) {
+  return <div className="at-tools"><label>{t("executionMode")}<select id={modeId} value={String(checks.mock)}
     onChange={e => checks.setMock(e.target.value === "true")}><option value="true">{t("simulatedRun")}</option><option value="false">{t("fieldRun")}</option></select></label>
     <label>{t("executionPurpose")}<select value={checks.purpose} onChange={e => checks.setPurpose(e.target.value === ClientPurpose.Mcp ? ClientPurpose.Mcp : ClientPurpose.Management)}>
       <option value={ClientPurpose.Mcp}>Agent (MCP)</option><option value={ClientPurpose.Management}>{t("operator")}</option></select></label></div>;

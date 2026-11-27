@@ -30,7 +30,7 @@ export class LabDataApplication {
   readonly runs: RunOperations;
 
   constructor(private readonly connect: Connect, directory?: string, private readonly management: Connect = connect) {
-    this.plans = new PlanApplication(connect, directory);
+    this.plans = new PlanApplication(connect, directory, management);
     this.runs = new RunOperations(management, directory, connect);
   }
 

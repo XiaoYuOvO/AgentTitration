@@ -102,14 +102,6 @@ class LabPanelRemote {
   }
 
   @Remote
-  previewPlan(input: PanelPlan): Promise<PanelResult> {
-    return checked(PlanSchema, input, value => this.lab.plans.preview(value));
-  }
-  @Remote
-  savePlan(input: PanelSavePlan, signal: AbortSignal): Promise<PanelResult> {
-    return checked(SavePlanSchema, input, value => this.lab.plans.save(value, signal));
-  }
-  @Remote
   readServiceConfig(input: Record<string, never>, signal: AbortSignal): Promise<PanelResult> {
     return checked(EmptyPanelInput, input, () => this.lab.plans.readConfig(signal));
   }
@@ -121,6 +113,14 @@ class LabPanelRemote {
   @Remote
   preflightPlan(input: PanelPreflight): Promise<PanelResult> {
     return checked(CheckSavedPlanSchema, input, value => this.lab.plans.preflight(value));
+  }
+  @Remote
+  previewPlan(input: PanelPlan): Promise<PanelResult> {
+    return checked(PlanSchema, input, value => this.lab.plans.preview(value));
+  }
+  @Remote
+  savePlan(input: PanelSavePlan, signal: AbortSignal): Promise<PanelResult> {
+    return checked(SavePlanSchema, input, value => this.lab.plans.save(value, signal));
   }
   @Remote
   queryPlans(input: PanelQueryPlans): Promise<PanelResult> {

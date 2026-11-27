@@ -49,7 +49,7 @@ export function PlanPanel({ lab, t, checks, resolve, openCases, editTarget }: Pa
   return <><header><h1>{t("plans")}</h1><div className="at-tools">
     <button type="button" disabled={!!opening} onClick={refresh}>{t("refresh")}</button>
     <button className="at-primary" type="button" disabled={!!opening} onClick={() => { setNotice(""); setRecord(undefined); setEditing(true); }}>{t("newPlan")}</button>
-    </div></header><PreflightTarget checks={checks} t={t}/>{checks.error && <p role="alert">{checks.error}</p>}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    </div></header><PreflightTarget checks={checks} t={t} modeId="plan-execution-mode"/>{checks.error && <p role="alert">{checks.error}</p>}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!page && !error && <p role="status">{t("loading")}</p>}{page && (page.items.length ? <table><thead><tr>
       {(["planName","stepCount","version","updated","preflight"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
       {page.items.map(row => {
