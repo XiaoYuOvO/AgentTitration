@@ -24,32 +24,13 @@ export function atDispenseTarget(device: SimulationDeviceEntity, target: ReturnT
       && axis.position.value === [target.x_steps, target.y_steps, target.z_steps][index];
   });
 }
-function speedRawFor(
-  fixed: ValidatedTaskDefinition,
-  profile: SimulationSnapshot["resource_profiles"][DeviceResource.Syringe],
-  targetFlowMlMin?: number,
-): number {
-  if (targetFlowMlMin === undefined || !Number.isFinite(targetFlowMlMin) || targetFlowMlMin <= 0) return profile.speed_raw;
-  const calibration = fixed.snapshot.calibrations.SYRINGE;
-  const stepsPerMl = Number(calibration.reference_steps) / (Number(calibration.reference_nl) / 1e6);
-  const stepsPerSec = (targetFlowMlMin * stepsPerMl) / 60;
-  const ratio = calibration.steps_per_sec_per_raw
-    ? Number(calibration.steps_per_sec_per_raw.numerator) / Number(calibration.steps_per_sec_per_raw.denominator)
-    : 1;
-  const raw = Math.round(stepsPerSec / ratio);
-  const lower = Math.max(1, profile.min_speed);
-  const upper = Math.min(10000, profile.max_speed);
-  return Math.min(upper, Math.max(lower, raw));
-}
 function motionParameters(
-  fixed: ValidatedTaskDefinition,
   profile: SimulationSnapshot["resource_profiles"][DeviceResource.Syringe],
   position: number,
   steps: bigint,
-  targetFlowMlMin?: number,
+  speed_raw: number,
 ) {
   const delta = -steps * BigInt(profile.direction), current = BigInt(position), target = current + delta;
-  const speed_raw = speedRawFor(fixed, profile, targetFlowMlMin);
   requirePump(pumpDeltaInRange(profile, steps, delta), PumpContextErrorCode.PreconditionFailed);
   requirePump(pumpPositionInRange(profile, current) && pumpPositionInRange(profile, target), PumpContextErrorCode.PreconditionFailed);
   requirePump(pumpTimingInRange(profile, speed_raw), PumpContextErrorCode.PreconditionFailed);
@@ -67,8 +48,8 @@ export function requireSyringeDispenseReady(fixed: ValidatedTaskDefinition, devi
   requirePump(position >= profile.min_position && position <= profile.max_position, PumpContextErrorCode.PreconditionFailed);
   return { profile, position, pump_version: pump.resource_version, valve_version: path.valve.valve_version };
 }
-export function syringeDispenseCommand(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity, steps: bigint, targetFlowMlMin?: number): NativeCommandOf<NativeOperation.PumpMove> {
+export function syringeDispenseCommand(fixed: ValidatedTaskDefinition, device: SimulationDeviceEntity, steps: bigint, speedRaw?: number): NativeCommandOf<NativeOperation.PumpMove> {
   const { profile, position, pump_version, valve_version } = requireSyringeDispenseReady(fixed, device);
-  const parameters = motionParameters(fixed, profile, position, steps, targetFlowMlMin);
+  const parameters = motionParameters(profile, position, steps, speedRaw ?? profile.speed_raw);
   return immutableCopy({ operation: NativeOperation.PumpMove, params: { ...parameters, pump: DeviceResource.Syringe, pump_version, valve_version } });
 }

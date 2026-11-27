@@ -16,9 +16,6 @@ def at1(profile, links, valve, elapsed):
         name: Controller(name, link, profile.boards[name]["address"], 4 if name == "B1" else 5)
         for name, link in links.items()
     }
-    if profile.mode == "simulation":
-        channels = tuple(i for a in profile.axes.values() if a.board == "B2" for i in a.channels)
-        boards["B2"].stop_channels = channels or (0,)
     device = Device(profile, boards, valve, elapsed)
     return Session(
         device, (inspection.COMMANDS, prepare.COMMANDS, movement.COMMANDS, COMMANDS), elapsed

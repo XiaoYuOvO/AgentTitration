@@ -1,3 +1,4 @@
+import { MAX_MOTOR_SPEED } from "../../../contracts/src/device.js";
 import type { ResourceConfiguration } from "../../../contracts/src/simulation-snapshot.js";
 
 type Limits = Pick<ResourceConfiguration, "min_position" | "max_position" | "max_delta" | "min_speed" | "max_speed" | "operation_timeout_ms">;
@@ -11,6 +12,6 @@ export function pumpPositionInRange(profile: Limits, position: number | bigint):
 }
 
 export function pumpTimingInRange(profile: Limits, speed: number): boolean {
-  return speed >= 1 && speed <= 10000 && speed >= profile.min_speed && speed <= profile.max_speed
+  return speed >= 1 && speed <= MAX_MOTOR_SPEED && speed >= profile.min_speed && speed <= profile.max_speed
     && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000;
 }

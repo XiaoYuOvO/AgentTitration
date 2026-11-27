@@ -74,10 +74,14 @@ function command<const O extends string, P extends TProperties>(operation: O, pa
   );
 }
 
+export const MAX_MOTOR_SPEED = 7200;
+export const MIN_RUNNING_SPEED = 36;
+export const MotorSpeedSchema = Type.Integer({ minimum: 0, maximum: MAX_MOTOR_SPEED });
+
 const pumpFields = {
   pump: PumpSchema,
   delta_steps: Steps,
-  speed_raw: NonNegativeInteger,
+  speed_raw: MotorSpeedSchema,
   pump_version: ProtocolVersion,
   valve_version: Type.Integer({ minimum: 0, maximum: 2_147_483_647 }),
   timeout_ms: PositiveInteger,
@@ -88,7 +92,7 @@ export const PumpMoveSchema = Type.Object({ operation: Type.Literal(NativeOperat
     then: { properties: { pump: { const: DeviceResource.Syringe } } } }),
 }, { additionalProperties: false });
 export const MoveXySchema = command(NativeOperation.MoveXy, {
-  dx: Steps, dy: Steps, sx: NonNegativeInteger, sy: NonNegativeInteger,
+  dx: Steps, dy: Steps, sx: MotorSpeedSchema, sy: MotorSpeedSchema,
   platform_version: ProtocolVersion, timeout_ms: PositiveInteger, z_max_steps: Type.Optional(NonNegativeInteger),
 });
 export const HaltSchema = Type.Object(
@@ -124,12 +128,12 @@ export const NativeCommandSchema = Type.Union([
   command(NativeOperation.Abort, { target_id: RequestId }),
   command(NativeOperation.Probe, { board: BoardSchema, timeout_ms: PositiveInteger }),
   command(NativeOperation.Enable, { board: BoardSchema }),
-  command(NativeOperation.Home, { group: Identifier, speed_raw: NonNegativeInteger, timeout_ms: PositiveInteger, z_max_steps: Type.Optional(NonNegativeInteger) }),
+  command(NativeOperation.Home, { group: Identifier, speed_raw: MotorSpeedSchema, timeout_ms: PositiveInteger, z_max_steps: Type.Optional(NonNegativeInteger) }),
   MoveXySchema,
-  command(NativeOperation.MoveZ, { dz: Steps, speed_raw: NonNegativeInteger, z_version: ProtocolVersion, timeout_ms: PositiveInteger }),
+  command(NativeOperation.MoveZ, { dz: Steps, speed_raw: MotorSpeedSchema, z_version: ProtocolVersion, timeout_ms: PositiveInteger }),
   PumpMoveSchema,
-  command(NativeOperation.CameraMove, { delta_steps: Steps, speed_raw: NonNegativeInteger, camera_version: ProtocolVersion, timeout_ms: PositiveInteger }),
-  command(NativeOperation.RackMove, { delta_steps: Steps, speed_raw: NonNegativeInteger, rack_version: ProtocolVersion, timeout_ms: PositiveInteger }),
+  command(NativeOperation.CameraMove, { delta_steps: Steps, speed_raw: MotorSpeedSchema, camera_version: ProtocolVersion, timeout_ms: PositiveInteger }),
+  command(NativeOperation.RackMove, { delta_steps: Steps, speed_raw: MotorSpeedSchema, rack_version: ProtocolVersion, timeout_ms: PositiveInteger }),
   command(NativeOperation.Valve, { pulse_width_us: NonNegativeInteger, settle_ms: NonNegativeInteger, valve_version: ProtocolVersion }),
   ParallelSchema,
 ]);

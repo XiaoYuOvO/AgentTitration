@@ -154,7 +154,6 @@ export class TitrationSegmentExecutor {
       target: registered, correlation: stage.correlation, storage_epoch: stage.epoch,
       allowed: () => observations.length === 0 && !loss?.aborted && this.storageHealthy(stage.epoch) && this.authorized(stage.epoch),
     }, brake.signal);
-    brake.registered?.();
     return finish;
   }
   private async observeDispatch(stage: PreparedExecution, observations: readonly DeviceEvidence[], loss?: AbortSignal, brake?: TitrationBrakeControl) {
@@ -178,6 +177,7 @@ export class TitrationSegmentExecutor {
       return null;
     }
     const finishBrake = registration?.durable ? this.watchBrake(stage, registration.registered, observations, brake, loss) : undefined;
+    if (registration?.durable) brake?.registered?.(stage.transaction.appliedSpeed);
     const terminal = await ticket.terminal;
     const abort = await finishBrake?.();
     await finishWatching?.();

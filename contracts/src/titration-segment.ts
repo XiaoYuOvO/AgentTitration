@@ -10,6 +10,7 @@ export const TitrationSegmentRequestSchema = Type.Object({ service_instance_id: 
   volume_ml: Type.Number({ exclusiveMinimum: 0 }),
   target_flow_ml_min: Type.Optional(Type.Number({ exclusiveMinimum: 0 })) }, { additionalProperties: false });
 export type TitrationSegmentRequest = DeepReadonly<Static<typeof TitrationSegmentRequestSchema>>;
+export type AppliedSegmentSpeed = Readonly<{ speed_raw: number; applied_flow_ml_min: number }>;
 export type TitrationSegmentIdentity = Readonly<{ unit_id: string; operation_id: string }>;
 export type TitrationSegmentWriteInput = Readonly<{
   request: TitrationSegmentRequest; execution_identity: TitrationSegmentIdentity; commit_id: string; now_ms: number;

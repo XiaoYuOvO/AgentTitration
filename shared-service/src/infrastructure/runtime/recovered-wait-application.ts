@@ -26,7 +26,7 @@ import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../service/external-vision-process.js";
 import { RuntimeSimulatedDevice, type RuntimeSimulatedDeviceOptions } from "./runtime-simulated-device.js";
 import { RuntimeFailureLog } from "../../domain/runtime-failures.js";
-import { RuntimeCalibrationRecords, calibrationSnapshotRefs, fixtureSnapshot } from "./runtime-calibration-records.js";
+import { RuntimeCalibrationRecords, calibrationSnapshotRefs, fixtureSnapshot, withSyringeSpeedSettings } from "./runtime-calibration-records.js";
 import { RuntimeFieldDevice } from "./field-device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
 import { RequestAdmission } from "../../service/request-admission.js";
@@ -381,7 +381,7 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
     const catalog = executionLabCatalog(recovered).read();
     const blocked = deviceState.unresolved_effects.length > 0 || writer.hasUnsettledDeviceWork();
     const profile = await this.prepareProfile(context, configuration, blocked);
-    const snapshot = profile?.candidate ?? initial;
+    const snapshot = profile?.candidate ?? withSyringeSpeedSettings(initial, configuration.config.calibration.SYRINGE);
     const mode = this.field ? DeviceMode.PicoField : this.picoBench ? DeviceMode.PicoBench : DeviceMode.Simulated;
     const configured = fixtureSnapshot(snapshot, catalog.layout.record, catalog.sources.rows);
     const calibrations = await this.loadCalibrations(context, configured, device_id, mode, profile?.changed ?? false);
@@ -407,7 +407,7 @@ export class RecoveredServiceApplicationStartup extends RuntimeApplicationStartu
   }
   private async prepareProfile(context: RuntimeApplicationContext, { snapshot, config }: ReadyRecovery["configuration"], blocked: boolean) {
     if (!snapshot.hardware_verified) return null;
-    const store = new RuntimeFieldProfile(context.files, snapshot), candidate = configuredFieldSnapshot(snapshot, config.devices);
+    const store = new RuntimeFieldProfile(context.files, snapshot), candidate = withSyringeSpeedSettings(configuredFieldSnapshot(snapshot, config.devices), config.calibration.SYRINGE);
     const { revision, lowerRevision } = await store.pending(candidate);
     if (blocked && revision !== null) throw new FieldProfileError("请先处理未完任务、库存占用或未决设备影响，再启用新现场配置。");
     return { candidate, lowerRevision, changed: candidate !== snapshot || revision !== null,

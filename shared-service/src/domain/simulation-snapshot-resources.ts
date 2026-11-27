@@ -1,5 +1,5 @@
 import { SnapshotValidationCode } from "../../../contracts/src/snapshot-validation.js";
-import { DeviceResource } from "../../../contracts/src/device.js";
+import { DeviceResource, MAX_MOTOR_SPEED } from "../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../contracts/src/device.js";
 import type { PlanLimits, SnapshotValidationIssue } from "../../../contracts/src/snapshot-validation.js";
 import { StandaloneCleanRoute, type SimulationSnapshot, type CleanStrategyConfiguration } from "../../../contracts/src/simulation-snapshot.js";
@@ -15,7 +15,7 @@ export function validateSnapshotResources(snapshot: SimulationSnapshot, limits: 
   const occupied = new Set<string>();
   function speed(name: ReferenceResource, value: number, path: string): void {
     const resource = resources[name];
-    if (resource.min_speed <= resource.max_speed && (value < resource.min_speed || value > resource.max_speed)) out(path, "速度超出资源范围。");
+    if (value > MAX_MOTOR_SPEED || (resource.min_speed <= resource.max_speed && (value < resource.min_speed || value > resource.max_speed))) out(path, "速度超出资源范围。");
   }
   function resourceBinding(name: ReferenceResource, path: string): void {
     const resource = resources[name];

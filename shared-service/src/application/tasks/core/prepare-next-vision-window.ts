@@ -1,3 +1,4 @@
+import { visionSyringeSpeed } from "../../../domain/syringe-speed.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { versionIncrement } from "../../../domain/numeric.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
@@ -45,7 +46,9 @@ export function requireExecutableVisionWindow(input: Input, actionProgress: Retu
   check(path.knowledge === StateCertainty.Known && transfer !== null && transfer.location.kind === TransferLocationKind.Target, Code.PreconditionFailed);
   check(path.syringe_contents.value.source_id === transfer.source_id && path.syringe_contents.value.batch_id === transfer.batch_id, Code.PreconditionFailed);
   if (adjustVolumeNl(path.syringe_contents.value.volume_nl, nominalVolumeNl(steps, calibration), -1) === null) throw new TitrationSegmentError(Code.RefillRequired);
-  try { check(atDispenseTarget(input.device, definition.resolvePosition(transfer.location)), Code.PreconditionFailed); syringeDispenseCommand(definition, input.device, steps); }
+  const speed = visionSyringeSpeed(definition.snapshot);
+  check(speed !== null, Code.PreconditionFailed);
+  try { check(atDispenseTarget(input.device, definition.resolvePosition(transfer.location)), Code.PreconditionFailed); syringeDispenseCommand(definition, input.device, steps, speed); }
   catch (error) { if (error instanceof PumpContextError || error instanceof TransferLocationError) throw new TitrationSegmentError(Code.PreconditionFailed); throw error; }
 }
 export function prepareNextVisionWindowCommit(input: Input, saved: SavedTitrationSegment, identity: VisionWindowIdentity): NextVisionWindowDraft {

@@ -2,7 +2,7 @@ import { ActionDecisionKind } from "../../../../../contracts/src/action-decision
 import { DependencyVersionsSchema, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions, TransferPositionRequest } from "../../../../../contracts/src/action-subprogress.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
-import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
+import { MAX_MOTOR_SPEED, DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
@@ -48,7 +48,7 @@ function fixedPosition(definition: ValidatedTaskDefinition, request: TransferPos
   catch (error) { if (error instanceof TransferLocationError) throw new TransferPositionError(); throw error; }
 }
 function validConfiguration(profile: SimulationSnapshot["resource_profiles"][PositionAxis]): boolean {
-  return profile.speed_raw >= 1 && profile.speed_raw <= 10000 && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed
+  return profile.speed_raw >= 1 && profile.speed_raw <= MAX_MOTOR_SPEED && profile.speed_raw >= profile.min_speed && profile.speed_raw <= profile.max_speed
     && profile.operation_timeout_ms >= 1 && profile.operation_timeout_ms <= 60000;
 }
 function withinMotion(current: number, target: number, delta: number, profile: SimulationSnapshot["resource_profiles"][PositionAxis]): boolean {

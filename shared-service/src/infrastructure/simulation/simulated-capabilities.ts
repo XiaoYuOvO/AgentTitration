@@ -1,4 +1,4 @@
-import { DeviceResource } from "../../../../contracts/src/device.js";
+import { MAX_MOTOR_SPEED, DeviceResource } from "../../../../contracts/src/device.js";
 import type { CapabilityResource, Pump } from "../../../../contracts/src/device.js";
 import { CapabilityUnit } from "../../../../contracts/src/device-results.js";
 import type { CapabilityPayload } from "../../../../contracts/src/device-results.js";
@@ -10,7 +10,7 @@ const unsupported: Definition = Object.freeze({ unit: CapabilityUnit.None, can_m
   can_report_executed_steps: false, ref_required: false, min_position: null, max_position: null, max_delta: null, min_speed: null, max_speed: null, verified: false });
 const pumping: Definition & PumpLimits = Object.freeze({ unit: CapabilityUnit.Step, can_move: true, can_home: false, can_abort: false, can_halt: false,
   can_report_executed_steps: true, ref_required: true, min_position: -1000000000, max_position: 1000000000,
-  max_delta: 1000000, min_speed: 1, max_speed: 10000, verified: true });
+  max_delta: 1000000, min_speed: 1, max_speed: MAX_MOTOR_SPEED, verified: true });
 const pumps: Readonly<Record<Pump, Definition & PumpLimits>> = Object.freeze({
   [DeviceResource.Syringe]: Object.freeze({ ...pumping, min_position: 0, max_position: 200000, max_delta: 200000 }),
   [DeviceResource.Water]: pumping, [DeviceResource.Uv]: pumping,

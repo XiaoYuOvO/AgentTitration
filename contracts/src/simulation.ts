@@ -8,7 +8,7 @@ export enum DeviceMode {
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
-import { ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
+import { MAX_MOTOR_SPEED, ProtocolVersion, ReferenceResourceSchema, Steps } from "./device.js";
 
 export const CalibrationSchema = Type.Object({
   calibration_id: Uuid,
@@ -16,6 +16,7 @@ export const CalibrationSchema = Type.Object({
   reference_nl: PositiveDecimalInteger,
   reference_steps: PositiveDecimalInteger,
   basis: Type.String({ minLength: 1, maxLength: 256 }),
+  motor: Type.Optional(Type.Object({ step_angle_deg: Type.Number({ exclusiveMinimum: 0, maximum: 360 }), microsteps: PositiveInteger }, { additionalProperties: false })),
   steps_per_sec_per_raw: Type.Optional(Type.Object({
     numerator: PositiveDecimalInteger,
     denominator: PositiveDecimalInteger,
@@ -76,7 +77,7 @@ export type SimulationProfile = Static<typeof SimulationProfileSchema>;
 
 const axis = {
   min_position: -1_000_000, max_position: 1_000_000, max_delta: 1_000_000,
-  min_speed: 1, max_speed: 10_000, initial_steps: 0, ref_kind: ReferenceKind.Manual as const,
+  min_speed: 1, max_speed: MAX_MOTOR_SPEED, initial_steps: 0, ref_kind: ReferenceKind.Manual as const,
 };
 const defaultProfile: SimulationProfile = {
   schema_version: 1, profile_version: 1, firmware_version: "at-sim.1",

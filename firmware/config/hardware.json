@@ -17,28 +17,28 @@
         -1000000,
         1000000,
         1000000,
-        10000,
+        7200,
         {"direction": 1, "margin_steps": 0}
       ],
       "Y": [
         -1000000,
         1000000,
         1000000,
-        10000,
+        7200,
         {"direction": 1, "margin_steps": 0}
       ],
       "Z": [
         -1000000,
         1000000,
         1000000,
-        10000,
+        7200,
         {"direction": -1, "margin_steps": 0}
       ],
       "SYRINGE": [
         -1000000,
         1000000,
         1000000,
-        10000,
+        7200,
         null
       ]
     },
@@ -53,14 +53,14 @@
   "field": {
     "profile_version": 2,
     "axes": {
-      "X": [-40893, 0, 40893, 200, {"direction": 1, "margin_steps": 0}],
-      "Y": [-40301, 0, 40301, 200, {"direction": 1, "margin_steps": 0}],
-      "Z": [0, 300200, 300200, 1200, {"direction": -1, "margin_steps": 0}],
+      "X": [-40893, 0, 40893, 7200, {"direction": 1, "margin_steps": 0}],
+      "Y": [-40301, 0, 40301, 7200, {"direction": 1, "margin_steps": 0}],
+      "Z": [0, 300200, 300200, 7200, {"direction": -1, "margin_steps": 0}],
       "SYRINGE": [
         0,
         292000,
         292000,
-        360,
+        7200,
         null
       ]
     },

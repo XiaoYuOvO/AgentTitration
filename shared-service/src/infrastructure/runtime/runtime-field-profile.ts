@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Type, type Static } from "@sinclair/typebox";
 import { PositiveInteger, Sha256 } from "../../../../contracts/src/common.js";
-import { DeviceResource, ProtocolVersion } from "../../../../contracts/src/device.js";
+import { DeviceResource, ProtocolVersion, MAX_MOTOR_SPEED } from "../../../../contracts/src/device.js";
 import type { ServiceConfig } from "../../../../contracts/src/service-config.js";
 import { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { ResourceConfigurationSchema, type SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
@@ -25,7 +25,7 @@ export function configuredFieldSnapshot(base: FieldSnapshot, config: ServiceConf
   const resource_profiles = config.resources;
   for (const key of Object.keys(base.resource_profiles) as (keyof typeof resource_profiles)[]) {
     const previous = base.resource_profiles[key], candidate = resource_profiles[key];
-    const permitted = { ...previous };
+    const permitted = { ...previous, max_speed: Math.min(previous.max_speed, MAX_MOTOR_SPEED) };
     if (fieldProfileAxes.some(axis => axis === key)) for (const field of editable) permitted[field] = candidate[field];
     if (!equals(candidate, permitted)) throw new FieldProfileError(`现场配置 ${key} 包含不能从 service.json 更新的字段。`);
   }

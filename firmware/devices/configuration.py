@@ -25,7 +25,8 @@ def checked_mode(config):
 class Axis:
     def __init__(self, name, board, channels, limits, direction, margin):
         self.name, self.board, self.channels = name, board, channels
-        self.lower, self.upper, self.max_delta, self.speed = limits[:4]
+        self.lower, self.upper, self.max_delta = limits[:3]
+        self.speed = min(limits[3], 7200)
         self.home_direction, self.home_margin = direction, margin
         self.version = 1
         self.reference = "NONE"

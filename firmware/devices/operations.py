@@ -46,7 +46,6 @@ class TravelMode(Transfer):
 class Controller:
     def __init__(self, name, link, address, width):
         self.name, self.link, self.address, self.width = name, link, address, width
-        self.stop_channels = (0,) if name == "B2" else tuple(range(width))
 
     def query(self, op):
         size = self.width * 2 if op == "SwitchStatus" else self.width
@@ -107,8 +106,7 @@ class BoardStop:
         board = self.board
         board.link.abandon()
         if pause_axis is None:
-            axes = board.stop_channels
-            yield board.select("STOP", axes)
+            yield board.select("STOP", range(board.width))
         else:
             yield board.write("PAUSE", pause_axis)
         states = yield board.query("ALLRunStatus")

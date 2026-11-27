@@ -1,5 +1,5 @@
 import type { CommitResult, DurableReceipt, FactDraft, SavedDeviceFact, StorageFault, WriteResult, WriteStatus } from "../../../../../contracts/src/journal.js";
-import type { SavedTitrationSegment, TitrationSegmentIdentity, TitrationSegmentRequest, TitrationSegmentWriteInput } from "../../../../../contracts/src/titration-segment.js";
+import type { AppliedSegmentSpeed, SavedTitrationSegment, TitrationSegmentIdentity, TitrationSegmentRequest, TitrationSegmentWriteInput } from "../../../../../contracts/src/titration-segment.js";
 import type { SimulationTitrationSegmentDraft } from "../../../../../contracts/src/simulation-commit.js";
 import type { SavedVisionWindow, VisionWindowIdentity } from "../../../../../contracts/src/vision-window-commit.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
@@ -29,7 +29,7 @@ export interface TitrationSegmentStore extends Pick<SimulationBusinessPort, "rea
   readLatestVisionWindow(task_id: string): SavedVisionWindow | null;
 }
 export type TitrationSegmentExecutorOptions = Omit<WaterPumpExecutorOptions, "store"> & Readonly<{ store: TitrationSegmentStore; next_id?: () => string }>;
-export type TitrationBrakeControl = Readonly<{ signal: AbortSignal; stopBeforeSend?: AbortSignal; registered?: () => void }>;
+export type TitrationBrakeControl = Readonly<{ signal: AbortSignal; stopBeforeSend?: AbortSignal; registered?: (speed: AppliedSegmentSpeed) => void }>;
 export type TitrationSegmentExecutionRequest = Readonly<{ request: TitrationSegmentRequest; execution_identity: TitrationSegmentIdentity;
   reserve_commit_id: string; settle_commit_id: string; next_window?: VisionWindowIdentity }>;
 export enum TitrationSegmentExecutionStatus { Succeeded = "succeeded", Pending = "pending", Rejected = "rejected", Blocked = "blocked" }

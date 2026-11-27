@@ -3,7 +3,7 @@ import { ShakeStage } from "../../../../../contracts/src/action-progress.js";
 import { DependencyVersionsSchema } from "../../../../../contracts/src/action-subprogress.js";
 import type { DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
 import type { DeepReadonly } from "../../../../../contracts/src/common.js";
-import { DeviceResource, NativeCommandSchema, NativeOperation, Steps } from "../../../../../contracts/src/device.js";
+import { MAX_MOTOR_SPEED, DeviceResource, NativeCommandSchema, NativeOperation, Steps } from "../../../../../contracts/src/device.js";
 import type { NativeCommandOf } from "../../../../../contracts/src/device.js";
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
@@ -77,7 +77,7 @@ class ShakeMotionContext {
   }
   private settingsReady(): boolean {
     const profile = this.definition.snapshot.resource_profiles.RACK, speed = this.definition.snapshot.actions.shake.speed_raw;
-    return speed >= 1 && speed <= 10000 && speed >= profile.min_speed && speed <= profile.max_speed && profile.operation_timeout_ms <= 60000;
+    return speed >= 1 && speed <= MAX_MOTOR_SPEED && speed >= profile.min_speed && speed <= profile.max_speed && profile.operation_timeout_ms <= 60000;
   }
   motion(start: number, target: number): ShakeMotionDecision {
     const profile = this.definition.snapshot.resource_profiles.RACK, speed = this.definition.snapshot.actions.shake.speed_raw, delta = target - start;

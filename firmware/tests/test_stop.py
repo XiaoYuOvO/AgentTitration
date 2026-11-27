@@ -126,6 +126,7 @@ class StopTests(unittest.TestCase):
         device.boards["B1"].link.uart.write = lambda packet: len(packet)
         b2 = device.boards["B2"].link.uart
         original = b2.write
+        b2.states[1:] = [1, 3, 1, 3]
 
         def record(packet):
             writes.append(packet)
@@ -139,7 +140,8 @@ class StopTests(unittest.TestCase):
                 break
         self.assertEqual(reply[-1][3], "UNKNOWN")
         self.assertIn("UNKNOWN,CONFIRMED", reply[-1][4])
-        self.assertEqual(writes.count(b"#STOP,1,0*4C"), 1)
+        self.assertEqual(sum(packet.startswith(b"#STOP,1,0,11111*") for packet in writes), 1)
+        self.assertEqual(b2.states, [0] * 5)
         self.assertEqual(device.mode, "FAULT")
 
     def test_abort_during_signed_stroke(self):

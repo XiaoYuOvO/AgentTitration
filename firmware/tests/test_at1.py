@@ -172,7 +172,7 @@ class At1Tests(unittest.TestCase):
         self.assertEqual(reply[-1][3], "REJECTED")
         self.assertIsNone(self.session.device.control)
 
-    def test_field_syringe_uses_only_b2_channel_zero(self):
+    def test_field_syringe_moves_only_channel_zero_and_halt_disables_whole_board(self):
         from runtime import at1, buses
         from devices.simulator import MemoryValve, MemoryUart
 
@@ -208,7 +208,7 @@ class At1Tests(unittest.TestCase):
             f.split(b"*")[0] for f in writes if f.startswith((b"#RUN", b"#STOP", b"#ENABLE"))
         ]
         self.assertEqual(
-            actuator, [b"#ENABLE,1,0", b"#RUN,1,0,32000,360", b"#RUN,1,0,-32000,360", b"#STOP,1,0"]
+            actuator, [b"#ENABLE,1,0", b"#RUN,1,0,32000,360", b"#RUN,1,0,-32000,360", b"#STOP,1,0,11111"]
         )
         self.assertEqual(b2.counts, [0, 2222846, 2, 3, 4])
 

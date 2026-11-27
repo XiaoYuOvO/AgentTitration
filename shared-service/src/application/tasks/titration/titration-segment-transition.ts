@@ -1,3 +1,4 @@
+import { flowPerDegreePerSecond } from "../../../domain/syringe-speed.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { Uuid, UnixMilliseconds } from "../../../../../contracts/src/common.js";
@@ -61,6 +62,10 @@ export function unsentSegmentDevice(prior: SegmentCurrent["device"], current: Se
 }
 
 export class TitrationSegmentReservation {
+  get appliedSpeed() {
+    const speed_raw = this.unit.command.params.speed_raw;
+    return { speed_raw, applied_flow_ml_min: speed_raw * flowPerDegreePerSecond(this.before.definition.snapshot.calibrations.SYRINGE) };
+  }
   private constructor(private readonly before: TitrationSegmentContext, readonly unit: SyringePumpUnit<ActiveTitrationProgress>, readonly reservation: PumpTransition) { Object.freeze(this); }
   readonly resources = resources;
   static create(input: TitrationSegmentInput): TitrationSegmentReservation {

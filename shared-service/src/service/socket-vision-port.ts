@@ -6,7 +6,7 @@ import type { VisionBinding, VisionReady } from "../../../contracts/src/vision-s
 import { createValidator, type ValidationResult } from "../../../contracts/src/validation.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { TitrationSegmentRequestSchema } from "../../../contracts/src/titration-segment.js";
-import type { SavedTitrationSegment, TitrationSegmentRequest } from "../../../contracts/src/titration-segment.js";
+import type { AppliedSegmentSpeed, SavedTitrationSegment, TitrationSegmentRequest } from "../../../contracts/src/titration-segment.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { FinalReviewOutcome } from "../../../contracts/src/titration-lifecycle-commit.js";
 import { VisionCompletionReason, VisionCompletedNoticeSchema, VisionRunControlKind, VisionRunNoticeSchema, VisionUnavailableNoticeSchema } from "../../../contracts/src/vision-run-control.js";
@@ -109,7 +109,7 @@ class VisionBrakeWatch implements TitrationRunBrake {
   private readonly abort = new AbortController();
   private readonly unwatch: () => void;
   private readonly requests = new Map<VisionSocketOperation.Brake | VisionSocketOperation.Stop, string>();
-  readonly control = { signal: this.abort.signal, registered: () => this.publishSegmentRegistered() };
+  readonly control = { signal: this.abort.signal, registered: (speed: AppliedSegmentSpeed) => this.publishSegmentRegistered(speed) };
 
   constructor(private readonly peer: VisionSocketPeer, private readonly binding: VisionBinding,
     private readonly target: TitrationSegmentRequest, release: AbortSignal, private readonly owner: Occupant) {
@@ -121,9 +121,9 @@ class VisionBrakeWatch implements TitrationRunBrake {
     release.addEventListener("abort", this.unwatch, { once: true });
   }
 
-  private publishSegmentRegistered(): void {
+  private publishSegmentRegistered(speed: AppliedSegmentSpeed): void {
     const { request_id, logical_operation_id, dose_epoch } = this.target;
-    this.peer.publish(VisionSocketEvent.SegmentRegistered, { binding: this.binding, request_id, logical_operation_id, dose_epoch });
+    this.peer.publish(VisionSocketEvent.SegmentRegistered, { binding: this.binding, request_id, logical_operation_id, dose_epoch, ...speed });
   }
 
   private tryHandleBrakeRequest(request: VisionSocketRequest): boolean {

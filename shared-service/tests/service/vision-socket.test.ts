@@ -69,8 +69,9 @@ async function exerciseDoseAndReview(port: SocketVisionPort, socket: WebSocket, 
   if (!brake.control.signal.aborted) await once(brake.control.signal, "abort", { signal });
   expect(brake.control.signal.aborted).toBe(true);
   const registration = message(socket);
-  brake.control.registered?.();
-  expect(await registration).toMatchObject({ type: "event", data: { event: "segment_registered", payload: { request_id } } });
+  const applied = { speed_raw: 36, applied_flow_ml_min: 0.65 };
+  brake.control.registered?.(applied);
+  expect(await registration).toMatchObject({ type: "event", data: { event: "segment_registered", payload: { request_id, ...applied } } });
   const oldBrake = message(socket);
   send("brake_segment", { dose_epoch: window.dose_epoch, target_request_id: randomUUID() });
   expect(await oldBrake).toMatchObject({ type: "error", data: { request_registered: false } });

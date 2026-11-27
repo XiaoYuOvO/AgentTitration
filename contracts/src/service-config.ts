@@ -1,7 +1,7 @@
 import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Uuid } from "./common.js";
-import { Board, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
+import { Board, MotorSpeedSchema, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { CalibrationSchema } from "./simulation.js";
 import { AxisDirection, ResourceConfigurationSchema, StandaloneCleanRoute } from "./simulation-snapshot.js";
 import { VisionRecordingSchema } from "./vision-project.js";
@@ -17,7 +17,7 @@ export const UnverifiedResourceConfigurationSchema = Type.Object({
   board: Type.Enum(Board), channels: Type.Array(Type.Integer({ minimum: 0, maximum: 4 }), { minItems: 1, maxItems: 2, uniqueItems: true }),
   direction: Type.Enum(AxisDirection), logic_to_steps: Type.Object({ numerator: PositiveDecimalInteger, denominator: PositiveDecimalInteger }, { additionalProperties: false }),
   min_position: Type.Union([Steps, Type.Null()]), max_position: Type.Union([Steps, Type.Null()]),
-  min_speed: nullableInteger, max_speed: nullableInteger, max_delta: Type.Union([PositiveInteger, Type.Null()]),
+  min_speed: nullableInteger, max_speed: Type.Union([MotorSpeedSchema, Type.Null()]), max_delta: Type.Union([PositiveInteger, Type.Null()]),
   operation_timeout_ms: Type.Union([PositiveInteger, Type.Null()]),
   capabilities: Type.Object({ motion: disabled, manual_reference: disabled, home: disabled, abort: disabled,
     stop_feedback: disabled, counter: disabled }, { additionalProperties: false }),
@@ -37,7 +37,8 @@ export const ServiceConfigSchema = Type.Object({
     Type.Object({ basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled,
       resources: Type.Record(ReferenceResourceSchema, UnverifiedResourceConfigurationSchema) }, { additionalProperties: false }),
     Type.Object({ basis: Type.Literal(ConfigurationBasis.FieldAcceptance), hardware_verified: Type.Literal(true),
-      profile_version: Type.Optional(ProtocolVersion), resources: Type.Record(ReferenceResourceSchema, ResourceConfigurationSchema) }, { additionalProperties: false }),
+      profile_version: Type.Optional(ProtocolVersion), resources: Type.Record(ReferenceResourceSchema, Type.Intersect([ResourceConfigurationSchema,
+        Type.Object({ max_speed: MotorSpeedSchema, speed_raw: MotorSpeedSchema })])) }, { additionalProperties: false }),
   ]),
   calibration: Type.Record(PumpSchema, Type.Union([
     Type.Object({ ...CalibrationSchema.properties, basis: Type.Literal(ConfigurationBasis.HistoricalCandidate), hardware_verified: disabled }, { additionalProperties: false }),

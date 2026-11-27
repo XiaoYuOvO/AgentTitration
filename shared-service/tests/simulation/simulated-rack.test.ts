@@ -11,7 +11,7 @@ describe("模拟RACK有限运动", () => {
     const { pico, query, take } = simulation();
     expect(simulatedCapabilityPage(8)).toMatchObject({ resource: DeviceResource.Rack, unit: "STEP", can_move: true,
       can_report_executed_steps: true, ref_required: true, can_home: false, can_abort: false, can_halt: false,
-      min_position: -1000000, max_position: 1000000, max_delta: 1000000, min_speed: 1, max_speed: 10000, verified: true });
+      min_position: -1000000, max_position: 1000000, max_delta: 1000000, min_speed: 1, max_speed: 7200, verified: true });
     query(0, "SYNC", challenge); take(); query(1, "REF", "RACK,80,1"); take(); query(2, "ARM", "3,1"); take();
     query(3, "RMOVE", "100,4000,2,1000"); expect(take()).toEqual([accepted(3)]);
     query(4, "STATE", "RACK", 20); expect(take()[1]).toBe(reply(4, "OK", "NONE,N,SW,5,3,MANUAL,80,0,COMMAND,?,1,20,NONE"));

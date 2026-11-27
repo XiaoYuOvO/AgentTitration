@@ -28,6 +28,16 @@ const hash = (value: object) => createHash("sha256").update(canonicalJson(value)
 export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
   config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations),
 });
+export function withSyringeSpeedSettings<T extends SimulationSnapshot>(base: T, settings: SimulationSnapshot["calibrations"]["SYRINGE"]): T {
+  const current = base.calibrations.SYRINGE;
+  const syringe = { ...current, ...(settings.motor && { motor: settings.motor }),
+    ...(settings.steps_per_sec_per_raw && { steps_per_sec_per_raw: settings.steps_per_sec_per_raw }) };
+  if (sameValue(syringe, current)) return base;
+  const { content_hash, ...original } = base;
+  const content = { ...original, calibrations: { ...base.calibrations, SYRINGE: syringe }, calibration_base_hash: base.calibration_base_hash ?? content_hash };
+  return { ...base, ...content, content_hash: hash(content) };
+}
+
 export function fixtureSnapshot(base: SimulationSnapshot, layout: Layout, sources: SourceContainer[]): SimulationSnapshot {
   if (base.layout.layout_id.toLowerCase() !== layout.layout_id.toLowerCase()) return base;
   if (layout.version === base.layout.version && sameValue(base.sources, sources)) return base;

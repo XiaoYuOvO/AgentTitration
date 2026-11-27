@@ -15,11 +15,11 @@ export function cleanManifest(instance, evidence, waterNl) {
   const [target] = snapshot.layout.targets, [waste] = snapshot.layout.waste_positions;
   Object.assign(waste, { ...fieldPoint(1500, 36000), depth_z: 176000 });
   Object.assign(target, { ...fieldPoint(40588, 37493), depth_z: 259200 });
-  const limits = { X: [-40893, 0, 120, 200, "XY"], Y: [-40301, 0, 120, 200, "XY"],
-    Z: [0, 300200, 1200, 1200, "Z"], SYRINGE: [0, 292000, 360, 360, null] };
-  for (const [name, [min, max, speed, maxSpeed, group]] of Object.entries(limits)) {
+  const limits = { X: [-40893, 0, 120, "XY"], Y: [-40301, 0, 120, "XY"],
+    Z: [0, 300200, 1200, "Z"], SYRINGE: [0, 292000, 360, null] };
+  for (const [name, [min, max, speed, group]] of Object.entries(limits)) {
     Object.assign(snapshot.resource_profiles[name], { logic_to_steps: { numerator: "1", denominator: "1" },
-      min_position: min, max_position: max, max_delta: max - min, min_speed: 1, max_speed: maxSpeed, speed_raw: speed,
+      min_position: min, max_position: max, max_delta: max - min, min_speed: 1, max_speed: 7200, speed_raw: speed,
       operation_timeout_ms: 60000, home_group: group });
     Object.assign(snapshot.resource_profiles[name].capabilities, { home: group !== null, abort: false });
   }
