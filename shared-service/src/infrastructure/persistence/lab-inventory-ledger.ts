@@ -6,12 +6,12 @@ import { StateCertainty } from "../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
 import type { SourceContainer } from "../../../../contracts/src/sources.js";
 
-function newInventory(source: SourceContainer, mock: boolean): SimulationInventoryEntity {
+export function initialExecutionInventory(source: SourceContainer, mock: boolean) {
   return { entity_kind: EntityKind.Inventory, entity_id: source.source_id, version: 1,
     value: { schema_version: 1, mock, source_id: source.source_id, batch_id: source.batch_id,
       reserved: { numerator: "0", denominator: "1" }, device_state_version: null,
       knowledge: StateCertainty.Unknown, remaining: null, basis: null, evidence_ids: [], candidate: null,
-      unknown_reason: InventoryUnknownReason.Uninitialized, unresolved_effects: [] } };
+      unknown_reason: InventoryUnknownReason.Uninitialized, unresolved_effects: [] } } as const satisfies SimulationInventoryEntity;
 }
 
 function requireEditable(entity: SimulationInventoryEntity | undefined): asserts entity is SimulationInventoryEntity {
@@ -30,7 +30,7 @@ export function prepareLabInventories(changes: LabCommitDraft["payload"]["change
     if (change.expected_version > 0) requireEditable(existing);
     else {
       if (existing) throw new Error("新增来源的库存身份已占用。");
-      next.set(key, newInventory(change.record, device.value.mock));
+      next.set(key, initialExecutionInventory(change.record, device.value.mock));
     }
   }
   for (const change of changes) {

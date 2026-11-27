@@ -8,5 +8,5 @@ import { SimulationSnapshotSchema } from "./simulation-snapshot.js";
 
 export const FieldManifestSchema = Type.Object({
   config: ServiceConfigSchema, layout: LayoutSchema, catalog: SourceCatalogSchema, snapshot: SimulationSnapshotSchema.anyOf[1],
-  evidence_id: Uuid, remaining_nl: Type.Record(Uuid, NonNegativeDecimalInteger), handover: Type.Optional(FieldHandoverSchema),
+  evidence_id: Uuid, remaining_nl: Type.Record(Uuid, Type.Union([NonNegativeDecimalInteger, Type.Null()])), handover: Type.Optional(FieldHandoverSchema),
 }, { additionalProperties: false });

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { initialExecutionInventory } from "../persistence/lab-inventory-ledger.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
 import { FieldManifestSchema } from "../../../../contracts/src/field-manifest.js";
 import type { Static } from "@sinclair/typebox";
@@ -30,8 +31,10 @@ function validateFieldBaseline({ config, layout, catalog, snapshot, remaining_nl
     || !sameValue(snapshot.layout, geometry) || !sameValue(snapshot.bindings, snapshotSourceBindings(fixed_source_bindings))
     || !sameValue(snapshot.sources, catalog.sources) || !validLayoutPositions(layout, cleaningWasteIds(config))
     || !validRuntimeCatalogReferences(catalog, inventory, layout) || Object.keys(remaining_nl).length !== catalog.sources.length
-    || catalog.sources.some(s => remaining_nl[s.source_id] === undefined
-      || (s.capacity_ml !== null && BigInt(remaining_nl[s.source_id]!) > BigInt(Math.floor(s.capacity_ml * 1e6)))))
+    || catalog.sources.some(s => {
+      const amount = remaining_nl[s.source_id];
+      return amount === undefined || (amount !== null && s.capacity_ml !== null && BigInt(amount) > BigInt(Math.floor(s.capacity_ml * 1e6)));
+    }))
     throw new Error("现场设备、布局、来源或库存声明不匹配。");
   return inventory;
 }
@@ -55,14 +58,16 @@ export async function readFieldBundle(path: string) {
   const empty = createInitialSimulationDevice(snapshot.device_id);
   const device = { ...empty, value: { ...empty.value, mock: false as const, device_mode: DeviceMode.PicoField as const,
     hardware_verified: true as const, snapshot_hash: snapshot.content_hash } };
-  const zero = { numerator: "0", denominator: "1" };
+  const inventories = catalog.sources.map(source => {
+    const empty = initialExecutionInventory(source, false);
+    const amount = remaining_nl[source.source_id] ?? null;
+    const declared = amount === null ? empty : { ...empty, value: { ...empty.value, remaining: { numerator: amount, denominator: "1" },
+      knowledge: StateCertainty.Known as const, basis: PhysicalBasis.OperatorDeclared as const, evidence_ids: [evidence_id], unknown_reason: null } };
+    return { entity_kind: EntityKind.Inventory as const, entity_id: source.source_id, expected_version: 0 as const, replacement: declared };
+  });
   const draft: SimulationInitializationDraft = { event_type: JournalEventType.FieldInitialized, commit_id: randomUUID(), correlation: { operation_id: randomUUID() },
     input_event_ids: [], settlement_keys: [], payload: { operation: SimulationOperation.Initialize, mock: false, snapshot, initialization_evidence_id: evidence_id },
     changes: [{ entity_kind: EntityKind.Device, entity_id: snapshot.device_id, expected_version: 0, replacement: device },
-      ...catalog.sources.map(source => ({ entity_kind: EntityKind.Inventory as const, entity_id: source.source_id, expected_version: 0 as const,
-        replacement: { entity_kind: EntityKind.Inventory as const, entity_id: source.source_id, version: 1 as const,
-          value: { schema_version: 1 as const, mock: false, source_id: source.source_id, batch_id: source.batch_id, reserved: zero,
-            device_state_version: null, remaining: { numerator: remaining_nl[source.source_id]!, denominator: "1" }, knowledge: StateCertainty.Known as const,
-            basis: PhysicalBasis.OperatorDeclared as const, evidence_ids: [evidence_id], candidate: null, unknown_reason: null, unresolved_effects: [] } } }))] };
+      ...inventories] };
   return { config, layout, catalog, inventory, snapshot, draft, handover };
 }
