@@ -12,6 +12,7 @@ import type { SimulationSnapshot } from "../../../../../contracts/src/simulation
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
+import { isZReadyForLateralTravel } from "./valve-context-support.js";
 import { lateralTravelZ, TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
@@ -120,14 +121,14 @@ class LiftHandler extends ZPositionHandler {
 class LowerHandler extends ZPositionHandler { protected override target(context: PositionMotionContext): number { return context.target.z_steps; } }
 class MoveHandler extends PositionStageHandler {
   override next(context: PositionMotionContext): PositionMotionDecision {
-    const limit = context.definition.snapshot.z_geometry?.lateral_max_steps ?? 0;
-    if (!context.ready(axes) || context.position(DeviceResource.Z) > limit || !context.stopped(DeviceResource.Z)) return context.pause(PauseReason.DeviceNotReady);
+    if (!context.ready(axes) || !isZReadyForLateralTravel(context.input.device, context.definition.snapshot)) return context.pause(PauseReason.DeviceNotReady);
     const device = context.input.device.value;
     if (device.capabilities.PLATFORM.knowledge !== StateCertainty.Known || !device.capabilities.PLATFORM.value) return context.pause(PauseReason.DeviceNotReady);
     const x = context.parameters(DeviceResource.X, context.target.x_steps), y = context.parameters(DeviceResource.Y, context.target.y_steps);
     if (x === null || y === null) return context.pause(PauseReason.PreconditionFailed);
     if (x.delta === 0 && y.delta === 0 && context.stopped(DeviceResource.X) && context.stopped(DeviceResource.Y)) return context.advance();
     if (device.platform_version === null) return context.pause(PauseReason.DeviceNotReady);
+    const limit = context.definition.snapshot.z_geometry?.lateral_max_steps ?? 0;
     return context.motion({ operation: NativeOperation.MoveXy, params: { dx: x.delta, dy: y.delta, sx: x.speed, sy: y.speed,
       timeout_ms: Math.min(x.timeout, y.timeout), platform_version: device.platform_version, ...(limit > 0 && { z_max_steps: limit }) } });
   }

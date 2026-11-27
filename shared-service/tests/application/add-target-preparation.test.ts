@@ -38,6 +38,20 @@ describe("添加首次目标批次准备", () => {
     expect(Reflect.set(input.task.value.budgets[0]!, "reserved_steps", "1")).toBe(true);
     expect(input.task.value.budgets[0]!.reserved_steps).toBe("1"); expect(task.value.budgets[0]!.reserved_steps).toBe("100");
   });
+  it("按任务快照中的横移上限核对取液后的 Z 位置", () => {
+    const input = structuredClone(fixture()), z = input.device.value.resources.Z;
+    Reflect.set(input.task.value.snapshot, "z_geometry", { bottom_tip_mm: null, lateral_max_steps: 155000 });
+    rehash(input);
+    for (const position of [154999, 155000]) {
+      Reflect.set(z.position, "value", position);
+      expect(prepareAddTarget(input, fixtureId(6801)).changes[0].replacement.value.progress).toMatchObject({ stage: AddStage.Target });
+    }
+    Reflect.set(z.position, "value", 155001);
+    expect(() => prepareAddTarget(input, fixtureId(6801))).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+    Reflect.set(z.position, "value", 155000);
+    Reflect.set(z.stopped, "value", false);
+    expect(() => prepareAddTarget(input, fixtureId(6801))).toThrowError(expect.objectContaining({ code: Code.PreconditionFailed }));
+  });
   it("提交固定动作及父节点并清理原生关联", () => {
     const input = fixture(), identity = { parent_node_id: input.task.value.progress!.node_id, transfer_node_id: fixtureId(6801), commit_id: fixtureId(6802), operation_id: fixtureId(6803),
       correlation: { unit_id: fixtureId(6804), communication_generation: fixtureId(6805), pico_request_id: 8, member_index: 1 } };

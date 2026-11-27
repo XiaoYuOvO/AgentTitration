@@ -1,5 +1,4 @@
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../../contracts/src/device-results.js";
-import { DeviceResource } from "../../../../../../contracts/src/device.js";
 import { TransferLocationKind } from "../../../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../../../contracts/src/physical-state.js";
 import { ActionType } from "../../../../../../contracts/src/plan.js";
@@ -12,7 +11,7 @@ import {
   AddIntakeLiftContext, type AddSourceInput, AddIntakeError, AddIntakeErrorCode as Code,
   requireAddIntake as check,
 } from "../../../actions/add/index.js";
-import { TransferPositionError, isAxisAtPosition } from "../../../actions/transfer/index.js";
+import { TransferPositionError, isZReadyForLateralTravel } from "../../../actions/transfer/index.js";
 
 export type AddTargetInput = AddSourceInput & Readonly<{ now_ms: number }>;
 function completedIntake(input: AddTargetInput) {
@@ -32,7 +31,7 @@ function ready(context: AddIntakeLiftContext): number {
   const device = context.device.value, pump = device.resources.SYRINGE, capability = device.capabilities.SYRINGE;
   check(context.preconditionFailure() === null, Code.PreconditionFailed);
   check(device.comm_state === CommunicationState.Synced && device.communication_generation !== null && device.mode === MotionMode.Idle
-    && device.armed.knowledge === StateCertainty.Known && device.armed.value && isAxisAtPosition(context.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+    && device.armed.knowledge === StateCertainty.Known && device.armed.value && isZReadyForLateralTravel(context.device, context.definition.snapshot), Code.PreconditionFailed);
   check(pump.position.knowledge === StateCertainty.Known && pump.reference.knowledge === StateCertainty.Known && pump.reference.value !== ReferenceKind.None
     && capability.knowledge === StateCertainty.Known && capability.value && context.definition.snapshot.resource_profiles.SYRINGE.capabilities.motion, Code.PreconditionFailed);
   return pump.position.value;

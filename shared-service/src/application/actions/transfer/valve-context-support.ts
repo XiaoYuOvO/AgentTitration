@@ -1,4 +1,5 @@
 import { CommunicationState, MotionMode, ReferenceKind } from "../../../../../contracts/src/device-results.js";
+import type { SimulationSnapshot } from "../../../../../contracts/src/simulation-snapshot.js";
 import type { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
@@ -18,5 +19,11 @@ export function isAxisAtPosition(device: SimulationDeviceEntity, resource: Devic
   const axis = device.value.resources[resource];
   return axis.reference.knowledge === StateCertainty.Known && axis.reference.value !== ReferenceKind.None
     && axis.position.knowledge === StateCertainty.Known && axis.position.value === position
+    && axis.stopped.knowledge === StateCertainty.Known && axis.stopped.value;
+}
+export function isZReadyForLateralTravel(device: SimulationDeviceEntity, snapshot: SimulationSnapshot): boolean {
+  const axis = device.value.resources.Z;
+  return axis.reference.knowledge === StateCertainty.Known && axis.reference.value !== ReferenceKind.None
+    && axis.position.knowledge === StateCertainty.Known && axis.position.value <= (snapshot.z_geometry?.lateral_max_steps ?? 0)
     && axis.stopped.knowledge === StateCertainty.Known && axis.stopped.value;
 }
