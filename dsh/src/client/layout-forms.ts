@@ -8,6 +8,7 @@ import type { Translate } from "./locale.js";
 
 type Label = Parameters<Translate>[0];
 export type Field = { label: Label; value: string | number; options?: string[]; labels?: Map<string, string>; readonly?: boolean;
+  groups?: { title: string; values: string[] }[];
   optional?: boolean; numeric?: boolean; min?: number; max?: number; step?: string; maxLength?: number };
 export type Draft = Partial<Record<Label, string>>;
 export type LayoutForm = {
@@ -24,7 +25,7 @@ const sameHole = (hole: { x: number; y: number } | null | undefined, x: number, 
 
 export function bindingsForm({ layout, sources, sourceNames }: LayoutData, unassigned: string): LayoutForm {
   const options = ["", ...sources.filter(s => s.kind === SourceContainerKind.Fixed && s.active).map(s => s.source_id.toLowerCase())];
-  const labels = new Map(options.filter(Boolean).map(id => [id, (sourceNames.get(id) ?? id) + " · " + id]));
+  const labels = new Map(sourceNames);
   labels.set("", unassigned);
   const fields = (row: Layout): Field[] => [{ label: "cleaningSource", value: row.fixed_source_bindings.syringe_clean?.toLowerCase() ?? "",
     options, labels, optional: true }];
@@ -42,20 +43,19 @@ export function platformForm(data: LayoutData, x: number, y: number, t: Translat
   const current = sources.find(row => row.active && sameHole(row.grid, x, y));
   const sourceId = crypto.randomUUID();
   const movable = sources.filter(row => row.kind === SourceContainerKind.Grid && row.active && row !== current);
-  const existing = new Map(movable.map(row => [row.source_id.toLowerCase(), row]));
-  const currentId = current?.source_id.toLowerCase() ?? "";
-  const options = ["", ...(current ? [currentId] : []), ...existing.keys(), ...batches.map(row => row.batch_id.toLowerCase())];
-  const labels = new Map(batchNames).set("", t("emptyHole"));
-  if (current) labels.set(currentId, sourceNames.get(currentId) ?? t("unknown"));
-  for (const row of movable) {
-    const name = sourceNames.get(row.source_id.toLowerCase()) ?? t("unknown");
-    labels.set(row.source_id.toLowerCase(), name + " · (" + row.grid!.x + ", " + row.grid!.y + ")");
-  }
-  for (const batch of batches) labels.set(batch.batch_id.toLowerCase(), (batchNames.get(batch.batch_id.toLowerCase()) ?? t("unknown")) + " · " + t("newHoleSource"));
+  const existing = new Map(movable.map(row => ["source/" + row.source_id.toLowerCase(), row]));
+  const currentId = current ? "source/" + current.source_id.toLowerCase() : "";
+  const batchKeys = new Map(batches.map(b => ["batch/" + b.batch_id.toLowerCase(), b.batch_id]));
+  const options = ["", ...(current ? [currentId] : []), ...existing.keys(), ...batchKeys.keys()];
+  const labels = new Map([["", t("emptyHole")]]);
+  if (current) labels.set(currentId, sourceNames.get(current.source_id.toLowerCase()) ?? t("unknown"));
+  for (const [key, row] of existing) labels.set(key, sourceNames.get(row.source_id.toLowerCase()) ?? t("unknown"));
+  for (const [key, id] of batchKeys) labels.set(key, batchNames.get(id.toLowerCase()) ?? t("unknown"));
+  const groups = [{ title: t("moveSource"), values: [...existing.keys()] }, { title: t("newHoleSource"), values: [...batchKeys.keys()] }];
   const yesNo = new Map([["yes", t("yes")], ["no", t("no")]]);
   const fields = (row: Layout, selection: string): Field[] => [
     { label: "x", value: x, readonly: true }, { label: "y", value: y, readonly: true },
-    { label: "reagent", value: selection, options, labels, optional: true },
+    { label: "reagent", value: selection, options, labels, groups, optional: true },
     { label: "surfaceMm", value: usage(row).liquids.find(item => sameHole(item, x, y))?.surface_mm ?? "", numeric: true, optional: true },
     { label: "wastePosition", value: sameHole(usage(row).waste, x, y) ? "yes" : "no", options: ["no", "yes"], labels: yesNo },
     { label: "dispenseDepth", value: row.waste_positions.find(w => data.wasteIds.has(w.waste_id.toLowerCase()))?.depth_z ?? "", numeric: true, optional: true, min: 0 },
@@ -70,13 +70,13 @@ export function platformForm(data: LayoutData, x: number, y: number, t: Translat
       const moved = existing.get(selected);
       if (moved?.kind === SourceContainerKind.Grid) changes.push(sourceChange({ ...moved, grid: { x, y } }, true));
       else if (selected) changes.push({ section: LabDataSchemaName.Sources, id: sourceId, expected_version: 0,
-        value: { kind: SourceContainerKind.Grid, batch_id: selected, active: true, capacity_ml: null, grid: { x, y } } });
+        value: { kind: SourceContainerKind.Grid, batch_id: batchKeys.get(selected)!, active: true, capacity_ml: null, grid: { x, y } } });
       return changes;
     },
     apply(base, d) {
       const previous = usage(base);
       const selected = value(d, "reagent");
-      const id = selected === currentId || existing.has(selected) ? selected : sourceId;
+      const id = selected === currentId ? current?.source_id ?? "" : existing.get(selected)?.source_id ?? sourceId;
       const liquids = previous.liquids.filter(row => !sameHole(row, x, y) && row.source_id.toLowerCase() !== id.toLowerCase());
       if (selected) liquids.push({ x, y, source_id: id, surface_mm: num(d, "surfaceMm") });
       const waste = d.wastePosition === "yes" ? { x, y } : sameHole(previous.waste, x, y) ? null : previous.waste;

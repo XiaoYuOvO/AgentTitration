@@ -1,4 +1,6 @@
 export const fixtureZh = {
+  moveSource: "移动已有来源瓶",
+  batchName: "批次", sourceName: "来源瓶", concentrationUnknown: "浓度未登记", identifiers: "技术标识", searchOptions: "搜索可选项", choose: "请选择",
   geometryBlocked: "孔位几何阻塞", pitchTolerance: "孔距公差（mm）", angleTolerance: "夹角公差（°）", centerTolerance: "对中公差（mm）",
   geometryTolerances: "现场确认的夹具公差", toleranceIncomplete: "请填全本夹具的公差，长度取非负值，夹角小于 90°。", noIndependent: "没有额外可达孔可供独立校验。",
   geometryUnavailable: "无法读取孔位预检", recaptureHole: "选择该孔重新采集", solveHole: "求解孔", checkHole: "独立校验孔",
@@ -15,6 +17,8 @@ export const fixtureZh = {
   gridXY: "工作坐标", bindingsDetails: "全部已登记位置与固定液源", outline: "孔阵列外缘尺寸",
 };
 export const fixtureEn: Record<keyof typeof fixtureZh, string> = {
+  moveSource: "Move an existing source bottle",
+  batchName: "Batch", sourceName: "Source bottle", concentrationUnknown: "Concentration unspecified", identifiers: "Technical identifiers", searchOptions: "Search choices", choose: "Select…",
   geometryBlocked: "Hole geometry blocked", pitchTolerance: "Pitch tolerance (mm)", angleTolerance: "Angle tolerance (°)", centerTolerance: "Center tolerance (mm)",
   geometryTolerances: "Confirmed fixture tolerances", toleranceIncomplete: "Complete the applicable tolerances. Lengths must be nonnegative and the angle below 90°.", noIndependent: "No additional reachable hole is available for an independent check.",
   geometryUnavailable: "Hole checks unavailable", recaptureHole: "Select this hole to capture again", solveHole: "Fit hole", checkHole: "Independent check hole",

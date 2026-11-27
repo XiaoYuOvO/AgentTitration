@@ -8,6 +8,12 @@ function display(fields: Field[], version: number): Fields {
   const values: Fields = fields.map(field => [field.label, field.labels?.get(String(field.value)) ?? field.value]);
   return [...values, ["version", version]];
 }
+function options(field: Field) {
+  const option = (id: string) => <option key={id} value={id}>{field.labels?.get(id) ?? id}</option>;
+  const grouped = new Set(field.groups?.flatMap(group => group.values));
+  return <>{field.options?.filter(id => !grouped.has(id)).map(option)}{field.groups?.map(group =>
+    <optgroup key={group.title} label={group.title}>{group.values.map(option)}</optgroup>)}</>;
+}
 
 export function LayoutEditor(props: PanelProps & { base: LayoutData; form: LayoutForm; inline?: boolean; close(): void; saved(): void }) {
   const { t, form, base: { layout, instance } } = props;
@@ -28,7 +34,7 @@ export function LayoutEditor(props: PanelProps & { base: LayoutData; form: Layou
     }}
     fields={(draft, patch) => <>{form.hint && <p>{t(form.hint)}</p>}{form.fields.map(field => <label key={field.label}>{t(field.label)}
       {field.options ? <select required={!field.optional} value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}>
-        {field.options.map(id => <option key={id} value={id}>{field.labels?.get(id) ?? id}</option>)}</select> :
+        {options(field)}</select> :
         <input maxLength={field.maxLength} required={!field.optional} readOnly={field.readonly} type={field.numeric || typeof field.value === "number" ? "number" : "text"} min={field.min} max={field.max} step={field.step ?? "any"}
           value={draft[field.label]} onChange={e => patch({ [field.label]: e.target.value })}/>}</label>)}{form.validate && !form.validate(draft) && <p role="alert">{t(form.validationError ?? "geometryError")}</p>}</>}/>;
 }

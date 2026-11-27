@@ -12,7 +12,7 @@ type ListProps<P, R> = PanelProps & {
   load(lab: LabRemote, cursor: string | undefined, t: Translate): Promise<{ page: P; instance: string }>;
   initial?: Baseline<R> | undefined;
   create(): R;
-  editor(base: Baseline<R>, close: () => void, saved: () => void): ReactNode;
+  editor(base: Baseline<R>, close: () => void, saved: () => void, page: P): ReactNode;
   rows(page: P, filter: string, instance: string, edit: (record: R) => void): ReactNode;
 };
 
@@ -36,7 +36,10 @@ export function CatalogList<P extends { next_cursor: string | null }, R>(props: 
     setFilter("");
     setReload(n => n + 1);
   }
-  if (editor) return props.editor(editor, () => setEditor(undefined), () => { setEditor(undefined); refresh(); });
+  if (editor && result.state === LoadState.Ready) {
+    if (result.instance !== editor.instance) return <p role="alert">{t("instanceChanged")} <button onClick={() => { setEditor(undefined); refresh(); }}>{t("refresh")}</button></p>;
+    return props.editor(editor, () => setEditor(undefined), () => { setEditor(undefined); refresh(); }, result.page);
+  }
   const next = result.state === LoadState.Ready && result.page.next_cursor;
   return <><header><h1>{props.title}</h1>{result.state === LoadState.Ready &&
     <button type="button" onClick={() => setEditor({ instance: result.instance, record: props.create() })}>{props.addLabel}</button>}

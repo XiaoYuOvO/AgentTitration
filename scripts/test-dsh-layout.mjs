@@ -1,19 +1,32 @@
 import assert from "node:assert/strict";
+import { fieldHoleArrays } from "../dist/contracts/src/layout-fixtures.js";
 
 function hole(view, label) {
   return view.root.findAllByProps({ className: "at-fixture-hole" }).find(node => node.props["aria-label"].startsWith(label));
 }
 
-export async function verifyLayout({ view, button, act, queries }) {
+export async function verifyLayout({ view, invoke, button, act, queries }) {
+  const reply = await invoke("query", { section: "layout", limit: 45 });
+  assert.ok(reply.value.value.data?.layout, JSON.stringify(reply));
+  const { service_instance_id, data } = reply.value.value;
+  const { layout_id, version, schema_version, ...value } = data.layout;
+  const { x_vector, y_vector } = value.source_grid;
+  const hole_arrays = structuredClone(value.hole_arrays ?? fieldHoleArrays);
+  Object.assign(hole_arrays.platform, { x_pitch_mm: Math.hypot(x_vector.x, x_vector.y), y_pitch_mm: Math.hypot(y_vector.x, y_vector.y),
+    tolerances: { pitch_mm: 0.1, center_mm: 0.1, angle_deg: 1 } });
+  const configured = await invoke("commitChanges", { service_instance_id, reason: "模拟夹具几何回归", authorization_source: "面板验收",
+    changes: [{ section: "layout", id: layout_id, expected_layout_version: version, value: { ...value, hole_arrays } }] });
+  assert.ok(configured.value.value.data?.result, JSON.stringify(configured));
+  const previousReads = queries.length;
   await act(() => button("layout").props.onClick());
-  const reads = queries.filter(query => query.section === "layout");
+  const reads = queries.slice(previousReads).filter(query => query.section === "layout");
   assert.ok(reads.length > 1);
   assert.equal(reads[0].cursor, undefined);
   assert.ok(reads.slice(1).every(query => typeof query.cursor === "string"));
   assert.equal(view.root.findAllByProps({ className: "at-fixture-hole" }).length, 36);
   assert.ok(hole(view, "platform · 0,0"));
   assert.ok(hole(view, "rack · 14"));
-  const water = view.root.findByProps({ className: "at-registered" });
+  const water = view.root.findAllByProps({ className: "at-registered" }).find(node => node.findAllByType("h2").some(header => header.children.includes("fixedWater")));
   assert.ok(water.findByType("h2").children.includes("fixedWater"));
   assert.equal(water.findByType("select").findAllByType("option")[0].props.value, "");
   const before = queries.length;
@@ -41,7 +54,7 @@ export async function verifyLayoutEdits({ view, invoke, button, act, field, chan
     return (await load()).data.layout;
   }
   await edit("platform · 0,0");
-  await selectField("reagent", source.source_id);
+  await selectField("reagent", "source/" + source.source_id);
   await changeField("surfaceMm", "23");
   const liquid = await save();
   assert.deepEqual(liquid.fixture_use.liquids, [{ x: 0, y: 0, source_id: source.source_id, surface_mm: 23 }]);

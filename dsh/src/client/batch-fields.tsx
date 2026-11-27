@@ -3,6 +3,7 @@ import { ConcentrationUnit } from "../../../contracts/src/task-acceptance-resour
 import { checkCatalog } from "./catalog-validation.js";
 import type { BatchPage } from "./catalog-pages.js";
 import type { Translate } from "./locale.js";
+import { CatalogChoice } from "./catalog-choices.js";
 
 type Batch = BatchPage["items"][number];
 export type BatchDraft = { drug: string; amount: string; unit: ConcentrationUnit; date: string; notes: string };
@@ -28,9 +29,9 @@ export function validBatch(draft: BatchDraft) {
   return !!draft.drug.trim() && checkCatalog(BatchSchema.properties.concentration, concentration(draft));
 }
 
-export function BatchFields({ draft, patch, t }: { draft: BatchDraft; patch(values: Partial<BatchDraft>): void; t: Translate }) {
+export function BatchFields({ draft, patch, t, drugNames }: { draft: BatchDraft; patch(values: Partial<BatchDraft>): void; t: Translate; drugNames: ReadonlyMap<string, string> }) {
   return <>
-    <label>{t("drugId")}<input required value={draft.drug} onChange={e => patch({ drug: e.target.value })}/></label>
+    <CatalogChoice names={drugNames} label={t("name")} value={draft.drug} change={drug => patch({ drug })} t={t}/>
     <label>{t("concentration")}<input type="number" min="0" step="any" value={draft.amount} onChange={e => patch({ amount: e.target.value })}/></label>
     <label>{t("unit")}<select value={draft.unit} onChange={e => {
         const unit = units.find(item => item === e.target.value);

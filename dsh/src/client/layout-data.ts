@@ -3,6 +3,7 @@ import { LayoutPageSchema } from "../../../contracts/src/layout-query.js";
 import { LabQuerySection } from "../lab-data/inputs.js";
 import { checkCatalog } from "./catalog-validation.js";
 import { responseBody, type PanelProps } from "./response.js";
+import { catalogNames } from "./catalog-names.js";
 
 async function page({ lab, t }: PanelProps, cursor?: string) {
   const body = responseBody(await lab.query({ section: LabQuerySection.Layout, ...(cursor && { cursor }) }), t);
@@ -47,10 +48,8 @@ export async function readLayout(props: PanelProps, signal?: AbortSignal) {
   }
   const [drugs, batches] = await Promise.all([collect(cursor => readDrugs(props.lab, cursor, props.t)),
     collect(cursor => readBatches(props.lab, cursor, props.t))]);
-  const names = new Map(drugs.map(row => [row.drug_id.toLowerCase(), row.name]));
-  const batchNames = new Map(batches.map(row => [row.batch_id.toLowerCase(), names.get(row.drug_id.toLowerCase()) ?? props.t("unknown")]));
-  const sourceNames = new Map(sources.map(row => [row.source_id.toLowerCase(), row.batch_id ? batchNames.get(row.batch_id.toLowerCase()) ?? props.t("unknown") : props.t("fixedWater")]));
-  return { layout, sources, instance, batches, batchNames, sourceNames, wasteIds: new Set(data.required_waste_ids.map(id => id.toLowerCase())) };
+  return { layout, sources, instance, batches, ...catalogNames(drugs, batches, sources, layout, props.t),
+    wasteIds: new Set(data.required_waste_ids.map(id => id.toLowerCase())) };
 }
 
 export type LayoutData = Awaited<ReturnType<typeof readLayout>>;

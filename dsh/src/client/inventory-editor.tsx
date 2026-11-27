@@ -5,11 +5,13 @@ import { batchDraft, BatchFields, batchValue, blankBatch, validBatch, type Batch
 import type { StockDetail, InventoryRow } from "./catalog-pages.js";
 import { ReviewedForm, reviewChanges, type Fields } from "./catalog-editor.js";
 import type { PanelProps } from "./response.js";
+import type { LayoutData } from "./layout-data.js";
+import { batchCandidateName } from "./catalog-names.js";
 
 type Adjustment = Extract<LabChange, { section: Section.Inventory }>;
 export type StockAction = Adjustment["action"];
 type Input = BatchDraft & { volume: string; observation: string };
-type StockProps = PanelProps & StockDetail & { instance: string; action: StockAction; close(): void; saved(): void };
+type StockProps = PanelProps & StockDetail & { instance: string; action: StockAction; names: LayoutData; close(): void; saved(): void };
 const volumeLabels = {
   [Section.Count]: "absoluteMl", [Section.Replenish]: "addMl", [Section.ReplaceBatch]: "initialMl",
 } as const satisfies Record<StockAction, string>;
@@ -38,13 +40,17 @@ function matchesReplacement(entries: LabChangesPreview["changes"], batch: string
 function candidate(props: StockProps, entries: LabChangesPreview["changes"], batch: string): Fields | undefined {
   const stock = entries.find(entry => entry.section === Section.Inventory);
   if (!stock || stock.id.toLowerCase() !== props.source.source_id.toLowerCase() || stock.expected_version !== props.inventory.version || stock.adjustment.action !== props.action) return;
-  let batchId = props.source.batch_id;
+  let batchName = currentBatchName(props);
   if (props.action === Section.ReplaceBatch) {
     if (!matchesReplacement(entries, batch, props.source)) return;
-    batchId = batch;
+    const created = entries.find(entry => entry.section === Section.Batches)!;
+    batchName = batchCandidateName(created.record, props.names, props.t);
   } else if (entries.length !== 1) return;
-  return [["batchId", batchId], [volumeLabels[props.action], stock.adjustment.volume_ml], ["observation", stock.adjustment.observation],
+  return [["batchName", batchName], [volumeLabels[props.action], stock.adjustment.volume_ml], ["observation", stock.adjustment.observation],
     ["exactNl", exactNl(stock.record.remaining)], ["inventoryVersion", stock.record.version]];
+}
+function currentBatchName({ names, source, t }: StockProps) {
+  return source.batch_id ? names.batchNames.get(source.batch_id.toLowerCase()) ?? t("unknown") : null;
 }
 
 export function InventoryEditor(props: StockProps) {
@@ -54,13 +60,13 @@ export function InventoryEditor(props: StockProps) {
   const replace = action === Section.ReplaceBatch;
   const label = volumeLabels[action];
   return <ReviewedForm {...props} initial={initial} title={t(action)}
-    before={[["batchId", source.batch_id], ["exactNl", exactNl(inventory.remaining)], ["inventoryVersion", inventory.version]]}
+    before={[["batchName", currentBatchName(props)], ["exactNl", exactNl(inventory.remaining)], ["inventoryVersion", inventory.version]]}
     valid={draft => !!draft.observation.trim() && draft.volume.trim() !== "" && Number.isFinite(Number(draft.volume))
       && (action === Section.Replenish ? Number(draft.volume) > 0 : Number(draft.volume) >= 0) && (!replace || validBatch(draft))}
     preview={(draft, reason) => reviewChanges(props, changes(props, draft, batch.batch_id), reason, rows => candidate(props, rows, batch.batch_id))}
     fields={(draft, patch) => <>
-      <p>{t("sourceId")} · {source.source_id}</p>
-      {replace && <><p>{t("batchId")} · {batch.batch_id}</p><BatchFields draft={draft} patch={patch} t={t}/></>}
+      <p>{t("sourceName")} · {props.names.sourceNames.get(source.source_id.toLowerCase()) ?? t("unknown")}</p>
+      {replace && <BatchFields draft={draft} patch={patch} t={t} drugNames={props.names.drugNames}/>}
       <label>{t(label)}<input type="number" required min={action === Section.Replenish ? "0.000001" : "0"} step="0.000001" value={draft.volume} onChange={e => patch({ volume: e.target.value })}/></label>
       <label>{t("observation")}<input required value={draft.observation} onChange={e => patch({ observation: e.target.value })}/></label>
     </>}/>;

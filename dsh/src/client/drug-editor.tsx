@@ -1,6 +1,7 @@
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import type { DrugPage } from "./catalog-pages.js";
 import { CatalogEditor, type EditorProps } from "./catalog-editor.js";
+import { RecordIds } from "./catalog-choices.js";
 
 type Drug = DrugPage["items"][number];
 
@@ -20,5 +21,6 @@ export function DrugEditor(props: EditorProps<Drug>) {
       <label>{t("name")}<input required maxLength={256} value={draft.name} onChange={e => patch({ name: e.target.value })}/></label>
       <label>{t("cas")}<input maxLength={4096} value={draft.cas_number} onChange={e => patch({ cas_number: e.target.value })}/></label>
       <label>{t("description")}<textarea maxLength={4096} value={draft.description} onChange={e => patch({ description: e.target.value })}/></label>
+      <RecordIds t={t} entries={[[t("drugId"), record.drug_id]]}/>
     </>}/>;
 }

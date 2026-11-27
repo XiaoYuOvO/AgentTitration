@@ -11,6 +11,7 @@ import { LayoutPanel } from "./layout-panel.js";
 import { FilesPanel } from "./files-panel.js";
 import { DrugEditor } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
+import { drugTitles } from "./catalog-names.js";
 
 import { PreflightPage } from "../../../contracts/src/plan-preflight.js";
 import { IssuesPanel, usePlanPreflight, type CheckedPlan, type OpenIssue } from "./plan-preflight.js";
@@ -82,11 +83,12 @@ const styles = `
 
 function DrugRows({ page, filter, edit, addBatch, t }: { page: DrugPage; filter: string; edit(row: Drug): void; addBatch(id: string): void; t: Translate }) {
   const term = filter.trim().toLocaleLowerCase();
+  const labels = drugTitles(page.items);
   const rows = page.items.filter(row => [row.name, row.cas_number, row.description].some(text => text?.toLocaleLowerCase().includes(term)));
   if (!rows.length) return <p role="status">{t(page.items.length ? "noMatch" : "empty")}</p>;
   return <table aria-label={t("drugs")}><thead><tr>{(["name", "cas", "description", "version", "batches"] as const).map(key =>
     <th key={key} scope="col">{t(key)}</th>)}</tr></thead><tbody>{rows.map(row =>
-    <tr key={row.drug_id}><td><button type="button" onClick={() => edit(row)}>{row.name}</button></td><td>{row.cas_number ?? "—"}</td><td>{row.description ?? "—"}</td><td>{row.version}</td><td><button type="button" aria-label={[t("addBatch"), row.name].join(" · ")} onClick={() => addBatch(row.drug_id)}>{t("addBatch")}</button></td></tr>)}</tbody></table>;
+    <tr key={row.drug_id}><td><button type="button" onClick={() => edit(row)}>{labels.get(row.drug_id.toLowerCase())}</button></td><td>{row.cas_number ?? "—"}</td><td>{row.description ?? "—"}</td><td>{row.version}</td><td><button type="button" aria-label={[t("addBatch"), labels.get(row.drug_id.toLowerCase())].join(" · ")} onClick={() => addBatch(row.drug_id)}>{t("addBatch")}</button></td></tr>)}</tbody></table>;
 }
 
 export function DrugPanel({ lab, t }: PanelProps) {
