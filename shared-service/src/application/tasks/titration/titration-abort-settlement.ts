@@ -50,8 +50,9 @@ function confirmedCount(before: TitrationSegmentContext, binding: PumpDispatchBi
     && payload.target_result_code === result_code && sameValue(payload.target_data, targetData)
     && payload.resource_version === target.payload.resource_version && payload.resource_version > before.command.params.pump_version,
   PumpContextErrorCode.InvalidFact);
+  const stoppedBeforeBoardSend = delta === 0 && target.payload.sent_steps === 0 && target.basis === EvidenceBasis.Software;
   requirePump(delta !== null && Number.isInteger(delta) && Math.abs(delta) < Math.abs(requested) && (delta === 0 || Math.sign(delta) === Math.sign(requested))
-    && target.basis === EvidenceBasis.Board && target.effect === (delta === 0 ? Effect.None : Effect.Partial)
+    && (target.basis === EvidenceBasis.Board || stoppedBeforeBoardSend) && target.effect === (delta === 0 ? Effect.None : Effect.Partial)
     && target.payload.requested_steps === requested && target.payload.board_delta === delta, PumpContextErrorCode.InvalidFact);
   return { delta, payload };
 }

@@ -7,7 +7,7 @@ import { ClientPurpose } from "../../../contracts/src/common.js";
 import { Effect, TerminalCode } from "../../../contracts/src/device-results.js";
 import { NativeOperation } from "../../../contracts/src/device.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
-import { ObservationKind, SavedObservationStatus, TransportPhase, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
+import { ObservationKind, TransportPhase, WriteOutcome, WriteStatus } from "../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { EffectCommitPhase, SimulationEffectOperation, SimulationTitrationSegmentDraftSchema, SimulationTitrationSegmentRecordSchema } from "../../../contracts/src/simulation-commit.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
@@ -20,8 +20,9 @@ import { TitrationSegmentExecutor } from "../../src/application/tasks/titration/
 import { TitrationVisionSession } from "../../src/application/tasks/titration/titration-vision-session.js";
 import { WaterPumpExecutionCode as Code } from "../../src/application/tasks/primitives/index.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
+import { decodeNativeResult } from "../../src/infrastructure/device/native-result.js";
 import { JournalReplayStatus } from "../../src/infrastructure/persistence/simulation-journal-replay.js";
-import { DeviceTicketStatus, SendAuthorizationMode } from "../../src/ports/device.js";
+import { DeviceTicketStatus, FrameKind, SendAuthorizationMode } from "../../src/ports/device.js";
 import type { DeviceEvidence } from "../../src/ports/device.js";
 import { MemoryJournalFiles } from "../fixtures/journal-files.js";
 import { segmentParent } from "../fixtures/titration-segment.js";
@@ -123,7 +124,7 @@ describe("滴定有限段持久化与真实派发", () => {
     expect(env.writer.readTitrationSegment(input.request.request_id)).toEqual(saved);
   }, 30000);
 
-  it("模拟 Pico 的部分执行量只结算一次，重放匹配两条独立终态", async () => {
+  it.each([false, true])("已登记运动与 ABORT 双回执只结算一次并可重放，Pico 在发板前中止=%s", async stoppedBeforeBoardSend => {
     const env = await titrationSegmentRuntime(false, "1151", 450);
     const before = visionObservationViews(env), stage = segmentReservationDraft(env, env.request(0.0004));
     const { unit, resources } = stage.reservation, { correlation } = stage.draft;
@@ -155,20 +156,52 @@ describe("滴定有限段持久化与真实派发", () => {
       const delta = terminal.result.payload.board_delta;
       expect(delta).toBeLessThan(0);
       expect(delta).toBeGreaterThan(-16);
-      const original = await env.policy.recordObservation(observations.get(unit.operation_id)!, correlation);
-      const control = await env.policy.recordObservation(observations.get(controlId)!, controlCorrelation);
-      if (original.status !== SavedObservationStatus.Saved || control.status !== SavedObservationStatus.Saved) throw new Error("Expected durable stop facts.");
+      let targetEvidence = observations.get(unit.operation_id)!, stopEvidence = observations.get(controlId)!;
+      if (stoppedBeforeBoardSend) {
+        const stopped = stopEvidence.observation;
+        if (stopped.kind !== ObservationKind.Terminal || stopped.result.operation !== NativeOperation.Abort || stopped.result.result_code !== TerminalCode.Ok) throw new Error("Expected ABORT confirmation.");
+        const version = stopped.result.payload.resource_version, steps = unit.command.params.delta_steps;
+        const originalData = `NONE,N,SW,${version},${steps},0,0`;
+        const stopData = `NONE,F,BOARD,${registered.pico_request_id},${stopped.result.payload.state_version},IDLE,SYRINGE,${version},NOT_SENT,CONFIRMED,${steps},0,TERMINAL,ABORTED;${originalData}`;
+        const target = decodeNativeResult(NativeOperation.PumpMove, { kind: FrameKind.R, id: registered.pico_request_id, code: TerminalCode.Aborted, data: originalData });
+        const stop = decodeNativeResult(NativeOperation.Abort, { kind: FrameKind.R, id: stopRegistered.pico_request_id, code: TerminalCode.Ok, data: stopData });
+        if (!target.ok || !stop.ok) throw new Error("Invalid paired Pico results.");
+        targetEvidence = { ...targetEvidence, observation: { kind: ObservationKind.Terminal, result: target.result } };
+        stopEvidence = { ...stopEvidence, observation: { kind: ObservationKind.Terminal, result: stop.result } };
+      }
+      const preparedTarget = env.policy.prepareObservation(targetEvidence, correlation);
+      const preparedStop = env.policy.prepareObservation(stopEvidence, controlCorrelation);
+      if (!preparedTarget.prepared || !preparedStop.prepared) throw new Error("Expected linked stop facts.");
       const current = { ...env.current(), now_ms: Date.now() };
       const binding = { unit_id: unit.unit_id, operation_id: unit.operation_id,
         service_instance_id: env.service_instance_id, communication_generation: registered.communication_generation, pico_request_id: registered.pico_request_id };
       const commit_id = stage.input.settle_commit_id;
-      const transition = stage.reservation.settleAbort(current, binding, { original, control }, commit_id);
-      const draft = titrationSegmentEffectDraft(transition, { ...stage.draft.payload, commit_id,
-        execution_identity: stage.input.execution_identity, communication_generation: binding.communication_generation,
-        pico_request_id: binding.pico_request_id, now_ms: current.now_ms });
-      expect((await env.writer.commit({ ...draft, input_event_ids: [control.fact.event_id, original.fact.event_id] })).status).toBe(WriteStatus.Rejected);
-      expect((await env.writer.commit(draft)).status).toBe(WriteStatus.Durable);
-      const steps = Math.abs(delta!);
+      const beforeWrites = env.files.calls.length;
+      const result = await env.writer.settleTitrationSegmentBatch(env.session, env.binding_id, {
+        original: preparedTarget.observation, control: preparedStop.observation,
+        buildSettle: ({ original, control }) => {
+          if (!control) throw new Error("Expected independent ABORT observation.");
+          if (stoppedBeforeBoardSend) {
+            const inconsistent = structuredClone({ original, control });
+            const target = inconsistent.original.fact.observation, stop = inconsistent.control.fact.observation;
+            if (target.kind !== ObservationKind.Terminal || target.result.operation !== NativeOperation.PumpMove || target.result.result_code !== TerminalCode.Aborted
+              || stop.kind !== ObservationKind.Terminal || stop.result.operation !== NativeOperation.Abort || stop.result.result_code !== TerminalCode.Ok
+              || !("payload" in stop.result.payload.target_data)) throw new Error("Expected paired Pico results.");
+            Reflect.set(target.result.payload, "sent_steps", unit.command.params.delta_steps);
+            Reflect.set(stop.result.payload.target_data.payload, "sent_steps", unit.command.params.delta_steps);
+            expect(() => stage.reservation.settleAbort(current, binding, inconsistent, commit_id)).toThrow("invalid_fact");
+          }
+          const transition = stage.reservation.settleAbort(current, binding, { original, control }, commit_id);
+          return titrationSegmentEffectDraft(transition, { ...stage.draft.payload, commit_id,
+            execution_identity: stage.input.execution_identity, communication_generation: binding.communication_generation,
+            pico_request_id: binding.pico_request_id, now_ms: current.now_ms });
+        },
+      });
+      expect(result.status).toBe(WriteStatus.Durable);
+      expect(env.files.calls.slice(beforeWrites)).toEqual(["append", "sync"]);
+      const draft = env.writer.readTitrationSegment(stage.input.request.request_id)!.settle!.commit;
+      expect((await env.writer.commit({ ...draft, input_event_ids: [...draft.input_event_ids].reverse() })).status).toBe(WriteStatus.Rejected);
+      const steps = stoppedBeforeBoardSend ? 0 : Math.abs(delta!);
       expect(env.current().task.value).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: String(steps), reserved_steps: "0" }],
         progress: { used_steps: String(steps), reserved_steps: "0", dose_epoch: null, active_segment: null } });
       expect(env.current().device.value).toMatchObject({ resources: { SYRINGE: { position: { value: 100 - steps } } },
