@@ -15,7 +15,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | 工具 | 首批支持范围 | HTTP 路由 |
 |---|---|---|
 | save_experiment_plan、query_experiment_plans | 保存经预览的计划草稿、分页列出摘要或读取完整草稿。名称、版本和返回值见[计划工作区](plan-workspace.md) | 保存前 POST /plans/preview；草稿由 DSH 管理 |
-| execute_moves | 预览并按当前服务能力受理模拟任务，同步等待或异步返回 | POST /plans/preview、POST /tasks |
+| execute_moves | 按当前服务模式、MCP 授权及提交确认预览或提交计划，同步等待或异步返回 | POST /plans/preview、POST /tasks |
 | get_execution_status | 读取当前状态和允许操作、有界等待、分页读取任务日志、视觉结果或产物索引 | GET /tasks/:task_id、GET /tasks/:task_id/logs、GET /tasks/:task_id/vision-results、GET /tasks/:task_id/artifacts |
 | get_request_status | 按用途查询原请求 | GET /requests/:purpose/:request_id |
 | get_lab_diagnostics | 查询服务能力、设备、校准现场处置进度、配置、权威存储诊断或指标 | GET /service、GET /devices、GET /calibration/disposition、GET /config、GET /diagnostics |
@@ -70,7 +70,8 @@ request_id 可省略，适配器在本次写调用发送前生成，并在所有
 | 工具 | 职责 |
 |---|---|
 | query_lab_layout | 查询当前或指定任务固定的布局 |
-| execute_moves | 校验预览，或向模拟实例提交任务 |
+| execute_moves | 预览计划，或向已授权的当前实例提交任务 |
+| preflight_experiment_draft | 统一预设的只读工具，用当前 MCP 身份检查指定草稿修订。模拟为默认模式，实机用 `pico_field`。与提交共用条件，检查成功时也不产生任务。详见[工具披露](single-agent-experiment-cycle.md) |
 | get_execution_status | 按 task_id 查询或等待任务状态，读取明确详情 |
 | save_experiment_plan、query_experiment_plans | 保存和重新打开实验计划草稿 |
 | list_executions（待实现） | 发现任务，默认只列未结束任务 |
