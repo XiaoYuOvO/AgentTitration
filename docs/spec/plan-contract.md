@@ -10,7 +10,7 @@ MCP 继续通过 execute_moves 提交计划，move_list 是非空的动作对象
 
 每个对象使用 action 字段识别动作。字段值采用 ActionType 的英文序列化值，中文名称只用于显示。TypeScript 成员和 Schema 遵守[领域模型](<typescript-domain-model.md>)。字段与嵌套对象严格校验，未定义字段返回错误，不静默忽略。
 
-取液来源 `source` 使用整数格位 `x`、`y`，其 XY 执行位置由任务固定布局解析。可填写显式下针深度 `depth_z`，或依据已登记液面下针并按需填写 `immersion_mm`。目标管由 `target_tube` 指定，出液深度取布局配置。[孔位取液](workbench-calibration.md#孔位取液和横移)
+取液来源 `source` 使用整数格位 `x`、`y`，其 XY 执行位置由任务固定布局解析。可填写显式下针深度 `depth_z`，或依据已登记液面下针并按需填写 `immersion_mm`。`depth_z` 是经确认的绝对下针深度（mm），`immersion_mm` 是相对已登记液面的浸入量（mm）。来源格位无活跃容器时报告输入的孔索引；孔有效但液面或 Z 标定缺失时，问题定位到下针字段并说明需要的依据。目标管由 `target_tube` 指定，出液深度取布局配置。[孔位取液](workbench-calibration.md#孔位取液和横移)
 
 | action | 中文名称 | 必填业务字段 | 可选业务字段 |
 |---|---|---|---|
