@@ -13,7 +13,7 @@ start 可省略，出现时须为计划第一条且只出现一次。启动根�
 | water | X、Y、Z、SYRINGE |
 | add、clean | X、Y、Z、SYRINGE、WATER |
 | dropwise | X、Y、Z、SYRINGE，后置清洗增加 WATER |
-| titrate | X、Y、Z、SYRINGE、CAMERA，后置清洗增加 WATER |
+| titrate | X、Y、Z、SYRINGE，后置清洗增加 WATER。模拟和台架另含 CAMERA；现场固定机位由视觉会话确认 |
 
 启动从固定快照取得所需资源的控制板，按 B1、B2 去重。无设备资源时直接完成并交接。存在未决设备影响、HOLD 或 FAULT 时保留锁定暂停。任务级准备遵守[AT1 操作约束](<../../../docs/spec/at1-control.md>)。
 
