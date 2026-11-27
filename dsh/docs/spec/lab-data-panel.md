@@ -12,7 +12,7 @@ Client 在 sidebar.panellist 注册 id=at-lab-data，在 main 注册 key=at-lab-
 
 这两个插槽及其注册选项已通过当前 DSH Inspect 核对。侧栏负责导航按钮，插件提供图标与 label。main 只注册自有 key，不替换 conversation。
 
-面板采用 React 组件、Harness 主题 token 和 locale。按钮、表格、表单与错误状态遵循宿主管理页面的交互模式。组件、订阅和样式由对应 Cordis context 管理与释放。
+面板采用 React 组件、Harness 主题 token 和 locale。工作台表单按宿主前景色与底色绘制控件轮廓和分区线。暗色主题下，可用输入框、文本区、下拉框和操作按钮的边框与相邻底色的对比度至少为 3∶1。键盘焦点有独立轮廓，禁用状态可辨。并排字段之间留出完整列间距，空间不足时按阅读顺序换行。按钮、表格、表单与错误状态遵循宿主管理页面的交互模式。组件、订阅和样式由对应 Cordis context 管理与释放。
 
 ## 页面组织
 
