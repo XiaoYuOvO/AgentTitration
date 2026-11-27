@@ -6,7 +6,7 @@ import { TitrationStage } from "../../../contracts/src/action-progress.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType } from "../../../contracts/src/plan.js";
+import { ActionType, ResiduePolicy } from "../../../contracts/src/plan.js";
 import { QueryStatus, ServiceOperation } from "../../../contracts/src/service-requests.js";
 import { PauseReason, TaskAllowedOperation, TaskStatus } from "../../../contracts/src/task-state.js";
 import { TaskCommitOperation } from "../../../contracts/src/task-commit.js";
@@ -82,14 +82,15 @@ async function cancelBudgetPause(app: ServiceApplication, task: SimulationTaskEn
   expect(await app.controlTask(TaskCommitOperation.Cancel, call, input)).toMatchObject({ status: AdmissionStatus.Duplicate });
 }
 
-it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residue", "single_residue"] as const)("滴定动作完成后可接受下一任务，管理路径 %s", async mode => {
-  const residue = mode === "residue" || mode === "unknown_residue" || mode === "single_residue", revise = mode !== "unchanged" && !residue;
+it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residue", "single_residue", "auto_clean", "auto_only"] as const)("滴定动作完成后可接受下一任务，管理路径 %s", async mode => {
+  const auto = mode === "auto_clean" || mode === "auto_only";
+  const residue = auto || mode === "residue" || mode === "unknown_residue" || mode === "single_residue", revise = mode !== "unchanged" && !residue;
   const base = createTitrationInspectionInput(revise || residue ? "1350" : "1150", "2");
   const { content_hash: _hash, ...content } = base.task.value.snapshot;
   const single = { ...content, actions: { ...content.actions, attached_clean_route: StandaloneCleanRoute.SyringeOnly } };
   const seed = mode === "single_residue" ? { ...base, task: { ...base.task, value: { ...base.task.value,
     snapshot: { ...single, content_hash: createHash("sha256").update(canonicalJson(single)).digest("hex") } } } } : base;
-  const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: 100, ...(residue && { water_position: 0 }), device_only: true }, seed);
+  const env = await waterPositionRuntime(true, { z: 100, missing_versions: true, prepare_valve: true, syringe_position: auto ? 27 : 100, ...(residue && { water_position: 0 }), device_only: true }, seed);
   const heartbeat = addDriverHeartbeat(env), clock = new RuntimeClock();
   const instance = env.options.service_instance_id, device_id = seed.device.entity_id;
   const vision = new SimulatedVisionPort({ clock, connection_id: randomUUID() });
@@ -127,7 +128,7 @@ it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residu
   const principal = { purpose: ClientPurpose.Management, session_id: randomUUID(), credential_version: 1 } as const;
   const request = { principal, service_instance_id: instance, request_id: randomUUID() };
   const suffix = mode === "explicit" || residue ? [{ action: ActionType.Wait, seconds: 0.001 } as const] : [];
-  const plan = { ...seed.task.value.plan, move_list: [...seed.task.value.plan.move_list.map(action => action.action === ActionType.Titrate && residue ? { ...action, post_clean_count: 2 } : action), ...suffix], confirm: true } as const;
+  const plan = { ...seed.task.value.plan, move_list: [...seed.task.value.plan.move_list.map(action => action.action === ActionType.Titrate && residue ? { ...action, post_clean_count: mode === "auto_only" ? 0 : 2, ...(!auto && { residue_policy: ResiduePolicy.Manual }) } : action), ...suffix], confirm: true } as const;
   try {
     const accepted = await app.submit(ServiceOperation.TaskSubmit, request, structuredClone(plan));
     if (accepted.status === AdmissionStatus.Rejected || accepted.record.task_id === null) throw new Error(JSON.stringify(accepted));
@@ -138,7 +139,7 @@ it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residu
     await app.drain();
     const paused = env.writer.readTask(task_id)!;
     const deviceBeforeCancel = env.writer.readDevice(device_id);
-    if (residue) {
+    if (residue && !auto) {
       const progress = paused.value.progress, device = deviceBeforeCancel!;
       if (progress?.action !== ActionType.Titrate || !progress.endpoint || !paused.value.pause) throw new Error("Confirmed endpoint required.");
       const disposition = { endpoint_event_id: progress.endpoint.event_id, expected_device_state_version: device.value.device_state_version,
@@ -204,13 +205,17 @@ it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residu
     expect(view).toMatchObject({ status: QueryStatus.Ok,
       data: { ...expected, execution_blocked: null },
     });
-    if (residue) {
+    if (residue && !auto) {
       const state = env.writer.readDevice(device_id)!.value;
       expect(state.resources.SYRINGE.position.value).toBe(0);
       expect(state.resources.SYRINGE.board_position.value).toBe(deviceBeforeCancel!.value.resources.SYRINGE.board_position.value);
       expect(state.liquid_path).toMatchObject({ last_source: null, invalidated_by: null, last_completed_action: { action: ActionType.Titrate, action_id: paused.value.action_ids[0] } });
       const stock = env.writer.readInventory(seed.task.value.snapshot.bindings.syringe_clean)!;
       expect(stock.value.remaining).toEqual({ numerator: mode === "single_residue" ? "90000000" : "86500000", denominator: "1" });
+    }
+    if (auto) {
+      expect(env.writer.readDevice(device_id)?.value.liquid_path.syringe_contents.value?.volume_nl.numerator).toBe("0");
+      expect(env.writer.readDevice(device_id)?.value.resources.SYRINGE.position.value).toBe(0);
     }
     if (mode === "cancel") expect(env.writer.readDevice(device_id)).toEqual(deviceBeforeCancel);
     const replay = replayVisionObservation(env);

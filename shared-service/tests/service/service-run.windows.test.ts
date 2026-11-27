@@ -17,7 +17,7 @@ import { ApiErrorCode, CredentialsSchema, DiscoverySchema, RequestStatus } from 
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { LocalTaskProgressRecordSchema } from "../../../contracts/src/task-commit.js";
-import { ActionType } from "../../../contracts/src/plan.js";
+import { ActionType, ResiduePolicy } from "../../../contracts/src/plan.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { Board, DeviceResource, NativeOperation } from "../../../contracts/src/device.js";
 import { Effect, EnableStatus, EvidenceBasis, MotionMode, StopState, TerminalCode } from "../../../contracts/src/device-results.js";
@@ -1263,7 +1263,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
     const token = credentials.value.entries.management.token!;
     const planFile = join(runtime, "vision-control.json"), marker = join(runtime, "unexpected-vision-launch");
-    await writeFile(planFile, JSON.stringify(plan));
+    await writeFile(planFile, JSON.stringify({ ...plan, move_list: plan.move_list.map(action => action.action === ActionType.Titrate ? { ...action, residue_policy: ResiduePolicy.Manual } : action) }));
     await writeFile(join(runtime, "config/service.json"), JSON.stringify({ ...config.value, vision: { ...config.value.vision,
       executable: process.execPath, working_directory: runtime,
       args: ["-e", "require('node:fs').writeFileSync(process.argv[1], 'started')", marker] } }));

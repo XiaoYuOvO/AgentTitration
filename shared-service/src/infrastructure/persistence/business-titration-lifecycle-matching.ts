@@ -145,7 +145,7 @@ class ResidueMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperati
     const device = titrationEntity(state.entities, EntityKind.Device, device_id);
     if (!saved || device.version !== expected_device_version) return false;
     const progress = confirmedEndpoint({ task, device }, saved);
-    const pause = residuePause(device.value, progress.action_id, pause_id);
+    const pause = residuePause(device.value, progress.action_id, pause_id, task);
     const correlation = { ...saved.commit.correlation, operation_id: draft.correlation.operation_id };
     return now_ms >= Date.parse(task.value.updated_at) && sameValue(draft.correlation, correlation)
       && matchesSingleEvidence(draft.input_event_ids, draft.settlement_keys, endpoint_event_id, `vision/endpoint/${endpoint_event_id}/residue`)

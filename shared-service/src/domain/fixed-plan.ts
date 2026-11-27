@@ -1,4 +1,4 @@
-import { ActionType } from "../../../contracts/src/plan.js";
+import { ActionType, ResiduePolicy } from "../../../contracts/src/plan.js";
 import type { Action, Plan } from "../../../contracts/src/plan.js";
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import type { FixedPlan as NormalizedPlan } from "../../../contracts/src/simulation-task.js";
@@ -22,7 +22,7 @@ class DropwiseDefaults extends ActionDefaults<ActionType.Dropwise> {
   override fill(action: ActionMap[ActionType.Dropwise]): FixedActionMap[ActionType.Dropwise] { return sourceDefaults(action); }
 }
 class TitrationDefaults extends ActionDefaults<ActionType.Titrate> {
-  override fill(action: ActionMap[ActionType.Titrate]): FixedActionMap[ActionType.Titrate] { return sourceDefaults(action); }
+  override fill(action: ActionMap[ActionType.Titrate]): FixedActionMap[ActionType.Titrate] { return { ...sourceDefaults(action), residue_policy: action.residue_policy ?? ResiduePolicy.DiscardToWaste }; }
 }
 class CleanDefaults extends ActionDefaults<ActionType.Clean> {
   override fill(action: ActionMap[ActionType.Clean]): FixedActionMap[ActionType.Clean] { return { ...action }; }

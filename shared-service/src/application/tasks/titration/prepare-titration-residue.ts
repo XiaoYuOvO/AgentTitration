@@ -1,3 +1,4 @@
+import { discardSteps } from "../../../domain/titration-residue.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { matchesPublishedEntity } from "../../../domain/published-entity.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
@@ -38,7 +39,7 @@ export function confirmedEndpoint(input: Input, saved: SavedTitrationEndpoint) {
   check(settledTitrationDose(progress));
   return progress;
 }
-export function residuePause(device: SimulationDeviceEntity["value"], action_id: string, pause_id: string): TaskPause | null {
+export function residuePause(device: SimulationDeviceEntity["value"], action_id: string, pause_id: string, task: SimulationTaskEntity): TaskPause | null {
   const { comm_state, communication_generation, mode, liquid_path, unresolved_effects } = device;
   const { stopped } = device.resources.SYRINGE;
   const fields = { action_id, pause_id, required_items: [], reconciliation_id: null };
@@ -47,13 +48,13 @@ export function residuePause(device: SimulationDeviceEntity["value"], action_id:
     return { ...fields, reason: PauseReason.DeviceUnknown, locked: true,
       allowed_operations: [TaskAllowedOperation.Cancel, TaskAllowedOperation.Reconcile] };
   }
-  if (liquid_path.syringe_contents.value.volume_nl.numerator === "0") return null;
+  if (liquid_path.syringe_contents.value.volume_nl.numerator === "0" || discardSteps(task, device) !== undefined) return null;
   return { ...fields, reason: PauseReason.ResidueRemaining, locked: false,
     allowed_operations: [TaskAllowedOperation.Resume, TaskAllowedOperation.Cancel] };
 }
 export function prepareTitrationResidue(input: Input, saved: SavedTitrationEndpoint, identity: TitrationResidueIdentity): TitrationResidueDraft {
   const { task, device } = input, actionProgress = confirmedEndpoint(input, saved);
-  const pause = residuePause(device.value, actionProgress.action_id, identity.pause_id);
+  const pause = residuePause(device.value, actionProgress.action_id, identity.pause_id, task);
   check(Number.isSafeInteger(identity.now_ms) && identity.now_ms >= Date.parse(task.value.updated_at));
   const endpoint = saved.receipt.event_id;
   const checked = validate({ event_type: JournalEventType.TitrationLifecycleCommitted, commit_id: identity.commit_id,

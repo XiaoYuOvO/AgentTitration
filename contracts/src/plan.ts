@@ -9,6 +9,7 @@ export enum ActionType {
   Shake = "shake",
   Wait = "wait",
 }
+export enum ResiduePolicy { DiscardToWaste = "discard_to_waste", Manual = "manual" }
 const actionTypeLabels: Readonly<Record<ActionType, string>> = Object.freeze({
   [ActionType.Start]: "启动", [ActionType.Add]: "添加", [ActionType.Dropwise]: "滴加", [ActionType.Titrate]: "滴定",
   [ActionType.Clean]: "清洗", [ActionType.Water]: "加水", [ActionType.Uv]: "UV", [ActionType.Shake]: "振荡", [ActionType.Wait]: "等待",
@@ -35,19 +36,22 @@ const transferFields = {
   post_clean_count: postClean,
 };
 
+export const TitrationActionSchema = Type.Object(
+  {
+    action: Type.Literal(ActionType.Titrate),
+    ...transferFields,
+    residue_policy: Type.Optional(Type.Enum(ResiduePolicy)),
+    vision_project_id: Uuid,
+    vision_project_version: PositiveInteger,
+  },
+  { additionalProperties: false },
+);
+
 export const ActionSchema = Type.Union([
   Type.Object({ action: Type.Literal(ActionType.Start) }, { additionalProperties: false }),
   Type.Object({ action: Type.Literal(ActionType.Add), ...transferFields }, { additionalProperties: false }),
   Type.Object({ action: Type.Literal(ActionType.Dropwise), ...transferFields }, { additionalProperties: false }),
-  Type.Object(
-    {
-      action: Type.Literal(ActionType.Titrate),
-      ...transferFields,
-      vision_project_id: Uuid,
-      vision_project_version: PositiveInteger,
-    },
-    { additionalProperties: false },
-  ),
+  TitrationActionSchema,
   Type.Object(
     { action: Type.Literal(ActionType.Clean), cycles: PositiveInteger },
     { additionalProperties: false },

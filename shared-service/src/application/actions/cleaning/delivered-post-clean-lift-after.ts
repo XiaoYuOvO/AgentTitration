@@ -1,7 +1,7 @@
 import { isDeliveredCleanProgress } from "./delivered-clean-progress.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
 import { ActionProgressSchema } from "../../../../../contracts/src/action-progress.js";
-import { CleanStage, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
+import { residuePassSteps, CleanStage, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { DeviceResource } from "../../../../../contracts/src/device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
@@ -29,13 +29,13 @@ export class DeliveredPostCleanPostLiftContext {
     check(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 === context.clean.cycle_count);
     return new DeliveredPostCleanPostLiftContext(context);
   }
-  dependencies(device: SimulationDeviceEntity = this.device) { return (this.before.definition.attachedSyringeOnly ? intakeDependencyVersions : parallelPumpDependencyVersions)(device, this.progress.dependency_versions.sources); }
+  dependencies(device: SimulationDeviceEntity = this.device) { return ((this.before.definition.attachedSyringeOnly || !!residuePassSteps(this.clean)) ? intakeDependencyVersions : parallelPumpDependencyVersions)(device, this.progress.dependency_versions.sources); }
   private pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): Decision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
   }
   decide(): Decision {
-    const state = knownCleanLiftState(this.device, this.before.definition.attachedSyringeOnly);
+    const state = knownCleanLiftState(this.device, (this.before.definition.attachedSyringeOnly || !!residuePassSteps(this.clean)));
     if (state === null) return this.pause(PauseReason.DeviceUnknown);
     const { contents, pumps } = state;
     if (BigInt(contents.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies())

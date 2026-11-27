@@ -1,4 +1,5 @@
-import { CleanStage, CleanStrategy } from "../../../../../contracts/src/action-subprogress.js";
+import { ActionType, ResiduePolicy } from "../../../../../contracts/src/plan.js";
+import { residuePassSteps, CleanStage, CleanStrategy } from "../../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress } from "../../../../../contracts/src/action-subprogress.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
@@ -48,7 +49,7 @@ export class DeliveredPostCleanContext {
   static createPostLift(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DeliveredPostCleanContext {
     const context = DeliveredPostCleanContext.capture(input, fixed);
     check(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 === context.clean.cycle_count
-      && context.clean.deadline_at === null && cleanLiftSourcesMatch(context)); return context;
+      && context.clean.deadline_at === null && (residuePassSteps(context.clean) !== undefined || cleanLiftSourcesMatch(context))); return context;
   }
   static createDone(input: CleanPositionInput, fixed?: ValidatedTaskDefinition) {
     const context = this.capture(input, fixed);
@@ -58,10 +59,13 @@ export class DeliveredPostCleanContext {
   static createCycle(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DeliveredPostCleanContext {
     const context = DeliveredPostCleanContext.capture(input, fixed);
     check(context.clean.stage === CleanStage.PostLift && context.clean.cycle_index + 1 < context.clean.cycle_count
-      && context.clean.deadline_at === null && cleanLiftSourcesMatch(context)); return context;
+      && context.clean.deadline_at === null && (residuePassSteps(context.clean) !== undefined || cleanLiftSourcesMatch(context))); return context;
   }
   private static captureClean(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DeliveredPostCleanContext {
-    const context = DeliveredPostCleanContext.capture(input, fixed); DeliveredPostCleanContext.requireCleanSource(context); return context;
+    const context = DeliveredPostCleanContext.capture(input, fixed);
+    if (residuePassSteps(context.clean)) requireSource(context.delivered);
+    else DeliveredPostCleanContext.requireCleanSource(context);
+    return context;
   }
   private static requireCleanSource(context: DeliveredPostCleanContext): void {
     const { definition, progress } = context;
@@ -72,7 +76,8 @@ export class DeliveredPostCleanContext {
   private static capture(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): DeliveredPostCleanContext {
     const context = deliveredCleanContext(input.task, fixed), clean = context.actionProgress.clean_progress, count = context.action.post_clean_count ?? 0;
     check(validDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index < clean.cycle_count && count > 0 && clean.cycle_count === count
+    check(clean !== null && clean.strategy === CleanStrategy.Post && clean.cycle_index < clean.cycle_count && clean.cycle_count === count + Number(clean.residue_steps !== undefined)
+      && (clean.residue_steps === undefined || (context.action.action === ActionType.Titrate && "residue_policy" in context.action && context.action.residue_policy === ResiduePolicy.DiscardToWaste))
       && clean.waste_id === context.definition.snapshot.actions.post_clean.waste_id && clean.pending_unit_id === null && clean.node_id !== context.actionProgress.node_id);
     return new DeliveredPostCleanContext(context, immutableCopy(input.device), clean);
   }

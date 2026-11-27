@@ -1,5 +1,5 @@
 import { TransferLocationKind, type TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
-import { ActionType } from "../../../contracts/src/plan.js";
+import { ActionType, ResiduePolicy } from "../../../contracts/src/plan.js";
 import { CleanInlet } from "../../../contracts/src/plan-analysis.js";
 import { PreflightPage, PreflightRole, PreflightState, type PositionPreview, type PreflightIssue, type SourceBudget } from "../../../contracts/src/plan-preflight.js";
 import { CommunicationState, ReferenceKind } from "../../../contracts/src/device-results.js";
@@ -162,6 +162,8 @@ class PlanRequirements {
     }
     if (action.action === ActionType.Clean) this.cleaning(actions.standalone_clean, action.cycles, actions.standalone_clean_route, path);
     if (action.action === ActionType.Add) this.cleaning(actions.pre_clean, actions.pre_clean.cycles, actions.attached_clean_route, path + "/pre_clean");
+    if (action.action === ActionType.Titrate && "residue_policy" in action && action.residue_policy === ResiduePolicy.DiscardToWaste && !action.post_clean_count)
+      this.position({ kind: TransferLocationKind.Waste, waste_id: actions.post_clean.waste_id }, path + "/residue_policy/waste");
     if ("post_clean_count" in action) this.cleaning(actions.post_clean, action.post_clean_count, actions.attached_clean_route, path + "/post_clean");
   }
   private sourceLabel(source: SimulationSnapshot["sources"][number] | undefined, id: string, catalog: ReturnType<NonNullable<ServiceApplicationOptions["catalog"]>> | undefined) {

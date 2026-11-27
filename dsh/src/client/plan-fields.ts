@@ -4,13 +4,13 @@ import type { Translate } from "./locale.js";
 
 export enum StepField {
   Target = "target_tube", Volume = "volume_ml", X = "x", Y = "y", Depth = "depth_z", Immersion = "immersion_mm", Clean = "post_clean_count",
-  Cycles = "cycles", Seconds = "seconds", Project = "vision_project_id", Version = "vision_project_version",
+  Residue = "residue_policy", Cycles = "cycles", Seconds = "seconds", Project = "vision_project_id", Version = "vision_project_version",
 }
 const f = StepField;
 const transfer = [f.X, f.Y, f.Depth, f.Immersion, f.Volume, f.Target, f.Clean];
 export const stepFields: Record<ActionType, readonly StepField[]> = {
   [ActionType.Start]: [], [ActionType.Add]: transfer, [ActionType.Dropwise]: transfer,
-  [ActionType.Titrate]: [...transfer, f.Project, f.Version], [ActionType.Water]: [f.Target, f.Volume],
+  [ActionType.Titrate]: [...transfer, f.Project, f.Version, f.Residue], [ActionType.Water]: [f.Target, f.Volume],
   [ActionType.Clean]: [f.Cycles], [ActionType.Uv]: [f.Volume], [ActionType.Shake]: [f.Cycles], [ActionType.Wait]: [f.Seconds],
 };
 export type Step = { key: string; expanded: boolean; action: ActionType; fields: Partial<Record<StepField, string>> };
@@ -32,7 +32,7 @@ function actionInput(step: Step) {
     const raw = step.fields[field]?.trim();
     if (!raw) continue;
     if (field === f.X || field === f.Y || field === f.Depth || field === f.Immersion) source[field] = Number(raw);
-    else input[field] = field === f.Project ? raw : Number(raw);
+    else input[field] = field === f.Project || field === f.Residue ? raw : Number(raw);
   }
   if (Object.keys(source).length) input.source = source;
   return input;

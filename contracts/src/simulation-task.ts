@@ -5,14 +5,15 @@ import { ActionProgressSchema } from "./action-progress.js";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveDecimalInteger, PositiveInteger, SchemaVersion, Timestamp, Uuid } from "./common.js";
 import type { DeepReadonly } from "./common.js";
 import { ExecutionUnitSchema } from "./execution-unit.js";
-import { ActionSchema, PlanSchema } from "./plan.js";
+import { ActionSchema, PlanSchema, TitrationActionSchema } from "./plan.js";
 import { SimulationSnapshotSchema } from "./simulation-snapshot.js";
 import { TaskPauseSchema, TaskStatusSchema } from "./task-state.js";
 import { TaskAcceptanceResourcesSchema } from "./task-acceptance-resources.js";
 
 export const FixedPlanSchema = Type.Object({
   ...Type.Required(PlanSchema).properties,
-  move_list: Type.Array(Type.Union(ActionSchema.anyOf.map((action) => Type.Required(action))), { minItems: 1 }),
+  move_list: Type.Array(Type.Union([...ActionSchema.anyOf.map((action) => Type.Required(action)),
+    Type.Required(Type.Omit(TitrationActionSchema, ["residue_policy"]))]), { minItems: 1 }),
 }, { additionalProperties: false });
 export const TaskBudgetSchema = Type.Object({
   action_id: Uuid, action_index: NonNegativeInteger, budget_nl: PositiveDecimalInteger,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { emptyChoices, pair, PlanCatalog, readPlanChoices, type PlanChoices } from "./plan-directory.js";
+import { ResiduePolicy } from "../../../contracts/src/plan.js";
 import { StepField as F, stepFields, type Step } from "./plan-fields.js";
 import type { PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
@@ -46,6 +47,9 @@ export function StepInputs({ step, choices, change, t }: {
   }
   return <div className="at-fields">{stepFields[step.action].map(field => {
     if (field === F.Y || field === F.Version) return null;
+    if (field === F.Residue) return <label key={field}>{t(field)}<select value={fields[field] ?? ResiduePolicy.DiscardToWaste}
+      onChange={event => update({ [field]: event.target.value })}><option value={ResiduePolicy.DiscardToWaste}>{t("discard_to_waste")}</option>
+      <option value={ResiduePolicy.Manual}>{t("manualResidue")}</option></select></label>;
     const selector = choiceFields[field];
     if (selector) {
       const second = selector.second;

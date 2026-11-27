@@ -1,3 +1,4 @@
+import { discardSteps } from "../../../domain/titration-residue.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferDirection, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
@@ -40,14 +41,15 @@ function liftContext(input: PositionTransitionInput, cleanNodeId: string) {
   const definition = ValidatedTaskDefinition.create(task);
   check(definition !== undefined);
   const path = device.value.liquid_path, pump = device.value.resources.SYRINGE;
-  check(path.knowledge === StateCertainty.Known && path.syringe_contents.value.volume_nl.numerator === "0"
+  const residue_steps = discardSteps(task, device.value);
+  check(path.knowledge === StateCertainty.Known && (path.syringe_contents.value.volume_nl.numerator === "0" || residue_steps !== undefined)
     && pump.stopped.knowledge === StateCertainty.Known && pump.stopped.value, Code.PreconditionFailed);
   const dependencies = intakeDependencyVersions(device, actionProgress.dependency_versions.sources);
   check(sameValue(dependencies, actionProgress.dependency_versions) && input.now_ms >= Date.parse(task.value.updated_at), Code.PreconditionFailed);
   const decision = PositionMotionContext.create(definition, { device, stage: TransferStage.Lift, request: null, expected_dependencies: null }).decide();
   const action = definition.plan.move_list[actionProgress.action_index]; check(action?.action === ActionType.Titrate);
-  const count = action.post_clean_count;
-  const clean_progress = count > 0 ? { strategy: CleanStrategy.Post, stage: CleanStage.Inspect, cycle_index: 0, cycle_count: count,
+  const count = action.post_clean_count + Number(residue_steps !== undefined);
+  const clean_progress = count > 0 ? { strategy: CleanStrategy.Post, stage: CleanStage.Inspect, cycle_index: 0, cycle_count: count, ...(residue_steps && { residue_steps }),
     waste_id: definition.snapshot.actions.post_clean.waste_id, node_id: cleanNodeId, deadline_at: null, pending_unit_id: null } as const : null;
   const progress: ActiveTitrationProgress = { ...actionProgress, clean_progress, transfer_progress: null, node_index: nextPositionVersion(actionProgress.node_index) };
   return { task, device, actionProgress, transfer, progress, decision, dependencies };

@@ -1,4 +1,4 @@
-import { CleanStage, CleanStrategy } from "../../../../../../contracts/src/action-subprogress.js";
+import { residuePassSteps, CleanStage, CleanStrategy } from "../../../../../../contracts/src/action-subprogress.js";
 import { StandaloneCleanRoute } from "../../../../../../contracts/src/simulation-snapshot.js";
 import { TaskStatus } from "../../../../../../contracts/src/task-state.js";
 import { Uuid } from "../../../../../../contracts/src/common.js";
@@ -6,6 +6,7 @@ import { DeviceResource } from "../../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../../contracts/src/execution-unit.js";
 import { EffectDestinationKind, LiquidPathEffect, MemberEffectKind, MemberOrigin } from "../../../../../../contracts/src/journal-schema.js";
 import { StateCertainty } from "../../../../../../contracts/src/physical-state.js";
+import { discardSteps } from "../../../../domain/titration-residue.js";
 import { ActionType } from "../../../../../../contracts/src/plan.js";
 import { EffectCommitPhase } from "../../../../../../contracts/src/simulation-commit.js";
 import type { SimulationTaskEntity } from "../../../../../../contracts/src/simulation-task.js";
@@ -49,16 +50,18 @@ class SingleDispensePolicy<A extends CleanDriverAction> extends PumpExecutionPol
     const config = snapshot.actions[strategySettings[this.strategy]], path = device.value.liquid_path, identity = input.execution_identity;
     const route = this.strategy === CleanStrategy.Standalone ? snapshot.actions.standalone_clean_route : snapshot.actions.attached_clean_route;
     check(context.clean.strategy === this.strategy && context.clean.stage === CleanStage.ParallelDispense && context.clean.deadline_at === null);
-    check(route === StandaloneCleanRoute.SyringeOnly && identity !== undefined && validId(identity.operation_id).valid && validId(identity.unit_id).valid);
+    const steps = residuePassSteps(context.clean);
+    if (steps !== undefined) check(progress.action === ActionType.Titrate && this.strategy === CleanStrategy.Post && discardSteps(task, device.value) === steps);
+    check((route === StandaloneCleanRoute.SyringeOnly || steps !== undefined) && identity !== undefined && validId(identity.operation_id).valid && validId(identity.unit_id).valid);
     check(path.knowledge === StateCertainty.Known && valveReady(device) && config.syringe_dispense.delta_steps === -config.aspirate.delta_steps);
-    check(cleanLiftSourcesMatch(context, true));
-    const source = snapshot.sources.find(s => s.source_id === snapshot.bindings.syringe_clean);
+    check(steps !== undefined || cleanLiftSourcesMatch(context, true));
+    const source = snapshot.sources.find(s => s.source_id === (steps ? path.syringe_contents.value.source_id : snapshot.bindings.syringe_clean));
     check(source !== undefined);
-    requireCleanContents(context, source, config.aspirate.delta_steps);
+    requireCleanContents(context, source, steps ?? config.aspirate.delta_steps);
     requireCleanWastePosition(context, config.dispense_us);
     const deps = progress.dependency_versions, calibration = snapshot.calibrations.SYRINGE;
     check(sameValue(deps, intakeDependencyVersions(device, deps.sources)));
-    const command = cleanPumpCommand(context, DeviceResource.Syringe, config.syringe_dispense);
+    const command = cleanPumpCommand(context, DeviceResource.Syringe, { ...config.syringe_dispense, delta_steps: -(steps ?? config.aspirate.delta_steps) });
     const advanced = { node_index: nextPumpVersion(progress.node_index), pending_unit_id: null };
     const success = progress.action === ActionType.Clean ? { ...progress, ...advanced, stage: CleanStage.PostLift } :
       { ...progress, ...advanced, clean_progress: { ...context.clean, stage: CleanStage.PostLift, pending_unit_id: null } };

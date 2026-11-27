@@ -6,7 +6,7 @@ import type { SimulationCleanCycleDraft } from "../../../../../../contracts/src/
 import { WriteStatus, type Correlation } from "../../../../../../contracts/src/journal.js";
 import type { CleanCycleInput } from "./clean-cycle-context.js";
 import { ActionDecisionKind } from "../../../../../../contracts/src/action-decision.js";
-import { CleanStage, CleanStrategy } from "../../../../../../contracts/src/action-subprogress.js";
+import { residuePassSteps, CleanStage, CleanStrategy } from "../../../../../../contracts/src/action-subprogress.js";
 import { ExecutionUnitKind } from "../../../../../../contracts/src/execution-unit.js";
 import type { ActionType } from "../../../../../../contracts/src/plan.js";
 import { PauseReason } from "../../../../../../contracts/src/task-state.js";
@@ -69,7 +69,7 @@ class DispenseHandler<A extends CleanDriverAction> extends CleanStageHandler<A> 
   override async run(context: CleanDriverContext<A>, services: CleanDriverServices<A>) {
     const config = context.definition.snapshot.actions;
     const route = context.clean.strategy === CleanStrategy.Standalone ? config.standalone_clean_route : config.attached_clean_route;
-    const executor = route === StandaloneCleanRoute.SyringeOnly ? services.singleDispense : services.parallel;
+    const executor = route === StandaloneCleanRoute.SyringeOnly || residuePassSteps(context.clean) ? services.singleDispense : services.parallel;
     return published(await executor.execute(effect(context, services)), 2, 2, null);
   }
 }

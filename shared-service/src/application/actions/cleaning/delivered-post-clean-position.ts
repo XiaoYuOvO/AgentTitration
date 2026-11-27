@@ -1,7 +1,8 @@
 import { isDeliveredCleanProgress, type DeliveredCleanProgress } from "./delivered-clean-progress.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
 import { ActionProgressSchema } from "../../../../../contracts/src/action-progress.js";
-import { CleanStage, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
+import { discardSteps } from "../../../domain/titration-residue.js";
+import { residuePassSteps, CleanStage, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
@@ -40,7 +41,9 @@ export class DeliveredPostCleanPositionContext {
   preconditionFailure(): PauseReason.DeviceUnknown | PauseReason.PreconditionFailed | null {
     const contents = this.device.value.liquid_path.syringe_contents;
     if (contents.knowledge === StateCertainty.Unknown || this.device.value.unresolved_effects.length > 0) return PauseReason.DeviceUnknown;
-    return BigInt(contents.value.volume_nl.numerator) > 0n || !sameValue(this.progress.dependency_versions, this.dependencies()) ? PauseReason.PreconditionFailed : null;
+    const steps = residuePassSteps(this.clean);
+    const valid = steps === undefined ? contents.value.volume_nl.numerator === "0" : discardSteps(this.task, this.device.value) === steps;
+    return !valid || !sameValue(this.progress.dependency_versions, this.dependencies()) ? PauseReason.PreconditionFailed : null;
   }
   pause(reason: PauseReason.DeviceNotReady | PauseReason.PreconditionFailed | PauseReason.DeviceUnknown): Decision {
     const state = reason === PauseReason.DeviceUnknown ? { reason, locked: true } as const : { reason, locked: false } as const;
@@ -67,7 +70,7 @@ abstract class MotionHandler extends Handler {
   protected abstract readonly next_stage: CleanStage;
   override next(context: DeliveredPostCleanPositionContext): Decision {
     const decision = decideCleanMotion(context, this.motion_stage, context.request);
-    return decision.kind === ActionDecisionKind.Pause ? context.pause(decision.reason) : context.success(decision, this.next_stage);
+    return decision.kind === ActionDecisionKind.Pause ? context.pause(decision.reason) : context.success(decision, this.next_stage === CleanStage.IntakeValve && residuePassSteps(context.clean) ? CleanStage.DispenseValve : this.next_stage);
   }
 }
 class LiftHandler extends MotionHandler { protected override readonly motion_stage = TransferStage.Lift; protected override readonly next_stage = CleanStage.Waste; }

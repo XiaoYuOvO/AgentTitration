@@ -56,9 +56,12 @@ export enum CleanStrategy {
 export const CleanStrategySchema = Type.Enum(CleanStrategy);
 export const CleanProgressSchema = Type.Object({
   strategy: CleanStrategySchema, stage: CleanStageSchema,
-  cycle_index: NonNegativeInteger, cycle_count: PositiveInteger, waste_id: Uuid,
+  residue_steps: Type.Optional(PositiveInteger), cycle_index: NonNegativeInteger, cycle_count: PositiveInteger, waste_id: Uuid,
   deadline_at: Type.Union([Timestamp, Type.Null()]), node_id: Uuid, pending_unit_id: nullableId,
 }, { additionalProperties: false });
+export function residuePassSteps(clean: { cycle_index: number; residue_steps?: number }): number | undefined {
+  return clean.cycle_index === 0 ? clean.residue_steps : undefined;
+}
 export const TransferProgressSchema = Type.Object({
   stage: Type.Enum(TransferStage),
   direction: Type.Enum(TransferDirection),

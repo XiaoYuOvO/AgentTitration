@@ -71,7 +71,7 @@ export function completionBasis({ task, device }: Current, endpoint: SavedTitrat
   check(action?.action === ActionType.Titrate && definition !== undefined);
   check(isZReadyForLateralTravel(device, definition.snapshot));
   const count = action.post_clean_count;
-  checkCompletionClean(device, actionProgress.clean_progress, count, definition);
+  checkCompletionClean(device, actionProgress.clean_progress, count + Number(actionProgress.clean_progress?.residue_steps !== undefined), definition);
   const dependencies = count > 0 && !definition.attachedSyringeOnly ? parallelPumpDependencyVersions : intakeDependencyVersions;
   check(sameValue(actionProgress.dependency_versions, dependencies(device, actionProgress.dependency_versions.sources)));
   check(Number.isSafeInteger(now_ms) && now_ms >= Date.parse(task.value.updated_at));

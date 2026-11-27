@@ -100,7 +100,7 @@ try {
   const { vision_project_id, vision_project_version } = created.result;
   assert(vision_project_id && vision_project_version);
   const plan = { initial_volumes_ml: { "0": 10 }, move_list: [{ action: "titrate", source: { x: 0, y: 0, depth_z: 1 },
-    volume_ml: 8, target_tube: 0, post_clean_count: 0, vision_project_id, vision_project_version }] };
+    volume_ml: 8, target_tube: 0, post_clean_count: 0, residue_policy: "manual", vision_project_id, vision_project_version }] };
   const preview = await call("execute_moves", { ...plan, mock: true, confirm: false });
   assert.deepEqual(preview.fixed_plan, plan);
   assert.equal(preview.liquid_actions[0].requested_nl, "8000000");
