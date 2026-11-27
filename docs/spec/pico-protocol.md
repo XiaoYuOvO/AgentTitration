@@ -195,7 +195,7 @@ R code 为 OK、REJECTED、FAILED、HALTED、ABORTED、UNKNOWN。ABORTED 只表�
 | `ABORT` | `target_id,state_version,mode,pump,resource_version,b1_stop_state,b2_stop_state,requested_steps,executed_steps,target_phase,target_result_code;target_data` |
 | `CAPS` | `page,next_page,resource,unit,can_move,can_home,can_abort,can_halt,can_report_executed_steps,ref_required,min_position,max_position,max_delta,min_speed,max_speed,verified` |
 | `STATE SYSTEM` | `state_version,mode,armed,comm_state,last_received_id,active_id,active_operation,active_count,last_terminal_id,active_control_id,active_control_operation,heartbeat_remaining_ms,fault_code` |
-| `STATE PLATFORM` | `state_version,platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est,z_safe` |
+| `STATE PLATFORM` | `state_version,platform_version,x_ref,x_est,y_ref,y_est,z_ref,z_est,z_safe`；主机软件模拟在末尾附加 `z_stopped`，表示此次查询时 Z 执行单元已停止且无活动停止事务。Pico 固件通过 B1 PROBE 提供停机依据。 |
 | `STATE` 单资源 | `state_version,resource_version,ref_kind,estimated_steps,board_steps,board_source,output_us,busy,age_ms,fault_code` |
 
 未知数值为 `?`。板 1 count4 为 `?`。布尔字段为 0 或 1。无普通活动请求时 active_id=0、active_operation=NONE、active_count=0。无主机停止控制请求时 active_control_id=0、active_control_operation=NONE，本地故障仍可处于 HALTING。ABORT 升级为 HALT 时显示 HALT 控制编号。
