@@ -37,11 +37,18 @@ function postCleanStrokeFits(task: SimulationTaskEntity, position: number): bool
   const end = position + (action?.action === ActionType.Titrate && (action.post_clean_count ?? 0) > 0 ? snapshot.actions.post_clean.aspirate.delta_steps * profile.direction : 0);
   return position >= profile.min_position && position <= profile.max_position && end >= profile.min_position && end <= profile.max_position;
 }
-export function requireDispositionRequest(task: SimulationTaskEntity, device: SimulationDeviceEntity, declaration: Declaration["disposition"]) {
+export function dispositionRequestProblem(task: SimulationTaskEntity, device: SimulationDeviceEntity, declaration: Declaration["disposition"]) {
   const { progress } = task.value;
-  requireState(residueDispositionAvailable(task, device) && progress?.action === ActionType.Titrate && progress.endpoint?.event_id === declaration.endpoint_event_id
-    && declaration.expected_device_state_version === device.value.device_state_version && declaration.note.trim().length > 0
-    && postCleanStrokeFits(task, declaration.syringe_position_steps));
+  if (!taskAwaitsResidue(task)) return "打开原任务的运行记录，复核当前暂停、在途操作及预算预留。";
+  if (progress?.action !== ActionType.Titrate || progress.endpoint?.event_id !== declaration.endpoint_event_id)
+    return "终点事件编号与原任务不符。请在原任务的余液处置页复读终点，MCP 采用 residue_resume 中的 endpoint_event_id。";
+  if (declaration.expected_device_state_version !== device.value.device_state_version)
+    return `设备已更新到 v${device.value.device_state_version}。请在余液处置页刷新注射泵读数，再核对清空声明。`;
+  if (!knownStoppedResidue(device)) return "针筒余液或注射泵停稳依据尚未确认。请查看设备状态及问题处置页。";
+  if (!declaration.note.trim()) return "请在余液处置页填写现场清空说明。";
+  if (!postCleanStrokeFits(task, declaration.syringe_position_steps))
+    return "声明泵位或后清洗所需行程超出工作范围。请复核清空后的实际泵位及清洗行程。";
+  return null;
 }
 function matchesManagementRequest(task: SimulationTaskEntity, declaration: Declaration, correlation: TitrationDispositionDraft["correlation"]): boolean {
   return (correlation.purpose === ClientPurpose.Mcp || correlation.purpose === ClientPurpose.Management)

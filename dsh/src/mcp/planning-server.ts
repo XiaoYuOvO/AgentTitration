@@ -10,7 +10,7 @@ import { previewPlan, type PlanApplication } from "../plans/application.js";
 import { QueryPlansSchema, SavePlanSchema } from "../plans/inputs.js";
 import { PlanningResources, PlanningResourcesSchema } from "../plans/planning-resources.js";
 import { businessData, planningFailure, planningBudget, PlanningError } from "../plans/planning-view.js";
-import { ExperimentRuns, RunSchema, DraftPreflightSchema, AnalysisSchema } from "../plans/experiment-run.js";
+import { ExperimentRuns, RunSchema, DraftPreflightSchema, AnalysisSchema, residueResumeIdentity } from "../plans/experiment-run.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
 import { ServiceResponseSchema, TaskResponseSchema } from "../../../contracts/src/service-http.js";
@@ -120,7 +120,8 @@ class DiscoverTool extends ToolHandler<typeof DiscoverSchema> {
     if ("pruned" in task) return { candidates: basic, pruned: true };
     return { candidates: [...new Set([...basic, ...task.allowed_operations.map(op => controlByOperation[op])])],
       task: { task_id: task.task_id, status: task.status, expected_task_version: task.task_version, plan_revision: task.plan_revision,
-        service_instance_id: connection.service_instance_id, allowed_operations: task.allowed_operations, pause: task.pause } };
+        service_instance_id: connection.service_instance_id, allowed_operations: task.allowed_operations, pause: task.pause,
+        ...residueResumeIdentity(task, connection.service_instance_id) } };
   }
   override execute({ area, tool, task_id }: Static<typeof DiscoverSchema>) {
     return output(async () => {

@@ -13,6 +13,21 @@ import { SavePlanSchema } from "./inputs.js";
 import { businessData, planningBudget, planningFailure, PlanningError } from "./planning-view.js";
 import { acceptedTaskId } from "./accepted-task.js";
 import { RunLibrary, type RunKey } from "./run-library.js";
+import { PauseReason } from "../../../contracts/src/task-state.js";
+import { ActionType } from "../../../contracts/src/plan.js";
+import type { TaskView } from "../../../contracts/src/service-requests.js";
+
+export function residueResumeIdentity(task: TaskView, service_instance_id: string) {
+  if (task.pause?.reason !== PauseReason.ResidueRemaining) return {};
+  const progress = task.progress;
+  const identity = { task_id: task.task_id, service_instance_id, expected_task_version: task.task_version,
+    expected_plan_revision: task.plan_revision, pause_id: task.pause.pause_id };
+  if (progress?.action === ActionType.Titrate && progress.endpoint)
+    return { residue_resume: { ...identity, residue_disposition: { endpoint_event_id: progress.endpoint.event_id } } };
+  if (progress?.action === ActionType.Dropwise)
+    return { residue_resume: { ...identity, residue_disposition: { action_id: progress.action_id } } };
+  return {};
+}
 
 export const DraftPreflightSchema = Type.Object({ name: SavePlanSchema.properties.name, revision: PositiveInteger,
   mode: Type.Optional(Type.Union([Type.Literal(DeviceMode.Simulated), Type.Literal(DeviceMode.PicoField)], { description: "默认模拟。实机使用 pico_field。" })),
@@ -95,7 +110,7 @@ export class ExperimentRuns {
     const task = businessData(reply);
     return { name: record.plan.name, revision: record.plan.revision, task_id: key, simulated: record.mock,
       status: task.status, fresh: reply.fresh, wait_result: reply.return_reason, finished_at: task.finished_at,
-      ...("pruned" in task ? { pruned: true } : { action_index: task.action_index, blocked: task.execution_blocked,
+      ...("pruned" in task ? { pruned: true } : { action_index: task.action_index, blocked: task.execution_blocked, ...residueResumeIdentity(task, connection.service_instance_id),
         allowed_operations: task.allowed_operations, budgets: task.budgets.map(b => ({ action_index: b.action_index, used_steps: b.used_steps, reserved_steps: b.reserved_steps })) }),
       planned: record.budget, measurement: "未取得逐管实测液量" };
   }

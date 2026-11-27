@@ -16,7 +16,7 @@ import { TitrationBudgetManagementInputSchema, TitrationManagementOperation } fr
 import type { TitrationBudgetManagementInput, TitrationResumeInput } from "../../../contracts/src/titration-management.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { TitrationManagementResumeInputSchema } from "../../../contracts/src/titration-management.js";
-import { requireDispositionRequest, disposeTitrationResidue } from "./tasks/titration/dispose-titration-residue.js";
+import { dispositionRequestProblem, disposeTitrationResidue } from "./tasks/titration/dispose-titration-residue.js";
 import type { TitrationResidueDisposition } from "../../../contracts/src/titration-residue.js";
 import type { ResumeVisionWindowIdentity } from "../../../contracts/src/vision-window-commit.js";
 import type { TaskControlView } from "../../../contracts/src/task-control.js";
@@ -115,7 +115,8 @@ export class ServiceTitrationManagement {
       const finish = driver.continueEndpoint?.bind(driver);
       requireManagement(finish !== undefined, ApiErrorCode.TaskStateConflict, "终点收尾不可用。");
       const correlation = { ...authority(context, uuid()), task_id: task.entity_id, action_id: progress.action_id };
-      requireDispositionRequest(task, device, disposition);
+      const problem = dispositionRequestProblem(task, device, disposition);
+      if (problem) throw new ManagementError(error(ApiErrorCode.PreconditionFailed, problem));
       return prepareResidueConfirmation(this.options, task, device, disposition, correlation, () => this.permission(context.principal),
         confirmed => disposeTitrationResidue(task, confirmed, { expected_task_version: input.expected_task_version, expected_plan_revision: input.expected_plan_revision,
           pause_id: input.pause_id, device_id: device.entity_id, disposition, verified_device_state_version: confirmed.value.device_state_version, now_ms: clock.now() }, uuid(), correlation),

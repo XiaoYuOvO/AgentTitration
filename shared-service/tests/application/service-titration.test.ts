@@ -170,7 +170,10 @@ it.each(["unchanged", "explicit", "atomic", "cancel", "residue", "unknown_residu
       const current = device.value.resources.SYRINGE.position;
       if (current.knowledge !== StateCertainty.Known) throw new Error("Confirmed syringe position required.");
       expect(await resume({ ...input, expected_task_version: input.expected_task_version - 1 })).toMatchObject({ status: AdmissionStatus.Rejected });
-      expect(await resume({ ...input, residue_disposition: { ...disposition, expected_device_state_version: disposition.expected_device_state_version - 1 } })).toMatchObject({ status: AdmissionStatus.Rejected });
+      expect(await resume({ ...input, residue_disposition: { ...disposition, expected_device_state_version: disposition.expected_device_state_version - 1 } }))
+        .toMatchObject({ status: AdmissionStatus.Rejected, error: { message: expect.stringContaining("刷新注射泵读数") } });
+      expect(await resume({ ...input, residue_disposition: { ...disposition, endpoint_event_id: randomUUID() } }))
+        .toMatchObject({ status: AdmissionStatus.Rejected, error: { message: expect.stringContaining("endpoint_event_id") } });
       expect(env.writer.readTask(task_id)).toEqual(paused);
       expect(current.value).toBe(77);
       const management = { ...request, request_id: randomUUID() };

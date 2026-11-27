@@ -312,7 +312,7 @@ class WaitControlTool extends ToolHandler<typeof WaitControlSchema> {
 }
 class ResumeExecutionTool extends ToolHandler<typeof ResumeControlSchema> {
   readonly name = McpToolName.ResumeExecution;
-  readonly description = "恢复任务。滴定恢复及滴加余液处置需计划修订和暂停标识。处置已知余液时需明确授权并提交现场清空声明。";
+  readonly description = "恢复原任务。余液处置从 analyze_experiment_run 或 recovery 的 residue_resume 复制本次暂停身份，再填写当前设备版本及已授权的清空声明。";
   constructor(connect: Connect) { super(ResumeControlSchema, connect); }
   override execute(input: Static<typeof ResumeControlSchema>, signal: AbortSignal): Promise<CallToolResult> {
     return submitTaskControl(this.connect, input, TaskCommitOperation.Resume, signal);

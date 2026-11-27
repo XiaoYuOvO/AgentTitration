@@ -61,12 +61,16 @@ it("受理回复丢失后按原请求查回，服务实例更换时不重投", a
     const plan = { name: "短等待", expected_revision: 0, notes: "测试", move_list: [{ action: ActionType.Wait as const, seconds: 1 }] };
     new PlanLibrary(dir).save(plan);
     const instance = randomUUID(), task = randomUUID(), submitted: string[] = [];
+    const pause_id = randomUUID(), endpoint_event_id = randomUUID();
     const ok = (data: object) => ({ kind: "response", status: 200, value: { data } });
     let verified = false;
     const request = vi.fn(async (args: { path: string; request_id?: string }) => {
       if (args.path === "/plans/preflight") return ok({ ready: true, issues: [] });
       if (args.path === "/plans/preview") return ok({ target_totals: [], liquid_actions: [] });
       if (args.path === "/tasks") { submitted.push(args.request_id!); return { kind: "failure", code: "TIMEOUT" }; }
+      if (args.path === "/tasks/" + task) return ok({ task_id: task, task_version: 23, plan_revision: 1, status: "paused",
+        pause: { reason: "residue_remaining", pause_id }, progress: { action: "titrate", endpoint: { event_id: endpoint_event_id } },
+        action_index: 2, allowed_operations: ["resume"], budgets: [] });
       if (args.path === "/requests/mcp/" + submitted[0]) return ok({ task_id: task, service_instance_id: instance,
         status: verified ? "succeeded" : "unknown", result: verified ? { task_id: task, mock: true, status: "accepted",
           task_version: 1, plan_revision: 1, progress_seq: 0, created_at: new Date().toISOString() } : null });
@@ -80,6 +84,9 @@ it("受理回复丢失后按原请求查回，服务实例更换时不重投", a
     await expect(runs.submit(connection, input, signal)).rejects.toMatchObject({ code: DshClientCode.RunOutcomePending });
     verified = true;
     expect(await runs.submit(connection, input, signal)).toMatchObject({ task_id: task, reused: true });
+    expect(await runs.analyze(connection, { task_id: task, wait_seconds: 0 }, signal)).toMatchObject({
+      residue_resume: { task_id: task, service_instance_id: instance, expected_task_version: 23, expected_plan_revision: 1,
+        pause_id, residue_disposition: { endpoint_event_id } } });
     expect(submitted).toHaveLength(1);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

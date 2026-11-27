@@ -21,3 +21,5 @@ description: 按实验目的核对可用资源，试算或保存实验计划，�
 ```
 
 用户询问能否运行时，在 execution 中披露 `preflight_experiment_draft`，用草稿名、修订和模式只读检查。列出缺项、受影响步骤和 DSH 处置入口。用户要求运行指定草稿时，使用 `run_experiment_draft`，默认模拟。仅在用户明确确认该修订实机运行后提供 `mode=pico_field` 和 `confirm_field=true`。首次运行及重试用同一运行序号，切换模式或独立重跑使用新序号。服务实例变化时在同一运行目录重建 MCP 连接，按原号查询。受理后用 `analyze_experiment_run` 等待原任务。报告执行模式、预算、可核对的结果和仍需实测的量。查视觉结果、日志或产物时发现 results。维护资源或处置异常时，按候选的 discover 参数披露所需工具。
+
+原任务因余液暂停时，用分析回执或 recovery 查询中的 `residue_resume` 填写原任务身份与处置分支。滴定的 `endpoint_event_id` 来自任务终点事件。读取当前设备状态版本，在取得现场清空确认、位置和说明后补齐声明。冲突时复读原任务与设备，保持草稿和运行序号。
