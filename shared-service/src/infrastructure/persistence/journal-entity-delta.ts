@@ -83,7 +83,7 @@ export function expandCompact(record: RecordData, sources: EntityDeltaSources): 
     const { entity_kind, entity_id, expected_version } = change;
     const previous = entityReaders[entity_kind](sources, entity_id);
     if (previous?.version !== expected_version) throw new Error("Entity delta version mismatch.");
-    const value = structuredClone(previous.value) as Fields;
+    const value = JSON.parse(JSON.stringify(previous.value)) as Fields;
     for (const edit of change.edits) applyEdit(value, edit);
     return { entity_kind, entity_id, expected_version, replacement: { entity_kind, entity_id, version: expected_version + 1, value } };
   });
