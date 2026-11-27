@@ -4,7 +4,7 @@
 
 ## 复现入口
 
-在 Windows 主机安装 Node 项目依赖，构建 TypeScript 服务与 MCP，准备可运行的 C# WPF 发布目录，以及可在命令行调用的 `ffmpeg` 和 `ffprobe`。每次新建运行目录前，先结束前一服务，再由管理口启动模拟模式，使板端请求序号与新目录匹配。业务口按 Windows 设备实例 ID 选择。模型描述与同名 ONNX 文件位于同一目录。
+在 Windows 主机安装 Node 项目依赖，构建 TypeScript 服务与 MCP，准备支持受管录像的 C# WPF 发布目录，以及可在命令行调用的 `ffmpeg` 和 `ffprobe`。分别指定视觉程序与模型描述。已通过本录像验收的程序位于视觉工程的 `AITitration.UI/bin/managed-replay/AITitration.UI.exe`；模型可以来自 `AITitration.UI/bin/Debug/net8.0-windows/models`。选择其他构建时核对同目录的 UI、Core、ML 程序集及原生 FFmpeg 库。旧 Debug 构建在启用录像时从程序根目录查找原生库，会在初始化封装器时报告 `Specified method is not supported`。每次新建运行目录前，先结束前一服务，再由管理口启动模拟模式，使板端请求序号与新目录匹配。业务口按 Windows 设备实例 ID 选择。模型描述与同名 ONNX 文件位于同一目录。
 
 ```powershell
 npm run build
