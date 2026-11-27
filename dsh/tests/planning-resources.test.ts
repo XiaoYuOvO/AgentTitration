@@ -11,6 +11,7 @@ const layout = (id: string, active: boolean, next_cursor: string | null = null) 
 function fixture(fieldActive = true, stockError = false) {
   const rows: Record<string, object> = {
     "/service": service, "/layout": layout("sim-water", true, "next"),
+    "/vision/projects": { items: [], next_cursor: null },
     "/layout?cursor=next": layout("sim-water", true), "/lab-data/layout": layout("field-water", fieldActive),
     "/lab-data/inventory?id=field-water": { section: "inventory", items: [
       { knowledge: "known", remaining_ml: "2.5", reserved_ml: "0.1", basis: "operator_declared", evidence_ids: ["internal"] },
@@ -37,10 +38,12 @@ it("现场未启用和库存查询超时分别报告", async () => {
   expect(request.mock.calls.map(([arg]) => arg.path)).not.toContain("/lab-data/inventory?id=field-water");
   await expect(fixture(true, true).view.query({ actions: [ActionType.Water] })).rejects.toMatchObject({ code: "TIMEOUT" });
 });
-it("等待和未开放的滴定均不触发资源查询", async () => {
+it("等待不读目录，可规划但未开放运行的滴定仍能查看试剂和项目", async () => {
   const { view, request } = fixture();
-  expect(await view.query({ actions: [ActionType.Wait, ActionType.Titrate] })).toEqual({
-    mode: "simulated", preview_available: true, supported_actions: ["wait"], unsupported_actions: ["titrate"],
-  });
+  expect(await view.query({ actions: [ActionType.Wait] })).toMatchObject({ supported_actions: ["wait"] });
   expect(request).toHaveBeenCalledTimes(1);
+  expect(await view.query({ actions: [ActionType.Wait, ActionType.Titrate] })).toMatchObject({
+    mode: "simulated", preview_available: true, supported_actions: ["wait"], unsupported_actions: ["titrate"], reagents: [], projects: [],
+  });
+  expect(request.mock.calls.map(([arg]) => arg.path)).toContain("/vision/projects");
 });

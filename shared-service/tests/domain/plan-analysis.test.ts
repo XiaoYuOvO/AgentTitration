@@ -181,6 +181,11 @@ describe("9类动作静态计划分析", () => {
     expect(bad({ move_list: [{ ...add(), source: { x: 99, y: 99, depth_z: 0 } }], initial_volumes_ml: { "0": 0 } }))
       .toEqual([at("/move_list/0/source", "INVALID_REFERENCE")]);
   });
+  it("正确孔索引缺少液面依据时保留孔位并指出下针字段", () => {
+    const result = run({ move_list: [{ ...add(), source: { x: 0, y: 0, immersion_mm: 1 } }], initial_volumes_ml: { "0": 0 } });
+    expect(result).toMatchObject({ valid: false, issues: [{ path: "/move_list/0/source/immersion_mm",
+      message: expect.stringMatching(/已找到来源孔.*液面.*depth_z/) }] });
+  });
   it.each([[0, null], [0.000001, "ZERO_STEPS"], [0.000005, null], [0.0000001, "INVALID_PRECISION"]] as const)("来源深度%s检查零值和6位精度", (depth_z, code) => {
     const plan = { move_list: [{ ...add(), source: { x: 0, y: 0, depth_z } }], initial_volumes_ml: { "0": 0 } };
     if (code === null) expect(good(plan).liquid_actions).toHaveLength(1);

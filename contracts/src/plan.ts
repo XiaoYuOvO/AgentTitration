@@ -20,10 +20,11 @@ import { Type } from "@sinclair/typebox";
 import type { Static } from "@sinclair/typebox";
 import { NonNegativeDecimalInteger, NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 
-const hole = { x: NonNegativeInteger, y: NonNegativeInteger };
+const hole = { x: Type.Integer({ ...NonNegativeInteger, description: "来源格位的 x 逻辑索引，取自资源 grid.x。" }),
+  y: Type.Integer({ ...NonNegativeInteger, description: "来源格位的 y 逻辑索引，取自资源 grid.y。" }) };
 export const SourceSchema = Type.Union([
-  Type.Object({ ...hole, depth_z: Type.Number({ minimum: 0 }) }, { additionalProperties: false }),
-  Type.Object({ ...hole, immersion_mm: Type.Optional(Type.Number({ exclusiveMinimum: 0 })) }, { additionalProperties: false }),
+  Type.Object({ ...hole, depth_z: Type.Number({ minimum: 0, description: "已核实的绝对下针深度，单位 mm。" }) }, { additionalProperties: false }),
+  Type.Object({ ...hole, immersion_mm: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: "相对已登记液面的浸入量，单位 mm；此模式还需有效 Z 标定。" })) }, { additionalProperties: false }),
 ]);
 const volume = Type.Number({ exclusiveMinimum: 0 });
 const postClean = Type.Optional(NonNegativeInteger);

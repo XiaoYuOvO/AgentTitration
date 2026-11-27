@@ -12,14 +12,15 @@ export interface RunReceipt {
 }
 export class PlanningError extends Error {
   receipt?: RunReceipt;
-  constructor(readonly code: string, readonly issues?: { path: string; code: string }[], readonly missing?: string[], readonly conditions?: PreflightIssue[], message?: string) {
+  constructor(readonly code: string, readonly issues?: { path: string; code: string; message?: string }[], readonly missing?: string[], readonly conditions?: PreflightIssue[], message?: string) {
     super(message ?? code);
   }
 }
 
 export function planIssues(details: JsonValue) {
   return Array.isArray(details) ? details.flatMap(issue =>
-    issue && typeof issue.path === "string" && typeof issue.code === "string" ? [{ path: issue.path, code: issue.code }] : []) : [];
+    issue && typeof issue.path === "string" && typeof issue.code === "string" ? [{ path: issue.path, code: issue.code,
+      ...(typeof issue.message === "string" && { message: issue.message }) }] : []) : [];
 }
 
 const validateConditions = createValidator(Type.Array(PreflightIssueSchema));

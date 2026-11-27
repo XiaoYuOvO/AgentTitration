@@ -50,12 +50,14 @@ export class PlanningResources {
     if (!row) return { recorded: false };
     return { recorded: true, knowledge: row.knowledge, remaining_ml: row.remaining_ml, reserved_ml: row.reserved_ml, basis: row.basis };
   }
-  private async reagent(source: GridSource) {
+  private async reagent(source: GridSource, layout: LayoutPage["layout"]) {
     const batches = await this.row(LabDataSchemaName.Batches, source.batch_id);
     const batch = batches?.section === LabDataSchemaName.Batches ? batches.items[0] : undefined;
     const drugs = batch ? await this.row(LabDataSchemaName.Drugs, batch.drug_id) : undefined;
     const drug = drugs?.section === LabDataSchemaName.Drugs ? drugs.items[0] : undefined;
-    return { grid: source.grid, batch: source.batch_id, name: drug?.name ?? null,
+    const surface = layout.fixture_use?.liquids.find(item => item.source_id.toLowerCase() === source.source_id.toLowerCase()
+      && item.x === source.grid.x && item.y === source.grid.y);
+    return { grid: source.grid, registered_surface_mm: surface?.surface_mm ?? null, batch: source.batch_id, name: drug?.name ?? null,
       concentration: batch?.concentration ?? null, field_stock: await this.reagentStock(source) };
   }
   private async reagentStock(source: GridSource) {
@@ -92,7 +94,7 @@ export class PlanningResources {
     const grid = page.sources.filter((s): s is GridSource => s.kind === SourceContainerKind.Grid && s.active);
     return { ...facts,
       ...(needs.has(Need.Tubes) && { planning_tubes: page.layout.targets.map(t => ({ tube: t.tube_id, capacity_ml: t.capacity_ml })) }),
-      ...(needs.has(Need.Reagents) && { reagents: await Promise.all(grid.map(source => this.reagent(source))) }),
+      ...(needs.has(Need.Reagents) && { reagents: await Promise.all(grid.map(source => this.reagent(source, page.layout))) }),
       ...(page.next_cursor && { next_layout_cursor: page.next_cursor }),
       ...await this.supplies(needs, page, input.layout_cursor),
       ...(needs.has(Need.Projects) && await this.projects(input.project_cursor)) };

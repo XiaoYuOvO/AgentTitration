@@ -80,15 +80,19 @@ class PlanAnalysisContext {
     const { requested, target } = this.recordLiquidRequest(volume_ml, target_tube, action_index);
     const source = this.#gridSources.get(`${sourcePosition.x},${sourcePosition.y}`);
     if (source === undefined) {
-      this.addIssue(`/move_list/${action_index}/source`, PlanIssueCode.InvalidReference, "来源格位没有活跃容器。", { action_index });
+      this.addIssue(`/move_list/${action_index}/source`, PlanIssueCode.InvalidReference,
+        `来源格位 (${sourcePosition.x}, ${sourcePosition.y}) 没有活跃容器。请从当前布局选择来源的整数孔索引。`, { action_index });
     }
     if ("depth_z" in sourcePosition) this.depth(sourcePosition.depth_z, `/move_list/${action_index}/source/depth_z`, action_index);
     else if (source) {
       try { liquidSurfaceSteps(this.snapshot, source, sourcePosition.immersion_mm); }
       catch (cause) {
         if (!(cause instanceof TransferLocationError)) throw cause;
-        this.addIssue(`/move_list/${action_index}/source`, cause.code === TransferLocationErrorCode.InvalidPosition ? PlanIssueCode.OutOfRange : PlanIssueCode.InvalidReference,
-          "请核对来源液面、Z 高度标定和下针行程。", { action_index });
+        const invalid = cause.code === TransferLocationErrorCode.InvalidPosition;
+        const problem = invalid ? "按当前浸入量计算的下针位置超过 Z 行程。" : cause.code === TransferLocationErrorCode.BottomReferenceChanged
+          ? "Z 下端基线已改变，请重新测量液面下针依据。" : "液面下针需要登记该来源的液面和 Z 高度标定。";
+        this.addIssue(`/move_list/${action_index}/source/immersion_mm`, invalid ? PlanIssueCode.OutOfRange : PlanIssueCode.InvalidReference,
+          `已找到来源孔 (${sourcePosition.x}, ${sourcePosition.y})。${problem} 若已核实绝对下针深度，可单独填写 depth_z（mm）。`, { action_index });
       }
     }
     const common = this.quantizeLiquid(requested, source, DeviceResource.Syringe, action_index, dropwise);
