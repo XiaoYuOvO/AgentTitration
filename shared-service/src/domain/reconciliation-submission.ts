@@ -10,6 +10,7 @@ function observationKey(observation: ReconciliationObservation): string {
     case ReconciliationItemKind.Stopped: return `${observation.kind}/${observation.resource_id}/${observation.evidence_ids[0].toLowerCase()}`;
     case ReconciliationItemKind.SourceStock: return `${observation.kind}/${observation.source_id.toLowerCase()}/${observation.batch_id?.toLowerCase() ?? ""}`;
     case ReconciliationItemKind.AxisReference:
+    case ReconciliationItemKind.ValveState:
     case ReconciliationItemKind.SyringeContents: return `${observation.kind}/${observation.resource_id}`;
     case ReconciliationItemKind.TargetContents: return `${observation.kind}/${observation.tube_id}`;
   }
@@ -30,6 +31,7 @@ export function checkReconciliationSubmission(current: ReconciliationCase | null
     switch (item.kind) {
       case ReconciliationItemKind.SourceStock: return [`${item.kind}/${item.source_id.toLowerCase()}/${item.batch_id?.toLowerCase() ?? ""}`];
       case ReconciliationItemKind.AxisReference:
+      case ReconciliationItemKind.ValveState:
       case ReconciliationItemKind.SyringeContents: return [`${item.kind}/${item.resource_id}`];
       case ReconciliationItemKind.TargetContents: return [`${item.kind}/${item.tube_id}`];
       default: return [];

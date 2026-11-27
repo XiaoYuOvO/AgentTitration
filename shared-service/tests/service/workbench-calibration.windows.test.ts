@@ -42,6 +42,9 @@ it.runIf(process.platform === "win32")("通过管理 HTTP 点动各轴及泵阀"
     const settings = { expected_revision: 0, lateral_max_steps: 5, bottom_tip_mm: -1 };
     const settingsId = randomUUID(), saved = await write("settings", settings, settingsId);
     expect(saved).toMatchObject({ value: { data: { status: RequestStatus.Succeeded } } });
+    const geometryView = await get();
+    expect(geometryView.current_z_max_steps).toBeGreaterThan(0);
+    expect(geometryView.geometry).toMatchObject({ bottom_tip_mm: -1, bottom_reference_steps: geometryView.current_z_max_steps });
     expect(await write("settings", settings, settingsId)).toEqual(saved);
     await move({ axis: CalibrationAxis.Z, pulses: 10, speed_raw: 200 });
     await move({ axis: CalibrationAxis.X, pulses: 10, speed_raw: 200 });

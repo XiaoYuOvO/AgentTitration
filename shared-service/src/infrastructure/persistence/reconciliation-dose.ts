@@ -49,7 +49,7 @@ function matchesDeclarations(current: ReconciliationCase, input: ReconciliationS
   const syringe = input.observations.find(item => item.kind === ReconciliationItemKind.SyringeContents);
   const declared = input.observations.find(item => item.kind === ReconciliationItemKind.TargetContents);
   const action = task.value.plan.move_list[task.value.action_index];
-  if (!axis || !syringe || !declared || action?.action !== ActionType.Titrate || action.target_tube !== declared.tube_id) return false;
+  if (axis?.resource_id !== DeviceResource.Syringe || !syringe || !declared || action?.action !== ActionType.Titrate || action.target_tube !== declared.tube_id) return false;
   const target = task.value.snapshot.layout.targets.find(tube => tube.tube_id === declared.tube_id);
   if (!target) return false;
   try { return volumeMlToNl(declared.declared_current_volume_ml) <= volumeMlToNl(target.capacity_ml); }

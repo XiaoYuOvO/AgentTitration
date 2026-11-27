@@ -18,6 +18,7 @@ import type { ReconciliationIntent, ReconciliationStop } from "./reconciliation-
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import { planInventoryReconciliation, resolvedStock } from "./reconciliation-stock.js";
 import { isLockedUnknownDose, planDoseReconciliation, resolvedDose } from "./reconciliation-dose.js";
+import { interruptedTransfer, planMotionReconciliation, resolveMotion } from "./reconciliation-motion.js";
 
 type Entities = ReadonlyMap<string, SimulationBusinessEntity>;
 function collect(entities: Entities, resolvedTasks: ReadonlySet<string>) {
@@ -26,7 +27,7 @@ function collect(entities: Entities, resolvedTasks: ReadonlySet<string>) {
   const tasks = values.filter(value => value.entity_kind === EntityKind.Task)
     .filter(({ entity_id, value }) => !resolvedTasks.has(entity_id) && (value.status === TaskStatus.Interrupted || value.pause?.locked === true));
   const inventories = values.filter(value => value.entity_kind === EntityKind.Inventory)
-    .filter(({ value }) => value.unresolved_effects.length > 0 || (value.knowledge === StateCertainty.Unknown && value.reserved.numerator !== "0"));
+    .filter(({ value }) => value.unresolved_effects.length > 0 || ((value.knowledge === StateCertainty.Unknown || tasks.length > 0) && value.reserved.numerator !== "0"));
   if (!device || !(tasks.length || inventories.length || device.value.unresolved_effects.length)) return null;
   return { device, tasks, inventories };
 }
@@ -39,13 +40,13 @@ function affectedOperations({ device, tasks, inventories }: Sources): Set<string
 function stoppedItem(resource_id: StateResource, stop: ReconciliationStop | null): ReconciliationItem {
   return { kind: ReconciliationItemKind.Stopped, resource_id, ...(stop && { evidence_id: stop.event_id }) };
 }
-function resourceItems(resource_id: StateResource, device: Sources["device"]["value"], unknownDose: boolean, stop: ReconciliationStop | null): ReconciliationItem[] {
+function resourceItems(resource_id: StateResource, device: Sources["device"]["value"], lostReference: boolean, stop: ReconciliationStop | null): ReconciliationItem[] {
   if (resource_id === DeviceResource.Valve) {
-    return device.liquid_path.valve.output_us.knowledge === StateCertainty.Unknown ? [{ kind: ReconciliationItemKind.ValveState, resource_id }] : [];
+    return lostReference || device.liquid_path.valve.output_us.knowledge === StateCertainty.Unknown ? [{ kind: ReconciliationItemKind.ValveState, resource_id }] : [];
   }
   if (resource_id === DeviceResource.System || resource_id === DeviceResource.Platform) return [];
   const items = [stoppedItem(resource_id, stop)], state = device.resources[resource_id];
-  if ((unknownDose && resource_id === DeviceResource.Syringe) || state.reference.knowledge === StateCertainty.Unknown
+  if (lostReference || state.reference.knowledge === StateCertainty.Unknown
     || state.position.knowledge === StateCertainty.Unknown) items.push({ kind: ReconciliationItemKind.AxisReference, resource_id });
   return items;
 }
@@ -54,10 +55,11 @@ function remaining(sources: Sources, ids: Set<string>, intents: readonly SendInt
   for (const { value } of sources.inventories) items.push({ kind: ReconciliationItemKind.SourceStock, source_id: value.source_id, batch_id: value.batch_id });
   const { device } = sources;
   const unknownDose = sources.tasks.some(task => isLockedUnknownDose(task) !== null);
+  const transfer = sources.tasks.some(interruptedTransfer);
   const resources = new Set(intents.flatMap(intent => intent.resources));
-  for (const resource of resources) items.push(...resourceItems(resource, device.value, unknownDose, stop));
+  for (const resource of resources) items.push(...resourceItems(resource, device.value, transfer || unknownDose && resource === DeviceResource.Syringe, stop));
   if (ids.size > 0 && resources.size === 0) items.push(stoppedItem(DeviceResource.System, stop));
-  if (resources.has(DeviceResource.Syringe) && (unknownDose || device.value.liquid_path.syringe_contents.knowledge === StateCertainty.Unknown)) {
+  if (resources.has(DeviceResource.Syringe) && (transfer || unknownDose || device.value.liquid_path.syringe_contents.knowledge === StateCertainty.Unknown)) {
     items.push({ kind: ReconciliationItemKind.SyringeContents, resource_id: DeviceResource.Syringe });
   }
   const tubes = new Set(intents.flatMap(intent => intent.member_effects.flatMap(({ destination }) =>
@@ -125,21 +127,22 @@ export class ReconciliationCaseLedger {
     const anchor = this.anchor;
     if (!current || !anchor || current.version >= Number.MAX_SAFE_INTEGER) return ApiErrorCode.PreconditionFailed;
     const dosePlan = input.finalize && input.system_state_event_id !== undefined ? planDoseReconciliation(current, input, entities, facts) : null;
-    if (input.system_state_event_id !== undefined && !dosePlan) return ApiErrorCode.PreconditionFailed;
-    const updates = input.finalize ? planInventoryReconciliation(current, input, entities, this.sources) : null;
+    const motion = input.finalize && !dosePlan && input.system_state_event_id ? planMotionReconciliation(current, input, entities, facts) : null;
+    if (input.system_state_event_id !== undefined && !dosePlan && !motion) return ApiErrorCode.PreconditionFailed;
+    const updates = motion?.stocks ?? (input.finalize ? planInventoryReconciliation(current, input, entities, this.sources) : null);
     if (input.finalize && !dosePlan && !updates && !canFinalizeWait(current, entities)) return ApiErrorCode.PreconditionFailed;
-    return { current, anchor, updates, dosePlan };
+    return { current, anchor, updates, dosePlan, motion };
   }
 
   prepare(input: ReconciliationSubmitInput, entities: Entities, facts: ReadonlyMap<string, DurableFact>, service_instance_id: string) {
     const plan = this.planSubmission(input, entities, facts, service_instance_id);
     if (typeof plan === "string") return null;
-    const { current, anchor, updates, dosePlan } = plan;
+    const { current, anchor, updates, dosePlan, motion } = plan;
     return (receipt: DurableReceipt, recorded_at: string): Map<string, SimulationBusinessEntity> | null => {
       const version = current.version + 1;
       if (input.finalize) {
         const inventories = updates?.map(update => resolvedStock(update, receipt.event_id, current.device_state_version));
-        const dose = dosePlan ? resolvedDose(dosePlan, receipt.event_id, recorded_at) : null;
+        const dose = dosePlan ? resolvedDose(dosePlan, receipt.event_id, recorded_at) : motion ? resolveMotion(motion, receipt.event_id, recorded_at) : null;
         const replacements = inventories || dose ? new Map(entities) : null;
         for (const inventory of inventories ?? []) replacements?.set(`inventory/${inventory.entity_id}`, inventory);
         if (dose && replacements) {

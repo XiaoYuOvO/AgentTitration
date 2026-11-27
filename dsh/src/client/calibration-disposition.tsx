@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { DispositionAction, RebuildStep, RecoveryStage, type CalibrationCase, type DispositionInput, type FieldDispositionView } from "../../../contracts/src/calibration-disposition.js";
+import { Board } from "../../../contracts/src/device.js";
+import { DispositionAction, RebuildStep, RecoveryStage, type CalibrationCase, type DispositionInput, type DispositionReadback, type FieldDispositionView } from "../../../contracts/src/calibration-disposition.js";
 import type { Translate } from "./locale.js";
 
 type Props = { data: FieldDispositionView; version: number; disabled: boolean; submit(input: DispositionInput): void; t: Translate };
@@ -7,14 +8,32 @@ export function DispositionEvidence({ incident, t }: { incident: CalibrationCase
   const state = incident.latest_state ?? incident.observed_state;
   return <>{!!incident.pico_ids?.length && <p>Pico · {incident.pico_ids.map(id => "#" + id).join(", ")}</p>}
     {incident.observed_state && <p>{t("calOriginalState")} · {incident.observed_state.mode} · {incident.observed_state.fault_code} · {incident.observed_state.observed_at}</p>}
-    {state && <><p>{t("calLastReadback")} · {state.observed_at} · {state.mode} · {state.fault_code}</p>
-      {state.boards.map(b => <p key={b.board}>{b.board} · {b.state} · {t("calDriverErrors")} · {b.driver_errors ?
-        (b.driver_errors.flatMap((v, i) => v ? [`CH${i + 1} = ${v}`] : []).join(", ") || "0") : "?"}</p>)}</>}
+    {state && <Readback state={state} t={t}/>}
   </>;
+}
+function Readback({ state, t }: { state: DispositionReadback; t: Translate }) {
+  return <><p>{t("calLastReadback")} · {state.observed_at} · {state.mode} · {state.fault_code}</p>
+    {state.boards.map(b => <p key={b.board}>{b.board} · {b.state} · {t("calDriverErrors")} · {b.driver_errors ?
+      (b.driver_errors.flatMap((v, i) => v ? [`CH${i + 1} = ${v}`] : []).join(", ") || "0") : "?"}</p>)}</>;
+}
+function StoppedPanel({ data, version: expected_device_state_version, disabled, submit, t }: Props) {
+  const [handled, setHandled] = useState(false), observation = data.stop_observation;
+  return <fieldset disabled={disabled}><legend>{t("calStoppedField")} · {data.stopped_mode}</legend>
+    <button type="button" onClick={() => submit({ action: DispositionAction.ObserveStop, expected_device_state_version })}>{t("calObserveStop")}</button>
+    {observation && <><Readback state={observation.state} t={t}/>
+      <label><input type="checkbox" checked={handled} onChange={e => setHandled(e.target.checked)}/> {t("calStopHandled")}</label>
+      <button type="button" disabled={!handled} onClick={() => submit({ action: DispositionAction.ReleaseStop, expected_device_state_version,
+        observation_request_id: observation.request_id, handled: true })}>{t("calReleaseStop")}</button></>}
+  </fieldset>;
 }
 function LimitPanel({ data, version: expected_device_state_version, disabled, submit, t }: Props) {
   const [confirm, setConfirm] = useState(false);
-  return <fieldset disabled={disabled}><legend>{t("calLimit")}</legend><p>{t("calRange")} · {data.lower} / {data.upper}</p>
+  const [boards, setBoards] = useState<Board[]>([]);
+  return <><fieldset disabled={disabled}><legend>{t("calPreparePermit")}</legend>
+      {Object.values(Board).map(board => <label key={board}><input type="checkbox" checked={boards.includes(board)}
+        onChange={e => setBoards(e.target.checked ? [...boards, board] : boards.filter(b => b !== board))}/>{board}</label>)}
+      <button type="button" disabled={!boards.length} onClick={() => submit({ action: DispositionAction.PrepareMotion, expected_device_state_version, boards })}>{t("calPreparePermit")}</button>
+    </fieldset><fieldset disabled={disabled}><legend>{t("calLimit")}</legend><p>{t("calRange")} · {data.lower} / {data.upper}</p>
       {data.readback_error && <p role="alert">{data.readback_error}</p>}
       <details><summary>{t("calReference")}</summary><dl><dt>{t("calBoardPosition")}</dt><dd>{data.board_steps ?? "—"}</dd><dt>{t("calSyringeTop")}</dt>
         <dd><code>{data.upper_reference_id ?? "—"}</code></dd><dt>{t("calProfileHash")}</dt><dd><code>{data.profile_hash}</code></dd></dl></details>
@@ -23,22 +42,16 @@ function LimitPanel({ data, version: expected_device_state_version, disabled, su
         <label><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)}/> {t("calVerifyLimit")}</label>
         <button type="button" disabled={!confirm} onClick={() => submit({ action: DispositionAction.ConfirmEmptyLimit, expected_device_state_version })}>{t("calSaveLimit")}</button>
       </div> : <p>{t(data.upper_reference_id ? "calLimitGuideReferenced" : "calLimitGuide")} <a href="#calibration-manual-jog" onClick={e => { e.preventDefault(); document.getElementById("calibration-manual-jog")?.focus(); }}>{t("calGoJog")}</a></p>}
-    </fieldset>;
+    </fieldset></>;
 }
-export function CalibrationDisposition({ data, version, disabled, submit, t }: Props) {
+type IncidentProps = Pick<Props, "submit" | "version" | "t"> & { incident: CalibrationCase };
+function CaseControls({ incident, version: expected_device_state_version, submit, t }: IncidentProps) {
   const [confirm, setConfirm] = useState(false), [liquid, setLiquid] = useState(""), [handling, setHandling] = useState("");
-  const [pulses, setPulses] = useState(""), [speed, setSpeed] = useState(""), [clearance, setClearance] = useState(false);
-  const incident = data.current_case, expected_device_state_version = version;
   const stepNames = { [RebuildStep.Z]: "Z", [RebuildStep.X]: "X", [RebuildStep.Y]: "Y", [RebuildStep.Valve]: t("calDispense"), [RebuildStep.Pump]: t("calSyringe") };
-  const xyz = incident?.steps.some(s => s === RebuildStep.X || s === RebuildStep.Y || s === RebuildStep.Z);
-  const pump = incident?.steps.includes(RebuildStep.Pump);
-  const id = { original_request_id: incident?.original_request_id ?? "", expected_device_state_version };
-  const jog = Number(pulses), rate = Number(speed);
-  return <section id="calibration-disposition" className="at-cal-jog" tabIndex={-1}>
-    <h2>{t("calReview")}</h2>
-    {incident ? <fieldset disabled={disabled}><legend>{t("calOriginal")}</legend>
-      <p><code>{incident.original_request_id}</code> · {t("calUnknown")}</p>
-      <DispositionEvidence incident={incident} t={t}/>
+  const xyz = incident.steps.some(s => s === RebuildStep.X || s === RebuildStep.Y || s === RebuildStep.Z);
+  const pump = incident.steps.includes(RebuildStep.Pump);
+  const id = { original_request_id: incident.original_request_id, expected_device_state_version };
+  return <>
       {incident.stage === RecoveryStage.Observation ? <>
         {xyz && <label><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)}/> {t("calSafeHome")}</label>}
         {pump && <div className="at-cal-fields"><label>{t("calVisibleLiquid")}<input value={liquid} maxLength={1024} onChange={e => setLiquid(e.target.value)}/></label>
@@ -54,7 +67,15 @@ export function CalibrationDisposition({ data, version, disabled, submit, t }: P
           {xyz && !incident.observation?.safe_to_home && <label><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)}/> {t("calSafeHome")}</label>}
           <button type="button" disabled={Boolean(xyz && !incident.observation?.safe_to_home && !confirm)}
             onClick={() => submit({ action: DispositionAction.Rebuild, ...id, ...(confirm && { safe_to_home: true }) })}>{t("calProceed")}</button></>}
-        {incident.stage === RecoveryStage.PumpAlignment && <>
+        {incident.stage === RecoveryStage.PumpAlignment && <PumpAlignment incident={incident} version={expected_device_state_version} submit={submit} t={t}/>}
+      </>}
+  </>;
+}
+function PumpAlignment({ incident, version: expected_device_state_version, submit, t }: IncidentProps) {
+  const [pulses, setPulses] = useState(""), [speed, setSpeed] = useState(""), [clearance, setClearance] = useState(false), [confirm, setConfirm] = useState(false);
+  const id = { original_request_id: incident.original_request_id, expected_device_state_version };
+  const jog = Number(pulses), rate = Number(speed);
+  return <>
           <div className="at-cal-fields"><label>{t("calPulses")}<input type="number" step="1" value={pulses} onChange={e => { setPulses(e.target.value); setClearance(false); }}/></label>
             <label>{t("calSpeed")}<input type="number" min="1" step="1" value={speed} onChange={e => setSpeed(e.target.value)}/></label></div>
           <div className="at-cal-actions"><label><input type="checkbox" checked={clearance} onChange={e => setClearance(e.target.checked)}/> {t("calSyringeClearance")}</label>
@@ -62,8 +83,18 @@ export function CalibrationDisposition({ data, version, disabled, submit, t }: P
               onClick={() => submit({ action: DispositionAction.JogPump, ...id, pulses: jog, speed_raw: rate, clearance_confirmed: true })}>{t("calRun")}</button></div>
           <div className="at-cal-actions"><label><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)}/> {t("calSyringeTop")}</label>
             <button type="button" disabled={!confirm} onClick={() => submit({ action: DispositionAction.ConfirmTop, ...id })}>{t("calTopContinue")}</button></div>
-        </>}
-      </>}
-    </fieldset> : <LimitPanel data={data} submit={submit} version={version} disabled={disabled} t={t}/>}
+
+  </>;
+}
+export function CalibrationDisposition({ data, version, disabled, submit, t }: Props) {
+  const incident = data.current_case;
+  return <section id="calibration-disposition" className="at-cal-jog" tabIndex={-1}>
+    <h2>{t("calReview")}</h2>
+    {incident ? <fieldset disabled={disabled}><legend>{t("calOriginal")}</legend>
+      <p><code>{incident.original_request_id}</code> · {t("calUnknown")}</p>
+      <DispositionEvidence incident={incident} t={t}/>
+      <CaseControls key={incident.stage} incident={incident} version={version} submit={submit} t={t}/>
+    </fieldset> : data.stopped_mode ? <StoppedPanel key={data.stop_observation?.request_id} data={data} submit={submit} version={version} disabled={disabled} t={t}/>
+      : <LimitPanel data={data} submit={submit} version={version} disabled={disabled} t={t}/>}
   </section>;
 }

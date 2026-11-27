@@ -74,10 +74,11 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Reco
       reference_nl: numerator, reference_steps: denominator };
   }
   const { content_hash: baseHash, ...content } = base;
+  const { revision: geometryRevision, ...z_geometry } = geometry;
   const modified = { ...content, config_version: base.config_version + revisions + geometry.revision, calibrations, resource_profiles: profiles, actions,
     ...((axes.X.published_revision || axes.Y.published_revision) && { xy_mm_per_step: { X: axes.X.coefficient!, Y: axes.Y.coefficient! } }),
     calibration_base_hash: base.calibration_base_hash ?? baseHash,
-    ...(geometry.revision && { z_geometry: { bottom_tip_mm: geometry.bottom_tip_mm, lateral_max_steps: geometry.lateral_max_steps } }),
+    ...(geometryRevision && { z_geometry }),
     ...((geometry.revision || base.z_geometry) && { z_mm_per_step: axes.Z.published_revision ? axes.Z.coefficient! : base.z_mm_per_step ?? nominal.Z }) };
   const result = { ...modified, content_hash: hash(modified) };
   const issues = validateSimulationSnapshot(result);
@@ -147,8 +148,16 @@ export class RuntimeCalibrationRecords {
   }
   async settings(input: CalibrationSettings, layout: Layout, sources: readonly SourceContainer[]) {
     const { lateral_max_steps, bottom_tip_mm } = input;
-    if (lateral_max_steps > this.base.resource_profiles.Z.max_position) throw new RangeError("横移高度超出 Z 行程。");
-    const geometry = { revision: this.geometry.revision + 1, bottom_tip_mm, lateral_max_steps };
+    const bottom = this.snapshot.resource_profiles.Z.max_position;
+    if (lateral_max_steps > bottom) throw new RangeError("横移高度超出 Z 行程。");
+    if (input.confirmed_bottom_steps !== undefined && input.confirmed_bottom_steps !== bottom)
+      throw new RangeError("Z 工作下端已改变，请刷新校准页并重新测量。");
+    const stale = this.snapshot.hardware_verified && this.geometry.bottom_tip_mm !== null && this.geometry.bottom_reference_steps !== bottom;
+    if (stale && bottom_tip_mm !== null && bottom_tip_mm !== this.geometry.bottom_tip_mm && input.confirmed_bottom_steps === undefined)
+      throw new RangeError("请在当前 Z 工作下端实测针尖高度并确认下端脉冲。");
+    const reference = stale && input.confirmed_bottom_steps === undefined ? this.geometry.bottom_reference_steps : bottom;
+    const geometry = { revision: this.geometry.revision + 1, bottom_tip_mm, lateral_max_steps,
+      ...(bottom_tip_mm !== null && reference !== undefined && { bottom_reference_steps: reference }) };
     const current = fixtureSnapshot(this.base, layout, [...sources]);
     await this.store(this.axes, calibratedSnapshot(current, this.axes, geometry), geometry);
   }

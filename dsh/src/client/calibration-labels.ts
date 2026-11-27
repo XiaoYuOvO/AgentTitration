@@ -1,4 +1,7 @@
 export const calibrationZh = {
+  calMeasuredBottom: "测量时 Z 下端（脉冲）", calCurrentBottom: "当前 Z 工作下端（脉冲）",
+  calStaleBottom: "针尖高度缺少当前下端的测量依据。按液面取液前，请在当前下端重新实测。",
+  calConfirmBottom: "我已在当前 Z 工作下端重新测量针尖高度",
   calHomeLimits: "归零参数", calBoardRange: "板端范围", calWorkingRange: "主机工作范围", calHomeSearch: "搜索量",
   calHomePark: "停靠偏移", calHomeMargin: "搜索余量", calHomeTime: "期限（ms）", calHomeVersion: "配置版本",
   calHomeUnknown: "板端未报告归零搜索参数，请核对固件版本和 CAPS 单轴页。",
@@ -14,6 +17,9 @@ export const calibrationZh = {
   calIssueScope: "待重建资源", calIssueDone: "已核实", calIssueStage: "当前阶段",
   calOriginalState: "登记观察时", calLastReadback: "最近读回", calDriverErrors: "驱动报警",
   calRecoverFault: "解除故障锁存", calFaultHandled: "我已现场排除故障，确认可解除锁存",
+  calPreparePermit: "准备实验运动许可",
+  calStoppedGuide: "如有任务核对单，请先完成核对。随后在校准页读取设备和控制板的停机现场。",
+  calStoppedField: "设备停机现场", calObserveStop: "读取停机现场", calStopHandled: "我已核对两板停稳并处理当前故障或保持原因", calReleaseStop: "解除当前停机状态",
   calFaultGuide: "核对报警板、通道和设备实际停机状态，排除故障后确认解除锁存。随后单独确认参考重建。",
   calIssueObserve: "待现场登记观察", calIssueGroup: "待确认剩余重建步骤", calIssueRunning: "正在重建参考",
   calIssueAlign: "待人工确认上端零点", calIssueWatch: "查看剩余步骤的执行进度。",
@@ -38,6 +44,9 @@ export const calibrationZh = {
   calInvalid: "请填全校验对。脉冲为非零整数，速度为正整数，实测量大于 0。", calEdit: "测量记录", calManual: "设备模式",
 };
 export const calibrationEn = {
+  calMeasuredBottom: "Z lower limit at measurement (pulses)", calCurrentBottom: "Current Z working lower limit (pulses)",
+  calStaleBottom: "Remeasure the needle tip height at the current lower limit before using liquid-surface positioning.",
+  calConfirmBottom: "I remeasured the needle tip height at the current Z working lower limit",
   calHomeLimits: "Homing parameters", calBoardRange: "Board range", calWorkingRange: "Working range", calHomeSearch: "Search distance",
   calHomePark: "Parking offset", calHomeMargin: "Search margin", calHomeTime: "Deadline (ms)", calHomeVersion: "Profile version",
   calHomeUnknown: "The board did not report its homing geometry. Check the firmware version and axis CAPS page.",
@@ -53,6 +62,9 @@ export const calibrationEn = {
   calIssueScope: "Resources to restore", calIssueDone: "Verified", calIssueStage: "Current stage",
   calOriginalState: "Initial observation", calLastReadback: "Latest readback", calDriverErrors: "Drive alarms",
   calRecoverFault: "Clear fault latch", calFaultHandled: "I have corrected the fault on site and authorize clearing the latch",
+  calPreparePermit: "Prepare experiment motion permit",
+  calStoppedGuide: "Complete any open task reconciliation, then read the device and controller stop status in calibration.",
+  calStoppedField: "Stopped device", calObserveStop: "Read stopped device", calStopHandled: "I checked both boards are stopped and addressed the current stop or fault", calReleaseStop: "Release current stop",
   calFaultGuide: "Check the reported board and channel and verify that the equipment has stopped. Clear the latch after correcting the fault, then confirm reference restoration separately.",
   calIssueObserve: "On-site observation required", calIssueGroup: "Remaining steps await confirmation", calIssueRunning: "Restoring references",
   calIssueAlign: "Upper zero awaits confirmation", calIssueWatch: "Check progress of the remaining steps.",

@@ -167,6 +167,34 @@ async function disarm(commands: Pick<RuntimeDeviceCommands, "execute">, state: S
   if (system.mode === MotionMode.Idle)
     await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: system.state_version } }, true, undefined, trace);
 }
+export async function prepareFieldPermit(commands: Pick<RuntimeDeviceCommands, "execute">, current: () => SimulationDevice,
+  boards: readonly Board[], profile_version: number, trace: Correlation, authorized: () => boolean) {
+  async function system() {
+    const result = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, true, undefined, trace);
+    check(result.operation === NativeOperation.State && result.result_code === TerminalCode.Ok && "active_id" in result.payload, "未取得 Pico 状态。");
+    const state = result.payload;
+    check(!state.active_id && !state.active_control_id && !state.active_count && state.fault_code === "NONE"
+      && (state.mode === MotionMode.Idle && state.armed || state.mode === MotionMode.Unarmed && !state.armed), "请先确认设备停稳并完成故障处置。");
+    return state;
+  }
+  await system();
+  for (const board of boards) await probeCalibrationBoard(commands, board, false);
+  const missing = boards.filter(board => !enabledInSession(current(), board));
+  if (missing.length) {
+    check(authorized(), "现场授权已失效。");
+    await disarm(commands, current(), trace);
+    for (const board of missing) {
+      check(authorized(), "现场授权已失效。");
+      await commands.execute({ operation: NativeOperation.Enable, params: { board } }, true, undefined, trace);
+    }
+  }
+  const before = await system();
+  if (!before.armed) {
+    check(authorized(), "现场授权已失效。");
+    await commands.execute({ operation: NativeOperation.Arm, params: { state_version: before.state_version, profile_version } }, true, undefined, trace);
+  }
+  check((await system()).armed && boards.every(board => enabledInSession(current(), board)), "未读回选定控制板的使能及运动许可。");
+}
 function readSyringe(commands: Pick<RuntimeDeviceCommands, "execute">, trace: Correlation) {
   return commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.Syringe } }, true, undefined, trace);
 }

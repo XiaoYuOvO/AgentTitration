@@ -26,11 +26,11 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
   try {
     const { snapshot: original, resources } = env.options.resources();
     const fixed = original.bindings.syringe_clean, source = original.sources.find(row => row.grid?.x === 0 && row.grid.y === 0)!;
-    let bound = false, calibrated = false, surface = false, badGeometry = false;
+    let bound = false, calibrated = false, surface = false, badGeometry = false, staleHeight = false;
     const snapshot = (): SimulationSnapshot => {
       const { content_hash: _hash, ...base } = original;
       const data = { ...base, bindings: { ...base.bindings, syringe_clean: bound ? fixed : UNASSIGNED_SOURCE_ID },
-        z_geometry: { bottom_tip_mm: -1, lateral_max_steps: 0 }, z_mm_per_step: 0.01,
+        z_geometry: { bottom_tip_mm: -1, lateral_max_steps: 0, bottom_reference_steps: base.resource_profiles.Z.max_position - Number(staleHeight) }, z_mm_per_step: 0.01,
         layout: { ...base.layout, hole_arrays: { ...fieldHoleArrays, platform: { ...fieldHoleArrays.platform,
           tolerances: { pitch_mm: 0.1, center_mm: 0.1, angle_deg: 1 } } },
           source_grid: { ...base.layout.source_grid, x_vector: { x: badGeometry ? 0.006143 : 30, y: 0 }, y_vector: { x: 0, y: badGeometry ? 0.006700 : 30 } },
@@ -85,6 +85,11 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
     expect(Number(clean.cleaning_ml)).toBeGreaterThan(0);
     expect(clean.cleaning_ml).toBe(clean.required_ml);
     expect(clean.calibrations.length).toBeGreaterThan(0);
+    staleHeight = true;
+    const stale = await inspect();
+    expect(stale.issues).toContainEqual(expect.objectContaining({ page: PreflightPage.Calibration, resource: "/move_list/1/source",
+      message: expect.stringContaining(String(original.resource_profiles.Z.max_position)), remedy: expect.stringContaining("重新实测") }));
+    staleHeight = false;
     badGeometry = true;
     const bad = await inspect();
     expect(bad.issues).toContainEqual(expect.objectContaining({ resource: "/move_list/1/source",

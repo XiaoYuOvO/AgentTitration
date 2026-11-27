@@ -1,6 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { NonNegativeInteger, PositiveInteger, Timestamp, Uuid, type DeepReadonly } from "./common.js";
-import { DeviceResource, StateResourceSchema } from "./device.js";
+import { DeviceResource, ReferenceResourceSchema, StateResourceSchema } from "./device.js";
 import { SimulationInventorySchema } from "./inventory.js";
 import { PageCursorSchema, PageInputSchema } from "./layout-query.js";
 import { SimulationDeviceSchema } from "./simulation-device.js";
@@ -36,14 +36,16 @@ export enum ReferenceDisposition { ReestablishBeforeMotion = "reestablish_before
 const declaration = { basis: Type.Literal(ReconciliationBasis.OperatorDeclared), observed_at: Timestamp,
   note: Type.String({ minLength: 1, maxLength: 1024 }), evidence_ids: Type.Tuple([]) };
 const syringe = Type.Literal(DeviceResource.Syringe);
-const axisDisposition = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.AxisReference), resource_id: syringe,
+const axisDisposition = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.AxisReference), resource_id: ReferenceResourceSchema,
+  reference_disposition: Type.Literal(ReferenceDisposition.ReestablishBeforeMotion) }, { additionalProperties: false });
+const valveDisposition = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.ValveState), resource_id: Type.Literal(DeviceResource.Valve),
   reference_disposition: Type.Literal(ReferenceDisposition.ReestablishBeforeMotion) }, { additionalProperties: false });
 const emptySyringe = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.SyringeContents), resource_id: syringe,
   volume_ml: Type.Literal(0), source: Type.Null() }, { additionalProperties: false });
 const targetContents = Type.Object({ ...declaration, kind: Type.Literal(ReconciliationItemKind.TargetContents), tube_id: NonNegativeInteger,
   declared_current_volume_ml: Type.Number({ minimum: 0 }) }, { additionalProperties: false });
 export const ReconciliationObservationSchema = Type.Union([HistoricalEffectObservationSchema, stoppedObservation, sourceStockObservation,
-  axisDisposition, emptySyringe, targetContents]);
+  axisDisposition, valveDisposition, emptySyringe, targetContents]);
 export type ReconciliationObservation = DeepReadonly<Static<typeof ReconciliationObservationSchema>>;
 const savedObservation = Type.Object({ observation: ReconciliationObservationSchema, event_id: Uuid,
   device_state_version: Type.Optional(PositiveInteger), service_instance_id: Type.Optional(Uuid) }, { additionalProperties: false });
@@ -52,7 +54,7 @@ const nullableId = Type.Union([Uuid, Type.Null()]);
 const item = Type.Union([
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.Stopped), resource_id: StateResourceSchema,
     evidence_id: Type.Optional(Uuid) }, { additionalProperties: false }),
-  Type.Object({ kind: Type.Literal(ReconciliationItemKind.AxisReference), resource_id: StateResourceSchema }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal(ReconciliationItemKind.AxisReference), resource_id: ReferenceResourceSchema }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.ValveState), resource_id: Type.Literal(DeviceResource.Valve) }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.SyringeContents), resource_id: Type.Literal(DeviceResource.Syringe) }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal(ReconciliationItemKind.TargetContents), tube_id: NonNegativeInteger }, { additionalProperties: false }),

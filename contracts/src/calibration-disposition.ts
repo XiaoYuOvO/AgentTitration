@@ -6,7 +6,8 @@ import { JournalEventType, createJournalRecordSchema } from "./journal-schema.js
 
 export enum DispositionAction {
   ConfirmEmptyLimit = "confirm_empty_limit", Observe = "observe", Rebuild = "rebuild",
-  JogPump = "jog_pump", ConfirmTop = "confirm_top", RecoverFault = "recover_fault",
+  JogPump = "jog_pump", ConfirmTop = "confirm_top", RecoverFault = "recover_fault", PrepareMotion = "prepare_motion",
+  ObserveStop = "observe_stop", ReleaseStop = "release_stop",
 }
 export enum RebuildStep { Z = "z", X = "x", Y = "y", Valve = "valve", Pump = "pump" }
 export enum RecoveryStage {
@@ -27,10 +28,13 @@ const fields = [
     clearance_confirmed: Type.Literal(true) },
   { ...original, action: Type.Literal(DispositionAction.ConfirmTop) },
   { ...original, action: Type.Literal(DispositionAction.RecoverFault), fault_handled: Type.Literal(true) },
+  { ...version, action: Type.Literal(DispositionAction.PrepareMotion), boards: Type.Array(Type.Enum(Board), { minItems: 1, maxItems: 2, uniqueItems: true }) },
+  { ...version, action: Type.Literal(DispositionAction.ObserveStop) },
+  { ...version, action: Type.Literal(DispositionAction.ReleaseStop), observation_request_id: Uuid, handled: Type.Literal(true) },
 ] as const;
 const identity = { service_instance_id: Uuid, request_id: Uuid };
 const http = <T extends TProperties>(properties: T) => Type.Object({ ...identity, ...properties }, closed);
-export const DispositionHttpSchema = Type.Union([http(fields[0]), http(fields[1]), http(fields[2]), http(fields[3]), http(fields[4]), http(fields[5])]);
+export const DispositionHttpSchema = Type.Union([http(fields[0]), http(fields[1]), http(fields[2]), http(fields[3]), http(fields[4]), http(fields[5]), http(fields[6]), http(fields[7]), http(fields[8])]);
 type Body<T> = T extends object ? Omit<T, keyof typeof identity> : never;
 export type DispositionInput = Body<Static<typeof DispositionHttpSchema>>;
 export const EmptyLimitSchema = Type.Object({ lower_revision: NonNegativeInteger, reference_request_id: Uuid, upper: Steps, lower: Steps, board_steps: Steps,
@@ -50,7 +54,9 @@ export const CalibrationCaseSchema = Type.Object({ original_request_id: Uuid, ac
 export type CalibrationCase = Static<typeof CalibrationCaseSchema>;
 export const FieldDispositionViewSchema = Type.Object({ lower: Steps, upper: Steps, lower_confirmed: Type.Boolean(), at_lower: Type.Boolean(),
   readback_error: Type.Union([Type.String(), Type.Null()]), profile_hash: Sha256, upper_reference_id: Type.Union([Uuid, Type.Null()]), board_steps: Type.Union([Steps, Type.Null()]), outlet_ready: Type.Boolean(),
-  empty_registered: Type.Boolean(), current_case: Type.Union([CalibrationCaseSchema, Type.Null()]) }, closed);
+  empty_registered: Type.Boolean(), current_case: Type.Union([CalibrationCaseSchema, Type.Null()]),
+  stopped_mode: Type.Optional(Type.Union([Type.Literal(MotionMode.Hold), Type.Literal(MotionMode.Fault)])),
+  stop_observation: Type.Optional(Type.Object({ request_id: Uuid, state: readback }, closed)) }, closed);
 export type FieldDispositionView = Static<typeof FieldDispositionViewSchema>;
 export enum CalibrationEvidenceKind { EmptyLimit = "empty_limit", Incident = "incident", RecoveredPump = "recovered_pump" }
 const common = { device_id: Uuid, request_id: Uuid, generation: Uuid };

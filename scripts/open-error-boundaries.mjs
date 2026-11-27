@@ -1,6 +1,7 @@
 export const openErrorBoundaries = {
   "contracts/src/calibration-disposition.ts": {
     "readback.fault_code": "保存本次 STATE SYSTEM 原始故障标识，便于原请求处置和日志重放。",
+    "DispositionReadback.fault_code": "现场处置读回类型保留同一设备扩展故障标识。",
   },
   "dsh/src/plans/planning-view.ts": {
     "PlanningError.constructor.code": "向模型保留共享服务的开放 API 错误码；DSH 本地产生的错误引用枚举。",

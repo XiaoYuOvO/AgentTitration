@@ -68,6 +68,7 @@ export type SimulationActions = Static<typeof SimulationActionsSchema>;
 
 export const ZGeometrySchema = Type.Object({
   bottom_tip_mm: Type.Union([Type.Number(), Type.Null()]),
+  bottom_reference_steps: Type.Optional(Type.Integer({ minimum: 0, maximum: 2147483647 })),
   lateral_max_steps: Type.Integer({ minimum: 0, maximum: 2147483647 }),
 }, { additionalProperties: false });
 export type ZGeometry = Static<typeof ZGeometrySchema>;

@@ -20,19 +20,19 @@ function itemIdentity(item: ReconciliationItem) {
     ? [item.source_id, item.batch_id].filter(Boolean).join(" / ") : item.resource_id;
 }
 function isInitial(item: ReconciliationItem) { return item.kind === Kind.Stopped || item.kind === Kind.HistoricalEffect; }
-function deviceOnly(item: ReconciliationItem) { return item.kind === Kind.ValveState || item.kind === Kind.AxisReference && item.resource_id !== DeviceResource.Syringe; }
 type Declaration = { basis: ReconciliationBasis.OperatorDeclared; evidence_ids: []; observed_at: string; note: string };
 type Builders = { [K in Kind]: (item: Extract<ReconciliationItem, { kind: K }>, declaration: Declaration, entry: Entry, ml: number) => Observation | undefined };
 const observationBuilders: Builders = {
   [Kind.Stopped]: (item, declaration) => item.evidence_id ? { kind: item.kind, resource_id: item.resource_id, basis: ReconciliationBasis.DeviceVerified,
     evidence_ids: [item.evidence_id], observed_at: declaration.observed_at, note: declaration.note, stopped: true } : undefined,
   [Kind.HistoricalEffect]: (item, declaration, entry) => entry.effect ? { ...declaration, kind: item.kind, operation_id: item.operation_id, disposition: entry.effect } : undefined,
-  [Kind.AxisReference]: (item, declaration) => item.resource_id === DeviceResource.Syringe ? { ...declaration, kind: item.kind, resource_id: item.resource_id,
-    reference_disposition: ReferenceDisposition.ReestablishBeforeMotion } : undefined,
+  [Kind.AxisReference]: (item, declaration) => ({ ...declaration, kind: item.kind, resource_id: item.resource_id,
+    reference_disposition: ReferenceDisposition.ReestablishBeforeMotion }),
   [Kind.SyringeContents]: (item, declaration) => ({ ...declaration, kind: item.kind, resource_id: item.resource_id, volume_ml: 0, source: null }),
   [Kind.SourceStock]: (item, declaration, _entry, ml) => Number.isFinite(ml) && ml >= 0 ? { ...declaration, kind: item.kind, source_id: item.source_id, batch_id: item.batch_id, declared_volume_ml: ml } : undefined,
   [Kind.TargetContents]: (item, declaration, _entry, ml) => Number.isFinite(ml) && ml >= 0 ? { ...declaration, kind: item.kind, tube_id: item.tube_id, declared_current_volume_ml: ml } : undefined,
-  [Kind.ValveState]: () => undefined,
+  [Kind.ValveState]: (item, declaration) => ({ ...declaration, kind: item.kind, resource_id: DeviceResource.Valve,
+    reference_disposition: ReferenceDisposition.ReestablishBeforeMotion }),
 };
 function observation<K extends Kind>(kind: K, item: Extract<ReconciliationItem, {kind: K}>, entry: Entry, at: string): Observation | undefined {
   if (!entry.checked || !entry.note?.trim()) return;
@@ -40,7 +40,7 @@ function observation<K extends Kind>(kind: K, item: Extract<ReconciliationItem, 
   return observationBuilders[kind](item, declaration, entry, entry.volume?.trim() ? Number(entry.volume) : NaN);
 }
 function CaseFields({ data, instance, refresh, ...props }: Props & { data: ReconciliationCase; instance: string; refresh: () => void }) {
-  const { t, openCalibration } = props;
+  const { t } = props;
   const [entries, setEntries] = useState<Record<string, Entry>>({}), [reason, setReason] = useState(""), [auth, setAuth] = useState("");
   const [confirmed, setConfirmed] = useState(false), write = useRunWrite(props, refresh, instance + "/" + data.reconciliation_id);
   useEffect(() => { setEntries({}); setConfirmed(false); }, [data.version, data.device_state_version, instance]);
@@ -62,15 +62,16 @@ function CaseFields({ data, instance, refresh, ...props }: Props & { data: Recon
     write.submit({ operation: TaskAllowedOperation.Reconcile, reconciliation_id: data.reconciliation_id, body: {
       service_instance_id: instance, request_id: crypto.randomUUID(), expected_reconciliation_version: data.version,
       expected_device_state_version: data.device_state_version, ...(paused && { expected_task_version: paused.task_version }),
-      observations: evidence ? [] : obs, reason: reason.trim(), authorization_source: auth.trim(), ...(evidence ? { refresh_evidence: true } :
+      observations: evidence ? [] : obs, reason: reason.trim(), authorization_source: auth.trim(), ...(evidence ? { refresh_evidence: true,
+        ...(!data.stop_event_id && data.operations.length && { confirm_stop: true }) } :
         initial ? {} : { finalize: true, ...(data.system_state_event_id && { system_state_event_id: data.system_state_event_id }) }) } });
   }
   return <><fieldset className="at-run-form" disabled={write.locked || data.status !== ReconciliationStatus.Open}>
     <legend>{t("runsRemaining")} · {items.length}</legend>
     {initial && <p>{t("runsObserveRemaining")}</p>}
-    {items.map(({ item, identity, key, entry }) => <fieldset key={key}><legend>{t(item.kind === Kind.AxisReference && deviceOnly(item) ? "calReference" : itemLabels[item.kind])} · <code>{identity}</code></legend>
-      {deviceOnly(item) ? <p>{t("runsNeedsCalibration")} {openCalibration && <button type="button" onClick={openCalibration}>{t("runsOpenCalibration")}</button>}</p>
-      : item.kind === Kind.Stopped && !item.evidence_id ? <p>{t("runsEvidenceRequired")}</p> : <fieldset disabled={initial !== isInitial(item)} className="at-run-form">
+    {items.map(({ item, identity, key, entry }) => <fieldset key={key}><legend>{t(itemLabels[item.kind])} · <code>{identity}</code></legend>
+      {(item.kind === Kind.ValveState || item.kind === Kind.AxisReference) && <p>{t("runsDeferReference")}</p>}
+      {item.kind === Kind.Stopped && !item.evidence_id ? <p>{t("runsEvidenceRequired")}</p> : <fieldset disabled={initial !== isInitial(item)} className="at-run-form">
         {item.kind === Kind.Stopped && <code>{item.evidence_id}</code>}
         <div className="at-run-fields">
         {item.kind === Kind.HistoricalEffect && <label>{t("runsEffect")}<select value={entry.effect ?? ""} onChange={e => update(key, { effect: e.target.value as HistoricalEffectDisposition, checked: false })}>
@@ -85,7 +86,7 @@ function CaseFields({ data, instance, refresh, ...props }: Props & { data: Recon
     <div className="at-run-fields"><label>{t("runsReason")}<input maxLength={512} value={reason} onChange={e => setReason(e.target.value)}/></label>
       <label>{t("runsAuthority")}<input maxLength={256} value={auth} onChange={e => setAuth(e.target.value)}/></label></div>
     {!initial && <p><label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/> {t("runsConfirmFinal")}</label></p>}
-    <div className="at-tools"><button type="button" disabled={!fieldsReady} onClick={() => send(true)}>{t("runsEvidence")}</button>
+    <div className="at-tools"><button type="button" disabled={!fieldsReady || !data.stop_event_id && !data.operations.length} onClick={() => send(true)}>{t(!data.stop_event_id ? "runsStopEvidence" : "runsEvidence")}</button>
       <button className="at-primary" type="button" disabled={!fieldsReady || !complete} onClick={() => send(false)}>{t(initial ? "runsObserve" : "runsFinalize")}</button></div>
     </fieldset>{write.feedback}</>;
 }

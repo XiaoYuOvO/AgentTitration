@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { CalibrationEvidenceKind, DispositionAction, RecoveryStage, type DispositionInput, type DispositionReadback } from "../../../../contracts/src/calibration-disposition.js";
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { calibrationSnapshotRefs } from "./runtime-calibration-records.js";
-import { moveCalibration, prepareCalibrationMove, CalibrationCountSampler } from "./runtime-calibration-motion.js";
+import { moveCalibration, prepareCalibrationMove, prepareFieldPermit, CalibrationCountSampler } from "./runtime-calibration-motion.js";
 import { CalibrationBlockerKind, CalibrationOperation, type CalibrationBlocker, type CalibrationMove, type CalibrationReconnectReceipt, type RecoveredCalibrationMove } from "../../../../contracts/src/workbench-calibration.js";
 import { ApiErrorCode, RequestStatus, type ApiError, type RequestRecord } from "../../../../contracts/src/runtime.js";
 import { Board, DeviceResource, NativeOperation } from "../../../../contracts/src/device.js";
@@ -35,6 +35,7 @@ export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJour
 class CalibrationResultUnavailable extends Error {}
 type BenchConnection = Pick<PicoOwnership, "open" | "release">;
 type RuntimeLink = { port: RuntimeDevicePort; commands: RuntimeDeviceCommands; pulses: RuntimeHeartbeat };
+type FieldReview = { observe?: (state: DispositionReadback) => void; fault?: string };
 function checkBenchFirmware(sync: SyncPayload, firmware: string) {
   requireRuntimeDevice(sync.firmware_version === firmware && sync.profile_version === 1 && sync.last_received_id === 0
     && sync.mode === MotionMode.Unarmed && sync.active_id === 0 && sync.active_control_id === 0 && sync.last_terminal_id === 0, RuntimeDeviceCode.DeviceNotReady);
@@ -55,6 +56,7 @@ export class RuntimeSimulatedDevice {
   private reconnecting: Promise<CalibrationReconnectReceipt> | null = null;
   private calibrationUnconfirmed: CalibrationAttempt | true | undefined;
   private recoveryBlocker: string | undefined;
+  private stopObservation: { request_id: string; state: DispositionReadback; generation: string } | undefined;
   private lastRecoveredMove: RecoveredCalibrationMove | undefined;
   private closing = false;
   private benchFirmware = "at-bench.1";
@@ -115,6 +117,13 @@ export class RuntimeSimulatedDevice {
   }
   private async startField(field: RuntimeFieldDevice, sync: SyncPayload) {
     this.captureUnconfirmedCalibration();
+    if (sync.mode === MotionMode.Hold || sync.mode === MotionMode.Fault) {
+      if (sync.profile_version !== field.snapshot.profile_version || sync.firmware_version !== field.snapshot.firmware_version)
+        throw new Error("停机现场的固件或配置身份与服务不符。");
+      await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+      this.rememberFailure(CalibrationBlockerKind.DeviceCommunication, new Error(`Pico 处于 ${sync.mode}，请在问题处置页完成原任务核对，再在校准页读取停机现场。`));
+      return;
+    }
     if (!this.calibrationUnconfirmed && !this.issueCase()) return this.inspectField(field, this.commands, sync);
     await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
     this.rememberFailure(CalibrationBlockerKind.DeviceCommunication, new Error("原校准点动待复核结案。"));
@@ -143,14 +152,23 @@ export class RuntimeSimulatedDevice {
     const current = this.issueCase();
     const current_case = current && ((current.stage === RecoveryStage.PumpAlignment && !this.rebuildSession) || current.stage === RecoveryStage.Rebuilding)
       ? { ...current, stage: RecoveryStage.Confirmation } : current;
-    return { ...this.field.empty.view(this.syringeCalibrationPosition(this.field.snapshot) !== null), current_case };
+    const mode = (this.monitorPort ?? this.port).snapshot().system?.mode ?? this.current().mode;
+    const stopped_mode = mode === MotionMode.Hold || mode === MotionMode.Fault ? mode : undefined;
+    return { ...this.field.empty.view(this.syringeCalibrationPosition(this.field.snapshot) !== null), current_case,
+      ...(!current && stopped_mode && { stopped_mode }), ...(!current && this.stopObservation && { stop_observation: {
+        request_id: this.stopObservation.request_id, state: this.stopObservation.state } }) };
   }
   private rebuildSession = false;
   async disposeCalibration(input: DispositionInput, trace: Correlation, authorized: () => boolean) {
     const field = this.field, bench = this.bench, { writer } = this.options;
     if (!field || !bench || !authorized()) throw new Error("仅现场管理端可处置现场设备。");
     this.requireDispositionAccess();
-    if (input.action === DispositionAction.ConfirmEmptyLimit) {
+    if (input.action === DispositionAction.ObserveStop || input.action === DispositionAction.ReleaseStop) {
+      await this.handleStoppedField(input, field, bench, trace, authorized);
+    } else if (input.action === DispositionAction.PrepareMotion) {
+      if (!this.healthy() || this.issueCase()) throw new Error("请先完成当前现场处置，复核设备连接。");
+      await prepareFieldPermit(this.commands, () => this.current(), input.boards, field.snapshot.profile_version, trace, authorized);
+    } else if (input.action === DispositionAction.ConfirmEmptyLimit) {
       if (!this.healthy() || this.issueCase()) throw new Error("请先完成当前设备处置。");
       await field.empty.confirm(this.commands, trace.request_id!, () => this.syringeCalibrationPosition(field.snapshot) !== null);
     } else {
@@ -189,6 +207,31 @@ export class RuntimeSimulatedDevice {
   private requireDispositionAccess() {
     if (this.closing || this.reconnecting || this.current().unresolved_effects.length || this.options.writer.hasUnsettledDeviceWork()
       || this.policy.authorization().mode !== SendAuthorizationMode.Normal) throw new Error("设备、存储或任务占用未满足处置条件。");
+  }
+  private async handleStoppedField(input: Extract<DispositionInput, { action: DispositionAction.ObserveStop | DispositionAction.ReleaseStop }>,
+    field: RuntimeFieldDevice, bench: BenchConnection, trace: Correlation, authorized: () => boolean) {
+    if (this.issueCase() || this.calibrationUnconfirmed) throw new Error("请使用原校准请求完成现场处置。");
+    const saved = this.stopObservation;
+    this.reconnecting = (async () => {
+      await Promise.all([this.pending, this.flushing]);
+      const port = this.monitorPort ?? this.port, generation = port.snapshot().communication_generation;
+      if (!generation) throw new Error("停机设备尚未同步，请刷新连接状态。");
+      const commands = this.reviewCommands(this.monitorCommands ?? this.commands, this.monitorPulses ?? this.pulses, trace, authorized);
+      if (input.action === DispositionAction.ObserveStop) {
+        this.stopObservation = undefined;
+        const state = await field.observeDisposition(commands, field.snapshot);
+        if (![MotionMode.Hold, MotionMode.Fault].includes(state.mode)) throw new Error(`当前为 ${state.mode}，请刷新并复核业务连接。`);
+        this.stopObservation = { request_id: trace.request_id!, state, generation };
+        return { device_state_version: this.current().device_state_version };
+      }
+      if (!saved || saved.request_id !== input.observation_request_id || saved.generation !== generation)
+        throw new Error("请先读取本次停机现场，核对最新依据。");
+      await field.verifyDispositionStop(commands, field.snapshot, saved.state.mode === MotionMode.Fault ? saved.state.fault_code : undefined, saved.state);
+      this.stopObservation = undefined;
+      return this.verifyConnection(field, bench, trace, authorized);
+    })();
+    try { await this.reconnecting; }
+    finally { this.reconnecting = null; }
   }
   async prepareEmptyHandover(required = true) {
     if (this.field && this.healthy() && !this.issueCase()) await this.field.empty.register(this.commands, () => this.syringeCalibrationPosition(this.field!.snapshot) !== null, required);
@@ -337,8 +380,25 @@ export class RuntimeSimulatedDevice {
     this.reconnecting = this.verifyConnection(this.field!, this.bench!, trace, authorized).finally(() => { this.reconnecting = null; });
     return this.reconnecting;
   }
+  private findCalibrationAttempt() {
+    const pending = this.calibrationUnconfirmed;
+    return typeof pending === "object" ? this.options.writer.calibrationAttempts().find(a => a.operation_id === pending.operation_id) : pending;
+  }
+  private async inspectReviewedField(field: RuntimeFieldDevice, commands: Pick<RuntimeDeviceCommands, "execute">, sync: SyncPayload, review?: FieldReview) {
+    if (review?.observe) return review.observe(await field.observeDisposition(commands, sync));
+    const verified = review ? await field.verifyDispositionStop(commands, sync, review.fault) : sync;
+    await this.inspectField(field, commands, verified, true);
+  }
+  private reviewCommands(device: RuntimeDeviceCommands, pulses: RuntimeHeartbeat, trace: Correlation, authorized: () => boolean): Pick<RuntimeDeviceCommands, "execute"> {
+    let lastPing = performance.now();
+    return { execute: async (command, project, operation, evidenceTrace, inspect, profileHash) => {
+      if (this.closing || !authorized() || this.policy.authorization().mode !== SendAuthorizationMode.Normal) throw new Error("现场复核授权已失效。");
+      if (performance.now() - lastPing >= 500) { await pulses.pulse(); lastPing = performance.now(); }
+      return device.execute(command, project, operation, evidenceTrace ?? trace, inspect, profileHash);
+    } };
+  }
   private async verifyConnection(field: RuntimeFieldDevice, bench: BenchConnection, trace: Correlation, authorized: () => boolean,
-    manual?: { observe?: (state: DispositionReadback) => void; fault?: string }) {
+    manual?: FieldReview) {
     await Promise.all([this.pending, this.flushing]);
     const ready = () => {
       if (this.closing || !authorized() || this.policy.authorization().mode !== SendAuthorizationMode.Normal)
@@ -357,24 +417,14 @@ export class RuntimeSimulatedDevice {
     try {
       const sync = await port.synchronize();
       if (sync.status !== SynchronizationStatus.Synchronized) throw new Error(sync.code);
-      const pending = this.calibrationUnconfirmed;
-      const attempt = typeof pending === "object" ? this.options.writer.calibrationAttempts().find(a => a.operation_id === pending.operation_id) : pending;
+      const attempt = this.findCalibrationAttempt();
       if (!attempt && this.pendingResults.size) throw new Error("仍有待查的 Pico 结果，请稍后重试。");
       const keepalive = async () => { ready(); await candidate.pulses.pulse(); };
       await keepalive();
-      let lastPing = performance.now();
-      const commands: Pick<RuntimeDeviceCommands, "execute"> = { execute: async (command, project, operation, evidenceTrace, inspect, profileHash) => {
-        ready();
-        if (performance.now() - lastPing >= 500) { await keepalive(); lastPing = performance.now(); }
-        return candidate.commands.execute(command, project, operation, evidenceTrace ?? trace, inspect, profileHash);
-      } };
+      const commands = this.reviewCommands(candidate.commands, candidate.pulses, trace, authorized);
       const recovered_move = !manual && attempt && attempt !== true
         ? await this.settleCalibrationMove(field, commands, sync.snapshot, attempt) : undefined;
-      if (manual?.observe) manual.observe(await field.observeDisposition(commands, sync.snapshot));
-      else if (!recovered_move) {
-        const verified = manual ? await field.verifyDispositionStop(commands, sync.snapshot, manual.fault) : sync.snapshot;
-        await this.inspectField(field, commands, verified, true);
-      }
+      if (!recovered_move) await this.inspectReviewedField(field, commands, sync.snapshot, manual);
       await keepalive();
       await candidate.pulses.flush();
       ready();
@@ -425,10 +475,20 @@ export class RuntimeSimulatedDevice {
     const position = pump.position.value - top.upper;
     return position <= 0 && position === pump.board_position.value - top.board_steps ? position : null;
   }
-  async captureReconciliationState(): Promise<void> {
+  async captureReconciliationState(confirmStop = false, authorized = () => false, trace?: Correlation): Promise<void> {
     requireRuntimeDevice(!this.closing && this.policy.authorization(NativeOperation.State).mode === SendAuthorizationMode.Normal,
       RuntimeDeviceCode.DeviceNotReady);
-    await (this.monitorCommands ?? this.commands).execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    const commands = this.monitorCommands ?? this.commands;
+    if (confirmStop) {
+      const result = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, false, undefined, trace);
+      if (!authorized() || result.operation !== NativeOperation.State || result.result_code !== TerminalCode.Ok || !("active_count" in result.payload))
+        throw new Error("停止授权或设备系统状态不可用。");
+      const s = result.payload;
+      if (s.active_count || s.active_id || s.active_control_id || s.mode === MotionMode.Halting || s.mode === MotionMode.Aborting)
+        throw new Error(`当前运动 #${s.active_id}、停止控制 #${s.active_control_id}，请先按原号核对。`);
+      await commands.execute({ operation: NativeOperation.Halt, params: { target_id: 0, state_version: s.state_version } }, false, undefined, trace);
+    }
+    await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } }, false, undefined, trace);
   }
   async stopIdle(): Promise<void> {
     const result = await this.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });

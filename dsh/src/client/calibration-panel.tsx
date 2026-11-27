@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { CalibrationAxis } from "../../../contracts/src/calibration-fit.js";
 import { RequestStatus, type JsonValue } from "../../../contracts/src/runtime.js";
 import { RequestRecordSchema } from "../../../contracts/src/service-requests.js";
-import { ValveSetting, WorkbenchCalibrationViewSchema, type CalibrationSettings, type CalibrationMove, type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
+import { ValveSetting, WorkbenchCalibrationViewSchema, type CalibrationMove, type WorkbenchCalibrationView } from "../../../contracts/src/workbench-calibration.js";
+import { GeometryPanel } from "./calibration-geometry.js";
 import { AxisCalibration, axisLabel } from "./calibration-pairs.js";
 import type { DispositionInput } from "../../../contracts/src/calibration-disposition.js";
 import { CalibrationDisposition } from "./calibration-disposition.js";
@@ -65,23 +66,6 @@ function HomeProfiles({ rows, t }: { rows: NonNullable<WorkbenchCalibrationView[
   </section>;
 }
 
-function GeometryPanel({ value, locked, save, t }: { value: WorkbenchCalibrationView["geometry"]; locked: boolean;
-  save(input: CalibrationSettings): void; t: Translate }) {
-  const [height, setHeight] = useState(value.bottom_tip_mm === null ? "" : String(value.bottom_tip_mm));
-  const [limit, setLimit] = useState(String(value.lateral_max_steps));
-  const bottom_tip_mm = height.trim() ? Number(height) : null, lateral_max_steps = Number(limit);
-  const valid = (bottom_tip_mm === null || Number.isFinite(bottom_tip_mm)) && limit.trim() && Number.isSafeInteger(lateral_max_steps) && lateral_max_steps >= 0;
-  return <form className="at-cal-jog" onSubmit={event => {
-    event.preventDefault();
-    if (valid) save({ bottom_tip_mm, lateral_max_steps, expected_revision: value.revision });
-  }}><h2>{t("calGeometry")}</h2>
-    <fieldset disabled={locked}><div className="at-cal-fields">
-      <label>{t("calBottom")}<input type="number" step="any" value={height} onChange={event => setHeight(event.target.value)}/></label>
-      <label>{t("calLateral")}<input type="number" required min="0" step="1" value={limit} onChange={event => setLimit(event.target.value)}/></label>
-      <button type="submit" disabled={!valid || (bottom_tip_mm === value.bottom_tip_mm && lateral_max_steps === value.lateral_max_steps)}>{t("confirm")}</button>
-    </div></fieldset>
-  </form>;
-}
 
 function ManualJog({ baseline, locked, move, t }: { baseline: Baseline; locked: boolean; move(input: CalibrationMove): void; t: Translate }) {
   const [axis, setAxis] = useState(CalibrationAxis.X);
@@ -120,6 +104,27 @@ function DispositionSection({ baseline, submit, loading, t }: { baseline: Baseli
   return view && <CalibrationDisposition key={baseline.instance + (view.current_case?.revision ?? "") + baseline.data.device_state_version}
     data={view} version={baseline.data.device_state_version} disabled={loading} t={t} submit={submit}/>;
 }
+function HomeLimitAlert({ baseline, displayError, t }: { baseline: Baseline | undefined; displayError: string; t: Translate }) {
+  const incident = baseline?.data.disposition?.current_case;
+  const missedHomeLimit = displayError.includes("HOME_LIMIT_NOT_SEEN") || baseline?.data.blocker?.detail?.includes("HOME_LIMIT_NOT_SEEN")
+    || incident?.latest_state?.fault_code === "HOME_LIMIT_NOT_SEEN" || incident?.observed_state?.fault_code === "HOME_LIMIT_NOT_SEEN";
+  if (!missedHomeLimit) return null;
+  return <p role="alert">{t("calHomeMiss")} {baseline?.data.disposition && <a href="#calibration-disposition">{t("issues")}</a>}</p>;
+}
+function CalibrationFeedback({ baseline, displayError, pending, loading, retry, receipt, reading, sending, t }: {
+  baseline: Baseline | undefined; displayError: string; pending: Submission | undefined; loading: boolean;
+  retry: (submission: Submission) => Promise<void>; receipt: string; reading: boolean; sending: boolean; t: Translate;
+}) {
+  const recoveredMove = baseline?.data.recovered_move;
+  return <>
+    {displayError && <p role="alert">{displayError}</p>}
+    <HomeLimitAlert baseline={baseline} displayError={displayError} t={t}/>
+    {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
+      <button type="button" disabled={loading} onClick={() => void retry(pending)}>{t("calRetry")}</button></div>}
+    {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
+    {recoveredMove && <p>{t("calRecovered")} · {t("calExecuted")} {recoveredMove.executed_steps} · {recoveredMove.request_id}</p>}
+  </>;
+}
 export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelProps & { visible: boolean; focusDisposition?: boolean }) {
   const [baseline, setBaseline] = useState<Baseline>();
   const [reading, setReading] = useState(true);
@@ -129,9 +134,6 @@ export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelPro
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
   const displayError = readError || error;
-  const incident = baseline?.data.disposition?.current_case;
-  const missedHomeLimit = displayError.includes("HOME_LIMIT_NOT_SEEN") || baseline?.data.blocker?.detail?.includes("HOME_LIMIT_NOT_SEEN")
-    || incident?.latest_state?.fault_code === "HOME_LIMIT_NOT_SEEN" || incident?.observed_state?.fault_code === "HOME_LIMIT_NOT_SEEN";
   const [receipt, setReceipt] = useState("");
   const active = useRef(false);
   const recoveredMove = baseline?.data.recovered_move;
@@ -188,12 +190,8 @@ export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelPro
     <header><h1>{t("calibration")}</h1>{baseline && <span className="at-cal-mode" role="status">
       {t("calManual")} · {baseline.data.mode} · {calibrationStatus(baseline.data, t)}</span>}
       <button type="button" disabled={loading} onClick={() => { setError(""); setRefresh(n => n + 1); }}>{t("refresh")}</button></header>
-    {displayError && <p role="alert">{displayError}</p>}
-    {missedHomeLimit && <p role="alert">{t("calHomeMiss")} {baseline?.data.disposition && <a href="#calibration-disposition">{t("issues")}</a>}</p>}
-    {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
-      <button type="button" disabled={loading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
-    {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
-    {recoveredMove && <p>{t("calRecovered")} · {t("calExecuted")} {recoveredMove.executed_steps} · {recoveredMove.request_id}</p>}
+    <CalibrationFeedback baseline={baseline} displayError={displayError} pending={pending} loading={loading}
+      retry={transmit} receipt={receipt} reading={reading} sending={sending} t={t}/>
     {baseline?.data.can_reconnect && <ReconnectPanel key={baseline.instance + baseline.data.device_state_version} locked={loading}
       reconnect={() => submit(id => lab.reconnectCalibration({ ...id, confirmed_stopped: true,
         expected_device_state_version: baseline.data.device_state_version }), true)} t={t}/>}
@@ -201,7 +199,7 @@ export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelPro
       <DispositionSection baseline={baseline} submit={input => submit(id => lab.dispositionCalibration({ ...input, ...id }), true)} t={t} loading={loading}/>
       {baseline.data.home_profiles && <HomeProfiles rows={baseline.data.home_profiles} t={t}/>}
       <ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
-      <GeometryPanel key={baseline.instance + baseline.data.geometry.revision} value={baseline.data.geometry} locked={locked || baseline.data.busy}
+      <GeometryPanel key={baseline.instance + "/" + baseline.data.geometry.revision + "/" + baseline.data.current_z_max_steps} data={baseline.data} locked={locked || baseline.data.busy}
         t={t} save={input => submit(id => lab.settingsCalibration({ ...input, ...id }))}/>
       {Object.values(CalibrationAxis).map(axis => {
         const profile = baseline.data.axes[axis];

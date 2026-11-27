@@ -12,7 +12,7 @@ import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validat
 import { adjustVolumeNl, nominalMlDisplay, nominalVolumeNl, type ExactRational } from "../domain/numeric.js";
 import { analyzeSimulationPlan, missingCleanInlets } from "../domain/plan-analysis.js";
 import { analyzeTaskAcceptanceResources } from "../domain/task-acceptance-resources.js";
-import { resolveTransferPosition, transferSourcePosition } from "../domain/transfer-location.js";
+import { resolveTransferPosition, transferSourcePosition, TransferLocationError, TransferLocationErrorCode } from "../domain/transfer-location.js";
 import { HoleFixture, type FixtureHole, type GeometryIssue } from "../../../contracts/src/layout-fixtures.js";
 import { holeLabel, inspectFixture } from "../domain/fixture-geometry.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
@@ -40,8 +40,13 @@ export function fieldIssue(resource: string): PreflightIssue {
     stop: "查看校准问题处置和原请求，按受影响资源核对并复读两板停机状态。",
     device: "在校准页检查连接状态，重连设备后刷新读数。",
   };
-  if (resource === "start") return preflightIssue(ApiErrorCode.DeviceNotReady, resource, "当前设备尚未准备启动。", PreflightPage.Plans,
-    "打开计划，将 start 设为首条动作并保存修订。");
+  if (resource === "start" || resource.startsWith("permit/") || resource.endsWith("/enable")) {
+    const [,mode,boards] = resource.split("/");
+    const detail = resource.startsWith("permit/") ? `Pico 当前为 ${mode}，本计划需要 ${boards} 的使能及运动许可。`
+      : resource.endsWith("/enable") ? `${resource.split("/")[0]} 缺少本次连接的使能读回。` : "当前设备缺少运动许可。";
+    return preflightIssue(ApiErrorCode.DeviceNotReady, resource, detail, PreflightPage.Calibration,
+      "在校准页选择本计划需要的控制板，确认「准备实验运动许可」，再复检当前草稿。");
+  }
   return preflightIssue(ApiErrorCode.DeviceNotReady, resource, "当前设备缺少执行依据：" + resource, PreflightPage.Calibration, actions[resource]);
 }
 
@@ -123,7 +128,13 @@ class PlanRequirements {
   private position(request: TransferPositionRequest, path: string) {
     if (this.geometry) this.issues.push(...this.geometry.issues(request, path));
     try { resolveTransferPosition(this.snapshot, request); }
-    catch { this.issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, path, "计划位置缺少有效坐标、液面或行程依据。", PreflightPage.Layout)); }
+    catch (error) {
+      if (error instanceof TransferLocationError && error.code === TransferLocationErrorCode.BottomReferenceChanged) {
+        const reference = this.snapshot.z_geometry?.bottom_reference_steps, bottom = this.snapshot.resource_profiles.Z.max_position;
+        this.issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, path, `针尖高度测量时的 Z 下端为 ${reference ?? "未知"}，当前下端为 ${bottom} 脉冲。`,
+          PreflightPage.Calibration, "在当前 Z 工作下端重新实测针尖高度，在校准页确认并保存后复检。"));
+      } else this.issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, path, "计划位置缺少有效坐标、液面或行程依据。", PreflightPage.Layout));
+    }
   }
   private cleaning(strategy: CleanStrategyConfiguration, cycles: number, route: StandaloneCleanRoute | undefined, path: string) {
     if (!cycles) return;

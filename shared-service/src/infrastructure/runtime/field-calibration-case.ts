@@ -26,7 +26,7 @@ export function currentCalibrationCase(attempts: CalibrationAttempt[], reviews: 
 }
 
 type Inputs<A extends DispositionAction> = Extract<DispositionInput, { action: A }>;
-type RecoveryInput = Exclude<DispositionInput, Inputs<DispositionAction.ConfirmEmptyLimit>>;
+type RecoveryInput = Exclude<DispositionInput, Inputs<DispositionAction.ConfirmEmptyLimit | DispositionAction.PrepareMotion | DispositionAction.ObserveStop | DispositionAction.ReleaseStop>>;
 type Runtime = {
   save(next: CalibrationCase): Promise<void>;
   observe(): Promise<DispositionReadback>;

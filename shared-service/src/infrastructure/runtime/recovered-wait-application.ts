@@ -1,4 +1,6 @@
 import type { ResourcePhysicalState } from "../../../../contracts/src/simulation-device.js";
+import { ReconciliationScope } from "../../../../contracts/src/reconciliation-query.js";
+import { requiredActionResources } from "../../domain/startup-resources.js";
 import { CounterSource } from "../../../../contracts/src/device-results.js";
 import { CalibrationBlockerKind, type CalibrationBlocker } from "../../../../contracts/src/workbench-calibration.js";
 import { LabDataSchemaName } from "../../../../contracts/src/lab-data.js";
@@ -173,10 +175,19 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
     }) : undefined;
     const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
-      capture_reconciliation_state: () => device.captureReconciliationState(), confirm_residue_reference: device.confirmResidueReference.bind(device) };
+      capture_reconciliation_state: device.captureReconciliationState.bind(device), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
-      ...(mode === DeviceMode.PicoField && { field_admission: (plan, allowEmptyReadback = false) => device?.healthy() && device.field ? device.field.missing(plan, executionSnapshot(), device.syringeCalibrationPosition(device.field.snapshot) !== null, allowEmptyReadback) : [device?.calibrationAdmissionBlocker() ?? "device"],
-        prepare_field_admission: async () => { if (device?.healthy()) await device.prepareEmptyHandover(); } }),
+      ...(mode === DeviceMode.PicoField && { field_admission: (plan, allowEmptyReadback = false) => {
+        const snapshot = executionSnapshot(), a = snapshot.actions;
+        if (!requiredActionResources(plan.move_list, a.standalone_clean_route, a.attached_clean_route).length) {
+          return writer.hasUnsettledDeviceWork() || writer.peekDevice(config.data.simulation_device_id)?.value.unresolved_effects.length ||
+            writer.listReconciliations(ReconciliationScope.Open).length ? ["stop"] : [];
+        }
+        return device?.healthy() && device.field ? device.field.missing(plan, snapshot, device.syringeCalibrationPosition(device.field.snapshot) !== null, allowEmptyReadback)
+          : [device?.calibrationAdmissionBlocker() ?? "device"];
+      }, prepare_field_admission: async () => {
+        if (device?.healthy()) await device.prepareEmptyHandover();
+      } }),
       purpose_can_submit: purpose => this.authority.purposeCanSubmit(purpose),
       ...(visionPort && { vision_available: (mock: boolean) => visionPort.availableForPlan(mock) }),
       ...(device && { device_available: () => device.healthy() }),
@@ -218,7 +229,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           return { mode, device_id: state.device_id, device_state_version: state.device_state_version, axes: calibrationRecords.axes,
             ...(connected && device?.field?.profileVerified && { home_profiles: device.field.homeProfiles() }),
             ...(recovered_move && { recovered_move }), ...(disposition && { disposition }),
-            geometry: calibrationRecords.geometry, positions: {
+            current_z_max_steps: calibrationRecords.snapshot.resource_profiles.Z.max_position, geometry: calibrationRecords.geometry, positions: {
               X: calibrationPosition(r.X, connected), Y: calibrationPosition(r.Y, connected), Z: calibrationPosition(r.Z, connected),
               SYRINGE: { ...calibrationPosition(r.SYRINGE, connected),
                 absolute_steps: connected ? device!.syringeCalibrationPosition(calibrationRecords.snapshot) : null },
@@ -311,7 +322,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     return { kind: unresolved ? CalibrationBlockerKind.UnresolvedEffects : CalibrationBlockerKind.DeviceUnavailable, detail: null };
   }
   private writable(): boolean {
-    return this.journalWritable() && this.calibrationRecords.usable && (this.device?.healthy() ?? true);
+    return this.journalWritable() && this.calibrationRecords.usable;
   }
   override visionSocket(): VisionSocket | undefined { return this.vision; }
   override cameras(): ServiceCameras | undefined { return this.cameraService; }

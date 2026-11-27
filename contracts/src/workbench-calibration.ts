@@ -49,7 +49,7 @@ export const WorkbenchCalibrationViewSchema = Type.Object({
   recovered_move: Type.Optional(recoveredMove), disposition: Type.Optional(FieldDispositionViewSchema),
   x_right_board_steps: Type.Optional(Steps),
   position_read_error: Type.Optional(Type.String({ minLength: 1 })),
-  geometry: CalibrationGeometrySchema, positions: Type.Record(Type.Enum(CalibrationAxis), axisPosition, closed),
+  current_z_max_steps: Type.Optional(Steps), geometry: CalibrationGeometrySchema, positions: Type.Record(Type.Enum(CalibrationAxis), axisPosition, closed),
 }, closed);
 export type WorkbenchCalibrationView = Static<typeof WorkbenchCalibrationViewSchema>;
 export const FieldDispositionResponseSchema = response(Type.Union([FieldDispositionViewSchema, Type.Null()]));
@@ -57,7 +57,9 @@ export const WorkbenchCalibrationResponseSchema = response(WorkbenchCalibrationV
 const revision = { axis: Type.Enum(CalibrationAxis), expected_revision: NonNegativeInteger };
 export const CalibrationSaveSchema = Type.Object({ ...revision, pairs: Type.Array(CalibrationPairSchema, { minItems: 1, maxItems: 1000 }) }, closed);
 export const CalibrationPublishSchema = Type.Object(revision, closed);
-export const CalibrationSettingsSchema = Type.Object({ expected_revision: NonNegativeInteger, ...ZGeometrySchema.properties }, closed);
+export const CalibrationSettingsSchema = Type.Object({ expected_revision: NonNegativeInteger,
+  bottom_tip_mm: ZGeometrySchema.properties.bottom_tip_mm, lateral_max_steps: ZGeometrySchema.properties.lateral_max_steps,
+  confirmed_bottom_steps: Type.Optional(Steps) }, closed);
 export type CalibrationSettings = Static<typeof CalibrationSettingsSchema>;
 const version = { expected_device_state_version: PositiveInteger };
 export const CalibrationMoveSchema = Type.Union([

@@ -10,6 +10,7 @@ import { findUnique, immutableCopy } from "./collections.js";
 
 export enum TransferLocationErrorCode {
   InvalidRequest = "invalid_request", UnavailableLocation = "unavailable_location", InvalidPosition = "invalid_position",
+  BottomReferenceChanged = "bottom_reference_changed",
 }
 export class TransferLocationError extends Error {
   readonly issues: readonly AxisValidationIssue[];
@@ -92,6 +93,8 @@ export function liquidSurfaceSteps(snapshot: SimulationSnapshot, source: Simulat
     && row.x === source.grid?.x && row.y === source.grid?.y);
   if (!surface || geometry?.bottom_tip_mm == null || !coefficient || !Number.isFinite(immersion) || immersion <= 0)
     throw new TransferLocationError(TransferLocationErrorCode.UnavailableLocation);
+  if ((snapshot.hardware_verified || geometry.bottom_reference_steps !== undefined) && geometry.bottom_reference_steps !== profile.max_position)
+    throw new TransferLocationError(TransferLocationErrorCode.BottomReferenceChanged);
   const bottom = profile.max_position, target = Math.round(bottom - (surface.surface_mm - immersion - geometry.bottom_tip_mm) / coefficient);
   if (!Number.isSafeInteger(target) || target < profile.min_position || target > bottom)
     throw new TransferLocationError(TransferLocationErrorCode.InvalidPosition);

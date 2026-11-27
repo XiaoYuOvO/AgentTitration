@@ -27,6 +27,25 @@ const pages = [DeviceResource.Platform, DeviceResource.X, DeviceResource.Y, Devi
   DeviceResource.ParMoveWater, DeviceResource.ParSyringeWater] as const;
 const homeAxes = [DeviceResource.X, DeviceResource.Y, DeviceResource.Z] as const;
 type FieldCommands = Pick<RuntimeDeviceCommands, "execute">;
+function confirmStoppedBoards(system: DispositionReadback) {
+  for (const b of system.boards) {
+    const alarms = b.driver_errors?.flatMap((value, index) => value ? [`通道 ${index + 1} = ${value}`] : []);
+    if (alarms?.length) throw new Error(`${b.board} 驱动报警，${alarms.join("，")}。请排除报警并重新核对。`);
+    if (b.state !== ProbeRunState.Idle) throw new Error(`${b.board} 当前为 ${b.state}，请核对控制板停机状态。`);
+  }
+  if (!system.stable_counts) throw new Error("两次板端计数缺失或发生变化，请确认机构停稳后重新核对。");
+}
+function confirmStoppedSystem(system: DispositionReadback, confirmedFault?: string) {
+  if (system.active_id || system.active_control_id || system.active_count) throw new Error(`Pico 仍有在途命令，运动 #${system.active_id}、控制 #${system.active_control_id}。`);
+  confirmStoppedBoards(system);
+  if (confirmedFault !== undefined && ![MotionMode.Fault, MotionMode.Unarmed].includes(system.mode))
+    throw new Error(`解除锁存需要 FAULT 或已恢复的 UNARMED，当前为 ${system.mode}。`);
+  if (system.mode === MotionMode.Fault && (system.armed || confirmedFault !== system.fault_code))
+    throw new Error(`Pico 锁存 ${system.fault_code}，请关闭运动许可并在现场处置中确认故障已处理。`);
+  if (system.mode !== MotionMode.Fault && (system.fault_code !== "NONE" ||
+    !(system.mode === MotionMode.Idle && system.armed || [MotionMode.Hold, MotionMode.Unarmed].includes(system.mode) && !system.armed)))
+    throw new Error(`当前 Pico 模式 ${system.mode}，许可 ${system.armed ? "开启" : "关闭"}，故障 ${system.fault_code}，请核对设备状态。`);
+}
 export class RuntimeFieldDevice {
   readonly empty: FieldEmptyLimit;
   private verified = false;
@@ -101,7 +120,7 @@ export class RuntimeFieldDevice {
     await this.confirmUnarmed(commands, false);
     return { ...sync, mode: MotionMode.Unarmed, active_id: 0, active_control_id: 0 };
   }
-  async observeDisposition(commands: FieldCommands, sync: SyncPayload): Promise<DispositionReadback> {
+  async observeDisposition(commands: FieldCommands, sync: Pick<SyncPayload, "firmware_version" | "profile_version">): Promise<DispositionReadback> {
     if (sync.firmware_version !== this.snapshot.firmware_version || sync.profile_version !== this.snapshot.profile_version)
       throw new Error("现场固件或配置身份不匹配。");
     const initial = await this.dispositionSystem(commands);
@@ -132,22 +151,11 @@ export class RuntimeFieldDevice {
     }
     return boards;
   }
-  async verifyDispositionStop(commands: FieldCommands, sync: SyncPayload, confirmedFault?: string) {
+  async verifyDispositionStop<S extends Pick<SyncPayload, "firmware_version" | "profile_version">>(commands: FieldCommands, sync: S, confirmedFault?: string, original?: DispositionReadback) {
     const system = await this.observeDisposition(commands, sync);
-    if (system.active_id || system.active_control_id || system.active_count) throw new Error(`Pico 仍有在途命令，运动 #${system.active_id}、控制 #${system.active_control_id}。`);
-    for (const b of system.boards) {
-      const alarms = b.driver_errors?.flatMap((value, index) => value ? [`通道 ${index + 1} = ${value}`] : []);
-      if (alarms?.length) throw new Error(`${b.board} 驱动报警，${alarms.join("，")}。请排除报警并重新核对。`);
-      if (b.state !== ProbeRunState.Idle) throw new Error(`${b.board} 当前为 ${b.state}，请核对控制板停机状态。`);
-    }
-    if (!system.stable_counts) throw new Error("两次板端计数缺失或发生变化，请确认机构停稳后重新核对。");
-    if (confirmedFault !== undefined && ![MotionMode.Fault, MotionMode.Unarmed].includes(system.mode))
-      throw new Error(`解除锁存需要 FAULT 或已恢复的 UNARMED，当前为 ${system.mode}。`);
-    if (system.mode === MotionMode.Fault && (system.armed || confirmedFault !== system.fault_code))
-      throw new Error(`Pico 锁存 ${system.fault_code}，请关闭运动许可并在现场处置中确认故障已处理。`);
-    if (system.mode !== MotionMode.Fault && (system.fault_code !== "NONE" ||
-      !(system.mode === MotionMode.Idle && system.armed || [MotionMode.Hold, MotionMode.Unarmed].includes(system.mode) && !system.armed)))
-      throw new Error(`当前 Pico 模式 ${system.mode}，许可 ${system.armed ? "开启" : "关闭"}，故障 ${system.fault_code}，请核对设备状态。`);
+    if (original && (original.mode !== system.mode || original.fault_code !== system.fault_code || original.state_version !== system.state_version))
+      throw new Error(`停机依据已改变，当前为 ${system.mode} / ${system.fault_code}。请重新读取停机现场。`);
+    confirmStoppedSystem(system, confirmedFault);
     if (system.mode === MotionMode.Idle) {
       await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: system.state_version } });
     }
@@ -224,8 +232,9 @@ export class RuntimeFieldDevice {
   missing(plan: FixedPlan, execution: SimulationSnapshot, referenceReady = false, allowEmptyReadback = false): string[] {
     const d = this.device.value, needed = requiredActionResources(plan.move_list, execution.actions.standalone_clean_route, execution.actions.attached_clean_route), missing: string[] = [];
     this.checkSyringeRoute(plan, execution, missing);
-    if (needed.length && d.mode !== MotionMode.Idle && plan.move_list[0]?.action !== ActionType.Start) missing.push("start");
-    if (d.unresolved_effects.length || this.stopped.size !== 2) missing.push("stop");
+    if (needed.length && (d.mode !== MotionMode.Idle || d.armed.value !== true) && plan.move_list[0]?.action !== ActionType.Start)
+      missing.push("permit/" + d.mode + "/" + [...new Set(needed.map(r => execution.resource_profiles[r].board))].join("+"));
+    if (d.unresolved_effects.length || needed.some(r => !this.stopped.has(execution.resource_profiles[r].board))) missing.push("stop");
     for (const r of needed) this.checkAxis(r, plan.move_list[0]?.action === ActionType.Start, missing);
     if (needed.includes(DeviceResource.X)) this.checkCapability(DeviceResource.Platform, missing);
     if (needed.includes(DeviceResource.Water)) this.checkCapability(DeviceResource.ParSyringeWater, missing);

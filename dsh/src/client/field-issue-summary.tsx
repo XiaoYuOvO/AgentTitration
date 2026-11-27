@@ -30,6 +30,8 @@ export function FieldIssueSummary({ lab, t, openCalibration }: Props) {
   if (read.error) return <div className="at-condition" role="alert"><strong>{t("calReview")}</strong><p>{read.error}</p>
     <button type="button" onClick={read.refresh}>{t("retry")}</button></div>;
   const incident = read.data?.current_case;
+  if (!incident && read.data?.stopped_mode) return <section className="at-condition"><h2>{t("calStoppedField")} · {read.data.stopped_mode}</h2>
+    <p>{t("calStoppedGuide")}</p><button type="button" onClick={openCalibration}>{t("calObserveStop")}</button></section>;
   if (!incident || incident.stage === RecoveryStage.Complete) return null;
   const resources = { [RebuildStep.X]: "X", [RebuildStep.Y]: "Y", [RebuildStep.Z]: "Z", [RebuildStep.Pump]: t("calSyringe"), [RebuildStep.Valve]: t("calValve") };
   return <section className="at-condition"><h2>{t("calReview")}</h2>

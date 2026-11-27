@@ -23,7 +23,7 @@ export const reconciliationSubmissionOptions = {
   then: { type: "object", not: finalizeFlag, properties: { observations: { type: "array", maxItems: 0 } } },
   else: { if: finalizeFlag, else: nonemptyObservations },
 };
-const requestFields = { ...fields, refresh_evidence: Type.Optional(Type.Literal(true)) };
+const requestFields = { ...fields, refresh_evidence: Type.Optional(Type.Literal(true)), confirm_stop: Type.Optional(Type.Literal(true)) };
 export const ReconciliationSubmitInputSchema = Type.Object({ reconciliation_id: Uuid, ...requestFields }, reconciliationSubmissionOptions);
 export const ReconciliationSubmitHttpSchema = Type.Object({ ...requestFields, service_instance_id: Uuid, request_id: Uuid }, reconciliationSubmissionOptions);
 const correlation = Type.Object({ purpose: Type.Union([Type.Literal(ClientPurpose.Mcp), Type.Literal(ClientPurpose.Management)]), request_id: Uuid },

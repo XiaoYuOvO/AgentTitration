@@ -51,6 +51,8 @@ import type { TaskAcceptanceResources } from "../../../contracts/src/task-accept
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { fillPlanDefaults } from "../domain/fixed-plan.js";
+import { requiredActionResources } from "../domain/startup-resources.js";
+import { DeviceResource } from "../../../contracts/src/device.js";
 import { analyzeTaskAcceptanceResources } from "../domain/task-acceptance-resources.js";
 import { AdmissionStatus } from "../ports/admission.js";
 import type { AdmissionExecution, AdmissionResult, RequestAdmissionPort, SerialCoordinator } from "../ports/admission.js";
@@ -155,7 +157,7 @@ export type ServiceApplicationOptions = Readonly<{
   record_reconciliation?: RecordReconciliation;
   occupied_task_ids?: () => readonly string[];
   reconciliation_writable?: () => boolean;
-  capture_reconciliation_state?: () => Promise<void>;
+  capture_reconciliation_state?: (confirmStop: boolean, authorized: () => boolean, trace: Correlation) => Promise<void>;
   pagination?: LayoutQueryOptions;
   uv_factory?: (input: Readonly<{ store: SimulationBusinessPort; serial: SerialCoordinator; snapshot: SimulationSnapshot }>) => Pick<UvTaskExecutor, "execute">;
   hasTaskUnitRegistration?: (task: SimulationTaskEntity) => boolean;
@@ -760,7 +762,7 @@ export class ServiceApplication implements ServiceApplicationPort {
         ?? this.checkFieldSubmit(principal, mock),
       check: async () => {
         let readbackFailure: PreflightIssue | undefined;
-        if (!mock && this.options.prepare_field_admission) {
+        if (!mock && this.options.prepare_field_admission && requiredActionResources(fixed_plan.move_list).includes(DeviceResource.Syringe)) {
           try { await this.options.prepare_field_admission(fixed_plan); }
           catch (failure) { readbackFailure = preflightIssue(ApiErrorCode.DeviceNotReady, "SYRINGE/readback",
             preparationError(failure).message, PreflightPage.Calibration, "在校准页重读注射泵位置、停稳状态及阀位后复检。"); }
@@ -838,7 +840,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     if (denied || this.options.purpose_can_submit?.(purpose) === false) issues.push(preflightIssue(ApiErrorCode.PermissionDenied, "permission/" + purpose, denied?.message ?? "所选执行用途的凭据不可用。", PreflightPage.Issues,
       "由管理员启用当前运行目录的 MCP 现场提交权限，并重载配置。", PreflightRole.Administrator));
     if (this.options.admission.available?.(false) === false) issues.push(preflightIssue(ApiErrorCode.ResourceLimit, "requests", "服务的普通请求登记名额已满。", PreflightPage.Issues, "等待在途请求结束并复检，或由管理员核对容量配置。"));
-    if (fixed.move_list.some(a => a.action !== ActionType.Wait) && this.options.device_available?.() === false)
+    if (fixed.move_list.some(a => a.action !== ActionType.Wait && a.action !== ActionType.Start) && this.options.device_available?.() === false)
       issues.push(fieldIssue("device"));
     if (!this.actionRegistry.supports(fixed)) issues.push(preflightIssue(ApiErrorCode.UnsupportedAction, "actions", "实例缺少本计划使用的动作执行器。", PreflightPage.Plans));
     if (!this.options.storage().writable) issues.push(preflightIssue(ApiErrorCode.StorageUnavailable, "storage", "服务当前无法提交业务记录。", PreflightPage.Issues));

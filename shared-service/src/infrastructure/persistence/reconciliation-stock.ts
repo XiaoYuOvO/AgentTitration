@@ -16,14 +16,15 @@ const zero = Object.freeze({ numerator: "0", denominator: "1" });
 const terminal = new Set([TaskStatus.Failed, TaskStatus.Cancelled, TaskStatus.Succeeded, TaskStatus.Interrupted]);
 const sameBatch = (left: string | null, right: string | null) => left?.toLowerCase() === right?.toLowerCase();
 
-function stockUpdate(declaration: Declaration, entities: Entities, sources: SimulationSnapshot["sources"]): StockUpdate | null {
+export function stockUpdate(declaration: Declaration, entities: Entities, sources: SimulationSnapshot["sources"], scopedEffects?: ReadonlySet<string>): StockUpdate | null {
   const id = declaration.source_id.toLowerCase();
   const entity = entities.get(`inventory/${id}`);
   const source = sources.find(candidate => candidate.source_id.toLowerCase() === id);
   if (entity?.entity_kind !== EntityKind.Inventory || !source?.active || entity.version >= Number.MAX_SAFE_INTEGER) return null;
   const current = entity.value;
-  if (current.knowledge !== StateCertainty.Unknown || current.reserved.numerator === "0" || current.unresolved_effects.length > 0
-    || !sameBatch(current.batch_id, declaration.batch_id) || !sameBatch(source.batch_id, declaration.batch_id)) return null;
+  if (!sameBatch(current.batch_id, declaration.batch_id) || !sameBatch(source.batch_id, declaration.batch_id)) return null;
+  if (scopedEffects ? current.unresolved_effects.some(id => !scopedEffects.has(id))
+    : current.knowledge !== StateCertainty.Unknown || current.reserved.numerator === "0" || current.unresolved_effects.length > 0) return null;
   try {
     const volume = volumeMlToNl(declaration.declared_volume_ml);
     if (volume < 0n || (source.capacity_ml !== null && volume > volumeMlToNl(source.capacity_ml))) return null;
