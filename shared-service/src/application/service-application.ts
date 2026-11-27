@@ -1,5 +1,5 @@
 import { PreflightPage, PreflightRole, type PlanPreflightInput, type PlanPreflightView, type PreflightIssue } from "../../../contracts/src/plan-preflight.js";
-import { fieldIssue, planResourceIssues, preflightIssue } from "./plan-preflight.js";
+import { fieldIssue, fieldIssues, planResourceIssues, preflightIssue } from "./plan-preflight.js";
 import { publishedEntity } from "../domain/published-entity.js";
 import { ServiceCalibration, type CalibrationPort } from "./service-calibration.js";
 import { ServiceHoleRegistration } from "./service-hole-registration.js";
@@ -808,9 +808,9 @@ export class ServiceApplication implements ServiceApplicationPort {
       const resources = planResourceIssues(this.options, fixed, bindings);
       const vision = await this.visionIssues(fixed, bindings.resources, mock);
       resources.push(...vision);
-      if (!mock) for (const name of this.options.field_admission?.(fixed, allowEmptyReadback) ?? []) resources.push(fieldIssue(name));
+      if (!mock) resources.push(...fieldIssues(this.options.field_admission?.(fixed, allowEmptyReadback) ?? []));
       if (!issues.length && !resources.length) prepared = this.actionRegistry.prepare(context, plan, bindings);
-      primary = issues[0]?.code ?? (resources.some(i => i.page === PreflightPage.Plans) ? ApiErrorCode.InvalidPlan : resources[0]?.code);
+      primary = issues[0]?.code ?? (resources.some(i => i.code === ApiErrorCode.InvalidPlan) ? ApiErrorCode.InvalidPlan : resources[0]?.code);
       issues.push(...resources);
     } catch (failure) {
       const e = preparationError(failure);
