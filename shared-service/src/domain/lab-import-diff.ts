@@ -84,7 +84,7 @@ export class LabImportDiff {
     const { targets, camera_positions, waste_positions, ...geometry } = edited;
     const merged = this.fields.object(base, geometry, live, path);
     const { schema_version: _schema, layout_id: id, version, ...rest } = merged;
-    const value = { ...(live.hole_arrays && { hole_arrays: live.hole_arrays }), ...rest, targets: this.fields.positions(base.targets, targets, live.targets, "tube_id", path + "/targets"),
+    const value = { ...rest, targets: this.fields.positions(base.targets, targets, live.targets, "tube_id", path + "/targets"),
       camera_positions: this.fields.positions(base.camera_positions, camera_positions, live.camera_positions, "camera_position_id", path + "/camera_positions"),
       waste_positions: this.fields.positions(base.waste_positions, waste_positions, live.waste_positions, "waste_id", path + "/waste_positions") };
     if (this.fields.paths.length !== start) this.add({ section: LabDataSchemaName.Layout, id, expected_layout_version: version, value }, path);

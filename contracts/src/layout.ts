@@ -1,5 +1,4 @@
 export enum CoordinateUnit {
-  LegacyLogic = "legacy_logic",
   Millimetre = "mm",
 }
 import { Type } from "@sinclair/typebox";

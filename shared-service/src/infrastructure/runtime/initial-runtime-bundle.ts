@@ -32,9 +32,10 @@ function copyLayout(layout: ReturnType<typeof createSimulationSnapshot>["layout"
 export function createInitialRuntimeBundle() {
   const snapshot = createSimulationSnapshot(), water = randomUUID(), uv = randomUUID(), camera = randomUUID();
   const evidence_id = randomUUID(), device = createInitialSimulationDevice(randomUUID()), inventories = createSimulationInventories(evidence_id);
-  const waste_positions = Array.from({ length: 15 }, (_, index) => ({ waste_id: randomUUID(), x: 7.3, y: 0.2 + index * 0.55, depth_z: 2 }));
+  const rackY = (tube: number) => Number((Math.round((0.2 + tube * 0.55) * 25092 / 5) * 0.0067).toFixed(6));
+  const waste_positions = Array.from({ length: 15 }, (_, index) => ({ waste_id: randomUUID(), x: snapshot.layout.waste_positions[0]!.x, y: rackY(index), depth_z: 2 }));
   const layout: Layout = { ...copyLayout(snapshot.layout), layout_id: randomUUID(),
-    targets: Array.from({ length: 15 }, (_, tube_id) => ({ tube_id, x: 7.9, y: 0.2 + tube_id * 0.55, depth_z: 1, capacity_ml: 3, camera_position_id: camera })),
+    targets: Array.from({ length: 15 }, (_, tube_id) => ({ tube_id, x: snapshot.layout.targets[0]!.x, y: rackY(tube_id), depth_z: 1, capacity_ml: 3, camera_position_id: camera })),
     camera_positions: [{ camera_position_id: camera, position: 0 }], waste_positions,
     fixed_source_bindings: { valve_water: water, syringe_clean: water, water_pump: water, uv_pump: uv } };
   const catalog: SourceCatalog = { schema_version: 1, drugs: [], batches: [], sources: [water, uv].map(source_id => ({

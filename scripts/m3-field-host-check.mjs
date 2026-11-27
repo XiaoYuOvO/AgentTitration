@@ -25,7 +25,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { WorkbenchCalibrationResponseSchema } from "../dist/contracts/src/workbench-calibration.js";
 import { HolePlanResponseSchema } from "../dist/contracts/src/hole-registration.js";
 import { LayoutResponseSchema } from "../dist/contracts/src/service-http.js";
-import { cleanManifest } from "./m3-field-clean-manifest.mjs";
+import { cleanManifest, fieldPoint } from "./m3-field-clean-manifest.mjs";
 
 const scenario = process.argv[2] ?? "complete";
 assert(["complete", "drop-result", "cold", "clean", "clean-drop", "clean-drift", "add", "add-drop", "dropwise", "dropwise-pause", "calibration-profile", "calibration-heartbeat", "calibration-unknown", "calibration-rejected", "calibration-hold", "calibration-expired", "calibration-holes", "agent-field"].includes(scenario));
@@ -46,7 +46,7 @@ function addTransferFixture(manifest) {
   catalog.drugs.push({ drug_id, version: 1, name: "清水", cas_number: null, description: null });
   catalog.batches.push({ batch_id, version: 1, drug_id, concentration: null, prepared_on: null, notes: null });
   remaining_nl[source_id] = "1000000";
-  snapshot.layout.source_grid.origin = { x: 10000, y: 30000 };
+  snapshot.layout.source_grid.origin = fieldPoint(10000, 30000);
   manifest.layout.source_grid = snapshot.layout.source_grid;
   snapshot.actions.dropwise_portions = config.actions.dropwise_portions = 2;
   snapshot.actions.dropwise_interval_ms = config.actions.dropwise_interval_ms = 1500;

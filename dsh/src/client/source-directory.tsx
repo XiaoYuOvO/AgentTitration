@@ -44,17 +44,19 @@ function SourceEditor(props: EditorProps<SourceContainer>) {
     valid={valid} before={fields(record, t)} preview={async (draft, reason) => {
       const changes: LabChange[] = [{ section: LabDataSchemaName.Sources, id: record.source_id,
         expected_version: record.version, value: sourceValue(draft) }];
+      const affected: string[] = [];
       if (record.active && !draft.active && record.version) {
         const current = await readLayout(props);
         if (current.instance !== instance) throw new Error(t("instanceChanged"));
-        const unlink = unlinkSource(current.layout, record.source_id);
+        if (record.grid) affected.push(t("position") + " (" + record.grid.x + ", " + record.grid.y + ")");
+        const unlink = unlinkSource(current.layout, record.source_id, affected, t);
         if (unlink) changes.push(unlink);
       }
       return reviewChanges({ ...props, instance }, changes, reason, entries => {
-        const source = entries.find(entry => entry.section === LabDataSchemaName.Sources && entry.id === record.source_id);
+        const source = entries.find(entry => entry.section === LabDataSchemaName.Sources && entry.id.toLowerCase() === record.source_id.toLowerCase());
         if (source?.section !== LabDataSchemaName.Sources || source.expected_version !== record.version || entries.length !== changes.length) return;
         const info = fields(source.record, t);
-        return changes.length === 1 ? info : [...info, ["removeSourceLinks", t("yes")]];
+        return affected.length ? [...info, ["removeSourceLinks", affected.join(" · ")]] : info;
       });
     }}
     fields={(draft, patch) => <>
@@ -72,15 +74,20 @@ function SourceEditor(props: EditorProps<SourceContainer>) {
     </>}/>;
 }
 
-function unlinkSource(layout: Awaited<ReturnType<typeof readLayout>>["layout"], id: string): LabChange | undefined {
+function unlinkSource(layout: Awaited<ReturnType<typeof readLayout>>["layout"], sourceId: string, affected: string[], t: Translate): LabChange | undefined {
   const { layout_id, version, schema_version: _schema, ...value } = layout;
   const bindings = { ...value.fixed_source_bindings };
+  const id = sourceId.toLowerCase();
   let changed = false;
   for (const key of Object.keys(bindings) as (keyof typeof bindings)[]) {
-    if (bindings[key] === id) { bindings[key] = null; changed = true; }
+    if (bindings[key]?.toLowerCase() === id) { affected.push(t(key)); bindings[key] = null; changed = true; }
   }
   const fixture = value.fixture_use;
-  const liquids = fixture?.liquids.filter(row => row.source_id !== id);
+  const liquids = fixture?.liquids.filter(row => {
+    if (row.source_id.toLowerCase() !== id) return true;
+    affected.push(t("surfaceMm") + " (" + row.x + ", " + row.y + ")");
+    return false;
+  });
   if (!changed && liquids?.length === fixture?.liquids.length) return;
   return { section: LabDataSchemaName.Layout, id: layout_id, expected_layout_version: version,
     value: { ...value, fixed_source_bindings: bindings, ...(fixture && liquids && { fixture_use: { ...fixture, liquids } }) } };

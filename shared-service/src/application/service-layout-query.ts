@@ -9,7 +9,7 @@ import type { SimulationSnapshot } from "../../../contracts/src/simulation-snaps
 import { createValidator, type ValidationResult } from "../../../contracts/src/validation.js";
 import { ServiceQuery } from "./service-query.js";
 
-export type LayoutReadSnapshot = Pick<SimulationSnapshot, "layout" | "sources" | "content_hash"> & { bindings: Layout["fixed_source_bindings"] };
+export type LayoutReadSnapshot = Pick<SimulationSnapshot, "layout" | "sources" | "content_hash"> & { bindings: Layout["fixed_source_bindings"]; required_waste_ids: readonly string[] };
 function rejected(code: ApiErrorCode, message: string): QueryResult<never> {
   return { status: QueryStatus.Rejected, error: { code, message, details: null } };
 }
@@ -28,7 +28,7 @@ function page(snapshot: LayoutReadSnapshot, offset: number, limit: number) {
     water_pump: assigned(bindings.water_pump), uv_pump: assigned(bindings.uv_pump) };
   const selectedLayout = { ...geometry, fixed_source_bindings,
     targets: slice(targets), camera_positions: slice(camera_positions), waste_positions: slice(waste_positions) };
-  return { sources: selectedSources, layout: selectedLayout, total: start };
+  return { sources: selectedSources, layout: selectedLayout, required_waste_ids: [...new Set(snapshot.required_waste_ids.map(id => id.toLowerCase()))], total: start };
 }
 
 export interface LayoutCursorCodec {
@@ -72,10 +72,18 @@ abstract class LayoutQuery<K extends ServiceOperation.LayoutGet | ServiceOperati
 export class ServiceLayoutQuery extends LayoutQuery<ServiceOperation.LayoutGet> {
   protected override readonly operation = ServiceOperation.LayoutGet;
   protected override readonly validate = createValidator(LayoutGetInputSchema);
-  protected override snapshot(task_id: string | null): SimulationSnapshot | null | undefined {
-    if (task_id !== null) return this.options.store.readTask(task_id)?.value.snapshot ?? null;
-    try { return this.options.resources().snapshot; }
-    catch { return undefined; }
+  protected override snapshot(task_id: string | null): LayoutReadSnapshot | null | undefined {
+    let snapshot: SimulationSnapshot;
+    if (task_id !== null) {
+      const fixed = this.options.store.readTask(task_id)?.value.snapshot;
+      if (!fixed) return null;
+      snapshot = fixed;
+    } else {
+      try { snapshot = this.options.resources().snapshot; }
+      catch { return undefined; }
+    }
+    const { pre_clean, post_clean, standalone_clean } = snapshot.actions;
+    return { ...snapshot, required_waste_ids: [pre_clean.waste_id, post_clean.waste_id, standalone_clean.waste_id] };
   }
 }
 
@@ -85,7 +93,7 @@ export class LabLayoutQuery extends LayoutQuery<ServiceOperation.LabLayoutGet> {
   protected override snapshot(): LayoutReadSnapshot | undefined {
     const catalog = this.options.catalog?.();
     if (!catalog) return undefined;
-    const { record: layout, hash: content_hash } = catalog.layout;
-    return { layout, bindings: layout.fixed_source_bindings, sources: catalog.sources.rows, content_hash };
+    const { record: layout, hash: content_hash, required_waste_ids } = catalog.layout;
+    return { layout, bindings: layout.fixed_source_bindings, sources: catalog.sources.rows, content_hash, required_waste_ids };
   }
 }

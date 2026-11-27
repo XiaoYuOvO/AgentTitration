@@ -14,6 +14,7 @@ import { holeInLayout, pulsesToMm } from "../domain/hole-registration.js";
 export interface CalibrationPort {
   view(): WorkbenchCalibrationView;
   readCounts?(): Promise<CalibrationBoardCounts>;
+  holePreviewHash?(content: object): string;
   holeCaptureBasis?(): Pick<HoleCapture, "device_id" | "generation" | "reference" | "xy_calibration">;
   captureHolePosition?(): Promise<Pick<HoleCapture, "device_id" | "generation" | "reference" | "xy_calibration" | "steps">>;
   settings(input: CalibrationSettings): Promise<void>;
@@ -83,7 +84,8 @@ export class ServiceCalibration {
         : failure(ApiErrorCode.DeviceNotReady, "设备暂不支持孔心采集。"));
     }, async port => {
       const position = await port.captureHolePosition!();
-      return { ...position, hole: input.hole, request_id: ctx.request_id,
+      const { X, Y } = port.view().axes;
+      return { ...position, x_revision: X.published_revision, y_revision: Y.published_revision, hole: input.hole, request_id: ctx.request_id,
         layout_version: input.expected_layout_version, mm: pulsesToMm(this.options.resources().snapshot, position.steps) };
     });
   }

@@ -201,6 +201,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         return { snapshot: executionSnapshot(), resources: { ...resources, batches } };
       },
       calibration: {
+        holePreviewHash: calibrationRecords.holePreviewHash,
         ...(device && { readCounts: () => device.readCalibrationCounts(),
           holeCaptureBasis: () => device.holeCaptureBasis(calibrationRecords.snapshot),
           captureHolePosition: () => device.captureHolePosition(calibrationRecords.snapshot) }),
@@ -222,7 +223,8 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
         },
         save: input => calibrationRecords.save(input),
         publish: async input => {
-          await calibrationRecords.publish(input.axis);
+          const catalog = labCatalog.read();
+          await calibrationRecords.publish(input.axis, catalog.layout.record, catalog.sources.rows);
           if (device?.field && calibrationRecords.snapshot.hardware_verified) device.field.snapshot = calibrationRecords.snapshot;
         },
         checkMove: input => device?.checkCalibration(input, calibrationRecords.snapshot) ?? (device ? null : { code: ApiErrorCode.DeviceNotReady, message: "设备未连接。", details: null }),

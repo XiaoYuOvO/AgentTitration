@@ -1,6 +1,6 @@
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import type { LabChange } from "../../../contracts/src/lab-data-changes.js";
-import { candidateTube, gridPoint } from "../../../contracts/src/layout-fixtures.js";
+import { candidateTube } from "../../../contracts/src/layout-fixtures.js";
 import type { Layout } from "../../../contracts/src/layout.js";
 import { SourceContainerKind, type SourceContainer } from "../../../contracts/src/sources.js";
 import type { LayoutData } from "./layout-data.js";
@@ -22,17 +22,11 @@ const value = (draft: Draft, label: Label) => draft[label] ?? "";
 const usage = (layout: Layout): NonNullable<Layout["fixture_use"]> => layout.fixture_use ?? { liquids: [], waste: null, tube_notes: [] };
 const sameHole = (hole: { x: number; y: number } | null | undefined, x: number, y: number) => hole?.x === x && hole.y === y;
 
-export function gridFields(layout: Layout): Field[] {
-  const { origin, x_vector, y_vector } = layout.source_grid;
-  return [{ label: "originX", value: origin.x }, { label: "originY", value: origin.y },
-    { label: "vectorXX", value: x_vector.x }, { label: "vectorXY", value: x_vector.y },
-    { label: "vectorYX", value: y_vector.x }, { label: "vectorYY", value: y_vector.y }];
-}
-
 export function bindingsForm({ layout, sources, sourceNames }: LayoutData, unassigned: string): LayoutForm {
-  const options = ["", ...sources.filter(s => s.kind === SourceContainerKind.Fixed && s.active).map(s => s.source_id)];
-  const labels = new Map(sourceNames).set("", unassigned);
-  const fields = (row: Layout): Field[] => [{ label: "cleaningSource", value: row.fixed_source_bindings.syringe_clean ?? "",
+  const options = ["", ...sources.filter(s => s.kind === SourceContainerKind.Fixed && s.active).map(s => s.source_id.toLowerCase())];
+  const labels = new Map(options.filter(Boolean).map(id => [id, (sourceNames.get(id) ?? id) + " · " + id]));
+  labels.set("", unassigned);
+  const fields = (row: Layout): Field[] => [{ label: "cleaningSource", value: row.fixed_source_bindings.syringe_clean?.toLowerCase() ?? "",
     options, labels, optional: true }];
   return { title: "fixedWater", existing: true, fields: fields(layout), read: fields,
     apply: (base, d) => ({ ...base, fixed_source_bindings: { ...base.fixed_source_bindings, syringe_clean: value(d, "cleaningSource") || null } }) };
@@ -48,23 +42,23 @@ export function platformForm(data: LayoutData, x: number, y: number, t: Translat
   const current = sources.find(row => row.active && sameHole(row.grid, x, y));
   const sourceId = crypto.randomUUID();
   const movable = sources.filter(row => row.kind === SourceContainerKind.Grid && row.active && row !== current);
-  const existing = new Map(movable.map(row => [row.source_id, row]));
-  const currentId = current?.source_id ?? "";
-  const options = ["", ...(current ? [currentId] : []), ...existing.keys(), ...batches.map(row => row.batch_id)];
+  const existing = new Map(movable.map(row => [row.source_id.toLowerCase(), row]));
+  const currentId = current?.source_id.toLowerCase() ?? "";
+  const options = ["", ...(current ? [currentId] : []), ...existing.keys(), ...batches.map(row => row.batch_id.toLowerCase())];
   const labels = new Map(batchNames).set("", t("emptyHole"));
   if (current) labels.set(currentId, sourceNames.get(currentId) ?? t("unknown"));
   for (const row of movable) {
-    const name = sourceNames.get(row.source_id) ?? t("unknown");
-    labels.set(row.source_id, name + " · (" + row.grid!.x + ", " + row.grid!.y + ")");
+    const name = sourceNames.get(row.source_id.toLowerCase()) ?? t("unknown");
+    labels.set(row.source_id.toLowerCase(), name + " · (" + row.grid!.x + ", " + row.grid!.y + ")");
   }
-  for (const batch of batches) labels.set(batch.batch_id, (batchNames.get(batch.batch_id) ?? t("unknown")) + " · " + t("newHoleSource"));
+  for (const batch of batches) labels.set(batch.batch_id.toLowerCase(), (batchNames.get(batch.batch_id.toLowerCase()) ?? t("unknown")) + " · " + t("newHoleSource"));
   const yesNo = new Map([["yes", t("yes")], ["no", t("no")]]);
   const fields = (row: Layout, selection: string): Field[] => [
     { label: "x", value: x, readonly: true }, { label: "y", value: y, readonly: true },
     { label: "reagent", value: selection, options, labels, optional: true },
     { label: "surfaceMm", value: usage(row).liquids.find(item => sameHole(item, x, y))?.surface_mm ?? "", numeric: true, optional: true },
     { label: "wastePosition", value: sameHole(usage(row).waste, x, y) ? "yes" : "no", options: ["no", "yes"], labels: yesNo },
-    { label: "dispenseDepth", value: row.waste_positions[0]?.depth_z ?? "", numeric: true, optional: true, min: 0 },
+    { label: "dispenseDepth", value: row.waste_positions.find(w => data.wasteIds.has(w.waste_id.toLowerCase()))?.depth_z ?? "", numeric: true, optional: true, min: 0 },
   ];
   return { title: "editPosition", fields: fields(layout, currentId), existing: true,
     validate: d => (d.wastePosition !== "yes" || (!d.reagent && value(d, "dispenseDepth").trim() !== "" && num(d, "dispenseDepth") >= 0))
@@ -83,11 +77,11 @@ export function platformForm(data: LayoutData, x: number, y: number, t: Translat
       const previous = usage(base);
       const selected = value(d, "reagent");
       const id = selected === currentId || existing.has(selected) ? selected : sourceId;
-      const liquids = previous.liquids.filter(row => !sameHole(row, x, y) && row.source_id !== id);
+      const liquids = previous.liquids.filter(row => !sameHole(row, x, y) && row.source_id.toLowerCase() !== id.toLowerCase());
       if (selected) liquids.push({ x, y, source_id: id, surface_mm: num(d, "surfaceMm") });
       const waste = d.wastePosition === "yes" ? { x, y } : sameHole(previous.waste, x, y) ? null : previous.waste;
       const waste_positions = d.wastePosition === "yes"
-        ? base.waste_positions.map(row => ({ ...row, ...gridPoint(base.source_grid, x, y), depth_z: num(d, "dispenseDepth") }))
+        ? base.waste_positions.map(row => data.wasteIds.has(row.waste_id.toLowerCase()) ? { ...row, depth_z: num(d, "dispenseDepth") } : row)
         : base.waste_positions;
       return { ...base, fixture_use: { ...previous, liquids, waste }, waste_positions };
     },

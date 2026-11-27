@@ -40,12 +40,9 @@ export class ServiceLabChanges {
     return this.commitGroup(context, LabDataWriteOperation.Commit, input, input, () => evaluateLabChanges(this.options, input), data => data);
   }
 
-  commitHoleRegistration(context: RequestContext, input: HolePlanInput, prepare: () => QueryResult<LabChangesInput>) {
-    const audit = { reason: "登记孔心或迁移毫米布局", authorization_source: "DSH 校准页确认" };
-    return this.commitGroup(context, LabDataWriteOperation.HoleRegistration, input, audit, () => {
-      const generated = prepare();
-      return generated.status === QueryStatus.Ok ? evaluateLabChanges(this.options, generated.data) : generated;
-    }, data => data);
+  commitHoleRegistration(context: RequestContext, input: HolePlanInput, prepare: () => QueryResult<LabChangesPreview>) {
+    const audit = { reason: "登记实测孔心", authorization_source: "DSH 校准页确认" };
+    return this.commitGroup(context, LabDataWriteOperation.HoleRegistration, input, audit, prepare, data => data);
   }
 
   async import(context: RequestContext, raw: LabImportInput): Promise<AdmissionResult<LabImportReceipt>> {

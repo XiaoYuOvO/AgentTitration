@@ -2,14 +2,19 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createInitialRuntimeBundle } from "../dist/shared-service/src/infrastructure/runtime/initial-runtime-bundle.js";
+import { defaultXyMmPerStep } from "../dist/contracts/src/layout-fixtures.js";
 import { canonicalJson } from "../dist/shared-service/src/infrastructure/persistence/canonical-json.js";
+
+export function fieldPoint(xSteps, ySteps) {
+  return { x: Number((xSteps * defaultXyMmPerStep.X).toFixed(6)), y: Number((ySteps * defaultXyMmPerStep.Y).toFixed(6)) };
+}
 
 export function cleanManifest(instance, evidence, waterNl) {
   const { config, snapshot: base } = createInitialRuntimeBundle();
   const { content_hash, ...snapshot } = structuredClone(base);
   const [target] = snapshot.layout.targets, [waste] = snapshot.layout.waste_positions;
-  Object.assign(waste, { x: 1500, y: 36000, depth_z: 176000 });
-  Object.assign(target, { x: 40588, y: 37493, depth_z: 259200 });
+  Object.assign(waste, { ...fieldPoint(1500, 36000), depth_z: 176000 });
+  Object.assign(target, { ...fieldPoint(40588, 37493), depth_z: 259200 });
   const limits = { X: [-40893, 0, 120, 200, "XY"], Y: [-40301, 0, 120, 200, "XY"],
     Z: [0, 300200, 1200, 1200, "Z"], SYRINGE: [0, 292000, 360, 360, null] };
   for (const [name, [min, max, speed, maxSpeed, group]] of Object.entries(limits)) {

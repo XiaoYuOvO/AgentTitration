@@ -20,7 +20,7 @@ export function LayoutEditor(props: PanelProps & { base: LayoutData; form: Layou
       const change = { section: LabDataSchemaName.Layout as const, id: layout_id, expected_layout_version: version, value };
       const extra = form.changes?.(draft) ?? [];
       return reviewChanges({ ...props, instance }, [change, ...extra], reason, entries => {
-        const entry = entries.find(item => item.section === LabDataSchemaName.Layout && item.id === layout_id);
+        const entry = entries.find(item => item.section === LabDataSchemaName.Layout && item.id.toLowerCase() === layout_id.toLowerCase());
         if (entries.length !== 1 + extra.length || entry?.section !== LabDataSchemaName.Layout || entry.expected_version !== version) return;
         const fields = form.read(entry.record, draft);
         return fields && display(fields, entry.record.version);

@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { CoordinateUnit } from "../../../contracts/src/layout.js";
+import { useEffect, useState } from "react";
+import { RequestStatus } from "../../../contracts/src/runtime.js";
 import { HoleCaptureSchema, HoleFixture, type FixtureHole, type HoleCapture } from "../../../contracts/src/layout-fixtures.js";
-import { HolePlanSchema, type HolePlan } from "../../../contracts/src/hole-registration.js";
+import { HoleCaptureHttpSchema, HolePlanCommitSchema, HolePlanSchema, type HolePlan, type HoleCaptureInput, type HolePlanConfirm } from "../../../contracts/src/hole-registration.js";
 import { checkCatalog } from "./catalog-validation.js";
 import { confirmedRecord, responseBody, type PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
@@ -22,10 +22,25 @@ function PreviewTable({ plan, t }: { plan: HolePlan; t: Translate }) {
     </table></div></>;
 }
 
+type Pending = (HoleCaptureInput | HolePlanConfirm) & { service_instance_id: string; request_id: string };
+
+function readPending(key: string): Pending | undefined {
+  const raw = sessionStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (checkCatalog(HoleCaptureHttpSchema, parsed) || checkCatalog(HolePlanCommitSchema, parsed)) return parsed;
+  } catch { return; }
+}
+
 export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Partial<Record<HoleFixture, HoleCapture[]>>>({});
-  const [preview, setPreview] = useState<{ plan: HolePlan; captures: string[] }>();
+  const [draftPreview, setPreview] = useState<{ plan: HolePlan; captures: string[]; fixture: HoleFixture }>();
+  const preview = draftPreview?.fixture === hole.fixture ? draftPreview : undefined;
+  const key = ["at-hole-request", data.instance, data.layout.layout_id].join("/");
+  const [pending, setPending] = useState(() => readPending(key));
+  useEffect(() => { setPreview(undefined); }, [hole.fixture, data.layout.version]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const version = data.layout.version;
@@ -38,36 +53,45 @@ export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props
     setError("");
     void work().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t("unavailable"))).finally(() => setBusy(false));
   }
-  function capture() {
-    const id = identity(), target = hole;
-    setPreview(undefined);
+  function submit(input: Pending) {
     run(async () => {
-      const body = responseBody(await lab.captureHole({ ...id, expected_layout_version: version, hole: target }), t);
-      const receipt = confirmedRecord(body, id.service_instance_id, id.request_id, t);
-      if (!checkCatalog(HoleCaptureSchema, receipt.result)) throw new Error(t("invalid"));
-      const sample = receipt.result;
-      const next = selected.map(p => label(p.hole) === label(target) ? sample : p);
-      if (!next.includes(sample)) next.push(sample);
-      setDraft({ ...draft, [target.fixture]: next });
+      setPending(input);
+      sessionStorage.setItem(key, JSON.stringify(input));
+      const finish = () => { sessionStorage.removeItem(key); setPending(undefined); };
+      const reply = "hole" in input ? await lab.captureHole(input) : await lab.commitHoles(input);
+      if (reply.ok && reply.value.value.value?.request_registered === false) finish();
+      const body = responseBody(reply, t);
+      if (body.data && typeof body.data === "object" && "status" in body.data && body.data.status === RequestStatus.Failed) finish();
+      const receipt = confirmedRecord(body, input.service_instance_id, input.request_id, t);
+      if ("hole" in input) {
+        if (!checkCatalog(HoleCaptureSchema, receipt.result)) throw new Error(t("invalid"));
+        const sample = receipt.result;
+        setDraft(current => {
+          const records = current[sample.hole.fixture] ?? [];
+          const next = records.map(p => label(p.hole) === label(sample.hole) ? sample : p);
+          if (!next.includes(sample)) next.push(sample);
+          return { ...current, [sample.hole.fixture]: next };
+        });
+      }
+      finish();
+      if (!("hole" in input)) saved();
     });
+  }
+  function capture() {
+    setPreview(undefined);
+    submit({ ...identity(), expected_layout_version: version, hole });
   }
   function review(captures: string[]) {
     setPreview(undefined);
     run(async () => {
       const body = responseBody(await lab.previewHoles({ expected_layout_version: version, captures }), t);
       if (body.service_instance_id !== data.instance || !checkCatalog(HolePlanSchema, body.data)) throw new Error(t("invalid"));
-      setPreview({ plan: body.data, captures });
+      setPreview({ plan: body.data, captures, fixture: hole.fixture });
     });
   }
   function save() {
     if (!preview?.plan.can_save) return;
-    const id = identity();
-    run(async () => {
-      const body = responseBody(await lab.commitHoles({ ...id, expected_layout_version: version, captures: preview.captures,
-        preview_hash: preview.plan.preview_hash }), t);
-      confirmedRecord(body, id.service_instance_id, id.request_id, t);
-      saved();
-    });
+    submit({ ...identity(), expected_layout_version: version, captures: preview.captures, preview_hash: preview.plan.preview_hash });
   }
   return <section className="at-registered" aria-label={t("holeRegister")}>
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t("holeRegister")}</button>
@@ -75,10 +99,11 @@ export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props
       <p>{t("holeInstructions")}</p>
       <div className="at-fixture-actions">
         <button type="button" onClick={calibrate}>{t("calibration")}</button>
-        <button type="button" onClick={capture}>{t("holeCapture")} · {t(hole.fixture)} {label(hole)}</button>
+        <button type="button" disabled={!!pending} onClick={capture}>{t("holeCapture")} · {t(hole.fixture)} {label(hole)}</button>
         <button type="button" disabled={!selected.length} onClick={() => review(selected.map(p => p.request_id))}>{t("preview")} · {t(hole.fixture)}</button>
-        {data.layout.coordinate_unit === CoordinateUnit.LegacyLogic && <button type="button" onClick={() => review([])}>{t("holeMigrate")}</button>}
+        {pending && <button type="button" onClick={() => submit(pending)}>{t("holeRetry")}</button>}
       </div>
+      {pending && <p className="at-fixture-id">{t("holeRequest")} · {pending.request_id}</p>}
       {samples.length > 0 && <table>
         <thead><tr><th>{t("position")}</th><th>XY (mm)</th><th>{t("calPulses")}</th><th>{t("remove")}</th></tr></thead>
         <tbody>{samples.map(p => <tr key={p.request_id}><td>{t(p.hole.fixture)} {label(p.hole)}</td><td>{display(p.mm)}</td><td>{display(p.steps)}</td>
@@ -87,7 +112,7 @@ export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props
             setPreview(undefined);
           }}>{t("remove")}</button></td></tr>)}</tbody>
       </table>}
-      {preview && <><PreviewTable plan={preview.plan} t={t}/><button type="button" className="at-primary" disabled={!preview.plan.can_save}
+      {preview && <><PreviewTable plan={preview.plan} t={t}/><button type="button" className="at-primary" disabled={!preview.plan.can_save || !!pending}
         onClick={save}>{t("holeSave")}</button></>}
     </fieldset>}
     {busy && <p role="status">{t("loading")}</p>}

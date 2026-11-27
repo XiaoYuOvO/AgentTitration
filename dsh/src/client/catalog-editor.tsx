@@ -47,7 +47,7 @@ export function CatalogEditor<D>(props: FormProps<D>) {
     const change = props.change(draft);
     return reviewChanges(props, [change], reason, entries => {
       const [entry] = entries;
-      if (entries.length === 1 && entry?.id === change.id && entry.expected_version === change.expected_version) return props.candidate(entry);
+      if (entries.length === 1 && entry?.id.toLowerCase() === change.id.toLowerCase() && entry.expected_version === change.expected_version) return props.candidate(entry);
       return undefined;
     });
   }}/>;

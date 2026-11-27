@@ -64,11 +64,11 @@ describe("确定模拟快照工厂", () => {
   it("来源身份、固定入口和几何与已提交夹具一致", () => {
     const snapshot = createSimulationSnapshot();
     expect(snapshot.layout).toEqual({
-      schema_version: 1, layout_id: fixtureId(21), version: 1, coordinate_unit: "legacy_logic",
-      source_grid: { origin: { x: 0, y: 0.05 }, x_vector: { x: 1, y: 0 }, y_vector: { x: 0, y: 1 } },
-      targets: [{ tube_id: 0, x: 7.9, y: 0.2, depth_z: 1, capacity_ml: 3, camera_position_id: fixtureId(31) }],
+      schema_version: 1, layout_id: fixtureId(21), version: 1, coordinate_unit: "mm",
+      source_grid: { origin: { x: 0, y: 1.6817 }, x_vector: { x: 30.50837, y: 0 }, y_vector: { x: 0, y: 33.6206 } },
+      targets: [{ tube_id: 0, x: 241.019813, y: 6.7268, depth_z: 1, capacity_ml: 3, camera_position_id: fixtureId(31) }],
       camera_positions: [{ camera_position_id: fixtureId(31), position: 0 }],
-      waste_positions: [{ waste_id: fixtureId(32), x: 7.3, y: 0.2, depth_z: 2 }],
+      waste_positions: [{ waste_id: fixtureId(32), x: 222.718476, y: 6.7268, depth_z: 2 }],
     });
     expect(snapshot.sources.map(({ source_id, kind, batch_id, grid, capacity_ml }) => ({ source_id, kind, batch_id, grid, capacity_ml })))
       .toEqual([
@@ -140,8 +140,8 @@ describe("确定模拟快照工厂", () => {
         board, channels, direction, logic_to_steps: { numerator, denominator },
         min_position: limits.min_position, max_position: limits.max_position, max_delta: limits.max_delta,
         min_speed: limits.min_speed, max_speed: limits.max_speed, speed_raw: 500, operation_timeout_ms: 60_000,
-        ref_kind: "MANUAL", home_group: name === "Z" ? "Z" : null,
-        capabilities: { motion: true, manual_reference: true, home: name === "Z",
+        ref_kind: "MANUAL", home_group: ["X", "Y", "Z"].includes(name) ? name : null,
+        capabilities: { motion: true, manual_reference: true, home: ["X", "Y", "Z"].includes(name),
           abort: name === "SYRINGE" || name === "WATER" || name === "UV", stop_feedback: true, counter: true },
       });
       expect("initial_steps" in resource).toBe(false);

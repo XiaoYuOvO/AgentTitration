@@ -5,10 +5,13 @@ import { CalibrationAxesSchema, CalibrationGeometrySchema, type CalibrationSetti
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { snapshotSourceBindings, type Layout } from "../../../../contracts/src/layout.js";
 import type { SourceContainer } from "../../../../contracts/src/sources.js";
-import { defaultXyMmPerStep, gridPoint } from "../../../../contracts/src/layout-fixtures.js";
+import { defaultXyMmPerStep } from "../../../../contracts/src/layout-fixtures.js";
 import type { SimulationSnapshot } from "../../../../contracts/src/simulation-snapshot.js";
 import type { DeviceMode } from "../../../../contracts/src/simulation.js";
 import { PublicationStatus } from "../../ports/platform.js";
+import { deriveLayoutPositions } from "../../domain/runtime-data-references.js";
+import { positiveDecimalRatio } from "../../domain/numeric-primitives.js";
+import { unreachableWorkPosition } from "../../domain/hole-registration.js";
 import { immutableCopy, sameValue } from "../../domain/collections.js";
 import { validateSimulationSnapshot } from "../../domain/simulation-snapshot-validation.js";
 import { canonicalJson } from "../persistence/canonical-json.js";
@@ -28,14 +31,9 @@ export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
 export function fixtureSnapshot(base: SimulationSnapshot, layout: Layout, sources: SourceContainer[]): SimulationSnapshot {
   if (base.layout.layout_id.toLowerCase() !== layout.layout_id.toLowerCase()) return base;
   if (layout.version === base.layout.version && sameValue(base.sources, sources)) return base;
-  const { fixed_source_bindings: fixed, ...geometry } = layout;
+  const { pre_clean, post_clean, standalone_clean } = base.actions;
+  const { fixed_source_bindings: fixed, ...geometry } = deriveLayoutPositions(layout, [pre_clean.waste_id, post_clean.waste_id, standalone_clean.waste_id]);
   const bindings = snapshotSourceBindings(fixed);
-  const hole = geometry.fixture_use?.waste;
-  if (hole) {
-    const point = gridPoint(geometry.source_grid, hole.x, hole.y);
-    const ids = new Set([base.actions.pre_clean.waste_id, base.actions.post_clean.waste_id, base.actions.standalone_clean.waste_id]);
-    geometry.waste_positions = geometry.waste_positions.map(row => ids.has(row.waste_id) ? { ...row, ...point } : row);
-  }
   const { content_hash, ...original } = base;
   const content = { ...original, layout: geometry, sources, bindings, calibration_base_hash: original.calibration_base_hash ?? content_hash };
   return immutableCopy({ ...content, content_hash: hash(content) });
@@ -44,14 +42,9 @@ export function fixtureSnapshot(base: SimulationSnapshot, layout: Layout, source
 function initial(snapshot: SimulationSnapshot): Axes {
   const empty = (coefficient: number) => ({ saved_revision: 0, published_revision: 0, pairs: [], published_pairs: [], coefficient });
   const syringe = snapshot.calibrations.SYRINGE;
-  return { X: empty(nominal.X), Y: empty(nominal.Y), Z: empty(nominal.Z),
+  const xy = snapshot.xy_mm_per_step ?? defaultXyMmPerStep;
+  return { X: empty(xy.X), Y: empty(xy.Y), Z: empty(snapshot.z_mm_per_step ?? nominal.Z),
     SYRINGE: empty(Number(syringe.reference_nl) / Number(syringe.reference_steps) / 1e6) };
-}
-function ratio(value: number) {
-  const [digits, exponent] = value.toExponential().split("e") as [string,string];
-  const scale = Number(exponent) - (digits.split(".")[1]?.length ?? 0);
-  const coefficient = BigInt(digits.replace(".", ""));
-  return { numerator: String(coefficient * 10n ** BigInt(Math.max(0, scale))), denominator: String(10n ** BigInt(Math.max(0, -scale))) };
 }
 function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Records["geometry"]): SimulationSnapshot {
   const revisions = Object.values(axes).reduce((total, axis) => total + axis.published_revision, 0);
@@ -61,10 +54,10 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Reco
     const record = axes[axis];
     if (!record.published_revision) continue;
     const profile = profiles[axis], physical = nominal[axis] * Number(profile.logic_to_steps.numerator) / Number(profile.logic_to_steps.denominator);
-    profiles[axis] = { ...profile, logic_to_steps: ratio(physical / record.coefficient!) };
+    profiles[axis] = { ...profile, logic_to_steps: positiveDecimalRatio(physical / record.coefficient!) };
   }
   if (axes.SYRINGE.published_revision) {
-    const { numerator, denominator } = ratio(axes.SYRINGE.coefficient! * 1e6);
+    const { numerator, denominator } = positiveDecimalRatio(axes.SYRINGE.coefficient! * 1e6);
     const usable = BigInt(profiles.SYRINGE.max_position) * BigInt(numerator) / BigInt(denominator);
     if (usable < BigInt(actions.syringe_capacity_nl)) {
       actions.syringe_capacity_nl = usable.toString();
@@ -91,6 +84,7 @@ function calibratedSnapshot(base: SimulationSnapshot, axes: Axes, geometry: Reco
   return immutableCopy(result);
 }
 export class RuntimeCalibrationRecords {
+  readonly holePreviewHash = hash;
   private readonly prefix: string;
   private revision = 0;
   private uncertain = false;
@@ -138,11 +132,16 @@ export class RuntimeCalibrationRecords {
     fitCalibration(axis,pairs);
     await this.store({ ...this.axes, [axis]: { ...previous, pairs, saved_revision: previous.saved_revision + 1 } }, this.snapshot, this.geometry);
   }
-  async publish(axis: CalibrationAxis) {
+  async publish(axis: CalibrationAxis, layout: Layout, sources: readonly SourceContainer[]) {
     const record = this.axes[axis];
     const axes = { ...this.axes, [axis]: { ...record, published_revision: record.saved_revision, published_pairs: record.pairs,
       coefficient: fitCalibration(axis, record.pairs).coefficient } };
-    await this.store(axes, calibratedSnapshot(this.base, axes, this.geometry), this.geometry);
+    const snapshot = calibratedSnapshot(this.base, axes, this.geometry);
+    if (axis === CalibrationAxis.X || axis === CalibrationAxis.Y) {
+      const label = unreachableWorkPosition(layout, sources, snapshot);
+      if (label) throw new RangeError(label + " 的目标超出生效行程。");
+    }
+    await this.store(axes, snapshot, this.geometry);
   }
   async settings(input: CalibrationSettings) {
     const { lateral_max_steps, bottom_tip_mm } = input;

@@ -5,7 +5,7 @@ import type { Layout } from "../../../contracts/src/layout.js";
 import { prepareBatchReplacements } from "./lab-batch-replacements.js";
 import { prepareInventory } from "./lab-inventory-changes.js";
 import { hasInventoryReservation, initialSourceInventory, sourceReferenceIssue, type LabInventory } from "./lab-source-validation.js";
-import { validLayoutPositions } from "./runtime-data-references.js";
+import { deriveLayoutPositions, validLayoutPositions } from "./runtime-data-references.js";
 import type { SourceCatalog } from "../../../contracts/src/runtime-initialization.js";
 import { QueryStatus, type QueryResult } from "../../../contracts/src/service-requests.js";
 import { sameValue } from "./collections.js";
@@ -13,7 +13,7 @@ import { sameValue } from "./collections.js";
 type Section = LabChange["section"];
 type Inputs = { [S in Section]: Extract<LabChange, { section: S }> };
 type Candidate = LabChangesPreview["changes"][number];
-type Catalog = Pick<SourceCatalog, "drugs" | "batches" | "sources"> & { inventory: LabInventory[]; layout: Layout; required_waste_ids: readonly string[] };
+type Catalog = Pick<SourceCatalog, "drugs" | "batches" | "sources"> & { inventory: LabInventory[]; layout: Layout; required_waste_ids: readonly string[]; captured_layout?: Layout };
 function reject(code: ApiErrorCode, message: string, index: number | null, current_version: number | null = null): QueryResult<never> {
   return { status: QueryStatus.Rejected, error: { code, message, details: { index, current_version } } };
 }
@@ -102,8 +102,14 @@ class CatalogChanges {
     if (change.id.toLowerCase() !== current.layout_id.toLowerCase() || expected_version !== current.version) {
       return reject(ApiErrorCode.PreconditionFailed, "现场布局身份或版本已变化。", index, current.version);
     }
-    const proposed = { ...(current.hole_arrays && { hole_arrays: current.hole_arrays }), ...normalizeLayoutValue(change.value),
-      schema_version: current.schema_version, layout_id: current.layout_id, version: current.version };
+    const proposed = deriveLayoutPositions({ ...normalizeLayoutValue(change.value),
+      schema_version: current.schema_version, layout_id: current.layout_id, version: current.version }, this.catalog.required_waste_ids);
+    const basis = this.catalog.captured_layout ?? current;
+    if (!sameValue(proposed.hole_center_calibration, basis.hole_center_calibration)
+      || (basis.hole_center_calibration?.platform && !sameValue(proposed.source_grid, basis.source_grid))
+      || (basis.hole_center_calibration?.rack && !sameValue(proposed.rack_grid, basis.rack_grid))) {
+      return reject(ApiErrorCode.ValidationFailed, "孔心定位依据和实测阵列须从已受理的采集记录发布。", index);
+    }
     if (!validLayoutPositions(proposed, this.catalog.required_waste_ids)) {
       return reject(ApiErrorCode.ValidationFailed, "请核对孔径与孔距、锚点管号、位置唯一性及布局引用。", index);
     }

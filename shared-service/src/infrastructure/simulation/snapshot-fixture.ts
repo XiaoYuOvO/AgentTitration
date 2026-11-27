@@ -83,11 +83,11 @@ export function createSimulationSnapshot(variant: SimulationSnapshotVariant = Si
     profile_id: fixtureId(selected.profile), profile_version: profile.profile_version,
     config_id: fixtureId(selected.config), config_version: 1,
     layout: {
-      schema_version: 1, layout_id: fixtureId(selected.layout), version: 1, coordinate_unit: CoordinateUnit.LegacyLogic,
-      source_grid: { origin: { x: 0, y: 0.05 }, x_vector: { x: 1, y: 0 }, y_vector: { x: 0, y: 1 } },
-      targets: [{ tube_id: 0, x: 7.9, y: 0.2, depth_z: 1, capacity_ml: selected.capacity, camera_position_id: fixtureId(31) }],
+      schema_version: 1, layout_id: fixtureId(selected.layout), version: 1, coordinate_unit: CoordinateUnit.Millimetre,
+      source_grid: { origin: { x: 0, y: 1.6817 }, x_vector: { x: 30.50837, y: 0 }, y_vector: { x: 0, y: 33.6206 } },
+      targets: [{ tube_id: 0, x: 241.019813, y: 6.7268, depth_z: 1, capacity_ml: selected.capacity, camera_position_id: fixtureId(31) }],
       camera_positions: [{ camera_position_id: fixtureId(31), position: 0 }],
-      waste_positions: [{ waste_id: fixtureId(32), x: 7.3, y: 0.2, depth_z: 2 }],
+      waste_positions: [{ waste_id: fixtureId(32), x: 222.718476, y: 6.7268, depth_z: 2 }],
     },
     sources: [
       { schema_version: 1, source_id: fixtureId(41), version: 1, kind: SourceContainerKind.Grid, batch_id: fixtureId(51), grid: { x: 0, y: 0 }, capacity_ml: 10, active: true },

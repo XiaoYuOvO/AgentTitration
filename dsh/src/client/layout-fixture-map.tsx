@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { candidateTube, fieldHoleArrays, gridPoint, HoleFixture as Fixture } from "../../../contracts/src/layout-fixtures.js";
-import { CoordinateUnit } from "../../../contracts/src/layout.js";
+import { HolePlanSchema, type HolePlan } from "../../../contracts/src/hole-registration.js";
+import { checkCatalog } from "./catalog-validation.js";
 import type { LayoutData } from "./layout-data.js";
 import { arrayForm } from "./layout-array-forms.js";
 import { platformForm, targetForm, type LayoutForm } from "./layout-forms.js";
 import { displayCoordinate } from "./layout-positions.js";
 import type { Translate } from "./locale.js";
 import { HoleRegistration } from "./hole-registration.js";
-import type { PanelProps } from "./response.js";
+import { responseBody, type PanelProps } from "./response.js";
 
 type Hole = { fixture: Fixture; row: number; column: number };
 type Point = { x: number; y: number };
@@ -60,7 +61,7 @@ function arrayData(data: LayoutData, hole: Hole) {
   const detail = holeDetails(data.layout, hole);
   const { platform, rack } = detail;
   const sources = new Map(data.sources.flatMap(row => row.active && row.grid
-    ? [[row.grid.x + "," + row.grid.y, data.sourceNames.get(row.source_id)] as const] : []));
+    ? [[row.grid.x + "," + row.grid.y, data.sourceNames.get(row.source_id.toLowerCase()) ?? row.source_id] as const] : []));
   const tubes = new Set(data.layout.targets.map(row => row.tube_id));
   const width = (platform.columns - 1) * platform.y_pitch_mm + 2 * platform.radius_mm;
   const height = (platform.rows - 1) * platform.x_pitch_mm + 2 * platform.radius_mm;
@@ -73,6 +74,18 @@ export function FixtureMap({ data, t, lab, edit, saved, calibrate }: Props) {
   const { layout } = data;
   const [hole, setHole] = useState<Hole>({ fixture: Fixture.Platform, row: 0, column: 0 });
   const { isRack, platform, rack, registered, pitch, radius, outline, sources, tubes, scale } = arrayData(data, hole);
+  const [ranges, setRanges] = useState<HolePlan["points"]>();
+  useEffect(() => {
+    let current = true;
+    setRanges(undefined);
+    void lab.previewHoles({ expected_layout_version: layout.version, captures: [] }).then(reply => {
+      const body = responseBody(reply, t);
+      if (current && body.service_instance_id === data.instance && checkCatalog(HolePlanSchema, body.data)) setRanges(body.data.points);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [lab, t, data, layout.version]);
+  const range = ranges?.find(p => registered && p.mm.x === registered.x && p.mm.y === registered.y);
+  const basis = layout.hole_center_calibration?.[hole.fixture];
   const waste = layout.fixture_use?.waste;
   const binding = (x: number, y: number) => waste?.x === x && waste.y === y ? t("wastePosition") : sources.get(x + "," + y);
   const surface = layout.fixture_use?.liquids.find(row => row.x === hole.row && row.y === hole.column);
@@ -86,7 +99,8 @@ export function FixtureMap({ data, t, lab, edit, saved, calibrate }: Props) {
         scale={scale} selected={hole} select={setHole} t={t} bound={(_x, y) => tubes.has(y) ? t("targetTube") + " · " + y : undefined}/>
     </div><aside className="at-fixture-inspector"><h3>{t(hole.fixture)} · {isRack ? hole.column : "(" + hole.row + ", " + hole.column + ")"}</h3>
       <p>{t("pitch")}　{pitch} mm<br/>{t("radius")}　{radius} mm<br/>{t("outline")}　{outline} mm</p>
-      {registered && <p><strong>{t("gridXY")}</strong><br/>{printPoint(registered)} · {layout.coordinate_unit === CoordinateUnit.Millimetre ? "mm" : t("holeLegacy")}</p>}
+      {registered && <p><strong>{t("gridXY")}</strong><br/>{printPoint(registered)} mm<br/>{t(basis ? "holeMeasured" : "holeConfigured")} · {t(range ? range.steps ? "holeReachable" : "holeUnreachable" : "holeRangePending")}</p>}
+      {isRack && <p>{t(tubes.has(hole.column) ? "targetTube" : "emptyHole")}</p>}
       {!isRack && <p>{binding(hole.row, hole.column) ?? t("emptyHole")}{surface && <> · {surface.surface_mm} mm</>}</p>}
       <div className="at-fixture-actions">
         {form && <button type="button" className="at-primary" onClick={() => edit(form)}>{t("editHole")}</button>}

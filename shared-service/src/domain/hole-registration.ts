@@ -1,8 +1,9 @@
 import { defaultXyMmPerStep, fieldHoleArrays, gridPoint, candidateTube, HoleFixture, type HoleCapture, type FixtureHole } from "../../../contracts/src/layout-fixtures.js";
-import { CoordinateUnit, type Layout } from "../../../contracts/src/layout.js";
+import type { Layout } from "../../../contracts/src/layout.js";
 import type { HolePlan } from "../../../contracts/src/hole-registration.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import type { SourceContainer } from "../../../contracts/src/sources.js";
+import { deriveLayoutPositions } from "./runtime-data-references.js";
 import { layoutAxes } from "./axis.js";
 
 type Point = { x: number; y: number };
@@ -25,30 +26,14 @@ export function pulsesToMm(snapshot: SimulationSnapshot, steps: Point) {
   return pair(steps.x * snapshot.resource_profiles.X.direction * X, steps.y * snapshot.resource_profiles.Y.direction * Y);
 }
 
-function pulseLookup(snapshot: SimulationSnapshot, unit: CoordinateUnit) {
-  const axes = layoutAxes(snapshot, unit);
+function pulseLookup(snapshot: SimulationSnapshot) {
+  const axes = layoutAxes(snapshot);
   return (p: Point): Point | null => {
     const x = axes.X.parseCoordinate(p.x), y = axes.Y.parseCoordinate(p.y);
     if (!x.valid || !y.valid) return null;
     const px = axes.X.validatePosition(x.value), py = axes.Y.validatePosition(y.value);
     return px.valid && py.valid ? { x: Number(px.value.target_steps), y: Number(py.value.target_steps) } : null;
   };
-}
-
-function migrate(layout: Layout, snapshot: SimulationSnapshot) {
-  if (layout.coordinate_unit === CoordinateUnit.Millimetre) return layout;
-  const mm = snapshot.xy_mm_per_step ?? defaultXyMmPerStep;
-  function factor(axis: "X" | "Y") {
-    const r = snapshot.resource_profiles[axis].logic_to_steps;
-    return Number(r.numerator) / Number(r.denominator) * mm[axis];
-  }
-  const x = factor("X"), y = factor("Y"), convert = (p: Point) => pair(p.x * x, p.y * y);
-  const { origin, x_vector, y_vector } = layout.source_grid;
-  return { ...layout, coordinate_unit: CoordinateUnit.Millimetre,
-    source_grid: { origin: convert(origin), x_vector: convert(x_vector), y_vector: convert(y_vector) },
-    targets: layout.targets.map(p => ({ ...p, ...convert(p) })),
-    waste_positions: layout.waste_positions.map(p => ({ ...p, ...convert(p) })),
-    ...(layout.hole_arrays && { hole_arrays: { ...layout.hole_arrays, grid_reference: null, rack_reference: null } }) };
 }
 
 function gridFit(samples: HoleCapture[], rows: number, columns: number): [Layout["source_grid"], number] {
@@ -106,59 +91,71 @@ function workingPoints(layout: Layout, sources: readonly SourceContainer[]): Wor
   ];
 }
 
-function fitLayout(layout: Layout, samples: HoleCapture[], wasteIds: readonly string[]) {
-  const arrays = layout.hole_arrays ?? fieldHoleArrays;
-  const base = { ...layout, hole_arrays: arrays };
-  const groups = layout.hole_center_calibration ?? {};
-  const first = samples[0];
-  if (!first) return { layout: base, group: undefined, nominal: null, holes: [] as WorkingPoint[] };
-  if (first.hole.fixture === HoleFixture.Platform) {
-    const { rows, columns, x_pitch_mm, y_pitch_mm } = arrays.platform;
-    const [source_grid, used] = gridFit(samples, rows, columns);
-    const point = (hole: FixtureHole) => gridPoint(source_grid, hole.fixture === HoleFixture.Platform ? hole.row : 0, hole.column);
-    const group = registeredGroup(samples, used, point, pair(length(source_grid.x_vector), length(source_grid.y_vector)));
-    const waste = layout.fixture_use?.waste;
-    const waste_positions = waste ? base.waste_positions.map(w => wasteIds.includes(w.waste_id)
-      ? { ...w, ...gridPoint(source_grid, waste.x, waste.y) } : w) : base.waste_positions;
-    const holes = Array.from({ length: rows * columns }, (_, index) => {
-      const row = Math.floor(index / columns), column = index % columns;
-      return { label: `载物台 ${row},${column}`, mm: gridPoint(source_grid, row, column) };
-    });
-    return { layout: { ...base, source_grid, waste_positions, hole_center_calibration: { ...groups, platform: group } },
-      group, nominal: pair(rows > 1 ? x_pitch_mm : 0, columns > 1 ? y_pitch_mm : 0), holes };
-  }
-  const [rack_grid, used] = rackFit(samples, arrays.rack.holes);
-  const withRack = { ...base, rack_grid };
-  const point = (hole: FixtureHole) => candidateTube(withRack, hole.column)!;
-  const group = registeredGroup(samples, used, point, pair(0, length(rack_grid.hole_vector)));
-  const targets = base.targets.map(t => t.tube_id < arrays.rack.holes ? { ...t, ...candidateTube(withRack, t.tube_id)! } : t);
-  const holes = Array.from({ length: arrays.rack.holes }, (_, tube) => ({
-    label: `试管 ${tube}`, mm: candidateTube(withRack, tube)!,
-  }));
-  return { layout: { ...withRack, targets, hole_center_calibration: { ...groups, rack: group } },
-    group, nominal: pair(0, arrays.rack.holes > 1 ? arrays.rack.pitch_mm : 0), holes };
+export function unreachableWorkPosition(layout: Layout, sources: readonly SourceContainer[], snapshot: SimulationSnapshot) {
+  const steps = pulseLookup(snapshot);
+  return workingPoints(layout, sources).find(point => !steps(point.mm))?.label;
 }
+
+function platformPoints(layout: Layout): WorkingPoint[] {
+  const { rows, columns } = (layout.hole_arrays ?? fieldHoleArrays).platform;
+  return Array.from({ length: rows * columns }, (_, index) => {
+    const row = Math.floor(index / columns), column = index % columns;
+    return { label: `载物台 ${row},${column}`, mm: gridPoint(layout.source_grid, row, column) };
+  });
+}
+
+function rackPoints(layout: Layout): WorkingPoint[] {
+  const { holes } = (layout.hole_arrays ?? fieldHoleArrays).rack;
+  return Array.from({ length: holes }, (_, tube) => {
+    const mm = candidateTube(layout, tube);
+    return mm ? [{ label: `试管 ${tube}`, mm }] : [];
+  }).flat();
+}
+
+type Fit = { layout: Layout; group?: Group; nominal: Point | null; holes: WorkingPoint[] };
+abstract class FixtureFit {
+  abstract fit(layout: Layout, samples: HoleCapture[]): Fit;
+}
+class PlatformFit extends FixtureFit {
+  override fit(layout: Layout, samples: HoleCapture[]): Fit {
+    const { rows, columns, x_pitch_mm, y_pitch_mm } = (layout.hole_arrays ?? fieldHoleArrays).platform;
+    const [source_grid, used] = gridFit(samples, rows, columns);
+    const point = (hole: FixtureHole) => {
+      if (hole.fixture !== HoleFixture.Platform) throw new Error("采集点须来自同一载物台。");
+      return gridPoint(source_grid, hole.row, hole.column);
+    };
+    const group = registeredGroup(samples, used, point, pair(length(source_grid.x_vector), length(source_grid.y_vector)));
+    const next = { ...layout, source_grid, hole_center_calibration: { ...layout.hole_center_calibration, platform: group } };
+    return { layout: next, group, nominal: pair(rows > 1 ? x_pitch_mm : 0, columns > 1 ? y_pitch_mm : 0), holes: platformPoints(next) };
+  }
+}
+class RackFit extends FixtureFit {
+  override fit(layout: Layout, samples: HoleCapture[]): Fit {
+    const { holes, pitch_mm } = (layout.hole_arrays ?? fieldHoleArrays).rack;
+    const [rack_grid, used] = rackFit(samples, holes);
+    const next = { ...layout, rack_grid };
+    const point = (hole: FixtureHole) => candidateTube(next, hole.column)!;
+    const group = registeredGroup(samples, used, point, pair(0, length(rack_grid.hole_vector)));
+    return { layout: { ...next, hole_center_calibration: { ...layout.hole_center_calibration, rack: group } },
+      group, nominal: pair(0, holes > 1 ? pitch_mm : 0), holes: rackPoints(next) };
+  }
+}
+const fits = { [HoleFixture.Platform]: new PlatformFit(), [HoleFixture.Rack]: new RackFit() } satisfies Record<HoleFixture, FixtureFit>;
 
 export function planHoleRegistration(current: Layout, snapshot: SimulationSnapshot, samples: HoleCapture[],
   sources: readonly SourceContainer[], wasteIds: readonly string[]): { layout: Layout; preview: Omit<HolePlan, "preview_hash"> } {
-  const converted = migrate(current, snapshot);
-  const toPulses = pulseLookup(snapshot, CoordinateUnit.Millimetre);
-  if (converted !== current) {
-    const oldPulses = pulseLookup(snapshot, current.coordinate_unit);
-    const old = workingPoints(current, sources);
-    const migrated = workingPoints(converted, sources);
-    if (old.some((p, i) => {
-      const previous = oldPulses(p.mm), next = toPulses(migrated[i]!.mm);
-      return !previous || !next || previous.x !== next.x || previous.y !== next.y;
-    })) throw new Error("现有工作位迁移前后的目标脉冲不一致。");
-  }
-  const { layout, group, nominal, holes } = fitLayout(converted, samples, wasteIds);
-  const previous = new Map(workingPoints(converted, sources).map(row => [row.label, row.mm]));
+  const toPulses = pulseLookup(snapshot);
+  const first = samples[0];
+  const { layout: fitted, group, nominal, holes }: Fit = first
+    ? fits[first.hole.fixture].fit(current, samples)
+    : { layout: current, nominal: null, holes: [...platformPoints(current), ...rackPoints(current)] };
+  const layout = deriveLayoutPositions(fitted, wasteIds);
+  const previous = new Map(workingPoints(current, sources).map(row => [row.label, row.mm]));
   const required = workingPoints(layout, sources);
   const entries = new Map(holes.map(row => [row.label, { ...row, required: false }]));
   for (const row of required) entries.set(row.label, { ...row, required: true });
   const points = [...entries.values()].map(row => ({ ...row, previous_mm: previous.get(row.label) ?? null, steps: toPulses(row.mm) }));
-  return { layout, preview: { before_version: current.version, after_version: current.version + 1, points,
+  return { layout, preview: { before_version: current.version, after_version: current.version + Number(samples.length > 0), points,
     pitch_mm: group?.pitch_mm ?? null, nominal_pitch_mm: nominal, deviations: group?.deviations ?? [],
-    can_save: points.every(p => !p.required || p.steps !== null) } };
+    can_save: samples.length > 0 && points.every(p => !p.required || p.steps !== null) } };
 }

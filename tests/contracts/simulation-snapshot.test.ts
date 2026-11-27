@@ -59,7 +59,7 @@ const snapshot = {
   schema_version: 1, device_mode: "simulated", hardware_verified: false,
   profile_id: fixtureId(11), profile_version: 1, config_id: fixtureId(12), config_version: 1,
   layout: {
-    schema_version: 1, layout_id: fixtureId(21), version: 1, coordinate_unit: "legacy_logic",
+    schema_version: 1, layout_id: fixtureId(21), version: 1, coordinate_unit: "mm",
     source_grid: { origin: { x: 0, y: 0.05 }, x_vector: { x: 1, y: 0 }, y_vector: { x: 0, y: 1 } },
     targets: [{ tube_id: 0, x: 7.9, y: 0.2, depth_z: 1, capacity_ml: 3, camera_position_id: fixtureId(1) }],
     camera_positions: [{ camera_position_id: fixtureId(1), position: 0 }],

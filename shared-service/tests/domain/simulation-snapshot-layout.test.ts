@@ -1,4 +1,5 @@
 import { SimulationSnapshotVariant } from "../../src/infrastructure/simulation/snapshot-fixture.js";
+import { defaultXyMmPerStep } from "../../../contracts/src/layout-fixtures.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { SnapshotValidationCode } from "../../../contracts/src/snapshot-validation.js";
 import { describe, expect, it } from "vitest";
@@ -34,7 +35,10 @@ function gridSource(value: number, x = 0, y = 0): GridSource {
     grid: { x, y }, capacity_ml: 10, active: true };
 }
 function profile(snapshot: SimulationSnapshot, axis: Axis, patch: AxisPatch): SimulationSnapshot {
-  return { ...snapshot, resource_profiles: { ...snapshot.resource_profiles, [axis]: { ...snapshot.resource_profiles[axis], ...patch } } };
+  const xy = snapshot.xy_mm_per_step ?? defaultXyMmPerStep;
+  const mm = (axis === DeviceResource.X || axis === DeviceResource.Y) && patch.logic_to_steps
+    ? { ...xy, [axis]: Number(patch.logic_to_steps.denominator) / Number(patch.logic_to_steps.numerator) } : xy;
+  return { ...snapshot, xy_mm_per_step: mm, resource_profiles: { ...snapshot.resource_profiles, [axis]: { ...snapshot.resource_profiles[axis], ...patch } } };
 }
 function target(snapshot: SimulationSnapshot, patch: Partial<SimulationSnapshot["layout"]["targets"][number]>): SimulationSnapshot {
   return { ...snapshot, layout: { ...snapshot.layout, targets: snapshot.layout.targets.map((item, i) => i === 0 ? { ...item, ...patch } : item) } };
@@ -144,7 +148,7 @@ describe("模拟快照布局与来源语义", () => {
   });
   it.each([[0.5, AxisDirection.Positive, 1], [0.5, AxisDirection.Negative, -1],
     [-0.5, AxisDirection.Positive, -1], [-0.5, AxisDirection.Negative, 1]] as const)(
-    "%s逻辑单位、方向%s按半步远离0且范围包含端点", (x, direction, expected) => {
+    "%s 毫米、方向 %s 按半步远离 0 且范围包含端点", (x, direction, expected) => {
       const snapshot = profile(target(simple(), { x }), DeviceResource.X, { direction, logic_to_steps: { numerator: "1", denominator: "1" },
         min_position: Math.min(0, expected), max_position: Math.max(0, expected) });
       expect(validate(snapshot)).toEqual([]);

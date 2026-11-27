@@ -31,13 +31,13 @@ function changes({ inventory, source, action }: StockProps, draft: Input, batch:
 function matchesReplacement(entries: LabChangesPreview["changes"], batch: string, source: StockDetail["source"]) {
   const binding = entries.find(entry => entry.section === Section.Sources);
   const created = entries.find(entry => entry.section === Section.Batches);
-  return entries.length === 3 && created?.id === batch && binding?.id === source.source_id
-    && binding.expected_version === source.version && binding.record.batch_id === batch;
+  return entries.length === 3 && created?.id.toLowerCase() === batch.toLowerCase() && binding?.id.toLowerCase() === source.source_id.toLowerCase()
+    && binding.expected_version === source.version && binding.record.batch_id?.toLowerCase() === batch.toLowerCase();
 }
 
 function candidate(props: StockProps, entries: LabChangesPreview["changes"], batch: string): Fields | undefined {
   const stock = entries.find(entry => entry.section === Section.Inventory);
-  if (!stock || stock.id !== props.source.source_id || stock.expected_version !== props.inventory.version || stock.adjustment.action !== props.action) return;
+  if (!stock || stock.id.toLowerCase() !== props.source.source_id.toLowerCase() || stock.expected_version !== props.inventory.version || stock.adjustment.action !== props.action) return;
   let batchId = props.source.batch_id;
   if (props.action === Section.ReplaceBatch) {
     if (!matchesReplacement(entries, batch, props.source)) return;

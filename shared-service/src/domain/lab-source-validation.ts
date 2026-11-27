@@ -20,9 +20,20 @@ function capacityIssue(source: SourceContainer, inventory?: LabInventory): strin
   const balance = inventory?.remaining;
   return balance && BigInt(balance.numerator) > capacity * BigInt(balance.denominator) ? "来源容量低于已知库存。" : null;
 }
+function bindingIssue(layout: Layout, active: ReadonlyMap<string, SourceContainer>) {
+  for (const [binding, bound] of Object.entries(layout.fixed_source_bindings)) {
+    if (bound === null) continue;
+    const id = bound.toLowerCase(), source = active.get(id);
+    if (binding === "syringe_clean" && source && source.kind !== SourceContainerKind.Fixed)
+      return { ids: [id], message: "注射泵清洗水源须绑定活跃的固定容器。" };
+    if (!source) return { ids: [id], message: "固定入口引用的来源不存在或已停用。" };
+  }
+  return null;
+}
+
 export function sourceReferenceIssue(sources: readonly SourceContainer[], batchIds: ReadonlySet<string>,
   inventories: ReadonlyMap<string, LabInventory>, layout: Layout): { ids: string[]; message: string } | null {
-  const grids = new Map<string, string>(), active = new Set<string>();
+  const grids = new Map<string, string>(), active = new Map<string, SourceContainer>();
   for (const source of sources) {
     const id = source.source_id.toLowerCase(), ids = [id];
     if (id === UNASSIGNED_SOURCE_ID) return { ids, message: "该标识保留给待配置液路。" };
@@ -30,7 +41,7 @@ export function sourceReferenceIssue(sources: readonly SourceContainer[], batchI
     const message = capacityIssue(source, inventories.get(id));
     if (message) return { ids, message };
     if (!source.active) continue;
-    active.add(id);
+    active.set(id, source);
     if (source.kind === SourceContainerKind.Grid) {
       const position = source.grid.x + "/" + source.grid.y, occupant = grids.get(position);
       if (occupant) return { ids: [occupant, id], message: "同一格位有多个活跃来源。" };
@@ -45,10 +56,5 @@ export function sourceReferenceIssue(sources: readonly SourceContainer[], batchI
     if (grids.get(liquid.x + "/" + liquid.y) !== liquid.source_id.toLowerCase())
       return { ids: [liquid.source_id.toLowerCase()], message: "液面记录应对应本孔的活跃来源。" };
   }
-  for (const bound of Object.values(layout.fixed_source_bindings)) {
-    if (bound === null) continue;
-    const id = bound.toLowerCase();
-    if (!active.has(id)) return { ids: [id], message: "固定入口引用的来源不存在或已停用。" };
-  }
-  return null;
+  return bindingIssue(layout, active);
 }

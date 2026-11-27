@@ -52,6 +52,13 @@ export function parsePositiveRatio(numerator: unknown, denominator: unknown): re
   return [BigInt(numerator), BigInt(denominator)];
 }
 
+export function positiveDecimalRatio(value: number) {
+  const [digits, exponent] = value.toExponential().split("e") as [string, string];
+  const scale = Number(exponent) - (digits.split(".")[1]?.length ?? 0);
+  const coefficient = BigInt(digits.replace(".", ""));
+  return { numerator: String(coefficient * 10n ** BigInt(Math.max(0, scale))), denominator: String(10n ** BigInt(Math.max(0, -scale))) };
+}
+
 export function calibrationRatio(calibration: Readonly<Calibration>): readonly [bigint, bigint] {
   const ratio = parsePositiveRatio(calibration.reference_nl, calibration.reference_steps);
   if (ratio === null) {

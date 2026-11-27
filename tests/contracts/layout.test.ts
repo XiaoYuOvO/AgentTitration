@@ -4,7 +4,7 @@ import { createValidator } from "../../contracts/src/validation.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const geometry = {
-  schema_version: 1, layout_id: id, version: 1, coordinate_unit: "legacy_logic",
+  schema_version: 1, layout_id: id, version: 1, coordinate_unit: "mm",
   source_grid: { origin: { x: 0, y: 0.05 }, x_vector: { x: 1, y: 0 }, y_vector: { x: 0, y: 1 } },
   targets: [{ tube_id: 0, x: 7.9, y: 0.2, depth_z: 1, capacity_ml: 3, camera_position_id: id }],
   camera_positions: [{ camera_position_id: id, position: 0 }],

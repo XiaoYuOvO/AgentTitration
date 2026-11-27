@@ -1,11 +1,10 @@
 import type { DeepReadonly } from "../../../contracts/src/common.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
-import { CoordinateUnit } from "../../../contracts/src/layout.js";
 import { defaultXyMmPerStep } from "../../../contracts/src/layout-fixtures.js";
 import type { ResourceConfiguration, SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import { quantizeScaledAxisPosition } from "./axis-quantization.js";
 import type { AxisQuantization } from "./axis-quantization.js";
-import { NumericError, decimalToScaledInteger } from "./numeric-primitives.js";
+import { NumericError, decimalToScaledInteger, positiveDecimalRatio } from "./numeric-primitives.js";
 
 export type AxisId = DeviceResource.X | DeviceResource.Y | DeviceResource.Z | DeviceResource.Camera;
 export type AxisProfile = DeepReadonly<Pick<ResourceConfiguration,
@@ -122,11 +121,12 @@ export function createAxes(profiles: SimulationSnapshot["resource_profiles"]): A
   return Object.freeze(axes);
 }
 
-export function layoutAxes(snapshot: SimulationSnapshot, unit = snapshot.layout.coordinate_unit): Axes {
+export function layoutAxes(snapshot: SimulationSnapshot): Axes {
   const profiles = snapshot.resource_profiles;
-  if (unit === CoordinateUnit.LegacyLogic) return createAxes(profiles);
   const mm = snapshot.xy_mm_per_step ?? defaultXyMmPerStep;
-  const profile = (axis: DeviceResource.X | DeviceResource.Y) => ({ ...profiles[axis],
-    logic_to_steps: { numerator: "1000000000000", denominator: String(Math.round(mm[axis] * 1e12)) } });
+  const profile = (axis: DeviceResource.X | DeviceResource.Y) => {
+    const ratio = positiveDecimalRatio(mm[axis]);
+    return { ...profiles[axis], logic_to_steps: { numerator: ratio.denominator, denominator: ratio.numerator } };
+  };
   return { ...createAxes(profiles), X: new XAxis(profile(DeviceResource.X)), Y: new YAxis(profile(DeviceResource.Y)) };
 }

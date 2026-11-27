@@ -21,10 +21,13 @@ export function rowKey(row: JsonObject, key: string): string { return String(row
 export class ImportFields {
   readonly paths: string[] = [];
   object(base: JsonObject, edited: JsonObject, live: JsonObject, path: string): JsonObject {
-    return Object.fromEntries(Object.entries(edited).map(([key, value]) => [key, this.field(key, base[key]!, value, live[key]!, path + "/" + key)]));
+    const merged = { ...live };
+    for (const [key, value] of Object.entries(edited)) {
+      if (!sameField(key, base[key]!, value)) merged[key] = this.field(key, base[key]!, value, live[key]!, path + "/" + key);
+    }
+    return merged;
   }
   private field(key: string, base: JsonValue, edited: JsonValue, live: JsonValue, path: string): JsonValue {
-    if (sameField(key, base, edited)) return live;
     if (isObject(base) && isObject(edited) && isObject(live)) return this.object(base, edited, live, path);
     if (!sameField(key, base, live)) conflict(path);
     this.paths.push(path);
