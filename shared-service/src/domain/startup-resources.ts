@@ -1,3 +1,4 @@
+import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { DeviceResource } from "../../../contracts/src/device.js";
 import type { ReferenceResource } from "../../../contracts/src/device.js";
 import { StandaloneCleanRoute } from "../../../contracts/src/simulation-snapshot.js";
@@ -46,11 +47,12 @@ const policies: { readonly [A in ActionType]: StartupResources<A> } = Object.fre
   [ActionType.Dropwise]: new DropwiseResources(), [ActionType.Titrate]: new TitrateResources(), [ActionType.Clean]: new CleanResources(),
 });
 function required<A extends ActionType>(kind: A, action: FixedAction<A>): readonly ReferenceResource[] { return policies[kind].required(action); }
-export function startupRequiredResources(plan: FixedPlan, route?: StandaloneCleanRoute, attached?: StandaloneCleanRoute): readonly ReferenceResource[] {
-  return requiredActionResources(plan.move_list.slice(1), route, attached);
+export function startupRequiredResources(plan: FixedPlan, route?: StandaloneCleanRoute, attached?: StandaloneCleanRoute, mode?: DeviceMode): readonly ReferenceResource[] {
+  return requiredActionResources(plan.move_list.slice(1), route, attached, mode);
 }
-export function requiredActionResources(actions: FixedPlan["move_list"], route?: StandaloneCleanRoute, attached?: StandaloneCleanRoute): readonly ReferenceResource[] {
+export function requiredActionResources(actions: FixedPlan["move_list"], route?: StandaloneCleanRoute, attached?: StandaloneCleanRoute, mode?: DeviceMode): readonly ReferenceResource[] {
   const resources = new Set(actions.flatMap(action => required(action.action, action).filter(resource =>
     resource !== DeviceResource.Water || (action.action === ActionType.Clean ? route : attached) !== StandaloneCleanRoute.SyringeOnly)));
+  if (mode === DeviceMode.PicoField) resources.delete(DeviceResource.Camera);
   return Object.freeze(order.filter(resource => resources.has(resource)));
 }

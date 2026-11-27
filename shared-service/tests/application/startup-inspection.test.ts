@@ -1,3 +1,4 @@
+import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { describe, expect, it } from "vitest";
 import { ActionDecisionKind } from "../../../contracts/src/action-decision.js";
 import { StartupStage } from "../../../contracts/src/action-progress.js";
@@ -74,6 +75,7 @@ describe("启动资源规划与就绪复用检查", () => {
       { action: ActionType.Clean, cycles: 1 }, { action: ActionType.Uv, volume_ml: 2 }] });
     const before = structuredClone(plan);
     expect(startupRequiredResources(plan)).toEqual(startupResources);
+    expect(startupRequiredResources(plan, undefined, undefined, DeviceMode.PicoField)).toEqual(startupResources.filter(r => r !== DeviceResource.Camera));
     expect(plan).toEqual(before);
   });
 

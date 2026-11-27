@@ -181,7 +181,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       runtime_failures: device?.failures ?? new RuntimeFailureLog(context.onRuntimeFailure),
       ...(mode === DeviceMode.PicoField && { field_admission: (plan, allowEmptyReadback = false) => {
         const snapshot = executionSnapshot(), a = snapshot.actions;
-        if (!requiredActionResources(plan.move_list, a.standalone_clean_route, a.attached_clean_route).length) {
+        if (!requiredActionResources(plan.move_list, a.standalone_clean_route, a.attached_clean_route, snapshot.device_mode).length) {
           return writer.hasUnsettledDeviceWork() || writer.peekDevice(config.data.simulation_device_id)?.value.unresolved_effects.length ||
             writer.listReconciliations(ReconciliationScope.Open).length ? ["stop"] : [];
         }

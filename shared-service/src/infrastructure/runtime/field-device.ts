@@ -230,7 +230,7 @@ export class RuntimeFieldDevice {
     if (!draft || (await this.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("现场交接证据未提交。");
   }
   missing(plan: FixedPlan, execution: SimulationSnapshot, referenceReady = false, allowEmptyReadback = false): string[] {
-    const d = this.device.value, needed = requiredActionResources(plan.move_list, execution.actions.standalone_clean_route, execution.actions.attached_clean_route), missing: string[] = [];
+    const d = this.device.value, needed = requiredActionResources(plan.move_list, execution.actions.standalone_clean_route, execution.actions.attached_clean_route, execution.device_mode), missing: string[] = [];
     this.checkSyringeRoute(plan, execution, missing);
     if (needed.length && (d.mode !== MotionMode.Idle || d.armed.value !== true) && plan.move_list[0]?.action !== ActionType.Start)
       missing.push("permit/" + d.mode + "/" + [...new Set(needed.map(r => execution.resource_profiles[r].board))].join("+"));
@@ -238,14 +238,13 @@ export class RuntimeFieldDevice {
     for (const r of needed) this.checkAxis(r, plan.move_list[0]?.action === ActionType.Start, missing);
     if (needed.includes(DeviceResource.X)) this.checkCapability(DeviceResource.Platform, missing);
     if (needed.includes(DeviceResource.Water)) this.checkCapability(DeviceResource.ParSyringeWater, missing);
-    if (needed.includes(DeviceResource.Syringe)) this.checkSyringe(plan, execution, referenceReady, allowEmptyReadback, missing);
+    if (needed.includes(DeviceResource.Syringe)) this.checkSyringe(execution, referenceReady, allowEmptyReadback, missing);
     return [...new Set(missing)];
   }
-  private checkSyringe(plan: FixedPlan, execution: SimulationSnapshot, referenceReady: boolean, allowEmptyReadback: boolean, missing: string[]) {
+  private checkSyringe(execution: SimulationSnapshot, referenceReady: boolean, allowEmptyReadback: boolean, missing: string[]) {
     const d = this.device.value;
     this.checkCapability(DeviceResource.Valve, missing);
     if (d.liquid_path.knowledge !== StateCertainty.Known) missing.push("liquid_path");
-    if (plan.move_list.some(a => a.action === ActionType.Titrate) && !this.capabilities.get(DeviceResource.Syringe)?.can_abort) missing.push("SYRINGE/abort");
     this.checkEmpty(execution, referenceReady, allowEmptyReadback, missing);
   }
   private checkEmpty(execution: SimulationSnapshot, referenceReady: boolean, allowEmptyReadback: boolean, missing: string[]) {
