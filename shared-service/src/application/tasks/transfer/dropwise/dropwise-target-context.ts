@@ -4,12 +4,11 @@ import {
 } from "../../../actions/dropwise/index.js";
 import { runningTimestamp } from "../../core/index.js";
 import {
-  transferDeviceReady, transferPumpPosition, TransferPositionError, isAxisAtPosition, intakeDependencyVersions,
+  transferDeviceReady, transferPumpPosition, TransferPositionError, isZReadyForLateralTravel, intakeDependencyVersions,
 } from "../../../actions/transfer/index.js";
 import type { ActiveDropwiseProgress } from "../../../../domain/active-action-progress.js";
 import { DropwiseStage } from "../../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../../contracts/src/action-subprogress.js";
-import { DeviceResource } from "../../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../../contracts/src/physical-state.js";
 import { AxisDirection } from "../../../../../../contracts/src/simulation-snapshot.js";
 import { SimulationDeviceEntitySchema } from "../../../../../../contracts/src/simulation-device.js";
@@ -48,7 +47,7 @@ class CompletedIntakeEntry extends TargetEntry {
   override verify(input: DropwiseTargetInput, definition: ValidatedTaskDefinition): void {
     try {
       const intake = DropwiseIntakeLiftContext.createDone(input, definition);
-      check(intake.preconditionFailure() === null && isAxisAtPosition(input.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+      check(intake.preconditionFailure() === null && isZReadyForLateralTravel(input.device, definition.snapshot), Code.PreconditionFailed);
     } catch (error) { if (error instanceof TransferPositionError) throw new DropwiseIntakeError(Code.InvalidState); throw error; }
   }
 }

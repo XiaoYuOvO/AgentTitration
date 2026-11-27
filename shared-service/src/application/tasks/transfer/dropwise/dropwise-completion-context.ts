@@ -1,5 +1,5 @@
 import {
-  transferDeviceReady, transferPumpPosition, isAxisAtPosition, intakeDependencyVersions,
+  transferDeviceReady, transferPumpPosition, isAxisAtPosition, isZReadyForLateralTravel, intakeDependencyVersions,
   parallelPumpDependencyVersions,
 } from "../../../actions/transfer/index.js";
 import type { ActiveDropwiseProgress } from "../../../../domain/active-action-progress.js";
@@ -66,7 +66,7 @@ export class DropwiseCompletionContext {
     readyDevice(copied.device, definition); const { path, request } = completedLocation(state, copied.device);
     try {
       const target = definition.resolvePosition(request);
-      check(isAxisAtPosition(copied.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(copied.device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(copied.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+      check(isAxisAtPosition(copied.device, DeviceResource.X, target.x_steps) && isAxisAtPosition(copied.device, DeviceResource.Y, target.y_steps) && isZReadyForLateralTravel(copied.device, definition.snapshot), Code.PreconditionFailed);
     } catch (cause) { if (cause instanceof TransferLocationError) throw new DropwiseIntakeError(Code.PreconditionFailed); throw cause; }
     const date = new Date(input.now_ms), value = copied.task.value;
     check(Number.isSafeInteger(input.now_ms) && Number.isFinite(date.getTime()) && value.started_at !== null);

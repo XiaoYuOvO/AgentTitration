@@ -17,7 +17,7 @@ import { TitrationConclusion } from "../../../../../contracts/src/titration-prog
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { isAxisAtPosition, intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
+import { isAxisAtPosition, isZReadyForLateralTravel, intakeDependencyVersions, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
 import { nextPositionVersion as next, requirePosition as check } from "../primitives/index.js";
 
 export type TitrationCompletionIdentity = Readonly<{ commit_id: string; operation_id: string; now_ms: number }>;
@@ -41,7 +41,7 @@ function emptyStoppedPath(device: SimulationDeviceEntity) {
   const { comm_state, communication_generation, mode, liquid_path, unresolved_effects, resources } = device.value;
   check(comm_state === CommunicationState.Synced && communication_generation !== null && mode === MotionMode.Idle && unresolved_effects.length === 0);
   const stopped = resources.SYRINGE.stopped;
-  check(stopped.knowledge === StateCertainty.Known && stopped.value && isAxisAtPosition(device, DeviceResource.Z, 0));
+  check(stopped.knowledge === StateCertainty.Known && stopped.value);
   check(liquid_path.knowledge === StateCertainty.Known && liquid_path.syringe_contents.value.volume_nl.numerator === "0");
   return liquid_path;
 }
@@ -69,6 +69,7 @@ export function completionBasis({ task, device }: Current, endpoint: SavedTitrat
   const actionProgress = endpointProgress(task, endpoint), definition = ValidatedTaskDefinition.create(task);
   const action = definition?.plan.move_list[task.value.action_index];
   check(action?.action === ActionType.Titrate && definition !== undefined);
+  check(isZReadyForLateralTravel(device, definition.snapshot));
   const count = action.post_clean_count;
   checkCompletionClean(device, actionProgress.clean_progress, count, definition);
   const dependencies = count > 0 && !definition.attachedSyringeOnly ? parallelPumpDependencyVersions : intakeDependencyVersions;

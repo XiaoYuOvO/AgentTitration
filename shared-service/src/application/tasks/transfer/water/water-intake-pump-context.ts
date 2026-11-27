@@ -3,7 +3,7 @@ import { WaterStage } from "../../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../../contracts/src/action-subprogress.js";
 import type { TransferProgress } from "../../../../../../contracts/src/action-subprogress.js";
 import {
-  isAxisAtPosition, requirePump as check, PumpContextError, PumpContextErrorCode as Code,
+  isZReadyForLateralTravel, requirePump as check, PumpContextError, PumpContextErrorCode as Code,
   intakeDependencyVersions,
 } from "../../../actions/transfer/index.js";
 import { DeviceResource, NativeOperation } from "../../../../../../contracts/src/device.js";
@@ -46,7 +46,7 @@ function inventoryFor(input: WaterIntakePumpInput, context: WaterLifecycleContex
 function commandFor(context: WaterLifecycleContext, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
   const { device, definition, position, path } = context, profile = definition.snapshot.resource_profiles.SYRINGE, valve = definition.snapshot.actions.transfer_valve;
   const version = device.value.resources.SYRINGE.resource_version;
-  check(isAxisAtPosition(device, DeviceResource.Z, 0), Code.PreconditionFailed);
+  check(isZReadyForLateralTravel(device, definition.snapshot), Code.PreconditionFailed);
   check(version !== null && valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.value === valve.intake_us, Code.PreconditionFailed);
   const delta = steps * BigInt(profile.direction), target = BigInt(position) + delta;
   check(pumpDeltaInRange(profile, steps, delta), Code.PreconditionFailed);

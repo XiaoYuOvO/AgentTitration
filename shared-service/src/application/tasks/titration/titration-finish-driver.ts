@@ -1,6 +1,5 @@
 import { DeliveredPostCleanDriver, CleanDriverStatus, type CleanDriverFailure } from "../cleaning/index.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
-import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { WriteStatus } from "../../../../../contracts/src/journal.js";
 import type { CommitResult, DurableReceipt } from "../../../../../contracts/src/journal.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -11,7 +10,7 @@ import type { Clock } from "../../../ports/clock.js";
 import { SendAuthorizationMode } from "../../../ports/device.js";
 import { settledPumpControl, type DispenseExecutorOptions } from "../transfer/shared/index.js";
 import type { SimulationBusinessPort } from "../../../ports/storage.js";
-import { isAxisAtPosition } from "../../actions/transfer/index.js";
+import { isZReadyForLateralTravel } from "../../actions/transfer/index.js";
 import type { TitrationCompletionIdentity } from "../core/complete-titration.js";
 import type { TitrationResidueIdentity } from "./prepare-titration-residue.js";
 import type { FinalReviewResolutionInput } from "../core/resolve-titration-final-review.js";
@@ -142,7 +141,7 @@ export class TitrationFinishDriver {
     const request = { task_id: task.entity_id, expected_task_version: task.value.task_version,
       identity: { action_id: actionProgress.action_id, action_index: actionProgress.action_index, node_id: actionProgress.node_id, vision_session_id: actionProgress.vision_session_id },
       correlation: { vision_session_id: actionProgress.vision_session_id } };
-    const needsMotion = !isAxisAtPosition(device, DeviceResource.Z, 0);
+    const needsMotion = !isZReadyForLateralTravel(device, task.value.snapshot);
     const result = needsMotion
       ? await this.lift.execute({ ...request, execution_identity: { unit_id: id(), operation_id: id() }, reserve_commit_id: id(), settle_commit_id: id() })
       : await this.lift.advance({ ...request, operation_id: id(), commit_id: id() });

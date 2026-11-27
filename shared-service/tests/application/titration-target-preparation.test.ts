@@ -48,6 +48,15 @@ function expectMechanical(input: Input) {
 }
 
 describe("滴定首次目标机械准备", () => {
+  it("按快照放行横移高度边界并拒绝越界一步", async () => {
+    const input = structuredClone(await intake(false)), snapshot = input.task.value.snapshot;
+    Reflect.set(snapshot, "z_geometry", { bottom_tip_mm: null, lateral_max_steps: 155000 });
+    rehash(input);
+    Reflect.set(input.device.value.resources.Z.position, "value", 155000);
+    expect(prepared(input).value.progress).toMatchObject({ stage: TitrationStage.Target });
+    Reflect.set(input.device.value.resources.Z.position, "value", 155001);
+    fail(input);
+  });
   it("首次检查Target/无传输从可信500.5nl余液构造零选量，预算与物理状态保持", () => {
     const input = direct(); Reflect.set(input.device.value.resources.Z.position, "value", 12);
     expect(parent(input)).toMatchObject({ stage: TitrationStage.Target, node_index: 1, transfer_progress: null, dependency_versions: { sources: [] } });

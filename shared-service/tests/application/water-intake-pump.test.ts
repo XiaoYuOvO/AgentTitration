@@ -28,6 +28,16 @@ function current(reservation: WaterIntakePumpReservation): WaterIntakePumpCurren
 }
 function settle(reservation: WaterIntakePumpReservation) { return reservation.settle(current(reservation), binding, saved(reservation), fixtureId(4020)); }
 describe("固定水源针筒取液候选", () => {
+  it("按快照放行横移高度边界并拒绝越界一步", () => {
+    const input = structuredClone(fixture()), snapshot = input.task.value.snapshot;
+    Reflect.set(snapshot, "z_geometry", { bottom_tip_mm: null, lateral_max_steps: 155000 });
+    const { content_hash: _hash, ...content } = snapshot;
+    Reflect.set(snapshot, "content_hash", createHash("sha256").update(canonicalJson(content)).digest("hex"));
+    Reflect.set(input.device.value.resources.Z.position, "value", 155000);
+    expect(() => WaterIntakePumpReservation.create(input)).not.toThrow();
+    Reflect.set(input.device.value.resources.Z.position, "value", 155001);
+    expect(() => WaterIntakePumpReservation.create(input)).toThrow(PumpContextError);
+  });
   it("预留只增加入口库存占用，三个实体及未知物理候选绑定同一单元", () => {
     const input = fixture(), before = structuredClone(input), reservation = WaterIntakePumpReservation.create(input), changes = reservation.reservation.changes;
     expect(reservation.unit.command.params).toMatchObject({ pump: DeviceResource.Syringe, delta_steps: 100 });

@@ -4,12 +4,11 @@ import {
 } from "../../actions/titration/index.js";
 import { runningTimestamp } from "../core/task-inspection-state.js";
 import {
-  transferDeviceReady, transferPumpPosition, TransferPositionError, isAxisAtPosition, intakeDependencyVersions,
+  transferDeviceReady, transferPumpPosition, TransferPositionError, isZReadyForLateralTravel, intakeDependencyVersions,
 } from "../../actions/transfer/index.js";
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../contracts/src/action-subprogress.js";
-import { DeviceResource } from "../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import { SimulationDeviceEntitySchema } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
@@ -52,7 +51,7 @@ class CompletedIntakeEntry extends TargetEntry {
   override verify(input: TitrationTargetInput, definition: ValidatedTaskDefinition): void {
     try {
       const intake = TitrationIntakeLiftContext.createDone(input, definition);
-      check(intake.preconditionFailure() === null && isAxisAtPosition(input.device, DeviceResource.Z, 0), Code.PreconditionFailed);
+      check(intake.preconditionFailure() === null && isZReadyForLateralTravel(input.device, definition.snapshot), Code.PreconditionFailed);
     } catch (error) { if (error instanceof TransferPositionError) throw new TitrationIntakeError(Code.InvalidState); throw error; }
   }
 }

@@ -7,7 +7,7 @@ import type { ActiveDropwiseProgress } from "../../../../domain/active-action-pr
 import { DropwiseStage } from "../../../../../../contracts/src/action-progress.js";
 import { TransferLocationKind } from "../../../../../../contracts/src/action-subprogress.js";
 import {
-  transferDeviceReady, transferPumpPosition, isAxisAtPosition, intakeDependencyVersions,
+  transferDeviceReady, transferPumpPosition, isAxisAtPosition, isZReadyForLateralTravel, intakeDependencyVersions,
 } from "../../../actions/transfer/index.js";
 import { DeviceResource } from "../../../../../../contracts/src/device.js";
 import { StateCertainty } from "../../../../../../contracts/src/physical-state.js";
@@ -56,7 +56,7 @@ function stageFor(definition: ValidatedTaskDefinition, device: SimulationDeviceE
   try { target = definition.resolvePosition({ kind: TransferLocationKind.Target, tube_id: action.target_tube });
     definition.resolvePosition(transferSourcePosition(source.source_id, action.source)); }
   catch (cause) { if (cause instanceof TransferLocationError) throw new DropwiseIntakeError(Code.PreconditionFailed); throw cause; }
-  check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps) && isAxisAtPosition(device, DeviceResource.Z, 0), Code.PreconditionFailed);
+  check(isAxisAtPosition(device, DeviceResource.X, target.x_steps) && isAxisAtPosition(device, DeviceResource.Y, target.y_steps) && isZReadyForLateralTravel(device, definition.snapshot), Code.PreconditionFailed);
   const contents = path.syringe_contents.value, volume = contents.volume_nl;
   check(BigInt(volume.numerator) <= BigInt(definition.snapshot.actions.syringe_capacity_nl) * BigInt(volume.denominator)
     && (BigInt(volume.numerator) === 0n || (contents.source_id === source.source_id && contents.batch_id === source.batch_id)), Code.PreconditionFailed);

@@ -1,7 +1,7 @@
 import { runningWaterProgress } from "./water-progress.js";
 import {
   waterSourceDependencyMatches, ValveContextError, ValveContextErrorCode, requireValve, valveReady,
-  isAxisAtPosition, positionDependencyVersions, intakeDependencyVersions, valveDependencyVersions,
+  isAxisAtPosition, isZReadyForLateralTravel, positionDependencyVersions, intakeDependencyVersions, valveDependencyVersions,
 } from "../transfer/index.js";
 import type { ActiveWaterProgress } from "../../../domain/active-action-progress.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
@@ -104,7 +104,7 @@ class IntakeValveHandler extends ValveDirectionHandler {
     requireValve(device.value.resources.SYRINGE.resource_version !== null, ValveContextErrorCode.PreconditionFailed);
     return intakeDependencyVersions(device, actionProgress.dependency_versions.sources);
   }
-  override positionReady(context: WaterValveContext): boolean { return context.at(DeviceResource.Z, 0); }
+  override positionReady(context: WaterValveContext, definition: ValidatedTaskDefinition): boolean { return isZReadyForLateralTravel(context.device, definition.snapshot); }
 }
 const lifecycleErrors: Readonly<Record<WaterLifecycleErrorCode, ValveContextErrorCode>> = Object.freeze({
   [WaterLifecycleErrorCode.InvalidState]: ValveContextErrorCode.InvalidState, [WaterLifecycleErrorCode.InvalidIdentity]: ValveContextErrorCode.InvalidIdentity,

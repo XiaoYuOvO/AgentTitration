@@ -1,7 +1,7 @@
 import type { ActiveTitrationProgress } from "../../../domain/active-action-progress.js";
 import { TitrationStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy, TransferDirection, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
-import { DeviceResource, NativeOperation } from "../../../../../contracts/src/device.js";
+import { NativeOperation } from "../../../../../contracts/src/device.js";
 import { ExecutionUnitKind } from "../../../../../contracts/src/execution-unit.js";
 import type { Correlation } from "../../../../../contracts/src/journal.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
@@ -12,7 +12,7 @@ import { RefillRequestPhase, TitrationConclusion } from "../../../../../contract
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 import {
-  PositionMotionContext, TransferPositionDecisionKind, isAxisAtPosition, intakeDependencyVersions,
+  PositionMotionContext, TransferPositionDecisionKind, isZReadyForLateralTravel, intakeDependencyVersions,
 } from "../../actions/transfer/index.js";
 import {
   positionAdvanceDraft, settleControlledPosition, createPositionUnit, nextPositionVersion, positionIdentity,
@@ -65,7 +65,7 @@ export class TitrationEndpointLiftReservation {
   }
   settle(current: PositionTransitionInput, binding: PositionDispatchBinding, saved: SavedPositionObservation, commit_id: string): PositionTransition {
     const baseline = { device: this.before.device, dependencies: (device: PositionTransitionInput["device"]) => {
-      check(isAxisAtPosition(device, DeviceResource.Z, 0), Code.InvalidFact);
+      check(isZReadyForLateralTravel(device, this.before.task.value.snapshot), Code.InvalidFact);
       return intakeDependencyVersions(device, this.before.dependencies.sources);
     } };
     return settleControlledPosition(this, baseline, current, binding, saved, commit_id);

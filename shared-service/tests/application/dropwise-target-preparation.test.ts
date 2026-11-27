@@ -22,6 +22,15 @@ function rehash(input: ActionContext) { const { content_hash: _hash, ...content 
   Reflect.set(input.task.value.snapshot, "content_hash", createHash("sha256").update(canonicalJson(content)).digest("hex")); }
 function fail(input: Parameters<typeof prepareDropwiseTarget>[0], code = Code.PreconditionFailed) { expect(() => selected(input)).toThrowError(expect.objectContaining({ code })); }
 describe("滴加目标份内排液准备", () => {
+  it("按快照放行横移高度边界并拒绝越界一步", () => {
+    const input = structuredClone(intake()), snapshot = input.task.value.snapshot;
+    Reflect.set(snapshot, "z_geometry", { bottom_tip_mm: null, lateral_max_steps: 155000 });
+    rehash(input);
+    Reflect.set(input.device.value.resources.Z.position, "value", 155000);
+    expect(selected(input).value.progress).toMatchObject({ stage: DropwiseStage.Target });
+    Reflect.set(input.device.value.resources.Z.position, "value", 155001);
+    fail(input);
+  });
   it("首次检查直接Target可从非零Z开始，23脉冲内容只预留首份2脉冲", () => {
     const input = direct(); Reflect.set(input.device.value.resources.Z.position, "value", 12);
     const before = structuredClone(input), original = parent(input), result = prepareDropwiseTarget(input, node), task = result.changes[0].replacement;
