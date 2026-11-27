@@ -517,7 +517,7 @@ export function prepareDeviceStateCommit(input: DeviceStatePreparation, operatio
   const { resource, changes } = projectObservation(fixed);
   const replacement = { ...device, version: device.version + 1, value: { ...device.value, ...changes } };
   requireState(validateDevice(replacement).valid);
-  const payload = operation === DeviceStateOperation.Reconnect
+  const payload = operation === DeviceStateOperation.Reconnect || operation === DeviceStateOperation.ReconciliationConnect
     ? { operation, resource: DeviceResource.System as const, mock: false as const }
     : operation === DeviceStateOperation.ConfirmPumpStop
       ? { operation, resource: DeviceResource.System as const, mock: device.value.mock }

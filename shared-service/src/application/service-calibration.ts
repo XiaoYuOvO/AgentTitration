@@ -27,6 +27,7 @@ export interface CalibrationPort {
   recoveredRequest?(requestId: string, original: RequestRecord | undefined): RequestRecord | undefined;
   move(input: CalibrationMove, ctx: RequestContext): Promise<CalibrationMoveReceipt>;
   disposition?(input: DispositionInput, ctx: RequestContext, authorized: () => boolean): Promise<FieldDispositionView>;
+  reconciliationReconnectAvailable?(): boolean;
   checkReconnect?(): ApiError | null;
   reconnect?(ctx: RequestContext, authorized: () => boolean): Promise<CalibrationReconnectReceipt>;
 }
@@ -55,7 +56,7 @@ export class ServiceCalibration {
     const view = port.view();
     const kind = this.moving ? CalibrationBlockerKind.CalibrationInProgress : this.occupied() ? CalibrationBlockerKind.TaskOccupied : null;
     const blocker = view.blocker?.detail || kind === null ? view.blocker ?? null : { kind, detail: null };
-    const can_reconnect = kind === null && !!port.reconnect && port.checkReconnect?.() === null;
+    const can_reconnect = !this.moving && (kind === null || !!port.reconciliationReconnectAvailable?.()) && !!port.reconnect && port.checkReconnect?.() === null;
     return { status: QueryStatus.Ok as const, data: { ...view, busy: view.busy || kind !== null, blocker, can_reconnect } };
   }
   readBoard(principal: Principal) {
@@ -144,7 +145,7 @@ export class ServiceCalibration {
     const requestedDuringMotion = this.moving;
     const authorized = () => this.options.authorize(ctx.principal, ServiceCapability.ConfigManage) === null;
     return this.write(ctx, CalibrationOperation.Reconnect, input, port => {
-      if (requestedDuringMotion || this.occupied()) return failure(ApiErrorCode.ExperimentBusy, "任务或校准操作仍在进行。");
+      if (requestedDuringMotion || this.moving || (this.occupied() && !port.reconciliationReconnectAvailable?.())) return failure(ApiErrorCode.ExperimentBusy, "任务或校准操作仍在进行。");
       if (!port.reconnect || !port.checkReconnect) return failure(ApiErrorCode.DeviceNotReady, "当前设备不支持现场连接复核。");
       if (port.view().device_state_version !== input.expected_device_state_version) return failure(ApiErrorCode.PreconditionFailed, "设备状态版本已改变，请刷新。");
       return port.checkReconnect();

@@ -28,6 +28,16 @@ class ReconnectPreparer extends DeviceStatePreparer {
     return { resource: DeviceResource.System as const, changes: { ...recovered.value, ...changes, board_enables: {} } };
   }
 }
+class ReconciliationConnectPreparer extends DeviceStatePreparer {
+  override project(input: DeviceStatePreparation) {
+    const { device, evidence } = input, observation = evidence.fact.observation;
+    if (device.value.mock || observation.kind !== ObservationKind.SystemState || observation.state.active_count
+      || observation.state.active_id || observation.state.active_control_id || observation.state.armed)
+      throw new DeviceStatePreparationError("Idle disarmed system evidence required for reconciliation.");
+    const baseline = { ...device, value: { ...device.value, communication_generation: null, protocol_state_version: null } };
+    return observedDeviceState({ ...input, device: baseline }, device);
+  }
+}
 class PumpStopPreparer extends DeviceStatePreparer {
   override project(input: DeviceStatePreparation) {
     const checked = validatePumpStop(input.evidence.fact.observation);
@@ -40,6 +50,7 @@ class PumpStopPreparer extends DeviceStatePreparer {
   }
 }
 const preparers: Readonly<Record<DeviceStateOperation, DeviceStatePreparer>> = Object.freeze({
+  [DeviceStateOperation.ReconciliationConnect]: new ReconciliationConnectPreparer(),
   [DeviceStateOperation.Observe]: new ObservationPreparer(), [DeviceStateOperation.ConfirmPumpStop]: new PumpStopPreparer(),
   [DeviceStateOperation.Reconnect]: new ReconnectPreparer(),
 });

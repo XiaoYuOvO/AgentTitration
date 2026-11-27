@@ -1,6 +1,7 @@
 import { DeviceStatePreparationError } from "../../application/device/prepare-device-state.js";
 import { EntityKind } from "../../../../contracts/src/common.js";
-import { DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
+import { TaskStatus } from "../../../../contracts/src/task-state.js";
+import { DeviceStateOperation, DeviceStateEvidenceSchema } from "../../../../contracts/src/device-state-commit.js";
 import type { DeviceStateDraft, DeviceStateEvidence, DeviceStateObservation } from "../../../../contracts/src/device-state-commit.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import type { SimulationDevice, SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -52,7 +53,8 @@ function observedFact(facts: ReadonlyMap<string, DurableFact>, draft: DeviceStat
 export function deviceStateMatches(entities: ReadonlyMap<string, SimulationBusinessEntity>, facts: ReadonlyMap<string, DurableFact>, draft: DeviceStateDraft): boolean {
   const device = entities.get(`device/${draft.changes[0].entity_id}`), fact = observedFact(facts, draft);
   if (device?.entity_kind !== EntityKind.Device || device.value.mock !== draft.payload.mock || !fact) return false;
-  if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null)) return false;
+  if ([...entities.values()].some(entity => entity.entity_kind === EntityKind.Task && entity.value.inflight_unit !== null
+    && !(draft.payload.operation === DeviceStateOperation.ReconciliationConnect && entity.value.status === TaskStatus.Interrupted))) return false;
   const evidence = observedEvidence(fact, draft);
   if (!evidence || !queryMatches(facts, fact, draft, evidence.fact.observation, device.value)) return false;
   try {

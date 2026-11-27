@@ -379,6 +379,12 @@ export class BusinessCommitState {
       && !this.reconciliation.isResolvedTask(entity.entity_id))
       .map(entity => entity.entity_id).sort();
   }
+  canConnectForReconciliation(deviceId: string): boolean {
+    const current = this.readReconciliation();
+    const occupied = this.unfinishedTaskIds();
+    return current?.device_id === deviceId && occupied.length > 0 && occupied.every(id =>
+      current.tasks.some(task => task.task_id === id && task.status === TaskStatus.Interrupted));
+  }
   hasUnsettledDeviceWork(): boolean {
     return this.inflightTasks.size > 0 || this.unfinishedTaskIds().length > 0 || [...this.inventories.values()]
       .some(({ value }) => value.reserved.numerator !== "0" || value.unresolved_effects.length > 0);
@@ -705,7 +711,8 @@ export class BusinessCommitState {
       draft.event_type === JournalEventType.TaskPositionRefreshed && !positionQueryMatches({entities: this.entities, facts: this.operationFacts(draft.correlation.operation_id), anchors: this.positionAnchors}, draft)
         ? reject(WriteRejectionCode.IdentityConflict, "Position query does not match its evidence.") : null,
     [JournalEventType.DeviceStateCommitted]: (draft: SimulationBusinessDraft) =>
-      draft.event_type === JournalEventType.DeviceStateCommitted && ((draft.payload.operation === DeviceStateOperation.Reconnect && this.hasUnsettledDeviceWork())
+      draft.event_type === JournalEventType.DeviceStateCommitted && ((draft.payload.operation === DeviceStateOperation.ReconciliationConnect && !this.canConnectForReconciliation(draft.changes[0].entity_id))
+        || (draft.payload.operation === DeviceStateOperation.Reconnect && this.hasUnsettledDeviceWork())
         || !deviceStateMatches(this.entities, this.operationFacts(draft.correlation.operation_id), draft))
         ? reject(WriteRejectionCode.IdentityConflict, "Device state does not match its evidence.") : null,
     [JournalEventType.StartupLifecycleCommitted]: (draft: SimulationBusinessDraft) => this.startupLifecycleConflict(draft),

@@ -34,7 +34,7 @@ import { StorageFaultDeviceHalt } from "./runtime-storage-stop.js";
 import type { RuntimeFieldDevice } from "./field-device.js";
 import { defaultXyMmPerStep } from "../../../../contracts/src/layout-fixtures.js";
 
-export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot; onRuntimeFailure?: () => void }>;
+export type RuntimeSimulatedDeviceOptions = Readonly<{ writer: AuthoritativeJournalStore; service_instance_id: string; device_id: string; snapshot: SimulationSnapshot; onRuntimeFailure?: () => void; reconciliationTrace?: Correlation }>;
 class CalibrationResultUnavailable extends Error {}
 class RetainedResultUnavailable extends Error {}
 type BenchConnection = Pick<PicoOwnership, "open" | "release">;
@@ -109,7 +109,12 @@ export class RuntimeSimulatedDevice {
       if (replay) session.benchFirmware = "at-replay.1";
       if (bench && !field) checkBenchFirmware(sync.snapshot, session.benchFirmware);
       session.heartbeat = setInterval(() => session.pulse(), 500);
-      if (field) await session.startField(field, sync.snapshot);
+      if (options.reconciliationTrace) {
+        requireRuntimeDevice(!!field && sync.snapshot.firmware_version === field.snapshot.firmware_version
+          && sync.snapshot.profile_version === field.snapshot.profile_version, RuntimeDeviceCode.SynchronizationFailed);
+        await session.commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } },
+          true, DeviceStateOperation.ReconciliationConnect, options.reconciliationTrace);
+      } else if (field) await session.startField(field, sync.snapshot);
       else if (replay) await session.prepareSyringeReplay();
       else await session.prepare();
       options.writer.storageFaultSignal.addEventListener("abort", session.stopForStorageFault, { once: true });
@@ -545,7 +550,7 @@ export class RuntimeSimulatedDevice {
   private pulse(): void {
     if (this.closing || this.reconnecting || this.stoppingForFault !== null) return;
     if (this.failure) {
-      if (this.bench && !this.pending && !this.options.writer.storageFaultSignal.aborted)
+      if (this.bench && !this.options.reconciliationTrace && !this.pending && !this.options.writer.storageFaultSignal.aborted)
         this.pending = this.monitor(this.bench).catch(cause => {
           if (!(cause instanceof RetainedResultUnavailable)) this.failures.record({ kind: RuntimeFailureKind.DeviceMonitor },
             cause instanceof RuntimeDeviceReceiptError ? cause.receiptCode : technicalFailureCode(cause));

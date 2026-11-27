@@ -90,6 +90,7 @@ function deviceFactories(device: RuntimeSimulatedDevice, service_instance_id: st
 }
 class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override readonly startup_status = StartupStatus.Ready;
+  private reconciliationDevice: RuntimeSimulatedDevice | undefined;
   private readonly reload: RuntimeConfigReload;
   override publicConfig() {
     const { schema_version, data, serial, devices, calibration, actions, vision, media, timeouts, limits, persistence, access, editors } = this.recovery.configuration.config;
@@ -175,6 +176,10 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       ...(input.wait_for_control ? { wait_for_control: input.wait_for_control } : {}),
       vision_ready_timeout_ms: config.timeouts.vision_ready_timeout_ms,
     }) : undefined;
+    const fieldSnapshot = calibrationRecords.snapshot;
+    const recoveryOnly = !device && fieldSnapshot.hardware_verified && fieldSnapshot.instance_id === config.serial.device_instance_id
+      && fieldSnapshot.device_id === config.data.simulation_device_id;
+    const canReconnectCase = () => recoveryOnly && this.journalWritable() && writer.canConnectForReconciliation(config.data.simulation_device_id);
     const factories = device === null ? {} : { ...deviceFactories(device, context.service_instance_id, config.data.simulation_device_id),
       capture_reconciliation_state: device.captureReconciliationState.bind(device), confirm_residue_reference: device.confirmResidueReference.bind(device) };
     this.application = new ServiceApplication({ service_instance_id: context.service_instance_id, simulation_device_id: config.data.simulation_device_id,
@@ -218,7 +223,25 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           ({ schema_version: 1 as const, batch_id, version, drug_id, concentration })) : resources.batches;
         return { snapshot: executionSnapshot(), resources: { ...resources, batches } };
       },
+      ...(recoveryOnly && { capture_reconciliation_state: async (confirm, authorized, trace) => {
+        if (!canReconnectCase() || !this.reconciliationDevice?.healthy()) throw new Error("请先在校准页复核核对专用连接。");
+        await this.reconciliationDevice.captureReconciliationState(confirm, authorized, trace);
+      } }),
       calibration: {
+        ...(recoveryOnly && {
+          reconciliationReconnectAvailable: canReconnectCase,
+          checkReconnect: () => canReconnectCase() ? null : { code: ApiErrorCode.PreconditionFailed, message: "当前没有可重连的中断任务核对单。", details: null },
+          reconnect: async (ctx, authorized) => {
+            if (!authorized() || !canReconnectCase()) throw new Error("核对连接授权或任务状态已变化。");
+            await this.reconciliationDevice?.close();
+            this.reconciliationDevice = undefined;
+            const field = new RuntimeFieldDevice(fieldSnapshot, writer, context);
+            this.reconciliationDevice = await RuntimeSimulatedDevice.start({ writer, snapshot: fieldSnapshot, device_id: fieldSnapshot.device_id,
+              service_instance_id: context.service_instance_id, reconciliationTrace: { request_id: ctx.request_id, purpose: ctx.principal.purpose } },
+              PicoOwnership.acquire(fieldSnapshot.instance_id), field);
+            return { device_state_version: writer.peekDevice(fieldSnapshot.device_id)!.value.device_state_version };
+          },
+        }),
         holePreviewHash: calibrationRecords.holePreviewHash,
         ...(device && { readCounts: () => device.readCalibrationCounts(),
           holeCaptureBasis: () => device.holeCaptureBasis(calibrationRecords.snapshot),
@@ -342,7 +365,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
   override async drain(): Promise<void> {
     try { await this.application.drain(); await this.maintaining; }
     finally {
-      try { await this.archives.drain(); await this.device?.close(); }
+      try { await this.archives.drain(); await this.reconciliationDevice?.close(); await this.device?.close(); }
       finally { await this.cameraService?.stop(); }
     }
   }
