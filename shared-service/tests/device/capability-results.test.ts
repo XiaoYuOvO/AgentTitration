@@ -34,6 +34,15 @@ describe("CAPS 字段与证据", () => {
         can_abort: true, verified: true, min_position: null, max_position: null, max_delta: null, min_speed: null, max_speed: null,
       } } });
   });
+  it("单轴归零按板端跨度、停靠和增量核对搜索量，兼容旧能力页", () => {
+    const z = body([2, "Z"], [5, "1"], [10, "0"], [11, "600200"]);
+    expect(decode("OK", z).ok).toBe(true);
+    expect(decode("OK", z + ",-616216,16000,16")).toMatchObject({ ok: true, result: { payload: {
+      home_search: { search_steps: -616216, park_steps: 16000, margin_steps: 16 },
+    } } });
+    expect(decode("OK", z + ",-316200,16000,0")).toEqual(bad);
+    expect(decode("OK", z + ",-616200,16000")).toEqual(bad);
+  });
   it("不推断能力关联、范围次序或分页关系", () => {
     expect(decode("OK", body([0, "9007199254740991"], [1, "9007199254740991"], [2, "VALVE"], [3, "NONE"], [10, "200"], [11, "-100"], [15, "0"])))
       .toMatchObject({ ok: true, result: { payload: { page: Number.MAX_SAFE_INTEGER, next_page: Number.MAX_SAFE_INTEGER,

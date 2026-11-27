@@ -46,6 +46,7 @@ import type { DeepReadonly } from "./common.js";
 export const ProtocolVersion = Type.Integer({ minimum: 1, maximum: 2_147_483_647 });
 export const RequestId = ProtocolVersion;
 export const Steps = Type.Integer({ minimum: -2_147_483_648, maximum: 2_147_483_647 });
+export const HomeSearchGeometrySchema = Type.Object({ search_steps: Steps, park_steps: NonNegativeInteger, margin_steps: NonNegativeInteger }, { additionalProperties: false });
 export enum Board {
   B1 = "B1",
   B2 = "B2",

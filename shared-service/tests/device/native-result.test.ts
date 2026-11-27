@@ -9,6 +9,17 @@ const decode = (code: string, data: string, operation: NativeOperation = NativeO
   decodeNativeResult(operation, { kind: FrameKind.R, id: 41, code, data });
 const bad = { ok: false, code: "BAD_RESULT" };
 
+it("HOME 故障的原回执和 RESULT 内嵌数据使用同一影响与证据", () => {
+  for (const [code, head] of [["FAILED", "BOARD_FAULT,P,BOARD"], ["UNKNOWN", "BOARD_FAULT,U,UNKNOWN"], ["FAILED", "BOARD_FAULT,N,SW"]]) {
+    const data = head + ",8,MANUAL,0,MANUAL,0,UNKNOWN,?";
+    expect(decode(code!, data, NativeOperation.Home).ok).toBe(true);
+    expect(decode("OK", `NONE,N,SW;41,HOME,TERMINAL,${code};${data}`, NativeOperation.Result).ok).toBe(true);
+  }
+  expect(decode("UNKNOWN", "BOARD_FAULT,P,BOARD,8,MANUAL,0,MANUAL,0,UNKNOWN,?", NativeOperation.Home)).toEqual(bad);
+  expect(decode("OK", "NONE,N,BOARD,8,B1,IDLE,COMMAND,0,0,0,5,?,0,0,0,3", NativeOperation.Probe)).toMatchObject({
+    ok: true, result: { payload: { driver_errors: [0,0,0,3] } } });
+});
+
 describe("通用结果字段", () => {
   it.each(["COMMAND", "ENCODER", "UNKNOWN"])("保留计数来源：%s", (source) => {
     const fields = new ResultFields(source);

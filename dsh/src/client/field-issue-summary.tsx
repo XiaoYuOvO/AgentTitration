@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { DispositionEvidence } from "./calibration-disposition.js";
 import { FieldDispositionViewSchema, RebuildStep, RecoveryStage, type CalibrationCase } from "../../../contracts/src/calibration-disposition.js";
 import { RunQueryKind } from "../plans/run-operation-inputs.js";
 import type { Translate } from "./locale.js";
@@ -7,6 +8,7 @@ import { useRunRead } from "./run-service.js";
 
 const disposition = Type.Union([FieldDispositionViewSchema, Type.Null()]);
 const stageLabel = {
+  [RecoveryStage.FaultRecovery]: "calRecoverFault",
   [RecoveryStage.Observation]: "calIssueObserve", [RecoveryStage.Confirmation]: "calIssueGroup", [RecoveryStage.Rebuilding]: "calIssueRunning",
   [RecoveryStage.PumpAlignment]: "calIssueAlign", [RecoveryStage.Complete]: "calDone",
 } satisfies Record<RecoveryStage, Parameters<Translate>[0]>;
@@ -15,6 +17,7 @@ function nextStep(incident: CalibrationCase, t: Translate) {
   if (incident.steps.some(step => step === RebuildStep.X || step === RebuildStep.Y || step === RebuildStep.Z)) notes.push(t("calIssueCheckAxes"));
   if (incident.steps.includes(RebuildStep.Pump)) notes.push(t("calIssueCheckPump"));
   const prompts = {
+    [RecoveryStage.FaultRecovery]: t("calFaultGuide"),
     [RecoveryStage.Observation]: notes.join(" ") || t("calIssueCheckValve"), [RecoveryStage.Confirmation]: t("calProceed"),
     [RecoveryStage.Rebuilding]: t("calIssueWatch"), [RecoveryStage.PumpAlignment]: t("calIssueAlignStep"), [RecoveryStage.Complete]: t("calDone"),
   };
@@ -31,6 +34,7 @@ export function FieldIssueSummary({ lab, t, openCalibration }: Props) {
   const resources = { [RebuildStep.X]: "X", [RebuildStep.Y]: "Y", [RebuildStep.Z]: "Z", [RebuildStep.Pump]: t("calSyringe"), [RebuildStep.Valve]: t("calValve") };
   return <section className="at-condition"><h2>{t("calReview")}</h2>
     <p>{t("calOriginal")} · <code>{incident.original_request_id}</code></p>
+    <DispositionEvidence incident={incident} t={t}/>
     <p>{t("calIssueScope")} · {incident.steps.map(step => resources[step]).join(" / ")}</p>
     <p>{t("calIssueStage")} · <strong>{t(stageLabel[incident.stage])}</strong></p>
     {incident.completed.length > 0 && <p>{t("calIssueDone")} · {incident.completed.map(item => resources[item.step]).join(" / ")}</p>}

@@ -1,4 +1,5 @@
 import { Board, DeviceResource, NativeOperation, type CapabilityResource, type ReferenceResource } from "../../../../contracts/src/device.js";
+import type { DispositionReadback } from "../../../../contracts/src/calibration-disposition.js";
 import { CounterSource, MotionMode, ProbeRunState, ReferenceKind, TerminalCode, type CapabilityPayload, type SyncPayload } from "../../../../contracts/src/device-results.js";
 import { FieldEmptyLimit } from "./field-empty-limit.js";
 import { FieldHandoverSchema } from "../../../../contracts/src/field-handover.js";
@@ -38,6 +39,14 @@ export class RuntimeFieldDevice {
     this.empty = new FieldEmptyLimit(writer, () => this.snapshot, context.service_instance_id, lowerRevision);
   }
   private get device() { return this.writer.peekDevice(this.snapshot.device_id)!; }
+  homeProfiles() {
+    return homeAxes.map(axis => {
+      const cap = this.capabilities.get(axis), p = this.snapshot.resource_profiles[axis];
+      return { axis, profile_version: this.snapshot.profile_version, board_min: cap?.min_position ?? null, board_max: cap?.max_position ?? null,
+        working_min: p.min_position, working_max: p.max_position, speed_raw: p.speed_raw, timeout_ms: p.operation_timeout_ms,
+        home_search: cap?.home_search ?? null };
+    });
+  }
   private checkSynchronization(sync: SyncPayload) {
     if (sync.profile_version !== this.snapshot.profile_version)
       throw new FieldProfileError(`Pico 现场配置版本为 ${sync.profile_version}，主机要求 ${this.snapshot.profile_version}。`);
@@ -92,25 +101,60 @@ export class RuntimeFieldDevice {
     await this.confirmUnarmed(commands, false);
     return { ...sync, mode: MotionMode.Unarmed, active_id: 0, active_control_id: 0 };
   }
-  async verifyDispositionStop(commands: FieldCommands, sync: SyncPayload) {
+  async observeDisposition(commands: FieldCommands, sync: SyncPayload): Promise<DispositionReadback> {
     if (sync.firmware_version !== this.snapshot.firmware_version || sync.profile_version !== this.snapshot.profile_version)
       throw new Error("现场固件或配置身份不匹配。");
-    const before = await this.readProbes(commands, false);
-    const observed = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
-    if (observed.operation !== NativeOperation.State || observed.result_code !== TerminalCode.Ok || !("active_count" in observed.payload)) throw new Error("未取得系统停机依据。");
-    const system = observed.payload;
-    const hasPermit = system.mode === MotionMode.Idle && system.armed;
-    const permitClosed = [MotionMode.Hold, MotionMode.Unarmed].includes(system.mode) && !system.armed;
-    if (system.active_id || system.active_control_id || system.active_count || system.fault_code !== "NONE" || !(hasPermit || permitClosed)) throw new Error("请先关闭运动许可并确认设备无在途命令。");
-    const after = await this.readProbes(commands, false);
-    if (!before.every((n, i) => n === after[i])) throw new Error("核对期间两板计数发生变化。");
+    const initial = await this.dispositionSystem(commands);
+    if (initial.active_id || initial.active_control_id || initial.active_count || initial.mode === MotionMode.Halting || initial.mode === MotionMode.Aborting)
+      throw new Error(`Pico 当前为 ${initial.mode}，运动 #${initial.active_id}、控制 #${initial.active_control_id}。请待停止事务完成后复核。`);
+    const before = await this.dispositionBoards(commands);
+    const boards = await this.dispositionBoards(commands);
+    const { mode, armed, fault_code, active_id, active_count, active_control_id, state_version } = await this.dispositionSystem(commands);
+    const stable_counts = before.every((b, i) => b.state === ProbeRunState.Idle && boards[i]!.state === ProbeRunState.Idle &&
+      b.counts.every((v, j) => v !== null && v === boards[i]!.counts[j]));
+    return { observed_at: new Date().toISOString(), mode, armed, fault_code, active_id, active_count, active_control_id, state_version, stable_counts, boards };
+  }
+  private async dispositionSystem(commands: FieldCommands) {
+    const result = await commands.execute({ operation: NativeOperation.State, params: { resource: DeviceResource.System } });
+    if (result.operation !== NativeOperation.State || result.result_code !== TerminalCode.Ok || !("active_count" in result.payload))
+      throw new Error("未取得系统停机依据。");
+    return result.payload;
+  }
+  private async dispositionBoards(commands: FieldCommands): Promise<DispositionReadback["boards"]> {
+    const boards: DispositionReadback["boards"] = [];
+    for (const board of [Board.B1, Board.B2]) {
+      const result = await commands.execute({ operation: NativeOperation.Probe, params: { board, timeout_ms: 1000 } });
+      if (result.operation !== NativeOperation.Probe || result.result_code !== TerminalCode.Ok || result.payload.board !== board ||
+        result.payload.counter_source !== CounterSource.Command) throw new Error(`${board} 缺少板端计数读回，请检查控制板连接。`);
+      const p = result.payload;
+      boards.push({ board, state: p.run_state, counts: [p.count0, p.count1, p.count2, p.count3, ...(board === Board.B2 ? [p.count4] : [])],
+        ...(p.driver_errors && { driver_errors: [...p.driver_errors] }) });
+    }
+    return boards;
+  }
+  async verifyDispositionStop(commands: FieldCommands, sync: SyncPayload, confirmedFault?: string) {
+    const system = await this.observeDisposition(commands, sync);
+    if (system.active_id || system.active_control_id || system.active_count) throw new Error(`Pico 仍有在途命令，运动 #${system.active_id}、控制 #${system.active_control_id}。`);
+    for (const b of system.boards) {
+      const alarms = b.driver_errors?.flatMap((value, index) => value ? [`通道 ${index + 1} = ${value}`] : []);
+      if (alarms?.length) throw new Error(`${b.board} 驱动报警，${alarms.join("，")}。请排除报警并重新核对。`);
+      if (b.state !== ProbeRunState.Idle) throw new Error(`${b.board} 当前为 ${b.state}，请核对控制板停机状态。`);
+    }
+    if (!system.stable_counts) throw new Error("两次板端计数缺失或发生变化，请确认机构停稳后重新核对。");
+    if (confirmedFault !== undefined && ![MotionMode.Fault, MotionMode.Unarmed].includes(system.mode))
+      throw new Error(`解除锁存需要 FAULT 或已恢复的 UNARMED，当前为 ${system.mode}。`);
+    if (system.mode === MotionMode.Fault && (system.armed || confirmedFault !== system.fault_code))
+      throw new Error(`Pico 锁存 ${system.fault_code}，请关闭运动许可并在现场处置中确认故障已处理。`);
+    if (system.mode !== MotionMode.Fault && (system.fault_code !== "NONE" ||
+      !(system.mode === MotionMode.Idle && system.armed || [MotionMode.Hold, MotionMode.Unarmed].includes(system.mode) && !system.armed)))
+      throw new Error(`当前 Pico 模式 ${system.mode}，许可 ${system.armed ? "开启" : "关闭"}，故障 ${system.fault_code}，请核对设备状态。`);
     if (system.mode === MotionMode.Idle) {
       await commands.execute({ operation: NativeOperation.Disarm, params: { state_version: system.state_version } });
     }
-    if (system.mode === MotionMode.Hold) {
+    if (system.mode === MotionMode.Hold || system.mode === MotionMode.Fault) {
       const result = await commands.execute({ operation: NativeOperation.Recover, params: { state_version: system.state_version, profile_version: sync.profile_version } });
       if (result.operation !== NativeOperation.Recover || result.result_code !== TerminalCode.Ok || result.payload.mode !== MotionMode.Unarmed)
-        throw new Error("未能确认解除保持。");
+        throw new Error(`RECOVER 后未能确认 UNARMED，原模式 ${system.mode}。`);
     }
     await this.confirmUnarmed(commands, false);
     return { ...sync, mode: MotionMode.Unarmed };

@@ -47,6 +47,11 @@ class ProbeResultHandler extends ManagementResultHandler<NativeOperation.Probe> 
       run_state: fields.enumeration(Object.values(ProbeRunState)), counter_source: fields.counterSource(),
       count0: count(), count1: count(), count2: count(), count3: count(), count4: count() };
     if (payload.board === Board.B1 && payload.count4 !== null) throw new ResultDataError();
+    if (fields.remaining) {
+      const width = payload.board === Board.B1 ? 4 : 5;
+      if (fields.remaining !== width) throw new ResultDataError();
+      return { ...payload, driver_errors: Array.from({ length: width }, () => fields.integer(0, MAX_STEPS)) };
+    }
     return payload;
   }
 }

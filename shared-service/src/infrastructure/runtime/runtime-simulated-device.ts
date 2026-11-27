@@ -1,7 +1,6 @@
-import { PicoRejectionReason } from "../simulation/simulated-pico.js";
 import { FieldCalibrationCase, currentCalibrationCase } from "./field-calibration-case.js";
 import { createHash } from "node:crypto";
-import { CalibrationEvidenceKind, DispositionAction, RecoveryStage, type DispositionInput } from "../../../../contracts/src/calibration-disposition.js";
+import { CalibrationEvidenceKind, DispositionAction, RecoveryStage, type DispositionInput, type DispositionReadback } from "../../../../contracts/src/calibration-disposition.js";
 import { ClientPurpose } from "../../../../contracts/src/common.js";
 import { calibrationSnapshotRefs } from "./runtime-calibration-records.js";
 import { moveCalibration, prepareCalibrationMove, CalibrationCountSampler } from "./runtime-calibration-motion.js";
@@ -157,24 +156,23 @@ export class RuntimeSimulatedDevice {
     } else {
       const incident = this.dispositionView()?.current_case;
       if (!incident) throw new Error("当前没有待处置的校准请求。");
-      if (input.action === DispositionAction.Observe && input.original_request_id === incident.original_request_id && !this.checkReconnect()) {
-        try {
-          await this.reconnect(trace, authorized);
-          return this.dispositionView()!;
-        } catch (error) {
-          if (!(error instanceof CalibrationResultUnavailable) && !(error instanceof RuntimeDeviceTerminalError && error.result.reason === PicoRejectionReason.ResultExpired)) throw error;
-        }
-      }
       const procedure = new FieldCalibrationCase(incident, {
         authorized, pending: () => writer.calibrationAttempts(), version: () => this.current().device_state_version,
-        verifyStop: async () => {
-          this.reconnecting = this.verifyConnection(field, bench, trace, authorized, true).finally(() => { this.reconnecting = null; });
+        observe: async () => {
+          let value: DispositionReadback | undefined;
+          this.reconnecting = this.verifyConnection(field, bench, trace, authorized, { observe: state => { value = state; } }).finally(() => { this.reconnecting = null; });
+          await this.reconnecting;
+          if (!value) throw new Error("缺少现场状态读回。");
+          return value;
+        },
+        verifyStop: async fault => {
+          this.reconnecting = this.verifyConnection(field, bench, trace, authorized, fault === undefined ? {} : { fault }).finally(() => { this.reconnecting = null; });
           await this.reconnecting;
           this.rebuildSession = true;
         },
         move: (motion, request_id) => this.moveCalibration(motion, field.snapshot, { ...trace, request_id }),
         save: async next => {
-          const generation = this.current().communication_generation;
+          const generation = this.port.snapshot().communication_generation;
           if (!authorized()) throw new Error("现场授权已失效。");
           if (!generation) throw new Error("设备复核代次不可用。");
           const result = await writer.recordCalibrationEvidence({ kind: CalibrationEvidenceKind.Incident, incident: next,
@@ -339,7 +337,8 @@ export class RuntimeSimulatedDevice {
     this.reconnecting = this.verifyConnection(this.field!, this.bench!, trace, authorized).finally(() => { this.reconnecting = null; });
     return this.reconnecting;
   }
-  private async verifyConnection(field: RuntimeFieldDevice, bench: BenchConnection, trace: Correlation, authorized: () => boolean, manual = false) {
+  private async verifyConnection(field: RuntimeFieldDevice, bench: BenchConnection, trace: Correlation, authorized: () => boolean,
+    manual?: { observe?: (state: DispositionReadback) => void; fault?: string }) {
     await Promise.all([this.pending, this.flushing]);
     const ready = () => {
       if (this.closing || !authorized() || this.policy.authorization().mode !== SendAuthorizationMode.Normal)
@@ -371,8 +370,9 @@ export class RuntimeSimulatedDevice {
       } };
       const recovered_move = !manual && attempt && attempt !== true
         ? await this.settleCalibrationMove(field, commands, sync.snapshot, attempt) : undefined;
-      if (!recovered_move) {
-        const verified = manual ? await field.verifyDispositionStop(commands, sync.snapshot) : sync.snapshot;
+      if (manual?.observe) manual.observe(await field.observeDisposition(commands, sync.snapshot));
+      else if (!recovered_move) {
+        const verified = manual ? await field.verifyDispositionStop(commands, sync.snapshot, manual.fault) : sync.snapshot;
         await this.inspectField(field, commands, verified, true);
       }
       await keepalive();

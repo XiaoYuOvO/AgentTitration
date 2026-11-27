@@ -1,15 +1,16 @@
 import { Type, type Static, type TProperties, type TObject } from "@sinclair/typebox";
-import { ClientPurpose, NonNegativeInteger, PositiveInteger, Sha256, Uuid } from "./common.js";
-import { Steps } from "./device.js";
+import { ClientPurpose, NonNegativeInteger, PositiveInteger, Sha256, Timestamp, Uuid } from "./common.js";
+import { Board, Identifier, Steps } from "./device.js";
+import { MotionMode, ProbeRunState } from "./device-results.js";
 import { JournalEventType, createJournalRecordSchema } from "./journal-schema.js";
 
 export enum DispositionAction {
   ConfirmEmptyLimit = "confirm_empty_limit", Observe = "observe", Rebuild = "rebuild",
-  JogPump = "jog_pump", ConfirmTop = "confirm_top",
+  JogPump = "jog_pump", ConfirmTop = "confirm_top", RecoverFault = "recover_fault",
 }
 export enum RebuildStep { Z = "z", X = "x", Y = "y", Valve = "valve", Pump = "pump" }
 export enum RecoveryStage {
-  Observation = "observation", Confirmation = "confirmation", Rebuilding = "rebuilding",
+  Observation = "observation", FaultRecovery = "fault_recovery", Confirmation = "confirmation", Rebuilding = "rebuilding",
   PumpAlignment = "pump_alignment", Complete = "complete",
 }
 const closed = { additionalProperties: false };
@@ -21,20 +22,28 @@ const observation = {
 const fields = [
   { ...version, action: Type.Literal(DispositionAction.ConfirmEmptyLimit) },
   { ...original, action: Type.Literal(DispositionAction.Observe), ...observation },
-  { ...original, action: Type.Literal(DispositionAction.Rebuild) },
+  { ...original, action: Type.Literal(DispositionAction.Rebuild), safe_to_home: Type.Optional(Type.Literal(true)) },
   { ...original, action: Type.Literal(DispositionAction.JogPump), pulses: Type.Integer({ ...Steps, not: { const: 0 } }), speed_raw: PositiveInteger,
     clearance_confirmed: Type.Literal(true) },
   { ...original, action: Type.Literal(DispositionAction.ConfirmTop) },
+  { ...original, action: Type.Literal(DispositionAction.RecoverFault), fault_handled: Type.Literal(true) },
 ] as const;
 const identity = { service_instance_id: Uuid, request_id: Uuid };
 const http = <T extends TProperties>(properties: T) => Type.Object({ ...identity, ...properties }, closed);
-export const DispositionHttpSchema = Type.Union([http(fields[0]), http(fields[1]), http(fields[2]), http(fields[3]), http(fields[4])]);
+export const DispositionHttpSchema = Type.Union([http(fields[0]), http(fields[1]), http(fields[2]), http(fields[3]), http(fields[4]), http(fields[5])]);
 type Body<T> = T extends object ? Omit<T, keyof typeof identity> : never;
 export type DispositionInput = Body<Static<typeof DispositionHttpSchema>>;
 export const EmptyLimitSchema = Type.Object({ lower_revision: NonNegativeInteger, reference_request_id: Uuid, upper: Steps, lower: Steps, board_steps: Steps,
   profile_hash: Sha256, request_id: Uuid }, closed);
 export type EmptyLimit = Static<typeof EmptyLimitSchema>;
+const readback = Type.Object({ observed_at: Timestamp, mode: Type.Enum(MotionMode), fault_code: Identifier, state_version: PositiveInteger,
+  armed: Type.Boolean(), active_id: NonNegativeInteger, active_control_id: NonNegativeInteger, active_count: NonNegativeInteger,
+  stable_counts: Type.Boolean(), boards: Type.Array(Type.Object({ board: Type.Enum(Board), state: Type.Enum(ProbeRunState),
+    counts: Type.Array(Type.Union([Steps, Type.Null()]), { minItems: 4, maxItems: 5 }),
+    driver_errors: Type.Optional(Type.Array(NonNegativeInteger, { minItems: 4, maxItems: 5 })) }, closed), { minItems: 2, maxItems: 2 }) }, closed);
+export type DispositionReadback = Static<typeof readback>;
 export const CalibrationCaseSchema = Type.Object({ original_request_id: Uuid, active_request_id: Type.Union([Uuid, Type.Null()]), operation_ids: Type.Array(Uuid, { minItems: 1, uniqueItems: true }),
+  pico_ids: Type.Optional(Type.Array(PositiveInteger)), observed_state: Type.Optional(readback), latest_state: Type.Optional(readback),
   stage: Type.Enum(RecoveryStage), steps: Type.Array(Type.Enum(RebuildStep), { minItems: 1, uniqueItems: true }),
   completed: Type.Array(Type.Object({ step: Type.Enum(RebuildStep), request_id: Uuid }, closed)), observation: Type.Union([Type.Object(observation, closed), Type.Null()]),
   revision: NonNegativeInteger, executed_steps: Type.Null() }, closed);

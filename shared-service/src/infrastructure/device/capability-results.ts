@@ -3,7 +3,7 @@ import { CapabilityUnit, type ResultHead } from "../../../../contracts/src/devic
 import { ResultHandler } from "./result-handler.js";
 import type { NonRejectedCode, OperationResult } from "./result-handler.js";
 import { checkOrdinaryHead } from "./ordinary-results.js";
-import type { ResultFields } from "./result-fields.js";
+import { ResultDataError, type ResultFields } from "./result-fields.js";
 
 export function decodeCapabilityResult(
   code: NonRejectedCode, head: ResultHead, fields: ResultFields,
@@ -25,6 +25,16 @@ export function decodeCapabilityResult(
     max_position: fields.nullableInteger(-2_147_483_648, 2_147_483_647, true),
     max_delta: nonnegative(), min_speed: nonnegative(), max_speed: nonnegative(), verified: flag(),
   };
+  if (fields.remaining) {
+    if (!payload.can_home || !(payload.resource === DeviceResource.X || payload.resource === DeviceResource.Y || payload.resource === DeviceResource.Z))
+      throw new ResultDataError();
+    const search_steps = fields.integer(-2_147_483_647, 2_147_483_647, true);
+    const park_steps = fields.integer(0, 2_147_483_647), margin_steps = fields.integer(0, 2_147_483_647);
+    if (payload.min_position === null || payload.max_position === null || payload.max_position <= payload.min_position
+      || (park_steps && (payload.resource !== DeviceResource.Z || search_steps > 0))
+      || Math.abs(search_steps) !== payload.max_position - payload.min_position + park_steps + margin_steps) throw new ResultDataError();
+    return { operation: NativeOperation.Capabilities, result_code: code, ...head, payload: { ...payload, home_search: { search_steps, park_steps, margin_steps } } };
+  }
   return { operation: NativeOperation.Capabilities, result_code: code, ...head, payload };
 }
 

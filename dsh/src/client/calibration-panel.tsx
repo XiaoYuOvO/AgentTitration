@@ -54,6 +54,17 @@ function PositionPanel({ data, t }: { data: WorkbenchCalibrationView; t: Transla
   </section>;
 }
 
+function HomeProfiles({ rows, t }: { rows: NonNullable<WorkbenchCalibrationView["home_profiles"]>; t: Translate }) {
+  return <section className="at-cal-jog"><h2>{t("calHomeLimits")}</h2>
+    <table><thead><tr>{(["calAxis", "calBoardRange", "calWorkingRange", "calHomeSearch", "calHomePark", "calHomeMargin", "calSpeed", "calHomeTime", "calHomeVersion"] as const)
+      .map(label => <th key={label}>{t(label)}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.axis}>
+      <th scope="row">{row.axis}</th><td>{row.board_min ?? "—"} … {row.board_max ?? "—"}</td><td>{row.working_min} … {row.working_max}</td>
+      <td>{row.home_search?.search_steps ?? "—"}</td><td>{row.home_search?.park_steps ?? "—"}</td><td>{row.home_search?.margin_steps ?? "—"}</td>
+      <td>{row.speed_raw}</td><td>{row.timeout_ms}</td><td>{row.profile_version}</td>
+    </tr>)}</tbody></table>{rows.some(row => !row.home_search) && <p>{t("calHomeUnknown")}</p>}
+  </section>;
+}
+
 function GeometryPanel({ value, locked, save, t }: { value: WorkbenchCalibrationView["geometry"]; locked: boolean;
   save(input: CalibrationSettings): void; t: Translate }) {
   const [height, setHeight] = useState(value.bottom_tip_mm === null ? "" : String(value.bottom_tip_mm));
@@ -118,6 +129,9 @@ export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelPro
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
   const displayError = readError || error;
+  const incident = baseline?.data.disposition?.current_case;
+  const missedHomeLimit = displayError.includes("HOME_LIMIT_NOT_SEEN") || baseline?.data.blocker?.detail?.includes("HOME_LIMIT_NOT_SEEN")
+    || incident?.latest_state?.fault_code === "HOME_LIMIT_NOT_SEEN" || incident?.observed_state?.fault_code === "HOME_LIMIT_NOT_SEEN";
   const [receipt, setReceipt] = useState("");
   const active = useRef(false);
   const recoveredMove = baseline?.data.recovered_move;
@@ -175,6 +189,7 @@ export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelPro
       {t("calManual")} · {baseline.data.mode} · {calibrationStatus(baseline.data, t)}</span>}
       <button type="button" disabled={loading} onClick={() => { setError(""); setRefresh(n => n + 1); }}>{t("refresh")}</button></header>
     {displayError && <p role="alert">{displayError}</p>}
+    {missedHomeLimit && <p role="alert">{t("calHomeMiss")} {baseline?.data.disposition && <a href="#calibration-disposition">{t("issues")}</a>}</p>}
     {pending && <div className="at-cal-actions"><span>{t("calPending")} · {pending.identity.request_id}</span>
       <button type="button" disabled={loading} onClick={() => void transmit(pending)}>{t("calRetry")}</button></div>}
     {(receipt || sending || (reading && !baseline)) && <p role="status">{sending ? t("calSent") : receipt || t("calReading")}</p>}
@@ -184,6 +199,7 @@ export function CalibrationPanel({ lab, t, visible, focusDisposition }: PanelPro
         expected_device_state_version: baseline.data.device_state_version }), true)} t={t}/>}
     {baseline && <><PositionPanel data={baseline.data} t={t}/>
       <DispositionSection baseline={baseline} submit={input => submit(id => lab.dispositionCalibration({ ...input, ...id }), true)} t={t} loading={loading}/>
+      {baseline.data.home_profiles && <HomeProfiles rows={baseline.data.home_profiles} t={t}/>}
       <ManualJog baseline={baseline} locked={locked} move={input => submit(id => lab.moveCalibration({ ...input, ...id }))} t={t}/>
       <GeometryPanel key={baseline.instance + baseline.data.geometry.revision} value={baseline.data.geometry} locked={locked || baseline.data.busy}
         t={t} save={input => submit(id => lab.settingsCalibration({ ...input, ...id }))}/>

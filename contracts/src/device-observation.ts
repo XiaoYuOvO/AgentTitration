@@ -6,7 +6,7 @@ import { JournalEventType } from "./journal-schema.js";
 import { Type } from "@sinclair/typebox";
 import type { TProperties, TSchema } from "@sinclair/typebox";
 import { NonNegativeInteger } from "./common.js";
-import { BoardSchema, CapabilityResourceSchema, Identifier, NativeCommandSchema, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
+import { BoardSchema, CapabilityResourceSchema, HomeSearchGeometrySchema, Identifier, NativeCommandSchema, ProtocolVersion, PumpSchema, ReferenceResourceSchema, Steps } from "./device.js";
 import { NativeOperation } from "./device.js";
 import { CorrelationSchema, FactIdentitySchema, SendIntentPayloadSchema, createJournalRecordSchema } from "./journal-schema.js";
 
@@ -37,7 +37,8 @@ function terminal<const O extends NativeOperation, P extends TSchema>(operation:
 export const CapabilityPayloadSchema = closed({ page: NonNegativeInteger, next_page: Type.Integer({ minimum: -1, maximum: Number.MAX_SAFE_INTEGER }),
   resource: CapabilityResourceSchema, unit: Type.Enum(CapabilityUnit), can_move: Type.Boolean(), can_home: Type.Boolean(), can_abort: Type.Boolean(),
   can_halt: Type.Boolean(), can_report_executed_steps: Type.Boolean(), ref_required: Type.Boolean(), min_position: nullable(Steps), max_position: nullable(Steps),
-  max_delta: nullable(NonNegativeInteger), min_speed: nullable(NonNegativeInteger), max_speed: nullable(NonNegativeInteger), verified: Type.Boolean() });
+  max_delta: nullable(NonNegativeInteger), min_speed: nullable(NonNegativeInteger), max_speed: nullable(NonNegativeInteger), verified: Type.Boolean(),
+  home_search: Type.Optional(HomeSearchGeometrySchema) });
 export const CapabilityResultSchema = terminal(NativeOperation.Capabilities, CapabilityPayloadSchema);
 export const ReferenceResultSchema = terminal(NativeOperation.Reference, closed({ resource_version: ProtocolVersion, ref_kind: reference, reference_steps: nullable(Steps) }));
 export const EnableResultSchema = terminal(NativeOperation.Enable, closed({ state_version: ProtocolVersion, board: BoardSchema, enable_status: enumeration([EnableStatus.Confirmed, EnableStatus.Unknown]) }));
@@ -137,7 +138,7 @@ const resultQuery = closed({ operation: Type.Literal(NativeOperation.Result), re
   ]) });
 export const ProbeResultSchema = terminal(NativeOperation.Probe, closed({ state_version: ProtocolVersion, board: BoardSchema, run_state: Type.Enum(ProbeRunState),
     counter_source: Type.Enum(CounterSource), count0: nullable(Steps), count1: nullable(Steps), count2: nullable(Steps),
-    count3: nullable(Steps), count4: nullable(Steps) }));
+    count3: nullable(Steps), count4: nullable(Steps), driver_errors: Type.Optional(Type.Array(NonNegativeInteger, { minItems: 4, maxItems: 5 })) }));
 const terminalResult = Type.Union([
   closed({ operation: Type.Union(NativeCommandSchema.anyOf.map((command) => command.properties.operation)),
     result_code: Type.Literal(TerminalCode.Rejected), ...rejectedHead }),

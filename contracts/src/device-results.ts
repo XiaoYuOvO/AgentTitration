@@ -211,12 +211,14 @@ export type SyncPayload = Pick<SystemState,
   heartbeat_timeout_ms: number;
   max_operation_ms: number;
 }>;
+export type HomeSearchGeometry = Readonly<{ search_steps: number; park_steps: number; margin_steps: number }>;
 export type CapabilityPayload = Readonly<{
   page: number; next_page: number; resource: CapabilityResource; unit: CapabilityUnit;
   can_move: boolean; can_home: boolean; can_abort: boolean; can_halt: boolean;
   can_report_executed_steps: boolean; ref_required: boolean;
   min_position: number | null; max_position: number | null; max_delta: number | null;
   min_speed: number | null; max_speed: number | null; verified: boolean;
+  home_search?: HomeSearchGeometry;
 }>;
 export type NativeResultPayloadMap = OrdinaryPayloadMap & {
   PING: Readonly<{ state_version: number; heartbeat_remaining_ms: number }>;
@@ -233,6 +235,7 @@ export type NativeResultPayloadMap = OrdinaryPayloadMap & {
     state_version: number; board: Board; run_state: ProbeRunState;
     counter_source: CounterSource;
     count0: number | null; count1: number | null; count2: number | null; count3: number | null; count4: number | null;
+    driver_errors?: readonly number[];
   }>;
   ENABLE: Readonly<{ state_version: number; board: Board; enable_status: EnableStatus }>;
 };

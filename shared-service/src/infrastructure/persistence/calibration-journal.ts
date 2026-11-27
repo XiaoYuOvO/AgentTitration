@@ -47,7 +47,7 @@ function applyOriginalFact(attempt: CalibrationAttempt | undefined, { draft, rec
   if (draft.event_type === JournalEventType.ProtocolRegistered) attempt.registered = true;
   else if (draft.payload.observation.kind === ObservationKind.Terminal) {
     const result = draft.payload.observation.result;
-    attempt.terminal = result.result_code === TerminalCode.Ok || result.effect === Effect.None;
+    attempt.terminal = result.result_code === TerminalCode.Ok || (result.effect === Effect.None && result.result_code !== TerminalCode.Failed);
     if (result.result_code === TerminalCode.Ok) attempt.completed_seq = receipt.record_seq;
   }
 }

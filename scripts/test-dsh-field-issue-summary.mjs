@@ -32,11 +32,21 @@ try {
 response = { ...response, current_case: { ...incident, stage: "pump_alignment", completed: [{ step: "valve", request_id: randomUUID() }] } };
 await mount();
 try { assert(JSON.stringify(view.toJSON()).includes("待人工确认上端零点")); } finally { await unmount(); }
+response = { ...response, current_case: { ...incident, pico_ids: [22150], stage: "fault_recovery",
+  observed_state: { observed_at: "2026-11-27T00:00:00Z", mode: "FAULT", fault_code: "BOARD_FAULT", state_version: 9,
+    armed: false, active_id: 0, active_control_id: 0, active_count: 0, stable_counts: true, boards: [
+      { board: "B1", state: "IDLE", counts: [0,0,0,10], driver_errors: [0,0,0,3] },
+      { board: "B2", state: "IDLE", counts: [0,0,0,0,0] }] } } };
+await mount();
+try {
+  const text = JSON.stringify(view.toJSON());
+  for (const label of ["#22150", "解除故障锁存", "BOARD_FAULT", "CH4 = 3"]) assert(text.includes(label), label);
+} finally { await unmount(); }
 response = { ...response, current_case: null };
 await mount();
 try { assert.equal(view.toJSON(), null); } finally { await unmount(); }
 response = null;
 await mount();
 try { assert.equal(view.toJSON(), null); } finally { await unmount(); }
-assert.deepEqual(observed, Array.from({ length: 4 }, () => ["GET", "/calibration/disposition"]));
+assert.deepEqual(observed, Array.from({ length: 5 }, () => ["GET", "/calibration/disposition"]));
 console.log("校准处置摘要：活动请求、重建阶段、跳转和空态通过。");

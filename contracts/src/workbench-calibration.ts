@@ -4,7 +4,7 @@ import { CalibrationAxis, CalibrationPairSchema } from "./calibration-fit.js";
 import { NonNegativeInteger, PositiveInteger, Uuid } from "./common.js";
 import { ReferenceKind, CounterSource } from "./device-results.js";
 import { ZGeometrySchema } from "./simulation-snapshot.js";
-import { Steps } from "./device.js";
+import { DeviceResource, HomeSearchGeometrySchema, Steps } from "./device.js";
 import { response } from "./service-http.js";
 import { DeviceMode } from "./simulation.js";
 
@@ -38,6 +38,12 @@ const recoveredMove = Type.Object({ request_id: Uuid, executed_steps: Steps }, c
 export type RecoveredCalibrationMove = Static<typeof recoveredMove>;
 export const WorkbenchCalibrationViewSchema = Type.Object({
   mode: Type.Enum(DeviceMode), device_id: Uuid, device_state_version: PositiveInteger, busy: Type.Boolean(), axes: CalibrationAxesSchema,
+  home_profiles: Type.Optional(Type.Array(Type.Object({
+    axis: Type.Union([Type.Literal(DeviceResource.X), Type.Literal(DeviceResource.Y), Type.Literal(DeviceResource.Z)]), profile_version: PositiveInteger,
+    board_min: Type.Union([Steps, Type.Null()]), board_max: Type.Union([Steps, Type.Null()]),
+    working_min: Steps, working_max: Steps, speed_raw: NonNegativeInteger, timeout_ms: PositiveInteger,
+    home_search: Type.Union([HomeSearchGeometrySchema, Type.Null()]),
+  }, closed), { maxItems: 3 })),
   blocker: Type.Optional(Type.Union([calibrationBlocker, Type.Null()])),
   can_reconnect: Type.Optional(Type.Boolean()),
   recovered_move: Type.Optional(recoveredMove), disposition: Type.Optional(FieldDispositionViewSchema),

@@ -216,6 +216,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
           const recovered_move = device?.recoveredCalibrationMove();
           const disposition = device?.dispositionView();
           return { mode, device_id: state.device_id, device_state_version: state.device_state_version, axes: calibrationRecords.axes,
+            ...(connected && device?.field?.profileVerified && { home_profiles: device.field.homeProfiles() }),
             ...(recovered_move && { recovered_move }), ...(disposition && { disposition }),
             geometry: calibrationRecords.geometry, positions: {
               X: calibrationPosition(r.X, connected), Y: calibrationPosition(r.Y, connected), Z: calibrationPosition(r.Z, connected),
