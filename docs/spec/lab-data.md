@@ -105,7 +105,7 @@ inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/do
 
 `targets` 各项保存 `tube_id`、`x`、`y`、`depth_z`、`capacity_ml` 与 `camera_position_id`。`waste_positions` 各项保存 `waste_id`、`x`、`y` 与 `depth_z`。按阵列定位的目标由服务随布局变更派生 XY，未登记阵列定位时可使用独立的工作位坐标。`camera_positions` 各项保存 `camera_position_id` 与独立滑台的逻辑目标 `position`。`depth_z` 与相机滑台位置使用各自的单位。[坐标单位](numeric-contract.md#来源与轴位置)。实体身份唯一，引用须能解析。
 
-fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 各取活跃来源的 ID 或 null。null 表示入口待配置，依赖该入口的动作须先通过来源检查。同一来源可绑定多个入口，共用同一库存。空目录允许四个入口均为 null。
+fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 各取活跃来源的 ID 或 null。注射泵清洗水源 `syringe_clean` 使用活跃的固定容器，预览、保存和执行检查同一条件。null 表示入口待配置，依赖该入口的动作须先通过来源检查。同一来源可绑定多个入口，共用同一库存。空目录允许四个入口均为 null。
 
 ## 库存修改与液源约束
 
@@ -168,7 +168,7 @@ inventory 以 source_id、version 定位库存，knowledge、remaining_ml、rese
 
 ## 现场布局查询
 
-`GET /v1/lab-data/layout` 返回现场布局及其来源，按来源、目标管、相机位和废液位的顺序分页。每页包含布局身份、版本、几何参数及固定液源绑定，`limit` 限制这四类条目的合计数量。响应复用[布局页](<client-api.md#http-路由>)，task_id 为 null。游标绑定服务实例、凭据用途及版本、现场布局与来源目录内容。该入口只接受 limit 与 cursor，服务从已经交叉校验的当前现场布局和来源视图取数。
+`GET /v1/lab-data/layout` 返回现场布局及其来源，按来源、目标管、相机位和废液位的顺序分页。每页包含布局身份、版本、几何参数、固定液源绑定及当前清洗策略使用的去重废液位编号列表 `required_waste_ids`，`limit` 限制这四类条目的合计数量。响应复用[布局页](<client-api.md#http-路由>)，task_id 为 null。游标绑定服务实例、凭据用途及版本、现场布局与来源目录内容。该入口只接受 limit 与 cursor，服务从已经交叉校验的当前现场布局和来源视图取数。
 
 管理 CLI 使用 `data get --section layout`，MCP 使用 `query_lab_data` 的 layout 分区。实验执行布局由 `GET /v1/layout` 提供，模拟模式下读取模拟配置或任务固定快照。两类查询的游标各自在原入口续读。
 
