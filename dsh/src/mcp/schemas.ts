@@ -26,6 +26,8 @@ export enum McpToolName {
   EditLabData = "edit_lab_data",
   QueryLabData = "query_lab_data",
   ViewCamera = "view_camera",
+  CalibrateStandardCurve = "calibrate_standard_curve",
+  AnalyzeStandardCurve = "analyze_standard_curve",
   SaveVisionProject = "save_vision_project",
   GetDeviceReconciliation = "get_device_reconciliation",
   SubmitDeviceReconciliation = "submit_device_reconciliation",

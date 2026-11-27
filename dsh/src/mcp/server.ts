@@ -25,8 +25,9 @@ import { ConfigResponseSchema, ReconciliationListResponseSchema, ReconciliationR
 import { DiagnosticView } from "../../../contracts/src/storage-fault-diagnostics.js";
 import { waitForTask } from "./task-wait.js";
 import type { McpConnection } from "./task-wait.js";
-import { CameraFrameResponseSchema } from "../../../contracts/src/service-http.js";
+import { CameraFrameResponseSchema, AnalysisReplyResponseSchema, CalibrationReplyResponseSchema } from "../../../contracts/src/service-http.js";
 import { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
+import { AnalysisRequestSchema, CalibrationRequestSchema } from "../../../contracts/src/standard-curve.js";
 
 import { previewPlan, type PlanApplication } from "../plans/application.js";
 import { SavePlanSchema, QueryPlansSchema } from "../plans/inputs.js";
@@ -342,6 +343,45 @@ async function submitTaskControl(connect: Connect, input: ControlInput, operatio
 function failure(error: unknown, request_id: string | null = null): CallToolResult {
   return text(clientError(error, request_id), true);
 }
+class CalibrateStandardCurveTool extends ToolHandler<typeof CalibrationRequestSchema> {
+  readonly name = McpToolName.CalibrateStandardCurve;
+  readonly description = "取一张九管同框画面，自动分窗并返回候选管窗、白参考窗与标注图。核对标注图后把管窗原样传给 analyze_standard_curve。";
+  constructor(connect: Connect) { super(CalibrationRequestSchema, connect); }
+  override async execute(input: Static<typeof CalibrationRequestSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    try {
+      const { client } = await this.connect();
+      if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+      const result = await client.request({ method: HttpMethod.Post, path: "/measurements/standard-curve/calibrations",
+        body: input, response_schema: CalibrationReplyResponseSchema, timeout_ms: 12000 }, signal);
+      if (result.kind !== ClientResultKind.Response || !("data" in result.value)) return response(result);
+      const { annotated_image_jpeg_base64, result: calibration } = result.value.data;
+      const content: CallToolResult["content"] = [{ type: "text",
+        text: JSON.stringify({ service_instance_id: result.value.service_instance_id, ...calibration }) }];
+      if (annotated_image_jpeg_base64 !== null) content.push({ type: "image", data: annotated_image_jpeg_base64, mimeType: "image/jpeg" });
+      return { content };
+    } catch (error) { return failure(error); }
+  }
+}
+
+class AnalyzeStandardCurveTool extends ToolHandler<typeof AnalysisRequestSchema> {
+  readonly name = McpToolName.AnalyzeStandardCurve;
+  readonly description = "按标定返回的管窗取一张画面，算出标曲（斜率、截距、R²、RMSE）与样品浓度，并返回本次画面。";
+  constructor(connect: Connect) { super(AnalysisRequestSchema, connect); }
+  override async execute(input: Static<typeof AnalysisRequestSchema>, signal: AbortSignal): Promise<CallToolResult> {
+    try {
+      const { client } = await this.connect();
+      if (signal.aborted) throw new McpAdapterError(McpAdapterCode.Cancelled);
+      const result = await client.request({ method: HttpMethod.Post, path: "/measurements/standard-curve",
+        body: input, response_schema: AnalysisReplyResponseSchema, timeout_ms: 12000 }, signal);
+      if (result.kind !== ClientResultKind.Response || !("data" in result.value)) return response(result);
+      const { image_jpeg_base64, result: analysis } = result.value.data;
+      const content: CallToolResult["content"] = [{ type: "text",
+        text: JSON.stringify({ service_instance_id: result.value.service_instance_id, ...analysis }) }];
+      if (image_jpeg_base64 !== null) content.push({ type: "image", data: image_jpeg_base64, mimeType: "image/jpeg" });
+      return { content };
+    } catch (error) { return failure(error); }
+  }
+}
 export function createMcpServer(runtime: string, planning = false, all = false): Server {
   let pending: Promise<McpConnection> | undefined;
   const connect: Connect = () => pending ??= connectMcp(runtime).catch(error => { pending = undefined; throw error; });
@@ -363,6 +403,8 @@ export function createMcpServer(runtime: string, planning = false, all = false):
     [McpToolName.EditLabData]: new EditLabDataTool(connect, data),
     [McpToolName.QueryLabData]: new QueryLabDataTool(connect, data),
     [McpToolName.ViewCamera]: new ViewCameraTool(connect),
+  [McpToolName.CalibrateStandardCurve]: new CalibrateStandardCurveTool(connect),
+  [McpToolName.AnalyzeStandardCurve]: new AnalyzeStandardCurveTool(connect),
     [McpToolName.SaveVisionProject]: new SaveVisionProjectTool(connect),
     [McpToolName.GetDeviceReconciliation]: new ReconciliationTool(connect),
     [McpToolName.SubmitDeviceReconciliation]: new SubmitReconciliationTool(connect),
