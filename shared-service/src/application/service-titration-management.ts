@@ -43,6 +43,7 @@ type Driver = ReturnType<NonNullable<ServiceApplicationOptions["titration_factor
 type Launch = (task: SimulationTaskEntity, run: () => Promise<TitrationRunResult>) => void;
 
 export class ServiceTitrationManagement {
+  private readonly opening = new Set<string>();
   constructor(private readonly options: ServiceApplicationOptions, private readonly serial: SerialCoordinator,
     private readonly driverStore: SimulationBusinessPort, private readonly canManage: (task_id: string) => boolean, private readonly launch: Launch,
     private readonly canDisposeDropwise: (task_id: string) => boolean, private readonly wakeDropwise: () => void) {}
@@ -146,7 +147,7 @@ export class ServiceTitrationManagement {
             error(uncertain ? ApiErrorCode.StorageUnavailable : ApiErrorCode.PreconditionFailed, uncertain ? "滴定恢复结果尚未确认。" : "滴定恢复条件未满足。"));
         }
       };
-    });
+    }, this.serial);
     deferred.run?.();
     return result;
   }
@@ -169,19 +170,27 @@ export class ServiceTitrationManagement {
     requireManagement(this.options.storage().writable, ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
     return task;
   }
-  private admit<Input extends ManagementResumeInput>(context: RequestContext, operation: TitrationManagementOperation, input: Input,
-    prepare: (task: SimulationTaskEntity) => () => Promise<AdmissionExecution<TaskControlView>>) {
+  private async admit<Input extends ManagementResumeInput>(context: RequestContext, operation: TitrationManagementOperation, input: Input,
+    prepare: (task: SimulationTaskEntity) => () => Promise<AdmissionExecution<TaskControlView>>, registration?: SerialCoordinator) {
     let execute: (() => Promise<AdmissionExecution<TaskControlView>>) | undefined;
-    return this.serial.run(() => this.options.admission.admit<TaskControlView>({ context, operation, canonical_content: input, control_priority: true }, {
+    let claimed = false;
+    const admit = () => this.options.admission.admit<TaskControlView>({ context, operation, canonical_content: input, control_priority: true }, {
       validateCurrentIdentity: principal => this.permission(principal),
       check: () => {
-        try { execute = prepare(this.requirePausedTask(input)); return null; }
+        try {
+          requireManagement(!this.opening.has(input.task_id), ApiErrorCode.TaskStateConflict, "该任务正在恢复视觉窗口。");
+          execute = prepare(this.requirePausedTask(input));
+          if (registration) { this.opening.add(input.task_id); claimed = true; }
+          return null;
+        }
         catch (failure) { return failure instanceof ManagementError ? failure.failure : error(ApiErrorCode.PreconditionFailed, "任务管理条件未满足。"); }
       },
       execute: async () => {
         if (!execute) throw new Error("任务管理候选缺失。");
         return execute();
       },
-    }));
+    }, registration);
+    try { return await (registration ? admit() : this.serial.run(admit)); }
+    finally { if (claimed) this.opening.delete(input.task_id); }
   }
 }

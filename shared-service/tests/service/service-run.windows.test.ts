@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CredentialsSchema, DiscoverySchema } from "../../../contracts/src/runtime.js";
+import { ApiErrorCode, CredentialsSchema, DiscoverySchema, RequestStatus } from "../../../contracts/src/runtime.js";
 import type { Discovery } from "../../../contracts/src/runtime.js";
 import { CleanSkipBasisKind } from "../../../contracts/src/liquid-path.js";
 import { LocalTaskProgressRecordSchema } from "../../../contracts/src/task-commit.js";
@@ -1362,7 +1362,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: String(5000000 - used * 25), denominator: "1" });
     }
   }, 120000);
-  it("模拟预览与无连接的模拟滴定不启动配置的视觉程序", async () => {
+  it("模拟滴定在首窗视觉超时后恢复原任务，竞争请求复用回执或返回冲突", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const { plan } = await stageTitrationRuntime(runtime);
     const configFile = join(runtime, "config/service.json"), planFile = join(runtime, "mock-vision-plan.json");
@@ -1370,7 +1370,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(configFile, "utf8")));
     const credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
     if (!config.valid || !credentials.valid) throw new Error("Invalid initialized titration fixture.");
-    await writeFile(configFile, JSON.stringify({ ...config.value, timeouts: { ...config.value.timeouts, vision_ready_timeout_ms: 300 },
+    await writeFile(configFile, JSON.stringify({ ...config.value, timeouts: { ...config.value.timeouts, vision_ready_timeout_ms: 2500 },
       vision: { ...config.value.vision, executable: process.execPath,
         args: ["-e", "require('node:fs').writeFileSync(process.argv[1], 'started')", marker] } }));
     await writeFile(planFile, JSON.stringify(plan));
@@ -1381,14 +1381,38 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(plan),
     });
     expect(preview.status).toBe(200);
+    const vision = launchSimulatedVision(runtime, 5, SimulatedVisionScenario.WaitForReady);
+    children.add(vision.child);
+    vision.child.once("close", () => children.delete(vision.child));
+    await vision.ready;
     const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", planFile, "--confirm",
       "--service-instance-id", found.service_instance_id, "--request-id", randomUUID()]).result);
-    expect(await task(found, token, task_id, TaskStatus.Paused, 15000)).toMatchObject({
-      mock: true, pause: { reason: PauseReason.VisionTimeout, locked: false }, budgets: [{ used_steps: "0", reserved_steps: "0" }],
+    const paused = await task(found, token, task_id, TaskStatus.Paused, 15000, view => view.execution_blocked !== null);
+    expect(paused).toMatchObject({ mock: true, pause: { reason: PauseReason.VisionTimeout, locked: false }, budgets: [{ used_steps: "0", reserved_steps: "0" }] });
+    const awaiting = once(vision.child, "message", { signal: AbortSignal.timeout(10000) });
+    const request_id = randomUUID();
+    const resume = (id: string) => fetch(`http://127.0.0.1:${found.port}/v1/tasks/${task_id}/resume`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: id, expected_task_version: paused.task_version,
+        expected_plan_revision: paused.plan_revision, pause_id: paused.pause?.pause_id }), signal: AbortSignal.timeout(30000),
+    }).then(response => response.json());
+    const first = resume(request_id);
+    expect((await awaiting)[0]).toBe("awaiting_vision");
+    expect(await resume(request_id)).toMatchObject({ data: { request_id, status: RequestStatus.Accepted } });
+    expect(await resume(randomUUID())).toMatchObject({ error: { code: ApiErrorCode.TaskStateConflict } });
+    vision.child.send("confirm_vision");
+    const receipt = await first;
+    expect(receipt).toMatchObject({ data: { request_id, task_id, status: RequestStatus.Succeeded, result: { status: TaskStatus.Running } } });
+    const checkedReceipt = createValidator(ApiWriteResponseSchema)(receipt);
+    if (!checkedReceipt.valid) throw new Error("恢复回执不符合写入契约。");
+    expect(await resume(request_id)).toMatchObject({ data: checkedReceipt.value.data });
+    expect(await task(found, token, task_id, TaskStatus.Succeeded, 60000)).toMatchObject({
+      plan_revision: paused.plan_revision, budgets: [{ used_steps: "200000", reserved_steps: "0" }],
     });
     await stopped(running);
+    expect((await vision.exited)[0]).toBe(0);
     await expect(readFile(marker)).rejects.toMatchObject({ code: "ENOENT" });
-  }, 45000);
+  }, 100000);
   it.each([
     { operation: "pause", idle: false }, { operation: "cancel", idle: false },
     { operation: "pause", idle: true }, { operation: "cancel", idle: true },

@@ -29,7 +29,7 @@ import type { TitrationTransferOptions } from "./titration-transfer-driver.js";
 export interface TitrationStartStore extends SimulationBusinessPort {
   recordVisionReady(session: TitrationVisionSession, binding_id: string): Promise<WriteResult>;
   openVisionWindow(session: TitrationVisionSession, binding_id: string, input: VisionWindowIdentity): Promise<CommitResult>;
-  resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, input: ResumeVisionWindowIdentity): Promise<CommitResult>;
+  resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, input: ResumeVisionWindowIdentity, authorize: () => boolean): Promise<CommitResult>;
   reviseAndResumeTitration(session: TitrationVisionSession, binding_id: string, input: TitrationBudgetRevisionInput,
     identity: AtomicBudgetRevisionIdentity, authorize: () => boolean): Promise<CommitResult>;
 }
@@ -83,8 +83,8 @@ export class TitrationStartDriver {
     check(current !== null);
     return current;
   }
-  private async durable(draft: Parameters<TitrationStartStore["commit"]>[0]): Promise<void> {
-    const result = await this.options.store.commit(draft);
+  private async durable(draft: Parameters<TitrationStartStore["commit"]>[0], authorize?: () => boolean): Promise<void> {
+    const result = await this.options.store.commit(draft, authorize);
     check(result.status === WriteStatus.Durable, TitrationStartCode.StorageUnavailable);
   }
   private async start(request: TitrationStartRequest): Promise<TitrationStartResult> {
@@ -117,7 +117,8 @@ export class TitrationStartDriver {
         resume.signal.throwIfAborted();
         check(resume.authorize(), TitrationStartCode.StorageUnavailable);
         await this.durable(prepareTitrationReadinessControl(task, null,
-          { commit_id: resume.identity.commit_id, correlation: { ...request.correlation, operation_id: resume.identity.operation_id }, now_ms: now() }));
+          { commit_id: resume.identity.commit_id, correlation: { ...request.correlation, operation_id: resume.identity.operation_id }, now_ms: now() }),
+          () => !resume.signal.aborted && resume.authorize() && session.connectedBinding(binding_id) !== null);
       }
       const transfer = await this.positionForDosing(request, session, binding_id);
       if (transfer) return transfer;
@@ -183,7 +184,7 @@ export class TitrationStartDriver {
     return this.openSession(task, actionProgress, async (session, binding_id) => {
       signal.throwIfAborted();
       check(authorize(), TitrationStartCode.StorageUnavailable);
-      return this.options.store.resumeTitrationWindow(session, binding_id, { ...identity, now_ms: this.options.now() });
+      return this.options.store.resumeTitrationWindow(session, binding_id, { ...identity, now_ms: this.options.now() }, () => !signal.aborted && authorize());
     }, { signal });
   }
   async reviseAndResume(input: TitrationBudgetRevisionInput, identity: AtomicBudgetRevisionIdentity,

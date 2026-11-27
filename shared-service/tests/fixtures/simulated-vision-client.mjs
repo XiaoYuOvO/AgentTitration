@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const [runtime, volume, scenario = "complete"] = process.argv.slice(2);
-if (!["complete", "brake-and-continue", "brake-before-dispatch", "stop-and-continue", "multiple-endpoints", "natural-during-segment",
+if (!["complete", "wait-for-ready", "brake-and-continue", "brake-before-dispatch", "stop-and-continue", "multiple-endpoints", "natural-during-segment",
   "unavailable-and-resume", "revise-budget-and-resume", "disconnect-before-dose", "disconnect-during-dose", "wait-for-window-control"].includes(scenario)) throw new Error("Invalid simulator scenario.");
 const discovery = JSON.parse(await readFile(join(runtime, "discovery/service.json"), "utf8"));
 const { entries } = JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8"));
@@ -13,7 +13,7 @@ if (discovery.host !== "127.0.0.1" || entries.vision.status !== "active") throw 
 const { service_instance_id, port } = discovery;
 const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/events`, { headers: { Authorization: `Bearer ${entries.vision.token}` } });
 let stream_id, heartbeat, seq = 0, completed = false, brakeTarget, brakeComplete = false;
-let firstWindow, staleRequest;
+let firstWindow, staleRequest, readinessAttempts = 0;
 let stoppedOperation, controlRequest, endpointStrategies, confirmedStrategies = 0, staleRejected = false;
 if (scenario === "wait-for-window-control") process.once("message", message => {
   if (message !== "send_stale_dose" || !firstWindow) throw new Error("Expected a closed dose window.");
@@ -45,7 +45,15 @@ const events = Object.freeze({
       endpointStrategies = project.content.end_points;
       if (endpointStrategies.length !== 2 || endpointStrategies[0].name === endpointStrategies[1].name) throw new Error("Two distinct strategies required.");
     }
-    request("vision_ready", binding, { vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true });
+    const ready = () => request("vision_ready", binding, { vision_project_id, vision_project_version, project_hash, camera_ready: true, model_ready: true });
+    if (scenario === "wait-for-ready") {
+      if (++readinessAttempts === 1) return;
+      process.once("message", message => {
+        if (message !== "confirm_vision") throw new Error("Expected permission for vision readiness.");
+        ready();
+      });
+      process.send?.("awaiting_vision");
+    } else ready();
   },
   mechanical_ready(window) {
     const { binding, dose_epoch, used_steps, budget_nl, reserved_steps } = window;

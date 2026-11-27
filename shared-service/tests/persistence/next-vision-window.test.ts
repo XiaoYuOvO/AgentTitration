@@ -166,20 +166,21 @@ async function verifyBudgetResume(env: Runtime) {
   const resume = { ...identity(env), purpose: ClientPurpose.Management as const, session_id: id(), request_id: id(),
     input: { task_id: task.entity_id, expected_task_version: task.value.task_version, expected_plan_revision: task.value.plan_revision,
       pause_id: task.value.pause!.pause_id } };
-  expect((await env.writer.resumeTitrationWindow(env.session, env.binding_id, resume)).status).toBe(WriteStatus.Rejected);
+  expect((await env.writer.resumeTitrationWindow(env.session, env.binding_id, resume, () => true)).status).toBe(WriteStatus.Rejected);
   env.session.release(env.binding_id);
   const binding_id = id(), fresh = createVisionObservationSession(env, binding_id);
   try {
     const ready = await fresh.session.prepare(fresh.request);
     expect(ready.binding.plan_revision).toBe(resume.input.expected_plan_revision);
     expect((await env.writer.recordVisionReady(fresh.session, binding_id)).status).toBe(WriteStatus.Durable);
-    expect((await env.writer.resumeTitrationWindow(fresh.session, binding_id, { ...resume, input: { ...resume.input, pause_id: id() } })).status).toBe(WriteStatus.Rejected);
+    expect((await env.writer.resumeTitrationWindow(fresh.session, binding_id, { ...resume, input: { ...resume.input, pause_id: id() } }, () => true)).status).toBe(WriteStatus.Rejected);
     const initial = { commit_id: resume.commit_id, operation_id: resume.operation_id, dose_epoch: resume.dose_epoch, now_ms: resume.now_ms };
     expect((await env.writer.openVisionWindow(fresh.session, binding_id, initial)).status).toBe(WriteStatus.Rejected);
     expect(visionObservationViews(env)).toEqual(before);
-    const opened = await env.writer.resumeTitrationWindow(fresh.session, binding_id, resume);
+    expect((await env.writer.resumeTitrationWindow(fresh.session, binding_id, resume, () => false)).status).toBe(WriteStatus.Rejected);
+    const opened = await env.writer.resumeTitrationWindow(fresh.session, binding_id, resume, () => true);
     if (opened.status !== WriteStatus.Durable) throw new Error(JSON.stringify(opened));
-    expect(await env.writer.resumeTitrationWindow(fresh.session, binding_id, resume)).toMatchObject({ ...opened, status: WriteStatus.AlreadyCommitted });
+    expect(await env.writer.resumeTitrationWindow(fresh.session, binding_id, resume, () => true)).toMatchObject({ ...opened, status: WriteStatus.AlreadyCommitted });
     expect(env.current().task.value).toMatchObject({ status: TaskStatus.Running, pause: null, progress: { used_steps: parent.used_steps, dose_epoch: resume.dose_epoch } });
     const saved = recordAt(env, opened.receipt.record_seq);
     const record = createValidator(ResumeVisionWindowRecordSchema)(saved.record);

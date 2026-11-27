@@ -6,7 +6,7 @@ import { Uuid } from "../../../contracts/src/common.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import type { ApiError, ClientPurpose, JsonValue, RequestRecord } from "../../../contracts/src/runtime.js";
 import { immutableCopy, sameValue } from "../domain/collections.js";
-import type { AdmissionCallbacks, AdmissionExecution, AdmissionInput, AdmissionResult, RequestAdmissionPort } from "../ports/admission.js";
+import type { AdmissionCallbacks, AdmissionExecution, AdmissionInput, AdmissionResult, RequestAdmissionPort, SerialCoordinator } from "../ports/admission.js";
 
 const validateUuid = createValidator(Uuid);
 const error = (code: ApiErrorCode, message: string): ApiError => ({ code, message, details: null });
@@ -67,7 +67,7 @@ export class RequestAdmission implements RequestAdmissionPort {
     }
   }
 
-  async admit<T extends JsonValue>(input: AdmissionInput, callbacks: AdmissionCallbacks<T>): Promise<AdmissionResult<T>> {
+  async admit<T extends JsonValue>(input: AdmissionInput, callbacks: AdmissionCallbacks<T>, registration?: SerialCoordinator): Promise<AdmissionResult<T>> {
     const { principal: actor, request_id, service_instance_id } = input.context;
     const principal = Object.freeze({ ...actor });
     const instanceId = service_instance_id.toLowerCase();
@@ -85,7 +85,7 @@ export class RequestAdmission implements RequestAdmissionPort {
     }
     const key = `${principal.purpose}:${requestId}`;
     const control = input.control_priority;
-    const reservation = await this.#withKey(key, async () => {
+    const reserve = () => this.#withKey(key, async () => {
       const currentError = identityError();
       if (currentError !== null) return rejected(currentError);
       const existing = this.#entries.get(key);
@@ -115,6 +115,7 @@ export class RequestAdmission implements RequestAdmissionPort {
       if (control) this.#controlCount++; else this.#normalCount++;
       return { status: AdmissionStatus.Accepted as const, record };
     });
+    const reservation = await (registration ? registration.run(reserve) : reserve());
     if (reservation.status !== AdmissionStatus.Accepted) return reservation;
     let execution: AdmissionExecution<T>;
     try {

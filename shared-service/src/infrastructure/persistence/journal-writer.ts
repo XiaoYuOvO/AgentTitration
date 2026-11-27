@@ -583,7 +583,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     });
   }
 
-  resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, inputRequest: ResumeVisionWindowIdentity): Promise<CommitResult> {
+  resumeTitrationWindow(session: TitrationVisionSession, binding_id: string, inputRequest: ResumeVisionWindowIdentity, authorize: () => boolean): Promise<CommitResult> {
     const denied = this.admissionError(); if (denied) return Promise.resolve(denied);
     const identity = immutableCopy(inputRequest);
     return this.withOwnedBinding(session, binding_id, "Resume requires an active simulation journal.",
@@ -601,7 +601,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
         return this.rejected("Current entities and durable readiness are required to resume.");
       try {
         const snapshot = snapshotBusinessCommit(prepareTitrationResumeWindow({ task, device }, readiness.saved, identity), true);
-        return this.#appendSnapshot(snapshot, readiness.current);
+        return this.#appendSnapshot(snapshot, () => authorize() && readiness.current());
       } catch (error) { return this.rejected(error instanceof Error ? error.message : "Invalid resume window."); }
     });
   }

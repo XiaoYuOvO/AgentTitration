@@ -35,6 +35,7 @@ export async function stageTitrationRuntime(runtime: string, multipleEndpoints =
 
 export enum SimulatedVisionScenario {
   Complete = "complete",
+  WaitForReady = "wait-for-ready",
   BrakeAndContinue = "brake-and-continue",
   BrakeBeforeDispatch = "brake-before-dispatch",
   StopAndContinue = "stop-and-continue",
