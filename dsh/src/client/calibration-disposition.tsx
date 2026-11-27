@@ -13,7 +13,7 @@ function LimitPanel({ data, version: expected_device_state_version, disabled, su
       {data.lower_confirmed ? <p>{t("calLimitReady")}{data.empty_registered && " · " + t("calEmptyReady")}</p> : data.at_lower ? <div className="at-cal-actions">
         <label><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)}/> {t("calVerifyLimit")}</label>
         <button type="button" disabled={!confirm} onClick={() => submit({ action: DispositionAction.ConfirmEmptyLimit, expected_device_state_version })}>{t("calSaveLimit")}</button>
-      </div> : <p>{t("calLimitGuide")} <a href="#calibration-manual-jog" onClick={e => { e.preventDefault(); document.getElementById("calibration-manual-jog")?.focus(); }}>{t("calGoJog")}</a></p>}
+      </div> : <p>{t(data.upper_reference_id ? "calLimitGuideReferenced" : "calLimitGuide")} <a href="#calibration-manual-jog" onClick={e => { e.preventDefault(); document.getElementById("calibration-manual-jog")?.focus(); }}>{t("calGoJog")}</a></p>}
     </fieldset>;
 }
 export function CalibrationDisposition({ data, version, disabled, submit, t }: Props) {

@@ -1,4 +1,5 @@
 import { DeviceListResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema, RequestResponseSchema, TaskResponseSchema } from "../../../contracts/src/service-http.js";
+import { FieldDispositionResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import type { PanelResult } from "../remote/types.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
@@ -12,6 +13,7 @@ type ReadHttp = Exclude<RunRead, { kind: RunQueryKind.Runs }>;
 const readers = {
   [RunQueryKind.Receipt]: (input: Extract<ReadHttp, {kind: RunQueryKind.Receipt}>) => ({ path: "/requests/" + input.purpose + "/" + input.request_id, response_schema: RequestResponseSchema }),
   [RunQueryKind.Task]: (input: Extract<RunRead, { kind: RunQueryKind.Task }>) => ({ path: "/tasks/" + input.task_id, response_schema: TaskResponseSchema }),
+  [RunQueryKind.CalibrationDisposition]: () => ({ path: "/calibration/disposition", response_schema: FieldDispositionResponseSchema }),
   [RunQueryKind.Devices]: () => ({ path: "/devices", response_schema: DeviceListResponseSchema }),
   [RunQueryKind.Cases]: (input: Extract<RunRead, { kind: RunQueryKind.Cases }>) => ({ path: "/reconciliations?scope=open&limit=50" + (input.cursor ? "&cursor=" + encodeURIComponent(input.cursor) : ""), response_schema: ReconciliationListResponseSchema }),
   [RunQueryKind.Case]: (input: Extract<RunRead, { kind: RunQueryKind.Case }>) => ({ path: "/reconciliations/" + input.reconciliation_id, response_schema: ReconciliationResponseSchema }),

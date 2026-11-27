@@ -7,13 +7,14 @@ import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
 import { PlanSummarySchema } from "./inputs.js";
 
-export enum RunQueryKind { Runs = "runs", Task = "task", Devices = "devices", Cases = "cases", Case = "case", Receipt = "receipt" }
+export enum RunQueryKind { Runs = "runs", Task = "task", Devices = "devices", CalibrationDisposition = "calibration_disposition", Cases = "cases", Case = "case", Receipt = "receipt" }
 const closed = { additionalProperties: false };
 export const RunOperationQuerySchema = Type.Union([
   Type.Object({ kind: Type.Literal(RunQueryKind.Receipt), purpose: Type.Union([Type.Literal(ClientPurpose.Management), Type.Literal(ClientPurpose.Mcp)]), request_id: Uuid }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Runs), name: PlanSummarySchema.properties.name, revision: PositiveInteger }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Task), task_id: Uuid }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Devices) }, closed),
+  Type.Object({ kind: Type.Literal(RunQueryKind.CalibrationDisposition) }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Cases), cursor: ReconciliationListInputSchema.properties.cursor }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Case), reconciliation_id: Uuid }, closed),
 ]);
