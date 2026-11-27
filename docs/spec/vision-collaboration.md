@@ -176,7 +176,7 @@ C# 在线且主动报告不可用时，服务阻止新段，等待当前有限�
 
 ## WS 业务操作
 
-业务消息使用[公共请求封装](<client-api.md>)，每次写入携带 request_id 和 service_instance_id。受管滴定写入需匹配有效绑定。应用就绪可在绑定前声明，独立泵接口见[C# 兼容](<csharp-pump-compatibility.md#独立泵运行的-ws-操作>)。
+业务消息使用[公共请求封装](<client-api.md>)，每次写入携带 request_id 和 service_instance_id。受管滴定写入需匹配有效绑定。应用就绪可在绑定前声明，独立泵接口见[C# 兼容](<csharp-pump-compatibility.md#独立泵运行的-ws-操作后续范围>)。
 
 | operation | 业务 payload |
 |---|---|
