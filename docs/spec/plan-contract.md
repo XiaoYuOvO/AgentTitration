@@ -149,3 +149,7 @@ initial_volumes_ml 与 move_list 同级，缺省值为 {}。显式 null、数组
 三类清洗、废液定位及默认旧 clear 液路见[动作行为](<../../shared-service/docs/spec/command-and-task-lifecycle.md>)。固定 5 ml 抽排不进入目标管，不增加或扣减目标管预算。水泵辅助运动属于同一清洗单元的成员结果。
 
 客户端与视觉分别遵守[客户端 API](<client-api.md>)和[视觉协作](<vision-collaboration.md>)。记录格式见[执行记录](<../../shared-service/docs/spec/persistence-and-recovery.md>)。配置与资源上限见[服务配置](<../../shared-service/docs/spec/runtime-and-discovery.md>)。
+
+## 滴定余液处置
+
+滴定动作的可选字段 residue_policy 在新任务受理时固定，默认 discard_to_waste，可指定 manual。已有任务的固定动作缺少此字段时按人工处置。DSH 与 MCP 使用同一字段。自动处置及计量规则见[滴定](../../shared-service/docs/spec/action-titrate.md)。

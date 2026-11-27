@@ -84,7 +84,7 @@ POST /v1/reconciliations/{reconciliation_id}/observations 提交一组完整核�
 
 ## 已知滴定余液
 
-已确认终点且仅因可信余液普通暂停时，管理用途或 MCP 用途可在取得用户明确授权后，通过 `POST /v1/tasks/{task_id}/resume` 声明现场已处置余液并继续收尾。请求使用当前服务实例、请求 ID、`expected_task_version`、`expected_plan_revision` 和 `pause_id`，附 `residue_disposition`。其中 `endpoint_event_id` 指向本动作已保存终点，`expected_device_state_version` 匹配当前设备状态，`syringe_volume_ml=0` 声明针筒已空，`syringe_position_steps` 确认注射泵位置，`note` 记录现场处置。调用方从任务进度和设备状态取得这些依据。
+人工处置模式（含旧任务）已确认终点且仅因可信余液普通暂停时，管理用途或 MCP 用途可在取得用户明确授权后，通过 `POST /v1/tasks/{task_id}/resume` 声明现场已处置余液并继续收尾。请求使用当前服务实例、请求 ID、`expected_task_version`、`expected_plan_revision` 和 `pause_id`，附 `residue_disposition`。其中 `endpoint_event_id` 指向本动作已保存终点，`expected_device_state_version` 匹配当前设备状态，`syringe_volume_ml=0` 声明针筒已空，`syringe_position_steps` 确认注射泵位置，`note` 记录现场处置。调用方从任务进度和设备状态取得这些依据。
 
 服务先核对暂停身份、终点、设备版本、已知余液及停止依据。任务须无在途单元和未结算预留，设备须无未决影响。声明的实际泵位须在行程内，且能容纳下一次配置的清洗取液。拒绝时指出需要复读的原任务终点事件、设备版本、停稳与余液依据或声明位置，给出相应处置入口。锁定暂停仍按原任务的问题处置流程处理。
 
