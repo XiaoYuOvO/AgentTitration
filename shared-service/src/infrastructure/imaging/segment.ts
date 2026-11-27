@@ -41,19 +41,31 @@ function smooth(values: readonly number[], width: number): number[] {
   });
 }
 
-function peaksOf(values: readonly number[], minDistance: number, minHeight: number): number[] {
-  const candidates: number[] = [];
+type Peak = Readonly<{ index: number; value: number }>;
+
+function plateauRuns(values: readonly number[], minHeight: number): Peak[] {
+  const runs: { start: number; end: number; value: number }[] = [];
   for (let index = 1; index < values.length - 1; index += 1) {
     const value = values[index]!;
     if (value < minHeight || value < values[index - 1]! || value < values[index + 1]!) continue;
-    const previous = candidates[candidates.length - 1];
-    if (previous !== undefined && index - previous < minDistance) {
-      if (value > values[previous]!) candidates[candidates.length - 1] = index;
+    const last = runs[runs.length - 1];
+    if (last !== undefined && last.end === index - 1 && last.value === value) last.end = index;
+    else runs.push({ start: index, end: index, value });
+  }
+  return runs.map(run => ({ index: Math.round((run.start + run.end) / 2), value: run.value }));
+}
+
+function peaksOf(values: readonly number[], minDistance: number, minHeight: number): number[] {
+  const accepted: Peak[] = [];
+  for (const peak of plateauRuns(values, minHeight)) {
+    const previous = accepted[accepted.length - 1];
+    if (previous !== undefined && peak.index - previous.index < minDistance) {
+      if (peak.value > previous.value) accepted[accepted.length - 1] = peak;
       continue;
     }
-    candidates.push(index);
+    accepted.push(peak);
   }
-  return candidates;
+  return accepted.map(peak => peak.index);
 }
 
 function dipCentre(values: readonly number[], left: number, right: number): number {
