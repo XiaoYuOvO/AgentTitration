@@ -3,6 +3,7 @@ import React from "react";
 import renderer from "react-test-renderer";
 import { IssuesPanel, usePlanPreflight } from "../artifacts/client/dsh/src/client/plan-preflight.js";
 import { PreflightResolution } from "../artifacts/client/dsh/src/client/preflight-resolution.js";
+import { StorageInspection } from "../artifacts/client/dsh/src/client/storage-diagnostics.js";
 
 const instance = "11111111-1111-4111-8111-111111111111";
 const checked = [], timestamp = new Date().toISOString();
@@ -53,3 +54,21 @@ try {
   assert.match(JSON.stringify(view.toJSON()), /undurableCount/);
 } finally { await renderer.act(async () => view.unmount()); }
 console.log("存储故障入口读回存储诊断并展示首因、阶段和未落盘条数。");
+
+const evidence = { kind: "device_observation", operation_id: instance, pico_request_id: 1135, communication_generation: instance,
+  operation: "ABORT", observation_kind: "terminal", result_code: "OK", target_id: 1134, b1_stop_state: "NOT_SENT", b2_stop_state: "CONFIRMED",
+  persisted: false, requested_steps: -186, executed_steps: 0, basis: "BOARD", effect: "F" };
+const rejected = { ...diagnostics, records: [evidence], fault: { ...diagnostics.fault, code: "validation", phase: "segment_settlement", validation_code: "invalid_fact" } };
+let consultations = 0;
+await renderer.act(async () => {
+  view = renderer.create(React.createElement(StorageInspection, { lab: { runOperationQuery: async () => { consultations++; return ok(rejected); } }, t }));
+});
+try {
+  assert.equal(consultations, 0);
+  await renderer.act(async () => view.root.findByType("details").props.onToggle({ currentTarget: { open: true } }));
+  const rows = JSON.stringify(view.toJSON());
+  for (const text of ["segment_settlement", "invalid_fact", "Pico #1135", "receiptTarget #1134", "pumpExecuted 0", "B2 CONFIRMED", "undurableEvidence"]) assert.ok(rows.includes(text));
+  await click("refresh");
+  assert.equal(consultations, 2);
+} finally { await renderer.act(async () => view.unmount()); }
+console.log("独立存储诊断入口可读回并刷新拒绝阶段、校验码和未落盘停止原号、目标及零步计数。");

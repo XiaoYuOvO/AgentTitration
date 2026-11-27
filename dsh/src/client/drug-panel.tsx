@@ -21,6 +21,7 @@ import { readStockDetail } from "./catalog-pages.js";
 import { ServiceSettings } from "./service-settings.js";
 import { FieldIssueSummary } from "./field-issue-summary.js";
 import { ReconciliationPanel } from "./reconciliation-panel.js";
+import { StorageInspection } from "./storage-diagnostics.js";
 import { PlanPanel } from "./plan-panel.js";
 import { CameraPanel } from "./camera-panel.js";
 import { CalibrationPanel } from "./calibration-panel.js";
@@ -145,7 +146,7 @@ export function DrugPanel({ lab, t }: PanelProps) {
     [View.Issues]: () => <>{origin && selectedIssue?.page === PreflightPage.Issues && <PreflightResolution lab={lab} t={t} issue={selectedIssue}
       instance={origin.report.service_instance_id} openCases={() => document.getElementById("open-task-cases")?.scrollIntoView()}/>}
       <div className="at-tools"><button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>{t("serviceSettings")}</button></div>
-      {settings && <ServiceSettings lab={lab} t={t}/>}<IssuesPanel checks={checks} open={resolve} t={t}/>
+      {settings && <ServiceSettings lab={lab} t={t}/>}<IssuesPanel checks={checks} open={resolve} t={t}/><StorageInspection lab={lab} t={t}/>
       <FieldIssueSummary lab={lab} t={t} openCalibration={openCalibration}/><div id="open-task-cases"><ReconciliationPanel lab={lab} t={t} openCalibration={openCalibration}/></div></>,
     [View.Plans]: () => null,
     [View.Drugs]: () => <CatalogList lab={lab} t={t} load={readDrugs} title={t("drugs")} addLabel={t("add")}

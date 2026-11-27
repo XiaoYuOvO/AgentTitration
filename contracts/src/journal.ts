@@ -35,6 +35,7 @@ import type { StateResource } from "./device.js";
 import type { CorrelationSchema, FactIdentitySchema, MemberEffectSchema, SendIntentPayloadSchema } from "./journal-schema.js";
 import type { MemberResult, NativeResult, ResourceState, SystemState } from "./device-results.js";
 import type { JsonObject, JsonValue } from "./runtime.js";
+import type { PumpContextErrorCode, SegmentValidationPhase, TitrationSegmentErrorCode } from "./segment-validation.js";
 
 export type Correlation = Static<typeof CorrelationSchema>;
 export type DurableReceipt = Readonly<{
@@ -49,7 +50,8 @@ export type StorageFault = Readonly<{
 }>;
 export type WriteResult =
   | Readonly<{ status: WriteStatus.Durable; receipt: DurableReceipt }>
-  | Readonly<{ status: WriteStatus.Rejected; code: WriteRejectionCode.Validation | WriteRejectionCode.VersionConflict | WriteRejectionCode.IdentityConflict; message: string }>
+  | Readonly<{ status: WriteStatus.Rejected; code: WriteRejectionCode.Validation | WriteRejectionCode.VersionConflict | WriteRejectionCode.IdentityConflict; message: string;
+    phase?: SegmentValidationPhase; validation_code?: PumpContextErrorCode | TitrationSegmentErrorCode }>
   | StorageFault;
 export type CommitResult = WriteResult | Readonly<{
   status: WriteStatus.AlreadyCommitted; commit_id: string; receipt: DurableReceipt;

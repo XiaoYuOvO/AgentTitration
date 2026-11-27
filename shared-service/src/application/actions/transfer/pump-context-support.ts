@@ -1,4 +1,5 @@
-export enum PumpContextErrorCode { InvalidState = "invalid_state", InvalidIdentity = "invalid_identity", PreconditionFailed = "precondition_failed", InvalidFact = "invalid_fact" }
+import { PumpContextErrorCode } from "../../../../../contracts/src/segment-validation.js";
+export { PumpContextErrorCode };
 export class PumpContextError extends Error {
   constructor(readonly code: PumpContextErrorCode, options?: ErrorOptions) { super(code, options); this.name = "PumpContextError"; }
 }

@@ -70,6 +70,8 @@ import type { TitrationSegmentBatchFact, TitrationSegmentBatchInput, TitrationSe
 import { WriteRejectionCode, WriteStatus } from "../../../../contracts/src/journal.js";
 import { PauseReason, TaskStatus } from "../../../../contracts/src/task-state.js";
 import { TitrationSegmentError } from "../../application/tasks/titration/titration-segment-context.js";
+import { PumpContextError } from "../../application/actions/transfer/index.js";
+import { SegmentValidationPhase } from "../../../../contracts/src/segment-validation.js";
 import type { SavedPumpObservation } from "../../application/tasks/primitives/index.js";
 import type { SimulationTaskEntity } from "../../../../contracts/src/simulation-task.js";
 import type { SimulationDeviceEntity } from "../../../../contracts/src/simulation-device.js";
@@ -161,6 +163,16 @@ function writerState(options: JournalWriterOptions) {
   return options.recovery_source === undefined ? { business: new BusinessCommitState(), isolation: new TailQuarantineJournalState() }
     : SimulationJournalReplay.takeRecoveryState(options.recovery_source, options.storage_epoch, options.last_durable_boundary, options.segment_id);
 }
+function segmentFailure(phase: SegmentValidationPhase, result: Exclude<WriteResult, { status: WriteStatus.Durable }>): { failure: TitrationSegmentBatchResult } {
+  const failure = result.status === WriteStatus.Rejected ? { ...result, phase } : result;
+  return { failure: { status: failure.status, failure } };
+}
+function segmentValidationError(error: unknown, fallback: string): Extract<WriteResult, { status: WriteStatus.Rejected }> {
+  const recognized = error instanceof PumpContextError || error instanceof TitrationSegmentError;
+  return { status: WriteStatus.Rejected, code: WriteRejectionCode.Validation,
+    message: recognized ? error.code : fallback, ...(recognized && { validation_code: error.code }) };
+}
+
 export class AuthoritativeJournalStore implements AuthoritativeFactPort, SimulationBusinessPort {
   private business: BusinessCommitState;
   private readonly isolation: TailQuarantineJournalState;
@@ -336,7 +348,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     const failed = (failure: Exclude<WriteResult, { status: WriteStatus.Durable }>): TitrationSegmentBatchResult =>
       ({ status: failure.status, failure });
     const denied = this.admissionError();
-    if (denied) return Promise.resolve(failed(denied));
+    if (denied) return Promise.resolve(segmentFailure(SegmentValidationPhase.Boundary, denied).failure);
     return this.enqueue<TitrationSegmentBatchResult>(async () => this.executeSegmentBatch(session, binding_id, input, failed));
   }
 
@@ -392,8 +404,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   }
 
   private async prepareBatchBoundary(session: TitrationVisionSession, binding_id: string, input: TitrationSegmentBatchInput) {
-    const err = (f: Exclude<WriteResult, { status: WriteStatus.Durable }>): { failure: TitrationSegmentBatchResult } =>
-      ({ failure: { status: f.status, failure: f } });
+    const err = (failure: Exclude<WriteResult, { status: WriteStatus.Durable }>) => segmentFailure(SegmentValidationPhase.Boundary, failure);
     if (this.fault) return err(this.fault);
     if (!this.simulationActive() || this.recoveryPending) return err(this.rejected("Finite segments require an active simulation journal."));
     if (this.isolation.pending > 0) return err(this.rejected("Tail isolation records are required before recovery."));
@@ -420,8 +431,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
 
   private encodeBatchObservations(input: TitrationSegmentBatchInput,
     encodeNext: (draft: unknown, event_id: string, sources?: EntityDeltaSources) => { encoded: EncodedRecord; receipt: DurableReceipt }, nextId: () => string) {
-    const err = (f: Exclude<WriteResult, { status: WriteStatus.Durable }>): { failure: TitrationSegmentBatchResult } =>
-      ({ failure: { status: f.status, failure: f } });
+    const err = (failure: Exclude<WriteResult, { status: WriteStatus.Durable }>) => segmentFailure(SegmentValidationPhase.Observation, failure);
     const prepareFact = (item: TitrationSegmentBatchFact) => {
       const snapshot = this.options.codec.snapshotDraft(item.draft);
       const checked = validateSimulationFact(snapshot);
@@ -437,15 +447,14 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
         controlEntry: controlPrepared ? encodeNext(controlPrepared.snapshot, nextId()) : undefined,
       };
     } catch (error) {
-      return err(this.rejected(error instanceof Error ? error.message : "Invalid journal draft."));
+      return err(segmentValidationError(error, "Invalid journal draft."));
     }
   }
 
   private prepareBatchSettle(obs: Exclude<ReturnType<AuthoritativeJournalStore["encodeBatchObservations"]>, { failure: TitrationSegmentBatchResult }>,
     input: TitrationSegmentBatchInput,
     encodeNext: (draft: unknown, event_id: string, sources?: EntityDeltaSources) => { encoded: EncodedRecord; receipt: DurableReceipt }, nextId: () => string) {
-    const err = (f: Exclude<WriteResult, { status: WriteStatus.Durable }>): { failure: TitrationSegmentBatchResult } =>
-      ({ failure: { status: f.status, failure: f } });
+    const err = (failure: Exclude<WriteResult, { status: WriteStatus.Durable }>) => segmentFailure(SegmentValidationPhase.Settlement, failure);
     const savedOriginal: SavedPumpObservation = { receipt: obs.originalEntry.receipt, fact: { ...obs.originalPrepared.payload, event_id: obs.originalEntry.receipt.event_id } };
     const savedControl: SavedPumpObservation | undefined = obs.controlPrepared && obs.controlEntry
       ? { receipt: obs.controlEntry.receipt, fact: { ...obs.controlPrepared.payload, event_id: obs.controlEntry.receipt.event_id } } : undefined;
@@ -463,7 +472,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       const settleEntry = encodeNext(prepared.record_draft, prepared.record_identity?.event_id ?? nextId(), this.business);
       return { settleSnapshot, preparedSettle: prepared, settleEntry };
     } catch (error) {
-      return err(this.rejected(error instanceof Error ? error.message : "Invalid segment settlement batch."));
+      return err(segmentValidationError(error, "Invalid segment settlement batch."));
     } finally {
       for (const rollback of rollbacks.reverse()) rollback();
     }
@@ -493,7 +502,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
       return { snapshot, entry: encodeNext({ event_type, correlation, payload: { ...payload, commit_id, input_event_ids, settlement_keys, changes } }, nextId(), overlaySources) };
     } catch (error) {
       if (error instanceof TitrationSegmentError) return null;
-      return { failure: { status: WriteStatus.Rejected, failure: this.rejected(error instanceof Error ? error.message : "Invalid next window batch.") } as TitrationSegmentBatchResult };
+      return segmentFailure(SegmentValidationPhase.NextWindow, segmentValidationError(error, "Invalid next window batch."));
     }
   }
   settleNotSentTitrationSegment(session: TitrationVisionSession, binding_id: string, build: () => SimulationTitrationSegmentDraft): Promise<CommitResult> {

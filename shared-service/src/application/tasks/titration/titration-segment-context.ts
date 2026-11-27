@@ -23,7 +23,8 @@ import { TransferLocationError } from "../../../domain/transfer-location.js";
 import { PumpContextError, atDispenseTarget, syringeDispenseCommand, intakeDependencyVersions } from "../../actions/transfer/index.js";
 import { fixedTitrationProject, TitrationInspectionError, type TitrationVisionInput } from "../../actions/titration/index.js";
 
-export enum TitrationSegmentErrorCode { InvalidInput = "invalid_input", InvalidState = "invalid_state", PreconditionFailed = "precondition_failed", BudgetExceeded = "budget_exceeded", RefillRequired = "refill_required" }
+import { TitrationSegmentErrorCode } from "../../../../../contracts/src/segment-validation.js";
+export { TitrationSegmentErrorCode };
 export class TitrationSegmentError extends Error {
   readonly max_available_volume_ml: number | null;
   readonly suggested_volume_ml: number | null;

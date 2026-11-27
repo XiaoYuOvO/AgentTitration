@@ -1,6 +1,7 @@
 import { ApiErrorCode } from "../../contracts/src/runtime.js";
 import { RuntimeServiceCode } from "../../contracts/src/runtime-service.js";
 import { DiagnosticView } from "../../contracts/src/storage-fault-diagnostics.js";
+import { storageEvidenceText, storageFaultText, storageZh } from "../../contracts/src/storage-evidence-display.js";
 import { RuntimeFailureKind } from "../../contracts/src/runtime-failures.js";
 import { IncidentKind, ManagementDiagnosticsResponseSchema, type ManagementDiagnostics } from "../../contracts/src/management-incidents.js";
 import { ClientResultKind, HttpMethod } from "./infrastructure/client/http-client.js";
@@ -54,9 +55,9 @@ export function formatManagementDiagnostics(snapshot: ManagementDiagnostics) {
   }
   if (state?.view === DiagnosticView.Records) {
     out.push(`未落盘设备证据 ${state.unpersisted_records} 条，已丢弃 ${state.dropped_records} 条。`);
-    if (state.fault) out.push([state.fault.phase, state.fault.code, state.fault.write_outcome, storage].filter(Boolean).join(" · "));
-    for (const row of state.records) out.push([row.kind, row.operation, row.observation_kind, row.result_code, row.operation_id,
-      row.pico_request_id && `Pico #${row.pico_request_id}`, row.target_id && `目标 #${row.target_id}`].filter(Boolean).join(" · "));
+    if (state.fault) out.push(storageFaultText(state.fault, key => storageZh[key]), storage);
+    if (state.records.length) out.push(storageZh.storageReconcile);
+    for (const row of state.records) out.push(storageZh.undurableEvidence + " · " + storageEvidenceText(row, key => storageZh[key]));
   }
   return out.join("\n");
 }
