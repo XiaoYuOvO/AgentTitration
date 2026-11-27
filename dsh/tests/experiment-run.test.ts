@@ -28,7 +28,8 @@ it("草稿预检只查询当前 MCP 身份的指定修订，明确未送达会�
       body: expect.objectContaining({ purpose: "mcp", revision, mock: true }) }));
     expect(ledger.find(key)).toBeUndefined();
     await expect(runs.preflight(connection, { name, revision: 2 })).rejects.toMatchObject({ code: DshClientCode.PlanRevisionConflict });
-    await expect(runs.submit(connection, { name, revision }, new AbortController().signal)).rejects.toMatchObject({ code: "DISCOVERY_CHANGED" });
+    await expect(runs.submit(connection, { name, revision }, new AbortController().signal)).rejects.toMatchObject({ code: "DISCOVERY_CHANGED",
+      receipt: { service_instance_id: connection.service_instance_id, request_id: expect.any(String), task_id: null, request_registered: null, write_outcome: "not_sent" } });
     expect(ledger.find(key)).toBeUndefined();
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
@@ -78,12 +79,17 @@ it("受理回复丢失后按原请求查回，服务实例更换时不重投", a
     });
     const connection = { client: { request }, service_instance_id: instance } as unknown as ServiceConnection;
     const input = { name: plan.name, revision: 1 }, signal = new AbortController().signal;
-    await expect(new ExperimentRuns(dir).submit(connection, input, signal)).rejects.toMatchObject({ code: "TIMEOUT" });
+    await expect(new ExperimentRuns(dir).submit(connection, input, signal)).rejects.toMatchObject({ code: "TIMEOUT",
+      receipt: { service_instance_id: instance, request_id: expect.any(String), task_id: null, write_outcome: "uncertain" } });
     const runs = new ExperimentRuns(dir);
     await expect(runs.submit({ client: { request: async () => ({ kind: "response", status: 404, value: {} }) }, service_instance_id: randomUUID() } as unknown as ServiceConnection, input, signal)).rejects.toMatchObject({ code: DshClientCode.InstanceMismatch });
     await expect(runs.submit(connection, input, signal)).rejects.toMatchObject({ code: DshClientCode.RunOutcomePending });
     verified = true;
-    expect(await runs.submit(connection, input, signal)).toMatchObject({ task_id: task, reused: true });
+    expect(await runs.submit(connection, input, signal)).toMatchObject({ service_instance_id: instance, request_id: submitted[0],
+      task_id: task, request_registered: true, reused: true });
+    await expect(runs.submit({ client: { request: async () => ({ kind: "response", status: 404, value: {} }) },
+      service_instance_id: randomUUID() } as unknown as ServiceConnection, input, signal)).rejects.toMatchObject({
+        code: DshClientCode.InstanceMismatch, receipt: { service_instance_id: instance, request_id: submitted[0], task_id: task } });
     expect(await runs.analyze(connection, { task_id: task, wait_seconds: 0 }, signal)).toMatchObject({
       residue_resume: { task_id: task, service_instance_id: instance, expected_task_version: 23, expected_plan_revision: 1,
         pause_id, residue_disposition: { endpoint_event_id } } });

@@ -10,7 +10,7 @@ import { waitForTask } from "../mcp/task-wait.js";
 import { preflightPlan, previewPlan } from "./application.js";
 import { PlanLibrary } from "./library.js";
 import { SavePlanSchema } from "./inputs.js";
-import { businessData, planningBudget, planningFailure, PlanningError } from "./planning-view.js";
+import { businessData, planningBudget, planningFailure, PlanningError, type RunReceipt } from "./planning-view.js";
 import { acceptedTaskId } from "./accepted-task.js";
 import { RunLibrary, type RunKey } from "./run-library.js";
 import { PauseReason } from "../../../contracts/src/task-state.js";
@@ -73,22 +73,32 @@ export class ExperimentRuns {
     if (recovered.service_instance_id !== instance)
       throw new PlanningError(DshClientCode.InstanceMismatch);
     const task = acceptedTaskId(recovered);
-    if (!task) throw planningFailure(recovered.error?.code ?? DshClientCode.RunOutcomePending, recovered.error?.details ?? null);
+    if (!task) {
+      const failure = planningFailure(recovered.error?.code ?? DshClientCode.RunOutcomePending, recovered.error?.details ?? null, recovered.error?.message);
+      failure.receipt = { service_instance_id: instance, request_id: id, task_id: recovered.task_id, request_registered: true, write_outcome: null };
+      throw failure;
+    }
     return task;
   }
-  private async send(connection: ServiceConnection, record: NonNullable<ReturnType<RunLibrary["find"]>>, signal: AbortSignal) {
-    if (signal.aborted) throw new DshClientError(DshClientCode.Cancelled);
+  private async send(connection: ServiceConnection, record: NonNullable<ReturnType<RunLibrary["find"]>>, signal: AbortSignal, receipt: RunReceipt) {
+    if (signal.aborted) {
+      receipt.write_outcome = ClientWriteOutcome.NotSent;
+      throw new DshClientError(DshClientCode.Cancelled);
+    }
     const known = this.runs.beginSend(record.request_id, record.instance);
     if (known) return known;
     const reply = await connection.client.request({ method: HttpMethod.Post, path: "/tasks",
       body: { move_list: record.plan.move_list, initial_volumes_ml: record.plan.initial_volumes_ml ?? {}, confirm: true, mock: record.mock, revision: record.plan.revision },
       request_id: record.request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 15000 }, signal);
+    if (reply.kind === ClientResultKind.Response) receipt.request_registered = reply.value.request_registered ?? null;
+    else receipt.write_outcome = reply.write_outcome ?? ClientWriteOutcome.Uncertain;
     if ((reply.kind === ClientResultKind.Response && reply.value.request_registered === false && reply.value.error) ||
       (reply.kind === ClientResultKind.Failure && reply.write_outcome === ClientWriteOutcome.NotSent))
       this.runs.unregistered(record.request_id, record.instance);
     const accepted = businessData(reply);
     const task = acceptedTaskId(accepted);
-    if (!task) throw planningFailure(accepted.error?.code ?? DshClientCode.RunOutcomePending, accepted.error?.details ?? null);
+    receipt.task_id = accepted.task_id;
+    if (!task) throw planningFailure(accepted.error?.code ?? DshClientCode.RunOutcomePending, accepted.error?.details ?? null, accepted.error?.message);
     return task;
   }
   async submit(connection: ServiceConnection, input: Static<typeof RunSchema>, signal: AbortSignal) {
@@ -96,11 +106,20 @@ export class ExperimentRuns {
     const mock = input.mode !== DeviceMode.PicoField;
     if (!mock && !input.confirm_field) throw new PlanningError(ApiErrorCode.PreconditionFailed);
     const { record, created } = await this.reserve(connection, key, mock);
-    if (record.mock !== mock) throw new PlanningError(ApiErrorCode.RequestConflict);
-    const prior = record.task_id ?? (created ? null : await this.locate(connection, record.request_id, record.instance));
-    const task = prior ?? await this.send(connection, record, signal);
-    this.runs.bind(record.request_id, task);
-    return { ...key, task_id: task, simulated: record.mock, reused: !created };
+    const receipt: RunReceipt = { service_instance_id: record.instance, request_id: record.request_id, task_id: record.task_id,
+      request_registered: null, write_outcome: null };
+    try {
+      if (record.mock !== mock) throw new PlanningError(ApiErrorCode.RequestConflict);
+      const local = connection.service_instance_id === record.instance ? record.task_id : null;
+      const prior = local ?? (created ? null : await this.locate(connection, record.request_id, record.instance));
+      const task = prior ?? await this.send(connection, record, signal, receipt);
+      this.runs.bind(record.request_id, task);
+      return { ...key, ...receipt, task_id: task, request_registered: true, simulated: record.mock, reused: !created };
+    } catch (error) {
+      const failure = error instanceof PlanningError ? error : new PlanningError(error instanceof DshClientError ? error.code : DshClientCode.ClientError);
+      failure.receipt ??= receipt;
+      throw failure;
+    }
   }
   async analyze(connection: ServiceConnection, input: Static<typeof AnalysisSchema>, signal: AbortSignal) {
     const key = input.task_id.toLowerCase();

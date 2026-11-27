@@ -4,8 +4,14 @@ import type { Static, TSchema, TObject } from "@sinclair/typebox";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { clientError, type Connect } from "../service-client.js";
 import { DshClientCode as McpAdapterCode } from "../service-client-error.js";
+import { connectionMessages, connectionRemedy } from "../connection-remedy.js";
 
 export function text(value: object, isError = false): CallToolResult {
+  if (isError) {
+    const error = "error" in value && value.error && typeof value.error === "object" ? value.error : value;
+    const key = "code" in error && connectionRemedy(error.code);
+    if (key) value = { ...value, remedy: connectionMessages.zh[key] };
+  }
   return { content: [{ type: "text", text: JSON.stringify(value) }], isError };
 }
 abstract class ValidatedHandler<S extends TSchema> {

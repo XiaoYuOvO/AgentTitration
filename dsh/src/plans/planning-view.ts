@@ -5,10 +5,16 @@ import type { PlanAnalysis } from "../../../contracts/src/plan-analysis.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import type { ApiError, JsonValue } from "../../../contracts/src/runtime.js";
 import { nominalMlDisplay } from "../../../shared-service/src/domain/numeric.js";
-import { ClientFailureCode, ClientResultKind, type ClientResult } from "../../../shared-service/src/infrastructure/client/http-client.js";
+import { ClientFailureCode, ClientResultKind, type ClientResult, type ClientWriteOutcome } from "../../../shared-service/src/infrastructure/client/http-client.js";
 
+export interface RunReceipt {
+  service_instance_id: string; request_id: string; task_id: string | null; request_registered: boolean | null; write_outcome: ClientWriteOutcome | null;
+}
 export class PlanningError extends Error {
-  constructor(readonly code: string, readonly issues?: { path: string; code: string }[], readonly missing?: string[], readonly conditions?: PreflightIssue[]) { super(code); }
+  receipt?: RunReceipt;
+  constructor(readonly code: string, readonly issues?: { path: string; code: string }[], readonly missing?: string[], readonly conditions?: PreflightIssue[], message?: string) {
+    super(message ?? code);
+  }
 }
 
 export function planIssues(details: JsonValue) {
@@ -17,20 +23,20 @@ export function planIssues(details: JsonValue) {
 }
 
 const validateConditions = createValidator(Type.Array(PreflightIssueSchema));
-export function planningFailure(code: string, details: JsonValue) {
+export function planningFailure(code: string, details: JsonValue, message?: string) {
   const fields = details && typeof details === "object" ? details : null;
   const checked = validateConditions(fields && "issues" in fields ? fields.issues : null);
   const raw = fields && "missing" in fields ? fields.missing : null;
   const missing = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : undefined;
-  return new PlanningError(code, planIssues(details), missing, checked.valid ? checked.value : undefined);
+  return new PlanningError(code, planIssues(details), missing, checked.valid ? checked.value : undefined, message);
 }
 
-export function businessData<T>(result: ClientResult<{ data?: T; error?: Pick<ApiError, "code" | "details"> }>): T {
+export function businessData<T>(result: ClientResult<{ data?: T; error?: Pick<ApiError, "code" | "details"> & { message?: string } }>): T {
   if (result.kind === ClientResultKind.Failure) throw new PlanningError(result.code);
   const { data, error } = result.value;
   if (data !== undefined && result.status < 400) return data;
   const details = error?.details ?? null;
-  throw planningFailure(error?.code ?? ClientFailureCode.InvalidResponse, details);
+  throw planningFailure(error?.code ?? ClientFailureCode.InvalidResponse, details, error?.message);
 }
 
 function ml(nl: string | bigint) {

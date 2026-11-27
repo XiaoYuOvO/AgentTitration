@@ -42,18 +42,19 @@ const EditSchema = Type.Object({ operation: Type.Enum(PlanOperation), ...planFie
   if: { properties: { operation: { const: PlanOperation.Save } }, required: ["operation"] }, then: { properties: { name: {}, notes: {} }, required: ["name", "notes"] },
   else: { properties: { name: false, notes: false, expected_revision: false } } });
 
-function draftData(result: OperationResult<{ value?: { data?: object; error?: Pick<ApiError, "code" | "details"> };
+function draftData(result: OperationResult<{ value?: { data?: object; error?: Pick<ApiError, "code" | "details"> & { message?: string } };
   code?: ClientFailureCode; error?: { code: DshClientCode | DiscoveryFailureCode | LocalServiceClientCode } }>) {
   const value = result.value;
   if (result.ok && value.value?.data) return value.value.data;
-  if (value.value?.error) throw planningFailure(value.value.error.code, value.value.error.details);
+  if (value.value?.error) throw planningFailure(value.value.error.code, value.value.error.details, value.value.error.message);
   throw new PlanningError(value.error?.code ?? value.code ?? ClientFailureCode.InvalidResponse);
 }
 async function output(run: () => Promise<object>) {
   try { return text(await run()); }
   catch (caught) {
     const error = caught instanceof PlanningError ? caught : new PlanningError(clientError(caught, null).error.code);
-    return text({ error: { code: error.code, ...(error.issues?.length && { issues: error.issues }),
+    return text({ ...error.receipt, error: { code: error.code, ...(error.message !== error.code && { message: error.message }),
+      ...(error.issues?.length && { issues: error.issues }),
       ...(error.missing?.length && { missing: error.missing }), ...(error.conditions?.length && { conditions: error.conditions }) } }, true);
   }
 }
