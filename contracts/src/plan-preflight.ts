@@ -3,6 +3,8 @@ import { ClientPurpose, PositiveInteger, Timestamp, Uuid } from "./common.js";
 import { ApiErrorCode } from "./runtime.js";
 import { PlanSchema } from "./plan.js";
 import { GeometryIssueSchema, HoleSchema } from "./layout-fixtures.js";
+import { Steps } from "./device.js";
+import { TransferLocationKind } from "./action-subprogress.js";
 
 export enum PreflightPage {
   Plans = "plans", Sources = "sources", Layout = "layout", Calibration = "calibration", Cameras = "cameras", Issues = "issues",
@@ -25,9 +27,18 @@ export const SourceBudgetSchema = Type.Object({
   calibrations: Type.Array(Type.Object({ calibration_id: Uuid, version: PositiveInteger }, { additionalProperties: false })),
 }, { additionalProperties: false });
 export type SourceBudget = Static<typeof SourceBudgetSchema>;
+const maybeSteps = Type.Union([Steps, Type.Null()]);
+const PositionPreviewSchema = Type.Object({
+  layout_version: PositiveInteger, config_version: PositiveInteger, lateral_max_steps: Steps, current_z_steps: maybeSteps,
+  lift_z_steps: maybeSteps, locations: Type.Array(Type.Object({
+    path: Type.String(), kind: Type.Enum(TransferLocationKind), x_steps: Steps, y_steps: Steps, z_steps: Steps, post_lift_z_steps: Steps,
+  }, { additionalProperties: false })),
+}, { additionalProperties: false });
+export type PositionPreview = Static<typeof PositionPreviewSchema>;
 export const PlanPreflightViewSchema = Type.Object({
   ...PreflightTargetSchema.properties, service_instance_id: Uuid, checked_at: Timestamp,
   ready: Type.Boolean(), issues: Type.Array(PreflightIssueSchema), source_budgets: Type.Optional(Type.Array(SourceBudgetSchema)),
+  position_preview: Type.Optional(PositionPreviewSchema),
 }, { additionalProperties: false });
 export type PlanPreflightInput = Static<typeof PlanPreflightInputSchema>;
 export type PreflightIssue = Static<typeof PreflightIssueSchema>;

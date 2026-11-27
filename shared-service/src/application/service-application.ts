@@ -813,10 +813,12 @@ export class ServiceApplication implements ServiceApplicationPort {
     let prepared: PreparedServiceTask | null = null;
     let primary: ApiErrorCode | undefined;
     let sourceBudgets: PlanPreflightView["source_budgets"];
+    let positionPreview: PlanPreflightView["position_preview"];
     try {
       const bindings = this.options.resources();
-      const { issues: resources, budgets } = inspectPlanResources(this.options, fixed, bindings, !mock);
+      const { issues: resources, budgets, positions } = inspectPlanResources(this.options, fixed, bindings, !mock);
       sourceBudgets = budgets;
+      positionPreview = positions;
       const vision = await this.visionIssues(fixed, bindings.resources, mock);
       resources.push(...vision);
       if (!mock) resources.push(...fieldIssues(this.options.field_admission?.(fixed, allowEmptyReadback) ?? []));
@@ -830,6 +832,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     const distinct = [...new Map(issues.map(i => [i.id, i])).values()];
     const report: PlanPreflightView = { purpose, mock, revision, ready: distinct.length === 0, issues: distinct,
       ...(sourceBudgets && { source_budgets: sourceBudgets }),
+      ...(positionPreview && { position_preview: positionPreview }),
       service_instance_id: this.options.service_instance_id, checked_at: new Date(this.options.clock.now()).toISOString() };
     return { report, prepared, errorCode: primary ?? distinct[0]?.code ?? ApiErrorCode.PreconditionFailed };
   }

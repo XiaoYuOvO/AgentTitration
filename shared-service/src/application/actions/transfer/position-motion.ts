@@ -12,7 +12,7 @@ import type { SimulationSnapshot } from "../../../../../contracts/src/simulation
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { immutableCopy, sameValue } from "../../../domain/collections.js";
-import { TransferLocationError } from "../../../domain/transfer-location.js";
+import { lateralTravelZ, TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ResolvedTransferPosition } from "../../../domain/transfer-location.js";
 import { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
 
@@ -114,7 +114,7 @@ abstract class ZPositionHandler extends PositionStageHandler {
 class LiftHandler extends ZPositionHandler {
   protected override target(context: PositionMotionContext): number {
     const limit = context.definition.snapshot.z_geometry?.lateral_max_steps ?? 0;
-    return Math.min(context.position(DeviceResource.Z), limit);
+    return lateralTravelZ(context.position(DeviceResource.Z), limit);
   }
 }
 class LowerHandler extends ZPositionHandler { protected override target(context: PositionMotionContext): number { return context.target.z_steps; } }

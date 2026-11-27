@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { checkCatalog } from "./catalog-validation.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
-import { PlanPreflightViewSchema, PreflightPage, PreflightState, type PlanPreflightView, type PreflightIssue } from "../../../contracts/src/plan-preflight.js";
+import { PlanPreflightViewSchema, PreflightPage, PreflightState, type PlanPreflightView, type PreflightIssue, type PositionPreview } from "../../../contracts/src/plan-preflight.js";
+import { TransferLocationKind } from "../../../contracts/src/action-subprogress.js";
 import { PlanPageSchema } from "../plans/inputs.js";
 import type { Translate } from "./locale.js";
 import { responseBody, type PanelProps } from "./response.js";
@@ -68,6 +69,20 @@ export function Condition({ issue, plan, open, t }: { issue: PreflightIssue; pla
     {issue.state === PreflightState.Pending && " · " + t("pendingCheck") + " " + issue.depends_on.join(", ")}</small>
     <button type="button" onClick={() => open(issue, plan)}>{t(issue.page === PreflightPage.Cameras ? "cameraSettings" : issue.page)}</button></div>;
 }
+const stationLabels = { [TransferLocationKind.Source]: "sources", [TransferLocationKind.Target]: "targetStation",
+  [TransferLocationKind.Waste]: "wasteStation" } as const;
+function PositionPaths({ preview, t }: { preview: PositionPreview; t: Translate }) {
+  return <details><summary>{t("previewPositioning")}</summary>
+    <p>{t("pathBasis")} · {t("layout")} v{preview.layout_version} · {t("configRevision")} {preview.config_version}</p>
+    <p>{t("startingZ")} {preview.current_z_steps ?? t("unknown")} · {t("calLateral")} {preview.lateral_max_steps}</p>
+    <table><thead><tr>{(["step", "liftZ", "travelXY", "lowerZ", "afterZ"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
+      {preview.locations.map(row => {
+        const [, , index, stage] = row.path.split("/");
+        const clean = stage === "pre_clean" ? t("beforeWash") : stage === "post_clean" ? t("afterWash") : "";
+        return <tr key={row.path}><th scope="row">{Number(index) + 1} · {clean} {t(stationLabels[row.kind])}</th><td>{preview.lift_z_steps ?? t("unknown")}</td>
+          <td>({row.x_steps}, {row.y_steps})</td><td>{row.z_steps}</td><td>{row.post_lift_z_steps}</td></tr>;
+      })}</tbody></table></details>;
+}
 export function PreflightResult({ plan, open, t }: { plan: CheckedPlan; open: OpenIssue; t: Translate }) {
   return <section aria-label={t("preflight")}><p role="status">{t(plan.report.ready ? "conditionsMet" : "conditionsMissing")} · {t(plan.report.mock ? "simulatedRun" : "fieldRun")} · {plan.report.purpose} · {new Date(plan.report.checked_at).toLocaleString()}</p>
     {!!plan.report.source_budgets?.length && <table><caption>{t("sourceBudget")}</caption><thead><tr>
@@ -75,6 +90,7 @@ export function PreflightResult({ plan, open, t }: { plan: CheckedPlan; open: Op
       {plan.report.source_budgets.map(row => <tr key={row.source_id}><th scope="row">{row.label}</th><td>{row.required_ml}</td>
         <td>{row.cleaning_ml}</td><td>{row.remaining_ml ?? t("unknown")}</td><td>{row.reserved_ml ?? t("unknown")}</td>
         <td>{row.shortage_ml ?? t("unknown")}</td></tr>)}</tbody></table>}
+    {plan.report.position_preview && <PositionPaths preview={plan.report.position_preview} t={t}/>}
     {plan.report.issues.map(issue => <Condition key={issue.id} {...{ issue, plan, open, t }}/>)}</section>;
 }
 export function IssuesPanel({ checks, open, t }: { checks: PlanChecks; open: OpenIssue; t: Translate }) {

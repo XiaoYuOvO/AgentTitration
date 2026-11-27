@@ -1,7 +1,8 @@
 import { TransferLocationKind, type TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { CleanInlet } from "../../../contracts/src/plan-analysis.js";
-import { PreflightPage, PreflightRole, PreflightState, type PreflightIssue, type SourceBudget } from "../../../contracts/src/plan-preflight.js";
+import { PreflightPage, PreflightRole, PreflightState, type PositionPreview, type PreflightIssue, type SourceBudget } from "../../../contracts/src/plan-preflight.js";
+import { CommunicationState, ReferenceKind } from "../../../contracts/src/device-results.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { SimulationInventory } from "../../../contracts/src/inventory.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
@@ -12,7 +13,7 @@ import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validat
 import { adjustVolumeNl, nominalMlDisplay, nominalVolumeNl, type ExactRational } from "../domain/numeric.js";
 import { analyzeSimulationPlan, missingCleanInlets } from "../domain/plan-analysis.js";
 import { analyzeTaskAcceptanceResources } from "../domain/task-acceptance-resources.js";
-import { resolveTransferPosition, transferSourcePosition, TransferLocationError, TransferLocationErrorCode } from "../domain/transfer-location.js";
+import { lateralTravelZ, resolveTransferPosition, transferSourcePosition, TransferLocationError, TransferLocationErrorCode } from "../domain/transfer-location.js";
 import { HoleFixture, type FixtureHole, type GeometryIssue } from "../../../contracts/src/layout-fixtures.js";
 import { holeLabel, inspectFixture } from "../domain/fixture-geometry.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
@@ -112,6 +113,7 @@ function inventoryBalance(item: SimulationInventory | undefined, total: ExactRat
 }
 class PlanRequirements {
   readonly issues: PreflightIssue[] = [];
+  readonly locations: PositionPreview["locations"] = [];
   private readonly amounts = new Map<string, { total: ExactRational; cleaning: ExactRational; calibrations: Map<string, number> }>();
   readonly unbound: readonly CleanInlet[];
   constructor(private readonly snapshot: SimulationSnapshot, plan: FixedPlan, private readonly geometry?: PlanGeometry) {
@@ -126,8 +128,13 @@ class PlanRequirements {
     this.amounts.set(id, row);
   }
   private position(request: TransferPositionRequest, path: string) {
-    if (this.geometry) this.issues.push(...this.geometry.issues(request, path));
-    try { resolveTransferPosition(this.snapshot, request); }
+    const problems = this.geometry?.issues(request, path) ?? [];
+    this.issues.push(...problems);
+    try {
+      const { x_steps, y_steps, z_steps } = resolveTransferPosition(this.snapshot, request);
+      if (!problems.length) this.locations.push({ path, kind: request.kind, x_steps, y_steps, z_steps,
+        post_lift_z_steps: lateralTravelZ(z_steps, this.snapshot.z_geometry?.lateral_max_steps ?? 0) });
+    }
     catch (error) {
       if (error instanceof TransferLocationError && error.code === TransferLocationErrorCode.BottomReferenceChanged) {
         const reference = this.snapshot.z_geometry?.bottom_reference_steps, bottom = this.snapshot.resource_profiles.Z.max_position;
@@ -199,6 +206,16 @@ export function resumeGeometryIssue({ value }: SimulationTaskEntity) {
     details: { issues } } : null;
 }
 
+function positionPreview(options: ServiceApplicationOptions, snapshot: SimulationSnapshot, locations: PositionPreview["locations"]): PositionPreview | undefined {
+  if (!locations.length) return;
+  const device = options.simulation_device_id ? options.store.readDevice(options.simulation_device_id)?.value : undefined;
+  const z = device?.resources.Z;
+  const current = device?.comm_state === CommunicationState.Synced && !device.unresolved_effects.length && z?.stopped.value === true
+    && z.reference.value != null && z.reference.value !== ReferenceKind.None ? z.position.value : null;
+  const limit = snapshot.z_geometry?.lateral_max_steps ?? 0;
+  return { current_z_steps: current, lateral_max_steps: limit, lift_z_steps: current === null ? null : lateralTravelZ(current, limit), locations,
+    layout_version: snapshot.layout.version, config_version: snapshot.config_version };
+}
 export function inspectPlanResources(options: ServiceApplicationOptions, plan: FixedPlan,
   { snapshot, resources }: ReturnType<ServiceApplicationOptions["resources"]>, field = Boolean(options.field_admission)) {
   const requirements = new PlanRequirements(snapshot, plan, field ? new PlanGeometry(snapshot) : undefined);
@@ -225,5 +242,5 @@ export function inspectPlanResources(options: ServiceApplicationOptions, plan: F
     requirements.issues.push({ ...preflightIssue(ApiErrorCode.PreconditionFailed, "plan/budget", "补齐所列依据后复检整份计划。", PreflightPage.Plans),
       state: PreflightState.Pending, depends_on: [...dependencies] });
   }
-  return { issues: requirements.issues, budgets: requirements.inventory(options) };
+  return { issues: requirements.issues, budgets: requirements.inventory(options), positions: positionPreview(options, snapshot, requirements.locations) };
 }

@@ -19,6 +19,7 @@ export class TransferLocationError extends Error {
   }
 }
 export type ResolvedTransferPosition = Readonly<{ location: TransferPositionRequest; x_steps: number; y_steps: number; z_steps: number }>;
+export function lateralTravelZ(zSteps: number, limit: number) { return Math.min(zSteps, limit); }
 type Locations = { readonly [K in TransferLocationKind]: Extract<TransferPositionRequest, { kind: K }> };
 type Coordinates = Readonly<{ x: bigint; y: bigint; z: bigint }>;
 function available<T>(value: T | undefined): T {

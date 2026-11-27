@@ -77,6 +77,9 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
     surface = true;
     const ready = await inspect();
     expect(ready).toMatchObject({ ready: true, issues: [] });
+    expect(ready.position_preview).toMatchObject({ lateral_max_steps: 0, layout_version: snapshot().layout.version,
+      locations: expect.arrayContaining([expect.objectContaining({ path: "/move_list/1/source", post_lift_z_steps: 0 }),
+        expect.objectContaining({ path: "/move_list/1/target_tube", x_steps: expect.any(Number), y_steps: expect.any(Number) })]) });
     expect(ready.source_budgets).toEqual(expect.arrayContaining([
       expect.objectContaining({ required_ml: "0.0025", cleaning_ml: "0", shortage_ml: "0" }),
       expect.objectContaining({ source_id: snapshot().bindings.syringe_clean, shortage_ml: "0" }),
@@ -87,6 +90,7 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
     expect(clean.calibrations.length).toBeGreaterThan(0);
     staleHeight = true;
     const stale = await inspect();
+    expect(stale.position_preview?.locations.map(location => location.path)).not.toContain("/move_list/1/source");
     expect(stale.issues).toContainEqual(expect.objectContaining({ page: PreflightPage.Calibration, resource: "/move_list/1/source",
       message: expect.stringContaining(String(original.resource_profiles.Z.max_position)), remedy: expect.stringContaining("重新实测") }));
     staleHeight = false;
