@@ -1,4 +1,7 @@
 import type { Static } from "@sinclair/typebox";
+import type { RunRead, RunWrite } from "../plans/run-operation-inputs.js";
+export type PanelRunRead = RunRead & JsonObject;
+export type PanelRunWrite = RunWrite & JsonObject;
 import type { LabChangesInputSchema } from "../../../contracts/src/lab-data-changes.js";
 import type { PanelCommitImportSchema, PanelCommitSchema, PanelExportSchema, PanelImportSchema } from "./inputs.js";
 import type { SchemaIssue } from "../../../contracts/src/validation.js";

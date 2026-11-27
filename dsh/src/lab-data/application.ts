@@ -20,14 +20,17 @@ type ImportPreview = Exclude<ImportSource, ImportCommit>;
 type ExportFile = Static<typeof ExportLabDataSchema>;
 
 import { PlanApplication } from "../plans/application.js";
+import { RunOperations } from "../plans/run-operations.js";
 
 export class LabDataApplication {
   private readonly queries = new LabDataQuery();
 
   readonly plans: PlanApplication;
+  readonly runs: RunOperations;
 
   constructor(private readonly connect: Connect, directory?: string, private readonly management: Connect = connect) {
     this.plans = new PlanApplication(connect, directory);
+    this.runs = new RunOperations(management, directory, connect);
   }
 
   listCameras(signal?: AbortSignal) {

@@ -38,6 +38,13 @@ export class RunLibrary {
     return this.use(db => read(db.prepare("SELECT * FROM experiment_runs WHERE name=? AND revision=? AND run_number=?")
       .get(key.name, key.revision, key.run_number)));
   }
+  listByRevision(name: string, revision: number) {
+    return this.use(db => db.prepare("SELECT * FROM experiment_runs WHERE name=? AND revision=? ORDER BY run_number DESC")
+      .all(name, revision).map(row => {
+        const { request_id, instance, task_id, mock } = read(row)!;
+        return { run_number: Number(row.run_number), request_id, instance, task_id, mock };
+      }));
+  }
   byTask(task: string) {
     return this.use(db => read(db.prepare("SELECT * FROM experiment_runs WHERE task_id=?").get(task)));
   }

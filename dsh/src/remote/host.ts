@@ -1,4 +1,6 @@
 import { bindTypertRemote, Remote } from "@deepseek-ai/dsh-typert-protocol";
+import { RunOperationQuerySchema, RunOperationSubmitSchema } from "../plans/run-operation-inputs.js";
+import type { PanelRunRead, PanelRunWrite } from "./types.js";
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 import { LabChangesInputSchema } from "../../../contracts/src/lab-data-changes.js";
 import { createValidator } from "../../../contracts/src/validation.js";
@@ -117,6 +119,14 @@ class LabPanelRemote {
   @Remote
   queryPlans(input: PanelQueryPlans): Promise<PanelResult> {
     return checked(QueryPlansSchema, input, value => this.lab.plans.query(value));
+  }
+  @Remote
+  runOperationQuery(input: PanelRunRead, signal: AbortSignal): Promise<PanelResult> {
+    return checked(RunOperationQuerySchema, input, value => this.lab.runs.query(value, signal));
+  }
+  @Remote
+  runOperationSubmit(input: PanelRunWrite, signal: AbortSignal): Promise<PanelResult> {
+    return checked(RunOperationSubmitSchema, input, value => this.lab.runs.submit(value, signal));
   }
   @Remote
   query(input: PanelQuery): Promise<PanelResult> {
