@@ -7,8 +7,9 @@ import type { RecordData } from "../../src/infrastructure/persistence/journal-co
 
 it("实体差分区分删除、置空与数组替换，保留基值并校验前一版本", () => {
   const id = randomUUID(), fixed = "A".repeat(500);
-  const before = { fixed, nested: { removed: 1, nullable: 2 }, items: [1, 2] };
-  const after = { fixed, nested: { nullable: null }, items: [1, 3] };
+  const shared = { removed: 1, nullable: 2 };
+  const before = { fixed, nested: shared, unchanged: shared, items: [1, 2] };
+  const after = { fixed, nested: { nullable: null }, unchanged: shared, items: [1, 3] };
   const sources = { peekTask: () => ({ version: 1, value: before }), peekDevice: () => null };
   const change = { entity_kind: EntityKind.Task, entity_id: id, expected_version: 1,
     replacement: { entity_kind: EntityKind.Task, entity_id: id, version: 2, value: after } };
