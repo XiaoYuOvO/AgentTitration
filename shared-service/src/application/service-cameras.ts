@@ -2,9 +2,14 @@ import { ClientPurpose } from "../../../contracts/src/common.js";
 import { ApiErrorCode, type ApiError } from "../../../contracts/src/runtime.js";
 import { CameraState, maxPreviewBytes, type CameraFrame, type CameraSettings, type CameraView, type VisionCameraStream } from "../../../contracts/src/usb-camera.js";
 import type { CameraSource } from "../ports/camera.js";
+import type { RawCameraFormat } from "../ports/camera.js";
 import { CameraCapture, type CaptureFrame } from "./camera-capture.js";
 
 export type CameraRecord = Readonly<{ camera_id: string; key: string; name: string; version: number; agent_visible: boolean }>;
+export type RawSnapshot = Readonly<{
+  camera_id: string; sequence: number; captured_at: string; bgr24: Buffer;
+  width: number; height: number; format: RawCameraFormat;
+}>;
 export type CameraStore = Readonly<{ initial: readonly CameraRecord[]; save: (records: readonly CameraRecord[]) => Promise<boolean> }>;
 export type VisionCameraLease = Readonly<{ stream: VisionCameraStream | null; next: (after: number) => Promise<CaptureFrame | undefined>; release: () => void }>;
 type CaptureSlot = { capture: CameraCapture; users: number; encoding: boolean; idle?: NodeJS.Timeout; vision?: symbol };
@@ -190,6 +195,33 @@ export class ServiceCameras {
 
   get directShowDevice() { return this.source.directShowDevice === true; }
 
+  async rawSnapshot(id: string, purpose: ClientPurpose, authorized: () => boolean, signal?: AbortSignal): Promise<RawSnapshot | Failure> {
+    await this.refresh();
+    const record = this.find(id, purpose);
+    if (!record || !authorized()) return missing();
+    if (this.blocksPreview(record.key)) return busy();
+    if (!this.source.openRaw) return unavailable();
+    if (!this.scanFailed && !this.online.has(record.key)) return fail(ApiErrorCode.DeviceNotReady, "摄像头已离线。", CameraState.Offline);
+    const slot = await this.acquire(record.key);
+    if (!slot) return unavailable();
+    const deadline = AbortSignal.timeout(3000);
+    const preview = AbortSignal.any(signal ? [this.abort.signal, deadline, signal] : [this.abort.signal, deadline]);
+    try {
+      const sample = await slot.capture.nextRaw(0, preview);
+      if (!sample || !authorized()) return unavailable();
+      return { camera_id: record.camera_id, sequence: sample.sequence, captured_at: sample.captured_at,
+        bgr24: sample.bgr24, width: sample.format.width, height: sample.format.height, format: sample.format };
+    } catch {
+      return unavailable();
+    } finally {
+      this.release(record.key, slot);
+    }
+  }
+
+  async encodeAnnotatedJpeg(bgr24: Buffer, format: RawCameraFormat): Promise<Buffer | null> {
+    const encode = this.source.encodeJpeg?.bind(this.source);
+    return encode ? encode(bgr24, format) : null;
+  }
   async deviceKeyForVision(id: string): Promise<string | undefined> {
     await this.refresh();
     const record = this.find(id, ClientPurpose.Management);
