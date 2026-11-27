@@ -253,6 +253,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   activeHandle(): FileHandle { return this.target.handle; }
   pendingWrites(): number { return this.pending; }
   unfinishedTaskIds(): string[] { return this.business.unfinishedTaskIds(); }
+  canConnectForReconciliation(deviceId: string) { return this.business.canConnectForReconciliation(deviceId); }
   hasUnsettledDeviceWork(): boolean { return this.business.hasUnsettledDeviceWork(); }
 
   readTaskReceipt(purpose: RequestGetInput["purpose"], request_id: string) { return this.business.taskReceipts.find(purpose, request_id); }

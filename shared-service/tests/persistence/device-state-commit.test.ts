@@ -16,8 +16,9 @@ import { ActionType } from "../../../contracts/src/plan.js";
 import { ObservationKind, WriteStatus } from "../../../contracts/src/journal.js";
 import type { FactDraft } from "../../../contracts/src/journal.js";
 import { JournalEventType } from "../../../contracts/src/journal-schema.js";
+import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { SimulationOperation } from "../../../contracts/src/simulation-commit.js";
-import { prepareDeviceStateOperation } from "../../src/application/device/prepare-device-state-operation.js";
+import { deviceObservationProjection, prepareDeviceStateOperation } from "../../src/application/device/prepare-device-state-operation.js";
 import { prepareDeviceStateCommit } from "../../src/application/device/prepare-device-state.js";
 import { AuthoritativeJournalStore } from "../../src/infrastructure/persistence/journal-writer.js";
 import { createSimulationJournalCodec } from "../../src/infrastructure/persistence/simulation-journal-codec.js";
@@ -938,4 +939,23 @@ describe("新鲜设备状态原子提交", () => {
     expect(env.writer.readDevice(device_id)).toEqual(before);
     expect((await env.writer.commit(draft)).status).toBe(WriteStatus.StorageFault);
   });
+});
+
+it("中断核对连接只投影停稳系统读回，保留原液路和未决影响", async () => {
+  const env = await setup();
+  const stopped = { ...system, state: { ...system.state, armed: false, mode: MotionMode.Unarmed } } as const;
+  const draft = await query(env, stopped, 8);
+  const device = env.writer.readDevice(device_id)!;
+  const operation_id = fixtureId(1008);
+  const evidence = { event_id: draft.input_event_ids[0], fact: { operation_id,
+    originating_service_instance_id: instance, originating_communication_generation: generation, observed_communication_generation: generation,
+    pico_request_id: 8, observed_at: "2026-01-01T00:00:00.000Z", observation: stopped, evidence_id: fixtureId(3008), fact_key: operation_id + "/state" } };
+  const input = { device: { ...device, value: { ...device.value, mock: false as const, device_mode: DeviceMode.PicoField as const, hardware_verified: true as const, snapshot_hash: "0".repeat(64), unresolved_effects: [fixtureId(8557)] } },
+    evidence, commit_id: fixtureId(4008) };
+  const { changes } = deviceObservationProjection(DeviceStateOperation.ReconciliationConnect, input);
+  expect(changes.communication_generation).toBe(generation);
+  expect(changes).not.toHaveProperty("liquid_path");
+  expect(changes).not.toHaveProperty("unresolved_effects");
+  expect(() => deviceObservationProjection(DeviceStateOperation.ReconciliationConnect,
+    { ...input, evidence: { ...evidence, fact: { ...evidence.fact, observation: system } } })).toThrow();
 });
