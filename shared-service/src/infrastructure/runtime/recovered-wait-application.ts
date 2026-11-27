@@ -178,6 +178,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
       ...(mode === DeviceMode.PicoField && { field_admission: (plan) => device?.healthy() && device.field ? device.field.missing(plan, executionSnapshot()) : ["device"] }),
       mcp_field_submit_enabled: () => config.access.mcp_field_submit_enabled === true,
       initial_active_task_id: writer.unfinishedTaskIds()[0] ?? null, admission, store: writer,
+      read_task_receipt: (purpose, id) => writer.readTaskReceipt(purpose, id),
       authorize: (principal, capability) => this.authority.authorize(principal, capability), validateCurrentIdentity: principal => this.authority.validateCurrentIdentity(principal),
       clock: this.clock, uuid: randomUUID, storage: () => ({ writable: this.writable(), storage_epoch: writer.status().storage_epoch }),
       lab_exports: new RuntimeLabExports(context.files, writer, context.runtime_identity, () => config.limits),

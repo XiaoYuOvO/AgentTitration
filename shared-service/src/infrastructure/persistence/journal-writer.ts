@@ -13,7 +13,7 @@ export enum JournalWriterPhase {
   Sync = "sync",
   Publication = "publication",
 }
-import type { PrunedTaskView } from "../../../../contracts/src/service-requests.js";
+import type { PrunedTaskView, RequestGetInput } from "../../../../contracts/src/service-requests.js";
 import type { TaskLogEntry } from "../../../../contracts/src/task-log.js";
 import { BusinessCommitPreparationStatus } from "./business-commit-state.js";
 import { VisionObservationPreparationStatus } from "./vision-ready-ledger.js";
@@ -241,6 +241,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
   unfinishedTaskIds(): string[] { return this.business.unfinishedTaskIds(); }
   hasUnsettledDeviceWork(): boolean { return this.business.hasUnsettledDeviceWork(); }
 
+  readTaskReceipt(purpose: RequestGetInput["purpose"], request_id: string) { return this.business.taskReceipts.find(purpose, request_id); }
   readPrunedTask(id: string) { return this.business.readPrunedTask(id); }
   peekTask(task_id: string) { return this.business.peekTask(task_id); }
   peekDevice(device_id: string) { return this.business.peekDevice(device_id); }
@@ -1058,6 +1059,7 @@ export class AuthoritativeJournalStore implements AuthoritativeFactPort, Simulat
     const result = await this.append(prepared.record_draft, prepared.record_identity, undefined, mayAppend);
     if (result.status === WriteStatus.Durable) {
       prepared.publish(result.receipt);
+      this.business.taskReceipts.remember(snapshot.draft, this.options.service_instance_id);
       this.#completeSegmentGuard(snapshot);
       this.recoveryPending = false;
     }

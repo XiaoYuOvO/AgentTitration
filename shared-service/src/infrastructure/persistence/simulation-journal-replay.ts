@@ -55,6 +55,7 @@ abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHand
       throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Saved recovery boundary does not match the journal predecessor.");
     const rejected = business.replay(snapshot, receipt);
     if (rejected) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, rejected.message);
+    business.taskReceipts.remember(snapshot.draft, record.service_instance_id);
   }
 }
 class VisionReadyReplayHandler extends ReplayHandler<JournalEventType.VisionReadyObserved> {

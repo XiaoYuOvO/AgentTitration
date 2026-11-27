@@ -471,6 +471,30 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)))).toEqual(before);
     for (const entry of Object.values(credentials.value.entries)) expect(reported.text).not.toContain(entry.token!);
   }, 180000);
+  it("跨实例按原用途查回任务受理凭据并拒绝重投", async () => {
+    expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
+    const credentials = createValidator(CredentialsSchema)(JSON.parse((await logicalFileBytes(runtime, "credentials/access.json")).toString("utf8")));
+    if (!credentials.valid) throw new Error("初始化凭据无效。");
+    const token = credentials.value.entries.management.token!, request_id = randomUUID(), plan = join(runtime, "receipt-plan.json");
+    await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Wait, seconds: 0.05 }] }));
+    const submit = (instance: string) => cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
+      "--service-instance-id", instance, "--request-id", request_id]).result;
+    const lookup = (purpose: string) => cli(["request", "status", "--runtime", runtime, "--purpose", purpose, "--request-id", request_id.toUpperCase()]).result;
+    const running = cli(["service", "run", "--runtime", runtime], true), initial = await discovery(runtime, running);
+    await ready(initial, token);
+    const submitted = await submit(initial.service_instance_id), id = acceptedTaskId(submitted);
+    await task(initial, token, id, TaskStatus.Succeeded);
+    await stopped(running);
+    const restarted = cli(["service", "run", "--runtime", runtime], true), current = await discovery(runtime, restarted, initial.service_instance_id);
+    await ready(current, token);
+    expect((await lookup("management")).value).toMatchObject({ status: 200, value: { service_instance_id: current.service_instance_id, data: {
+      service_instance_id: initial.service_instance_id, request_id, task_id: id, status: "succeeded",
+      result: { task_id: id, status: TaskStatus.Accepted, task_version: 1 } } } });
+    expect((await lookup("mcp")).value).toMatchObject({ status: 404 });
+    expect((await submit(current.service_instance_id)).value).toMatchObject({ status: 409, value: { error: { code: "REQUEST_CONFLICT" } } });
+    expect((await allTaskLogs(runtime, id)).items.filter(row => row.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
+    await stopped(restarted);
+  }, 90000);
   it("真实CLI单Start固定受理并去重，重启保留单次Inspect日志且库存液路保持", async () => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const before = await Promise.all(dataPaths.map(path => logicalFileBytes(runtime, path)));

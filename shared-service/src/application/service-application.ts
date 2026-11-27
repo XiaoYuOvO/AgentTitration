@@ -41,6 +41,7 @@ import { prepareStartupControl, startupActiveArm, startupPausedArm } from "./tas
 import type { TaskBusinessDraft } from "../../../contracts/src/task-commit.js";
 import type { JournalEventType } from "../../../contracts/src/journal-schema.js";
 import { DeviceListInputSchema, PlanPreviewInputSchema, RequestGetInputSchema, TaskGetInputSchema, TaskSubmitInputSchema } from "../../../contracts/src/service-requests.js";
+import type { RequestRecord } from "../../../contracts/src/runtime.js";
 import type { OperationInput, OperationOutput, QueryOperation, QueryResult, SubmitOperation, TaskAcceptedView, TaskSubmitInput, TaskView } from "../../../contracts/src/service-requests.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
@@ -122,6 +123,7 @@ export type ServiceApplicationOptions = Readonly<{
   field_admission?: (plan: FixedPlan) => readonly string[];
   mcp_field_submit_enabled?: () => boolean;
   cameras?: ServiceCameras;
+  read_task_receipt?: (purpose: ClientPurpose, request_id: string) => RequestRecord<TaskAcceptedView> | null;
   service_instance_id: string; initial_active_task_id: string | null; admission: RequestAdmissionPort; store: SimulationBusinessPort;
   authorize: (principal: Principal, capability: ServiceCapability.TaskManage | ServiceCapability.TaskRead | ServiceCapability.DataEdit | ServiceCapability.ReconciliationSubmit | ServiceCapability.CredentialsManage | ServiceCapability.ConfigManage) => ApiError | null;
   validateCurrentIdentity: (principal: Principal) => ApiError | null; clock: Clock; uuid: () => string;
@@ -235,7 +237,10 @@ class RequestGetQuery extends ServiceQuery<ServiceOperation.RequestGet> {
     if (principal.purpose === ClientPurpose.Vision && checked.value.purpose !== ClientPurpose.Vision) {
       return { status: QueryStatus.Rejected, error: error(ApiErrorCode.PermissionDenied, "当前用途只能读取自己的请求。") };
     }
-    const found = this.options.admission.get(checked.value.purpose, checked.value.request_id);
+    const { purpose, request_id } = checked.value;
+    const live = this.options.admission.get(purpose, request_id);
+    const uncertainTask = live?.operation === ServiceOperation.TaskSubmit && live.status === RequestStatus.Unknown;
+    const found = !live || uncertainTask ? this.options.read_task_receipt?.(purpose, request_id) ?? live : live;
     if (checked.value.purpose === ClientPurpose.Management && this.options.authorize(principal, ServiceCapability.ConfigManage) === null) {
       const recovered = this.options.calibration?.recoveredRequest?.(checked.value.request_id, found ?? undefined);
       if (recovered) return { status: QueryStatus.Ok, data: recovered };
@@ -696,6 +701,9 @@ export class ServiceApplication implements ServiceApplicationPort {
     const invalid = this.options.authorize(context.principal, ServiceCapability.TaskManage) ?? this.options.validateCurrentIdentity(context.principal);
     if (invalid) return rejected(invalid);
     if (context.service_instance_id.toLowerCase() !== this.options.service_instance_id.toLowerCase()) return rejected(error(ApiErrorCode.InstanceMismatch, "请求关联的服务实例已变化。"));
+    const prior = this.options.read_task_receipt?.(context.principal.purpose, context.request_id);
+    if (prior && prior.service_instance_id !== this.options.service_instance_id)
+      return rejected(error(ApiErrorCode.RequestConflict, "原服务实例已受理该任务请求，请按原请求号查询。", { service_instance_id: prior.service_instance_id, task_id: prior.task_id }));
     const checked = validateSubmit(input);
     if (!checked.valid) return rejected(error(ApiErrorCode.InvalidRequest, "提交结构无效。", checked.issues));
     const mock = !this.options.field_admission;

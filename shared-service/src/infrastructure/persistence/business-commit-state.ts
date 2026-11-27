@@ -1,3 +1,4 @@
+import { TaskSubmissionReceipts } from "./task-submission-receipts.js";
 import { fieldHandoverMatches } from "./field-handover.js";
 import { readCalibrationAttempts, readSyringeZero, xyHomeEvents } from "./calibration-journal.js";
 import type { VisionBinding } from "../../../../contracts/src/vision-session.js";
@@ -183,6 +184,7 @@ export class BusinessCommitState {
     if (!task || !sameVisionScope(ready?.ready.binding ?? null, binding)) return;
     return prepareVisionResult(task.value, binding, progress_seq, result, this.visionResults.previous(binding.task_id, binding.action_id));
   }
+  readonly taskReceipts = new TaskSubmissionReceipts();
   labCatalog = LabCatalogLedger.empty();
   inventoryRevision = 0;
   unsettledInventoryIds(): string[] {
@@ -250,7 +252,7 @@ export class BusinessCommitState {
       requiredOperations.add(fact.draft.payload.operation_id);
     }
     const facts = [...this.facts.values()].filter(f => !ids.has(f.draft.correlation.task_id ?? "") || requiredOperations.has(f.draft.payload.operation_id));
-    return { entities, facts, settlements, commits: [...this.commits], retiredSettlements: [...retired],
+    return { entities, facts, settlements, taskReceipts: this.taskReceipts.checkpoint(), commits: [...this.commits], retiredSettlements: [...retired],
       prunedTasks: [...this.prunedTasks.values(), ...expired], positionAnchors: [...this.positionAnchors].filter(([id]) => !ids.has(id)),
       simulationLiquidGenerations: [...this.simulationLiquidGenerations], visionProjects: this.visionProjects.checkpoint(), visionResults: this.visionResults.checkpoint(ids), visionArtifacts: this.visionArtifacts.checkpoint(ids), labCatalog: this.labCatalog.checkpoint(), labExports: [...this.labExports.values()],
       startup: this.startupLedger.checkpoint(ids), vision: this.visionLedger.checkpoint(ids),
@@ -265,6 +267,7 @@ export class BusinessCommitState {
       if (!entity) throw new Error("Invalid baseline task definition.");
       this.indexEntity(entity);
     }
+    this.taskReceipts.restore(saved.taskReceipts);
     for (const task of saved.prunedTasks) {
       if (!validPrunedTask(task).valid || this.tasks.has(task.task_id) || this.prunedTasks.has(task.task_id)) throw new Error("Invalid pruned task summary.");
       this.prunedTasks.set(task.task_id, Object.freeze(task));
@@ -395,6 +398,7 @@ export class BusinessCommitState {
     copy.startupLedger = this.startupLedger.fork();
     copy.reconciliation = this.reconciliation.fork();
     copy.visionLedger = this.visionLedger.fork();
+    copy.taskReceipts.restore(this.taskReceipts.checkpoint());
     copy.labCatalog = this.labCatalog;
     copy.labExports = new Map(this.labExports);
     copy.visionProjects = this.visionProjects.copy();
