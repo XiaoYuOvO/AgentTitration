@@ -1,4 +1,6 @@
 import { CliCommandKind } from "./cli-commands.js";
+import type { CliOption } from "./cli.js";
+import { optionHelp } from "./cli-option-help.js";
 
 const taskControl = "task-id expected-task-version service-instance-id";
 const audit = "reason authorization-source service-instance-id";
@@ -8,9 +10,9 @@ const descriptions = {
   [CliCommandKind.ConfigReload]: ["根据预期配置修订号重新加载配置", "service-instance-id expected-config-revision"],
   [CliCommandKind.ConfigGet]: ["读取服务配置", ""],
   [CliCommandKind.ServiceStatus]: ["查询当前服务实例", ""],
-  [CliCommandKind.ServiceRun]: ["启动共享服务，按配置使用指定板卡模式", ""],
+  [CliCommandKind.ServiceRun]: ["启动共享服务；模拟、Pico 诊断、台架和现场模式互斥，默认模拟", ""],
   [CliCommandKind.ServiceLogs]: ["查询持久化运行时间线，支持离线读取、时间范围和关联标识", ""],
-  [CliCommandKind.ServiceDiagnostics]: ["查询近期请求拒绝、启动错误及未落盘设备证据。--offline 读取已停服务快照，--format 支持 text 或 json", ""],
+  [CliCommandKind.ServiceDiagnostics]: ["查询近期请求拒绝、启动错误及未落盘设备证据", ""],
   [CliCommandKind.ServiceStop]: ["请求关闭当前服务并等待其释放目录", "service-instance-id reason"],
   [CliCommandKind.CredentialRotate]: ["轮换指定用途的凭据", "purpose expected-credential-version service-instance-id"],
   [CliCommandKind.CredentialRevoke]: ["撤销指定用途的凭据", "purpose expected-credential-version service-instance-id"],
@@ -32,9 +34,9 @@ const descriptions = {
   [CliCommandKind.VisionProjectPreview]: ["预览视觉项目配置", "project"],
   [CliCommandKind.VisionProjectCreate]: ["创建视觉项目", projectWrite],
   [CliCommandKind.VisionProjectVersion]: ["发布视觉项目新版本", `project-id expected-project-version ${projectWrite}`],
-  [CliCommandKind.TaskPreview]: ["预览计划并核对当前运行条件", "plan"],
+  [CliCommandKind.TaskPreview]: ["预览计划结构与用量；运行条件见 task preflight", "plan"],
   [CliCommandKind.TaskPreflight]: ["检查整份计划并按来源列出预算，运行模式须选 --mock 或 --pico-field", "plan revision purpose"],
-  [CliCommandKind.TaskSubmit]: ["确认并提交计划，凭任务号跟踪实验终态", "plan confirm service-instance-id"],
+  [CliCommandKind.TaskSubmit]: ["确认并提交计划，凭任务号跟踪实验终态。默认模拟；指定 --pico-field 使用实机", "plan confirm service-instance-id"],
   [CliCommandKind.TaskStatus]: ["查看任务状态、版本和待办操作", "task-id"],
   [CliCommandKind.TaskLogs]: ["读取指定任务的持久化事件", "task-id"],
   [CliCommandKind.TaskArtifacts]: ["列出任务产物", "task-id"],
@@ -46,28 +48,33 @@ const descriptions = {
   [CliCommandKind.RequestStatus]: ["按用途和原请求号核对业务回执", "purpose request-id"],
 } satisfies Record<CliCommandKind, [string, string]>;
 
-const optionValues: Readonly<Record<string, string>> = {
-  runtime: ".\\run", purpose: "management", section: "inventory", format: "json", plan: "plan.json",
-  project: "project.json", changes: "changes.json", observations: "observations.json", mode: "preview",
-  "expected-config-revision": "1", "expected-credential-version": "1", "expected-project-version": "1",
-  "expected-plan-revision": "1", "expected-task-version": "1", version: "1", revision: "1", limit: "50", scope: "inventory",
+const access: Partial<Record<CliCommandKind, string>> = {
+  [CliCommandKind.Init]: "本机运行目录的创建和写入权限",
+  [CliCommandKind.ServiceRun]: "本机运行目录的读写与独占权限，使用 Pico 时还需访问串口",
+  [CliCommandKind.ServiceLogs]: "在线使用 management 凭据，离线需能读取并独占已停服务的运行目录",
+  [CliCommandKind.ServiceDiagnostics]: "在线使用 management 凭据，离线需能读取并独占已停服务的运行目录",
+  [CliCommandKind.ServiceStop]: "management 凭据，当前无未结束任务及未决设备影响",
+  [CliCommandKind.TaskPreflight]: "CLI 使用 management 凭据，只读核对所选 --purpose 的执行权限",
+  [CliCommandKind.ReconciliationSubmit]: "management 凭据及对当前核对单的现场观察和明确授权",
 };
 
-export function cliHelp(words: readonly string[], options: Readonly<Record<CliCommandKind, readonly string[]>>): string | undefined {
+function commandHelp(command: CliCommandKind, options: readonly CliOption[]) {
+  const [summary, required] = descriptions[command];
+  const flags: CliOption[] = ["runtime", ...options];
+  const requiredKeys = new Set(["runtime", ...required.split(" ")]);
+  const example = flags.filter(key => requiredKeys.has(key)).map(key =>
+    ["--" + key, optionHelp(command, key)[1]].filter(Boolean).join(" "));
+  if (command === CliCommandKind.TaskPreflight) example.push("--mock");
+  if (command === CliCommandKind.ServiceLogs) example.push("--pico-id 87");
+  return [`agent-titration ${command}　${summary}`, `权限  ${access[command] ?? "当前运行目录的 management 凭据"}`,
+    ...flags.map(key => `  --${key}  ${requiredKeys.has(key) ? "必填" : "可选"}　${optionHelp(command, key)[0]}`),
+    `示例  agent-titration ${command} ${example.join(" ")}`].join("\n");
+}
+export function cliHelp(words: readonly string[], options: Readonly<Record<CliCommandKind, readonly CliOption[]>>): string | undefined {
   const prefix = words.join(" ");
   const names = Object.keys(options) as CliCommandKind[];
   const command = names.find(name => name === prefix);
-  if (command !== undefined) {
-    const [summary, required] = descriptions[command];
-    const requiredKeys = required ? required.split(" ") : [];
-    const flags = ["runtime", ...options[command]];
-    const requiredFlags = ["runtime", ...requiredKeys];
-    const usage = requiredFlags.map(key => key === "confirm" ? "--confirm" : `--${key} ${optionValues[key] ?? `<${key}>`}`).join(" ");
-    const details = command === CliCommandKind.ServiceLogs ? "\n--format text|json|jsonl，--from 和 --to 使用含时区的 ISO 时间，--offline 读取已停服务目录。\n示例  agent-titration service logs --runtime .\\run --pico-id 87" : "";
-    return [`agent-titration ${command}　${summary}`, `必填参数  ${requiredFlags.map(k => "--" + k).join(" ")}`,
-      `可选参数  ${flags.filter(k => !requiredFlags.includes(k)).map(k => "--" + k).join(" ") || "无"}`,
-      `示例  agent-titration ${command} ${usage}${command === CliCommandKind.TaskPreflight ? " --mock" : ""}${details}`].join("\n");
-  }
+  if (command !== undefined) return commandHelp(command, options[command]);
   const selected = names.filter(name => !prefix || name.startsWith(prefix + " "));
   if (!selected.length) return undefined;
   return ["AgentTitration 管理 CLI", ...selected.map(name => `  ${name.padEnd(27)} ${descriptions[name][0]}`),

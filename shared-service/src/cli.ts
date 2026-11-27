@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { HttpMethod, ClientResultKind } from "./infrastructure/client/http-client.js";
 import { cliHelp } from "./cli-help.js";
-import { cliBusinessExit } from "./cli-exit.js";
+import { cliBusinessExit, receiptFollowup } from "./cli-exit.js";
 import { formatPreflight } from "./cli-preflight.js";
 import { PlanPreflightInputSchema, type PlanPreflightInput } from "../../contracts/src/plan-preflight.js";
 import { PlanPreflightResponseSchema } from "../../contracts/src/service-http.js";
@@ -81,7 +81,7 @@ const validateBudgetRevision = createValidator(TitrationBudgetManagementInputSch
 export { CliCommandKind } from "./cli-commands.js";
 import { CliCommandKind } from "./cli-commands.js";
 const credentialOptions = ["purpose", "expected-credential-version", "service-instance-id", "request-id"] as const;
-const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Object.freeze({
+const commandOptions = Object.freeze({
   [CliCommandKind.Init]: ["mock", "field-manifest"],
   [CliCommandKind.ConfigReload]: ["service-instance-id", "expected-config-revision", "request-id"],
   [CliCommandKind.ConfigGet]: [],
@@ -122,12 +122,13 @@ const commandOptions: Readonly<Record<CliCommandKind, readonly string[]>> = Obje
   [CliCommandKind.TaskReviseBudget]: [...controlOptions, ...resumeOptions, ...budgetOptions, "resume-after-revision"],
   [CliCommandKind.TaskCancel]: controlOptions,
   [CliCommandKind.RequestStatus]: ["purpose", "request-id"],
-});
+} as const satisfies Record<CliCommandKind, readonly string[]>);
+export type CliOption = "runtime" | (typeof commandOptions)[CliCommandKind][number];
 function parseCommand(input: string): CliCommandKind {
   const command = Object.values(CliCommandKind).find((value) => value === input);
   return command ?? fail(CliErrorCode.InvalidArguments);
 }
-const knownOptions = new Set(["runtime", ...Object.values(commandOptions).flat()]);
+const knownOptions = new Set<string>(["runtime", ...Object.values(commandOptions).flat()]);
 const validateTaskLogs = createValidator(TaskLogsGetInputSchema);
 const booleanOptions = new Set(["confirm", "mock", "pico-diagnostics", "pico-bench", "pico-field", "resume-after-revision", "offline"]);
 class CliError extends Error {
@@ -165,7 +166,7 @@ function scanArguments(argv: readonly string[]) {
   return { words, options };
 }
 function parse(argv: readonly string[]): { command: CliCommandKind; options: Map<string, string> } {
-  const { words, options } = scanArguments(argv), command = parseCommand(words.join(" ")), allowed = commandOptions[command];
+  const { words, options } = scanArguments(argv), command = parseCommand(words.join(" ")), allowed: readonly string[] = commandOptions[command];
   if ([...options.keys()].some(key => key !== "runtime" && !allowed.includes(key))) fail(CliErrorCode.InvalidArguments);
   return { command, options };
 }
@@ -788,7 +789,9 @@ const commands: Readonly<Record<CliCommandKind, Pick<CliCommand<never>, "run">>>
 async function execute(argv: readonly string[]): Promise<CliCommandResult> {
   const { command, options } = parse(argv);
   const runtime = required(options, "runtime"), handler = commands[command];
-  return handler.run(runtime, options);
+  const result = await handler.run(runtime, options);
+  const followup = receiptFollowup(result.value, runtime);
+  return followup ? { ...result, stderr: [result.stderr, followup].filter(Boolean).join("\n") } : result;
 }
 
 export async function runCli(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
