@@ -1,5 +1,7 @@
 # 运行目录初始化、服务装配与诊断
 
+管理 CLI 的帮助入口先按静态命令表解析组和命令，再处理运行目录参数。`service logs --runtime .\run --pico-id 87` 可查询无任务归零的登记、结果与补查。加 `--offline` 使用只读文件会话读取已停服务的目录。归档走既有压缩段读取器，活动服务复用与任务日志相同的持久化边界和读取租期。[管理 CLI 契约](../../../docs/spec/client-api.md#管理-cli-的帮助与运行诊断)
+
 运行目录和启动条件见[运行目录与服务发现](<../spec/runtime-and-discovery.md>)。文件会话与目录独占的实现见[Windows 文件会话](<windows-file-session.md>)。
 
 ## 初始化与既有目录
