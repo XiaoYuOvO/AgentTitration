@@ -71,7 +71,7 @@ const requestPurpose: typeof Purpose = { ...Purpose, default: ClientPurpose.Mcp 
 export const ExecuteMovesSchema = Type.Object({
   ...PlanSchema.properties,
   confirm: Type.Optional(Type.Boolean({ default: false, description: "true 时提交执行；默认只预览。" })),
-  mock: Type.Optional(Type.Boolean({ default: true, description: "当前仅支持模拟执行。" })),
+  mock: Type.Optional(Type.Boolean({ default: true, description: "默认模拟。实机须使用对应服务、授权和明确的提交确认。" })),
   async_exec: Type.Optional(Type.Boolean({ default: false, description: "true 时受理后立即返回。" })),
   wait_timeout_ms: Type.Optional(Type.Integer({ minimum: 0, maximum: 120000, default: 30000 })),
   service_instance_id: Type.Optional(describedUuid("确认执行时必填，从服务诊断取得。")),

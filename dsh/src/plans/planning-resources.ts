@@ -17,8 +17,8 @@ export const PlanningResourcesSchema = Type.Object({
 }, { additionalProperties: false });
 enum Need { Tubes = "tubes", Reagents = "reagents", Water = "water", Wash = "wash", Uv = "uv", Projects = "projects" }
 const needed: Record<ActionType, readonly Need[]> = {
-  [ActionType.Add]: [Need.Tubes, Need.Reagents], [ActionType.Dropwise]: [Need.Tubes, Need.Reagents],
-  [ActionType.Titrate]: [Need.Tubes, Need.Reagents, Need.Projects], [ActionType.Water]: [Need.Tubes, Need.Water],
+  [ActionType.Add]: [Need.Tubes, Need.Reagents, Need.Wash], [ActionType.Dropwise]: [Need.Tubes, Need.Reagents, Need.Wash],
+  [ActionType.Titrate]: [Need.Tubes, Need.Reagents, Need.Wash, Need.Projects], [ActionType.Water]: [Need.Tubes, Need.Water],
   [ActionType.Clean]: [Need.Wash], [ActionType.Uv]: [Need.Uv], [ActionType.Shake]: [], [ActionType.Wait]: [], [ActionType.Start]: [],
 };
 
@@ -86,7 +86,7 @@ export class PlanningResources {
     const canUse = service.capabilities.supported_actions;
     const facts = { mode: service.device_mode, preview_available: service.capabilities.plan_preview,
       supported_actions: input.actions.filter(action => canUse.includes(action)), unsupported_actions: input.actions.filter(action => !canUse.includes(action)) };
-    const needs = new Set(facts.supported_actions.flatMap(action => needed[action]));
+    const needs = new Set((facts.preview_available ? input.actions : facts.supported_actions).flatMap(action => needed[action]));
     if (!needs.size) return facts;
     const page = await this.layout("/layout", input.layout_cursor);
     const grid = page.sources.filter((s): s is GridSource => s.kind === SourceContainerKind.Grid && s.active);

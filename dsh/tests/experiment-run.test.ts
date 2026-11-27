@@ -10,6 +10,29 @@ import { ExperimentRuns } from "../src/plans/experiment-run.js";
 import type { ServiceConnection } from "../src/service-client.js";
 import { RunLibrary } from "../src/plans/run-library.js";
 
+it("草稿预检只查询当前 MCP 身份的指定修订，明确未送达会释放运行键", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "at-preflight-"));
+  try {
+    const name = "空管检查", revision = 1, key = { name, revision, run_number: 1 };
+    new PlanLibrary(dir).save({ name, expected_revision: 0, notes: "测试", move_list: [{ action: ActionType.Wait, seconds: 1 }] });
+    const request = vi.fn(async ({ path }: { path: string }) => {
+      if (path === "/plans/preflight") return { kind: "response", status: 200, value: { data: { revision, ready: true, issues: [] } } };
+      if (path === "/plans/preview") return { kind: "response", status: 200, value: { data: { target_totals: [], liquid_actions: [] } } };
+      if (path === "/tasks") return { kind: "failure", code: "DISCOVERY_CHANGED", write_outcome: "not_sent" };
+      throw Error(path);
+    });
+    const connection = { service_instance_id: randomUUID(), client: { request } } as unknown as ServiceConnection;
+    const runs = new ExperimentRuns(dir), ledger = new RunLibrary(dir);
+    expect(await runs.preflight(connection, { name, revision })).toMatchObject({ name, ready: true, issues: [] });
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: "/plans/preflight",
+      body: expect.objectContaining({ purpose: "mcp", revision, mock: true }) }));
+    expect(ledger.find(key)).toBeUndefined();
+    await expect(runs.preflight(connection, { name, revision: 2 })).rejects.toMatchObject({ code: DshClientCode.PlanRevisionConflict });
+    await expect(runs.submit(connection, { name, revision }, new AbortController().signal)).rejects.toMatchObject({ code: "DISCOVERY_CHANGED" });
+    expect(ledger.find(key)).toBeUndefined();
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 it("草稿修订、模拟序号与原任务绑定持久化，不会被面板更新覆盖", async () => {
   const dir = await mkdtemp(join(tmpdir(), "at-run-revision-"));
   try {

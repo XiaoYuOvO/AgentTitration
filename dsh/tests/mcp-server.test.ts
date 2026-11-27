@@ -43,7 +43,7 @@ describe("MCP 工具发现与输入边界", () => {
     expect(JSON.parse(((await discover()).content as { text: string }[])[0]!.text))
       .toMatchObject({ device_mode: "pico_field", task_submit: true, supported_actions: ["wait"] });
     await discover();
-    expect((await client.listTools()).tools.map(t => t.name)).toEqual([...tools.map(t => t.name), "run_experiment_draft", "analyze_experiment_run"]);
+    expect((await client.listTools()).tools.map(t => t.name)).toEqual([...tools.map(t => t.name), "preflight_experiment_draft", "run_experiment_draft", "analyze_experiment_run"]);
     expect((await other.listTools()).tools).toEqual(tools);
     expect((await full.listTools()).tools).toEqual(expect.arrayContaining((await client.listTools()).tools));
     await client.callTool({ name: "get_experiment_capabilities", arguments: { area: "resources" } });

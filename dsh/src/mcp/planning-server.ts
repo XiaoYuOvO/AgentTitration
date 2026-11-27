@@ -10,7 +10,7 @@ import { previewPlan, type PlanApplication } from "../plans/application.js";
 import { QueryPlansSchema, SavePlanSchema } from "../plans/inputs.js";
 import { PlanningResources, PlanningResourcesSchema } from "../plans/planning-resources.js";
 import { businessData, planningFailure, planningBudget, PlanningError } from "../plans/planning-view.js";
-import { ExperimentRuns, RunSchema, AnalysisSchema } from "../plans/experiment-run.js";
+import { ExperimentRuns, RunSchema, DraftPreflightSchema, AnalysisSchema } from "../plans/experiment-run.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
 import { ServiceResponseSchema, TaskResponseSchema } from "../../../contracts/src/service-http.js";
@@ -22,11 +22,11 @@ import { Disclosure, ToolHandler, registerTools, text, type ToolTable } from "./
 enum PlanningTool {
   Resources = "get_planning_resources", Plan = "experiment_plan", Query = "query_experiment_plans", Discover = "get_experiment_capabilities",
 }
-enum RunTool { Submit = "run_experiment_draft", Analyze = "analyze_experiment_run", Evidence = "read_experiment_evidence", Control = "control_experiment_run" }
+enum RunTool { Preflight = "preflight_experiment_draft", Submit = "run_experiment_draft", Analyze = "analyze_experiment_run", Evidence = "read_experiment_evidence", Control = "control_experiment_run" }
 enum PlanOperation { Preview = "preview", Save = "save" }
 enum Area { Execution = "execution", Results = "results", Resources = "resources", Recovery = "recovery" }
 const areas = {
-  [Area.Execution]: [RunTool.Submit, RunTool.Analyze],
+  [Area.Execution]: [RunTool.Preflight, RunTool.Submit, RunTool.Analyze],
   [Area.Results]: [RunTool.Analyze, RunTool.Evidence],
   [Area.Resources]: [Legacy.QueryLabData, Legacy.QueryLabLayout, Legacy.EditLabData, Legacy.ImportLabData, Legacy.ExportLabData, Legacy.SaveVisionProject,
     Legacy.ViewCamera, Legacy.GetLabDiagnostics],
@@ -39,7 +39,7 @@ const planFields = { ...PlanSchema.properties, initial_volumes_ml: { ...PlanSche
 const EditSchema = Type.Object({ operation: Type.Enum(PlanOperation), ...planFields,
   name: Type.Optional(SavePlanSchema.properties.name), notes: Type.Optional(SavePlanSchema.properties.notes),
   expected_revision: Type.Optional(Type.Integer({ minimum: 0 })) }, { additionalProperties: false,
-  if: { properties: { operation: { const: PlanOperation.Save } } }, then: { properties: { name: {}, notes: {} }, required: ["name", "notes"] },
+  if: { properties: { operation: { const: PlanOperation.Save } }, required: ["operation"] }, then: { properties: { name: {}, notes: {} }, required: ["name", "notes"] },
   else: { properties: { name: false, notes: false, expected_revision: false } } });
 
 function draftData(result: OperationResult<{ value?: { data?: object; error?: Pick<ApiError, "code" | "details"> };
@@ -108,7 +108,7 @@ class DiscoverTool extends ToolHandler<typeof DiscoverSchema> {
       const connection = await this.connect();
       const service = businessData(await connection.client.request({ method: HttpMethod.Get, path: "/service",
         response_schema: ServiceResponseSchema, timeout_ms: 10000 }));
-      return { candidates: areas[area] as readonly string[], device_mode: service.device_mode, task_submit: service.capabilities.task_submit,
+      return { candidates: areas[area].filter(name => name !== RunTool.Submit || service.capabilities.task_submit) as readonly string[], device_mode: service.device_mode, task_submit: service.capabilities.task_submit,
         supported_actions: service.capabilities.supported_actions };
     }
     if (area !== Area.Recovery) return { candidates: areas[area] as readonly string[] };
@@ -128,9 +128,17 @@ class DiscoverTool extends ToolHandler<typeof DiscoverSchema> {
       if (tool && !scope.candidates.includes(tool)) throw new PlanningError(DshClientCode.OperationUnavailable);
       const names = tool ? [tool] : (area === Area.Execution || area === Area.Results ? scope.candidates : []);
       if (!await this.visible.reveal(names)) throw new PlanningError(DshClientCode.ToolsRefreshPending);
-      return { ...scope, available: names, candidates: scope.candidates.map(name => ({ name, purpose: this.available[name]!.description })) };
+      return { ...scope, available: scope.candidates.filter(name => this.visible.has(name)),
+        candidates: scope.candidates.map(name => ({ name, purpose: this.available[name]!.description, disclosed: this.visible.has(name),
+          ...(!this.visible.has(name) && { discover: { area, tool: name, ...(task_id && { task_id }) } }) })) };
     });
   }
+}
+class PreflightTool extends ToolHandler<typeof DraftPreflightSchema> {
+  readonly name = RunTool.Preflight;
+  readonly description = "只读检查已保存草稿能否按指定模式运行，返回检查时刻、阻塞原因、处置人和入口。";
+  constructor(connect: Connect, private readonly runs: ExperimentRuns) { super(DraftPreflightSchema, connect); }
+  override execute(input: Static<typeof DraftPreflightSchema>) { return output(async () => this.runs.preflight(await this.connect(), input)); }
 }
 class SubmitTool extends ToolHandler<typeof RunSchema> {
   readonly name = RunTool.Submit;
@@ -155,7 +163,7 @@ class QueryTool extends ToolHandler<typeof QueryPlansSchema> {
 export function planningServer(connect: Connect, plans: PlanApplication, directory: string, legacy: ToolTable, all: boolean) {
   const runs = new ExperimentRuns(directory);
   const optional = Object.fromEntries(Object.values(areas).flat().filter(name => Object.hasOwn(legacy, name)).map(name => [name, legacy[name]!]));
-  const available = { ...optional, [RunTool.Submit]: new SubmitTool(connect, runs), [RunTool.Analyze]: new AnalysisTool(connect, runs),
+  const available = { ...optional, [RunTool.Preflight]: new PreflightTool(connect, runs), [RunTool.Submit]: new SubmitTool(connect, runs), [RunTool.Analyze]: new AnalysisTool(connect, runs),
     [RunTool.Evidence]: new EvidenceTool(connect), [RunTool.Control]: new ControlTool(connect, legacy) };
   const initial = Object.values(PlanningTool);
   const visible = new Disclosure(all ? [...initial, ...Object.keys(available)] : initial);

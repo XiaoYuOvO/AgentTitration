@@ -3,7 +3,7 @@ import { ClientPurpose, PositiveInteger, Uuid } from "../../../contracts/src/com
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
 import { ApiWriteResponseSchema, RequestResponseSchema } from "../../../contracts/src/service-http.js";
-import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
+import { ClientResultKind, ClientWriteOutcome, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { DshClientCode, DshClientError } from "../service-client-error.js";
 import type { ServiceConnection } from "../service-client.js";
 import { waitForTask } from "../mcp/task-wait.js";
@@ -14,8 +14,10 @@ import { businessData, planningBudget, planningFailure, PlanningError } from "./
 import { acceptedTaskId } from "./accepted-task.js";
 import { RunLibrary, type RunKey } from "./run-library.js";
 
-export const RunSchema = Type.Object({ name: SavePlanSchema.properties.name, revision: PositiveInteger,
+export const DraftPreflightSchema = Type.Object({ name: SavePlanSchema.properties.name, revision: PositiveInteger,
   mode: Type.Optional(Type.Union([Type.Literal(DeviceMode.Simulated), Type.Literal(DeviceMode.PicoField)], { description: "默认模拟。实机使用 pico_field。" })),
+}, { additionalProperties: false });
+export const RunSchema = Type.Object({ ...DraftPreflightSchema.properties,
   confirm_field: Type.Optional(Type.Literal(true, { description: "仅在用户明确确认该草稿修订的实机执行后提供。" })),
   run_number: Type.Optional(Type.Integer({ minimum: 1, description: "同一修订首次运行或重试均用 1。用户明确要求再做一次时才递增。" })),
 }, { additionalProperties: false });
@@ -26,12 +28,20 @@ export const AnalysisSchema = Type.Object({ task_id: Uuid,
 export class ExperimentRuns {
   private readonly runs: RunLibrary;
   constructor(private readonly directory: string) { this.runs = new RunLibrary(directory); }
+  private async inspect(connection: ServiceConnection, name: string, revision: number, mock: boolean) {
+    const plan = new PlanLibrary(this.directory).query({ name });
+    if (!("revision" in plan) || plan.revision !== revision) throw new DshClientError(DshClientCode.PlanRevisionConflict);
+    const report = businessData(await preflightPlan(connection, plan, { revision, mock, purpose: ClientPurpose.Mcp }));
+    return { plan, report };
+  }
+  async preflight(connection: ServiceConnection, input: Static<typeof DraftPreflightSchema>) {
+    const { report } = await this.inspect(connection, input.name, input.revision, input.mode !== DeviceMode.PicoField);
+    return { name: input.name, ...report };
+  }
   private async reserve(connection: ServiceConnection, key: RunKey, mock: boolean) {
     const existing = this.runs.find(key);
     if (existing) return { record: existing, created: false };
-    const plan = new PlanLibrary(this.directory).query({ name: key.name });
-    if (!("revision" in plan) || plan.revision !== key.revision) throw new DshClientError(DshClientCode.PlanRevisionConflict);
-    const report = businessData(await preflightPlan(connection, plan, { revision: key.revision, mock, purpose: ClientPurpose.Mcp }));
+    const { plan, report } = await this.inspect(connection, key.name, key.revision, mock);
     if (!report.ready) throw new PlanningError(report.issues[0]?.code ?? ApiErrorCode.PreconditionFailed, undefined,
       report.issues.map(issue => issue.resource), report.issues);
     const budget = planningBudget(businessData(await previewPlan(connection, plan)));
@@ -57,8 +67,9 @@ export class ExperimentRuns {
     if (known) return known;
     const reply = await connection.client.request({ method: HttpMethod.Post, path: "/tasks",
       body: { move_list: record.plan.move_list, initial_volumes_ml: record.plan.initial_volumes_ml ?? {}, confirm: true, mock: record.mock, revision: record.plan.revision },
-      request_id: record.request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 15000 });
-    if (reply.kind === ClientResultKind.Response && reply.value.request_registered === false && reply.value.error)
+      request_id: record.request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 15000 }, signal);
+    if ((reply.kind === ClientResultKind.Response && reply.value.request_registered === false && reply.value.error) ||
+      (reply.kind === ClientResultKind.Failure && reply.write_outcome === ClientWriteOutcome.NotSent))
       this.runs.unregistered(record.request_id, record.instance);
     const accepted = businessData(reply);
     const task = acceptedTaskId(accepted);
