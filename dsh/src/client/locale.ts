@@ -5,6 +5,7 @@ import { fixtureEn, fixtureZh } from "./layout-terms.js";
 import { runEn, runZh } from "./run-labels.js";
 
 const zh = { ...fixtureZh, ...runZh, ...connectionMessages.zh,
+  configuredOption: "已配置", missingOption: "未配置", storageEvidence: "存储诊断", undurableCount: "未落盘条数", retiredChoice: "原选项已失效", projectChoice: "视觉项目与版本",
   serviceSettings: "服务配置", reloadSettings: "重载已保存的配置", configRevision: "配置修订", fieldPermission: "Agent 实机提交权限", enabledSetting: "已启用", disabledSetting: "已关闭", calibrationCases: "打开校准处置",
   unboundInlets: "待绑定的清洗入口", preflight: "前置校验", issues: "问题处置", executionMode: "执行模式", executionPurpose: "执行身份", simulatedRun: "模拟", fieldRun: "实机",
   operator: "现场人员", administrator: "管理员", agent: "Agent", pendingCheck: "待复检", conditionsMet: "当前执行条件已满足",
@@ -56,6 +57,7 @@ const zh = { ...fixtureZh, ...runZh, ...connectionMessages.zh,
 };
 export type Translate = (key: keyof typeof zh) => string;
 export const dictionaries = { zh, en: { ...fixtureEn, ...runEn, ...connectionMessages.en,
+  configuredOption: "Configured", missingOption: "Unconfigured", storageEvidence: "Storage diagnostics", undurableCount: "Undurable records", retiredChoice: "Original option unavailable", projectChoice: "Vision project and version",
   serviceSettings: "Service settings", reloadSettings: "Reload saved settings", configRevision: "Configuration revision", fieldPermission: "Agent field submissions", enabledSetting: "Enabled", disabledSetting: "Disabled", calibrationCases: "Open calibration recovery",
   unboundInlets: "Unassigned cleaning inlets", preflight: "Preflight", issues: "Issue resolution", executionMode: "Mode", executionPurpose: "Run as", simulatedRun: "Simulation", fieldRun: "Field",
   operator: "Operator", administrator: "Administrator", agent: "Agent", pendingCheck: "Recheck required", conditionsMet: "Ready to run",

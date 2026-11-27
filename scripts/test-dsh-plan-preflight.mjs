@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import renderer from "react-test-renderer";
 import { IssuesPanel, usePlanPreflight } from "../artifacts/client/dsh/src/client/plan-preflight.js";
+import { PreflightResolution } from "../artifacts/client/dsh/src/client/preflight-resolution.js";
 
 const instance = "11111111-1111-4111-8111-111111111111";
 const checked = [], timestamp = new Date().toISOString();
@@ -37,3 +38,18 @@ try {
   assert.deepEqual(view.root.findByProps({ role: "status" }).children, ["conditionsMet"]);
 } finally { await renderer.act(async () => view.unmount()); }
 console.log("多草稿预检保留错误和成功项，按草稿重试后正确汇总。");
+
+const queries = [];
+const diagnostics = { view: "records", storage_epoch: 1, unpersisted_records: 3, unpersisted_bytes: 64, dropped_records: 0,
+  records: [], fault: { code: "ENOSPC", phase: "append", write_outcome: null, attempted_event_id: null, last_durable_boundary: null } };
+const reads = { runOperationQuery: async input => { queries.push(input); return ok(diagnostics); } };
+await renderer.act(async () => {
+  view = renderer.create(React.createElement(PreflightResolution, { issue: { code: "STORAGE_UNAVAILABLE", message: "存储异常", resource: "storage",
+    remedy: "打开存储诊断" }, lab: reads, t, instance, openCases() {} }));
+});
+try {
+  assert.deepEqual(queries, [{ kind: "storage" }]);
+  assert.match(JSON.stringify(view.toJSON()), /ENOSPC/);
+  assert.match(JSON.stringify(view.toJSON()), /undurableCount/);
+} finally { await renderer.act(async () => view.unmount()); }
+console.log("存储故障入口读回存储诊断并展示首因、阶段和未落盘条数。");

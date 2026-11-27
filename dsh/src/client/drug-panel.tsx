@@ -14,6 +14,8 @@ import type { Translate } from "./locale.js";
 import { drugTitles } from "./catalog-names.js";
 
 import { PreflightPage } from "../../../contracts/src/plan-preflight.js";
+import type { PreflightIssue } from "../../../contracts/src/plan-preflight.js";
+import { PreflightResolution } from "./preflight-resolution.js";
 import { IssuesPanel, usePlanPreflight, type CheckedPlan, type OpenIssue } from "./plan-preflight.js";
 import { readStockDetail } from "./catalog-pages.js";
 import { ServiceSettings } from "./service-settings.js";
@@ -94,6 +96,7 @@ function DrugRows({ page, filter, edit, addBatch, t }: { page: DrugPage; filter:
 export function DrugPanel({ lab, t }: PanelProps) {
   const checks = usePlanPreflight({ lab, t });
   const [origin, setOrigin] = useState<CheckedPlan>(), [resolutionError, setResolutionError] = useState("");
+  const [selectedIssue, selectIssue] = useState<PreflightIssue>();
   const navigation = useRef(0);
   const [editTarget, setEditTarget] = useState<{ name: string; revision: number }>();
   const [view, setView] = useState(View.Drugs);
@@ -114,9 +117,10 @@ export function DrugPanel({ lab, t }: PanelProps) {
   const resolve: OpenIssue = (issue, plan) => {
     const next = destinations[issue.page];
     setOrigin(plan); setResolutionError(""); navigate(next);
+    selectIssue(issue);
     if (next === View.Calibration) { setFocusDisposition(true); setVisitedCalibration(true); }
     if (next === View.Layout) setVisitedLayout(true);
-    if (next === View.Issues) setSettings(issue.resource.startsWith("permission/") || ["requests", "storage", "vision"].includes(issue.resource));
+    if (next === View.Issues) setSettings(issue.resource.startsWith("permission/") || issue.resource === "vision");
     if (next === View.Plans) {
       setVisitedPlans(true);
       if (issue.resource === "mode") requestAnimationFrame(() => document.getElementById("plan-execution-mode")?.focus());
@@ -138,8 +142,11 @@ export function DrugPanel({ lab, t }: PanelProps) {
       navigate(next);
     }}>{t(next)}</button>);
   const pages = {
-    [View.Issues]: () => <><IssuesPanel checks={checks} open={resolve} t={t}/><FieldIssueSummary lab={lab} t={t} openCalibration={openCalibration}/><div className="at-tools">
-      <button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>{t("serviceSettings")}</button></div>{settings && <ServiceSettings lab={lab} t={t}/>}<ReconciliationPanel lab={lab} t={t} openCalibration={openCalibration}/></>,
+    [View.Issues]: () => <>{origin && selectedIssue?.page === PreflightPage.Issues && <PreflightResolution lab={lab} t={t} issue={selectedIssue}
+      instance={origin.report.service_instance_id} openCases={() => document.getElementById("open-task-cases")?.scrollIntoView()}/>}
+      <div className="at-tools"><button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>{t("serviceSettings")}</button></div>
+      {settings && <ServiceSettings lab={lab} t={t}/>}<IssuesPanel checks={checks} open={resolve} t={t}/>
+      <FieldIssueSummary lab={lab} t={t} openCalibration={openCalibration}/><div id="open-task-cases"><ReconciliationPanel lab={lab} t={t} openCalibration={openCalibration}/></div></>,
     [View.Plans]: () => null,
     [View.Drugs]: () => <CatalogList lab={lab} t={t} load={readDrugs} title={t("drugs")} addLabel={t("add")}
       create={(): Drug => ({ drug_id: crypto.randomUUID(), version: 0, name: "", cas_number: null, description: null })}

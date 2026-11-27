@@ -6,10 +6,13 @@ import { TaskResumeHttpSchema, TitrationBudgetManagementHttpSchema } from "../..
 import { TaskControlHttpSchema } from "../../../contracts/src/task-control.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
 import { PlanSummarySchema } from "./inputs.js";
+import { PageInputSchema } from "../../../contracts/src/layout-query.js";
 
-export enum RunQueryKind { Runs = "runs", Task = "task", Devices = "devices", CalibrationDisposition = "calibration_disposition", Cases = "cases", Case = "case", Receipt = "receipt" }
+export enum RunQueryKind { Runs = "runs", Task = "task", Devices = "devices", CalibrationDisposition = "calibration_disposition", Cases = "cases", Case = "case", Receipt = "receipt", Storage = "storage", PlanningLayout = "planning_layout" }
 const closed = { additionalProperties: false };
 export const RunOperationQuerySchema = Type.Union([
+  Type.Object({ kind: Type.Literal(RunQueryKind.Storage) }, closed),
+  Type.Object({ kind: Type.Literal(RunQueryKind.PlanningLayout), ...PageInputSchema.properties }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Receipt), purpose: Type.Union([Type.Literal(ClientPurpose.Management), Type.Literal(ClientPurpose.Mcp)]), request_id: Uuid }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Runs), name: PlanSummarySchema.properties.name, revision: PositiveInteger }, closed),
   Type.Object({ kind: Type.Literal(RunQueryKind.Task), task_id: Uuid }, closed),

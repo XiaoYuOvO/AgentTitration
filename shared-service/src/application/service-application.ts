@@ -845,13 +845,17 @@ export class ServiceApplication implements ServiceApplicationPort {
     const issues: PreflightIssue[] = [];
     const denied = this.checkFieldSubmit({ ...principal, purpose }, mock);
     if (mock !== !this.options.field_admission) issues.push(preflightIssue(ApiErrorCode.UnsupportedMode, "mode", "所选执行模式与服务实例不同。", PreflightPage.Plans, "选择连接实例对应的执行模式。"));
-    if (denied || this.options.purpose_can_submit?.(purpose) === false) issues.push(preflightIssue(ApiErrorCode.PermissionDenied, "permission/" + purpose, denied?.message ?? "所选执行用途的凭据不可用。", PreflightPage.Issues,
-      "由管理员启用当前运行目录的 MCP 现场提交权限，并重载配置。", PreflightRole.Administrator));
+    if (this.options.purpose_can_submit?.(purpose) === false) issues.push(preflightIssue(ApiErrorCode.PermissionDenied, "credential/" + purpose,
+      "当前运行目录没有有效的所选用途凭据。", PreflightPage.Issues,
+      "请管理员核对本运行目录的用途及凭据版本，按 credentials rotate --help 恢复该用途的有效凭据，再重新连接。", PreflightRole.Administrator));
+    if (denied) issues.push(preflightIssue(ApiErrorCode.PermissionDenied, "permission/" + purpose, denied.message, PreflightPage.Issues,
+      "请管理员在 config/service.json 启用 access.mcp_field_submit_enabled，然后在工作台重载配置。", PreflightRole.Administrator));
     if (this.options.admission.available?.(false) === false) issues.push(preflightIssue(ApiErrorCode.ResourceLimit, "requests", "服务的普通请求登记名额已满。", PreflightPage.Issues, "等待在途请求结束并复检，或由管理员核对容量配置。"));
     if (fixed.move_list.some(a => a.action !== ActionType.Wait && a.action !== ActionType.Start) && this.options.device_available?.() === false)
       issues.push(fieldIssue("device"));
     if (!this.actionRegistry.supports(fixed)) issues.push(preflightIssue(ApiErrorCode.UnsupportedAction, "actions", "实例缺少本计划使用的动作执行器。", PreflightPage.Plans));
-    if (!this.options.storage().writable) issues.push(preflightIssue(ApiErrorCode.StorageUnavailable, "storage", "服务当前无法提交业务记录。", PreflightPage.Issues));
+    if (!this.options.storage().writable) issues.push(preflightIssue(ApiErrorCode.StorageUnavailable, "storage", "服务当前无法提交业务记录。", PreflightPage.Issues,
+      "打开存储诊断，核对故障阶段、最后落盘记录和未落盘条数。处理运行目录的存储故障后复检。", PreflightRole.Administrator));
     if (this.activeTaskId) issues.push(preflightIssue(ApiErrorCode.ExperimentBusy, this.activeTaskId, "另一任务占用实验名额。", PreflightPage.Issues, "查看占用任务，等待完成或按原任务处置后复检。"));
     return issues;
   }
@@ -860,7 +864,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     const titrations = plan.move_list.filter(action => action.action === ActionType.Titrate);
     if (!titrations.length) return issues;
     if (await this.options.vision_available?.(mock) === false) issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, "vision",
-      "视觉客户端未连接，也没有可启动的视觉程序。", PreflightPage.Issues, "检查视觉程序路径或连接视觉客户端，再返回计划复检。"));
+      "视觉客户端未连接，也没有可启动的视觉程序。", PreflightPage.Issues, "打开视觉程序配置状态，核对 config/service.json 的 vision.executable 和工作目录，或连接视觉客户端后复检。"));
     for (const action of titrations) {
       const project = resources.projects.find(p => p.vision_project_id === action.vision_project_id && p.vision_project_version === action.vision_project_version);
       if (project?.content.camera_id) cameras.add(project.content.camera_id);

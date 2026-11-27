@@ -1,5 +1,7 @@
 import { DeviceListResponseSchema, ReconciliationListResponseSchema, ReconciliationResponseSchema, RequestResponseSchema, TaskResponseSchema } from "../../../contracts/src/service-http.js";
 import { FieldDispositionResponseSchema } from "../../../contracts/src/workbench-calibration.js";
+import { StorageDiagnosticResponseSchema, LayoutResponseSchema } from "../../../contracts/src/service-http.js";
+import { visionListPath } from "../../../contracts/src/vision-project-query.js";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import type { PanelResult } from "../remote/types.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
@@ -11,6 +13,9 @@ import { RunQueryKind, type RunRead, type RunWrite } from "./run-operation-input
 
 type ReadHttp = Exclude<RunRead, { kind: RunQueryKind.Runs }>;
 const readers = {
+  [RunQueryKind.Storage]: () => ({ path: "/diagnostics?view=records", response_schema: StorageDiagnosticResponseSchema }),
+  [RunQueryKind.PlanningLayout]: ({ limit, cursor }: Extract<ReadHttp, { kind: RunQueryKind.PlanningLayout }>) =>
+    ({ path: visionListPath("/layout", { ...(limit && { limit }), ...(cursor && { cursor }) }), response_schema: LayoutResponseSchema }),
   [RunQueryKind.Receipt]: (input: Extract<ReadHttp, {kind: RunQueryKind.Receipt}>) => ({ path: "/requests/" + input.purpose + "/" + input.request_id, response_schema: RequestResponseSchema }),
   [RunQueryKind.Task]: (input: Extract<RunRead, { kind: RunQueryKind.Task }>) => ({ path: "/tasks/" + input.task_id, response_schema: TaskResponseSchema }),
   [RunQueryKind.CalibrationDisposition]: () => ({ path: "/calibration/disposition", response_schema: FieldDispositionResponseSchema }),

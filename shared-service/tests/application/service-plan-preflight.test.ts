@@ -39,7 +39,9 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
       return { ...data, content_hash: createHash("sha256").update(canonicalJson(data)).digest("hex") };
     };
     const prepare = vi.fn(async () => {});
-    const app = new ServiceApplication({ ...env.options, resources: () => ({ snapshot: snapshot(), resources }), mcp_field_submit_enabled: () => true,
+    let credential = true, permission = true;
+    const app = new ServiceApplication({ ...env.options, resources: () => ({ snapshot: snapshot(), resources }), mcp_field_submit_enabled: () => permission,
+      purpose_can_submit: () => credential,
       field_admission: () => calibrated ? [] : ["SYRINGE/empty_limit", "SYRINGE/empty"], prepare_field_admission: prepare });
     const plan = { move_list: [{ action: ActionType.Wait as const, seconds: 0.01 },
       { action: ActionType.Add as const, source: { x: 0, y: 0 }, volume_ml: 0.0025, target_tube: 0, post_clean_count: 0 }], initial_volumes_ml: { "0": 0 } };
@@ -56,6 +58,11 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
       return reports[0]!;
     };
     const all = await inspect(), inlet = all.issues.find(i => i.resource === "bindings/syringe_clean");
+    credential = false;
+    expect((await inspect()).issues.filter(i => i.code === ApiErrorCode.PermissionDenied)).toMatchObject([{ resource: "credential/mcp", remedy: expect.stringContaining("credentials rotate") }]);
+    permission = false;
+    expect((await inspect()).issues.filter(i => i.code === ApiErrorCode.PermissionDenied).map(i => i.resource)).toEqual(["credential/mcp", "permission/mcp"]);
+    credential = true; permission = true;
     const limit = all.issues.find(i => i.resource === "SYRINGE/empty_limit"), hole = all.issues.find(i => i.page === PreflightPage.Layout && i.resource.includes("/source"));
     expect([inlet, limit, hole].every(Boolean), JSON.stringify(all.issues)).toBe(true);
     expect(all.issues.every(i => i.remedy.trim() && i.message.trim())).toBe(true);
