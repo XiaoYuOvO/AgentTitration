@@ -11,6 +11,17 @@ export const HoleSchema = Type.Union([
   Type.Object({ fixture: Type.Literal(HoleFixture.Rack), column: NonNegativeInteger }, strict),
 ]);
 export type FixtureHole = Static<typeof HoleSchema>;
+export enum GeometryReason {
+  Overlap = "overlap", PulseCollision = "pulse_collision", RowPitch = "row_pitch", ColumnPitch = "column_pitch",
+  Angle = "angle", TolerancesMissing = "tolerances_missing", CheckHoleMissing = "check_hole_missing", CheckDeviation = "check_deviation",
+}
+export enum GeometryUnit { Millimetres = "mm", Degrees = "deg" }
+export const GeometryIssueSchema = Type.Object({
+  reason: Type.Enum(GeometryReason), fixture: Type.Enum(HoleFixture), holes: Type.Array(HoleSchema),
+  message: Type.String(), remedy: Type.String(), value: Type.Optional(Type.Number()), minimum: Type.Optional(Type.Number()),
+  maximum: Type.Optional(Type.Number()), unit: Type.Optional(Type.Enum(GeometryUnit)),
+}, strict);
+export type GeometryIssue = Static<typeof GeometryIssueSchema>;
 export const HoleCaptureSchema = Type.Object({ hole: HoleSchema, request_id: Uuid, layout_version: PositiveInteger,
   device_id: Uuid, generation: Uuid, reference: Sha256, xy_calibration: Sha256,
   x_revision: NonNegativeInteger, y_revision: NonNegativeInteger,
@@ -24,11 +35,17 @@ export const HoleCenterCalibrationSchema = Type.Object({
 }, strict);
 export const RackGridSchema = Type.Object({ anchor_tube_id: NonNegativeInteger, origin: point, hole_vector: point }, strict);
 const length = Type.Number({ exclusiveMinimum: 0 });
+export const HoleTolerancesSchema = Type.Object({
+  pitch_mm: Type.Number({ minimum: 0 }), center_mm: Type.Number({ minimum: 0 }),
+  angle_deg: Type.Optional(Type.Number({ minimum: 0, exclusiveMaximum: 90 })),
+}, strict);
+export type HoleTolerances = Static<typeof HoleTolerancesSchema>;
+const tolerances = Type.Optional(HoleTolerancesSchema);
 const pitch = { x_pitch_mm: length, y_pitch_mm: length };
 const count = Type.Integer({ minimum: 1, maximum: 64 });
 export const HoleArraysSchema = Type.Object({
-  platform: Type.Object({ rows: count, columns: count, ...pitch, radius_mm: length }, strict),
-  rack: Type.Object({ holes: Type.Integer({ minimum: 1, maximum: 256 }), pitch_mm: length, radius_mm: length }, strict),
+  platform: Type.Object({ rows: count, columns: count, ...pitch, radius_mm: length, tolerances }, strict),
+  rack: Type.Object({ holes: Type.Integer({ minimum: 1, maximum: 256 }), pitch_mm: length, radius_mm: length, tolerances }, strict),
 }, strict);
 export type HoleArrays = Static<typeof HoleArraysSchema>;
 export const fieldHoleArrays: HoleArrays = {

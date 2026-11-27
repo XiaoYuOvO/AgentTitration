@@ -1,5 +1,5 @@
 import { PreflightPage, PreflightRole, type PlanPreflightInput, type PlanPreflightView, type PreflightIssue } from "../../../contracts/src/plan-preflight.js";
-import { fieldIssue, fieldIssues, planResourceIssues, preflightIssue } from "./plan-preflight.js";
+import { fieldIssue, fieldIssues, planResourceIssues, preflightIssue, resumeGeometryIssue } from "./plan-preflight.js";
 import { publishedEntity } from "../domain/published-entity.js";
 import { ServiceCalibration, type CalibrationPort } from "./service-calibration.js";
 import { ServiceHoleRegistration } from "./service-hole-registration.js";
@@ -605,6 +605,10 @@ export class ServiceApplication implements ServiceApplicationPort {
         const task = this.options.store.readTask(task_id);
         if (task === null) return error(ApiErrorCode.TaskNotFound, "任务不存在。");
         if (this.activeTaskId !== task_id || !this.taskControlAvailable(task, operation)) return error(ApiErrorCode.TaskStateConflict, "当前任务不接受控制请求。");
+        if (operation === TaskCommitOperation.Resume) {
+          const geometry = resumeGeometryIssue(task);
+          if (geometry) return geometry;
+        }
         if (!this.options.storage().writable) return error(ApiErrorCode.StorageUnavailable, "权威存储当前不可写。");
         try {
           const authority = { operation_id: this.options.uuid(), purpose: context.principal.purpose, session_id: context.principal.session_id,
@@ -805,7 +809,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     let primary: ApiErrorCode | undefined;
     try {
       const bindings = this.options.resources();
-      const resources = planResourceIssues(this.options, fixed, bindings);
+      const resources = planResourceIssues(this.options, fixed, bindings, !mock);
       const vision = await this.visionIssues(fixed, bindings.resources, mock);
       resources.push(...vision);
       if (!mock) resources.push(...fieldIssues(this.options.field_admission?.(fixed, allowEmptyReadback) ?? []));

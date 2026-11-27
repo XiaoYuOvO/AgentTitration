@@ -8,6 +8,8 @@ import { logicalFileBytes } from "../fixtures/journal-records.js";
 import { ApiErrorCode, RequestStatus, type JsonObject } from "../../../contracts/src/runtime.js";
 import { ValveSetting, WorkbenchCalibrationResponseSchema } from "../../../contracts/src/workbench-calibration.js";
 import { ApiWriteResponseSchema, DeviceListResponseSchema } from "../../../contracts/src/service-http.js";
+import { HolePlanResponseSchema } from "../../../contracts/src/hole-registration.js";
+import { GeometryReason, HoleFixture } from "../../../contracts/src/layout-fixtures.js";
 import { createLocalServiceClient } from "../../src/infrastructure/client/local-service-client.js";
 import { ClientResultKind, HttpMethod } from "../../src/infrastructure/client/http-client.js";
 import { createMcpRuntime } from "../../../dsh/tests/fixtures/mcp-runtime.js";
@@ -50,6 +52,27 @@ it.runIf(process.platform === "win32")("通过管理 HTTP 点动各轴及泵阀"
     await move({ home: CalibrationAxis.Y });
     await move({ home: CalibrationAxis.Z });
     expect((await get()).positions).toMatchObject({ X: { absolute_steps: 0 }, Y: { absolute_steps: 0 }, Z: { absolute_steps: 0 } });
+    const captures: string[] = [];
+    async function capture(row: number, column: number) {
+      const id = randomUUID(), reply = await write("holes/capture", { expected_layout_version: 1, hole: { fixture: HoleFixture.Platform, row, column } }, id);
+      expect(reply).toMatchObject({ value: { data: { status: RequestStatus.Succeeded } } });
+      captures.push(id);
+    }
+    await capture(0, 0);
+    await move({ axis: CalibrationAxis.X, pulses: 1, speed_raw: 200 });
+    await capture(1, 0);
+    await move({ axis: CalibrationAxis.X, pulses: -1, speed_raw: 200 });
+    await move({ axis: CalibrationAxis.Y, pulses: 1, speed_raw: 200 });
+    await capture(0, 1);
+    const candidate = { expected_layout_version: 1, captures, tolerances: { pitch_mm: 0.1, center_mm: 0.1, angle_deg: 1 } };
+    const preview = await client.request({ method: HttpMethod.Post, path: "/calibration/holes/preview", body: candidate,
+      timeout_ms: 15000, response_schema: HolePlanResponseSchema });
+    if (preview.kind !== ClientResultKind.Response || !preview.value.data) throw new Error(JSON.stringify(preview));
+    expect(preview.value.data.can_save).toBe(false);
+    expect(preview.value.data.issues).toContainEqual(expect.objectContaining({ reason: GeometryReason.Overlap }));
+    const invalid = await write("holes/commit", { ...candidate, preview_hash: preview.value.data.preview_hash });
+    expect(invalid).toMatchObject({ value: { request_registered: false, error: { code: ApiErrorCode.PreconditionFailed } } });
+    await capture(1, 1);
     await move({ valve: ValveSetting.Intake });
     await move({ axis: CalibrationAxis.Syringe, pulses: 10, speed_raw: 200 });
     await move({ valve: ValveSetting.Dispense });

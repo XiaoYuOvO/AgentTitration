@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { RequestStatus } from "../../../contracts/src/runtime.js";
-import { HoleCaptureSchema, HoleFixture, type FixtureHole, type HoleCapture } from "../../../contracts/src/layout-fixtures.js";
+import { fieldHoleArrays, HoleCaptureSchema, HoleFixture, type FixtureHole, type HoleCapture, type HoleTolerances } from "../../../contracts/src/layout-fixtures.js";
 import { HoleCaptureHttpSchema, HolePlanCommitSchema, HolePlanSchema, type HolePlan, type HoleCaptureInput, type HolePlanConfirm } from "../../../contracts/src/hole-registration.js";
 import { checkCatalog } from "./catalog-validation.js";
 import { confirmedRecord, responseBody, type PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
 import type { LayoutData } from "./layout-data.js";
+import { GeometryProblems, readTolerances, toleranceDraft, ToleranceFields, type ToleranceDraft } from "./hole-geometry-feedback.js";
 
 const label = (hole: FixtureHole) => hole.fixture === HoleFixture.Rack ? String(hole.column) : `${hole.row},${hole.column}`;
 const display = (p: { x: number; y: number } | null) => p ? `${p.x}, ${p.y}` : "—";
-type Props = PanelProps & { data: LayoutData; hole: FixtureHole; saved(): void; calibrate(): void };
+type Props = PanelProps & { data: LayoutData; hole: FixtureHole; saved(): void; calibrate(): void;
+  open: boolean; setOpen(value: boolean): void; select(h: FixtureHole): void };
 
 function PreviewTable({ plan, t }: { plan: HolePlan; t: Translate }) {
   return <><p>{t("version")} {plan.before_version} → {plan.after_version}</p>
@@ -33,10 +35,20 @@ function readPending(key: string): Pending | undefined {
   } catch { return; }
 }
 
-export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props) {
-  const [open, setOpen] = useState(false);
+function captureSettings(layout: LayoutData["layout"], fixture: HoleFixture) {
+  const arrays = layout.hole_arrays ?? fieldHoleArrays;
+  const rectangular = fixture === HoleFixture.Platform && arrays.platform.rows > 1 && arrays.platform.columns > 1;
+  const solveCount = fixture === HoleFixture.Rack ? 1 + Number(arrays.rack.holes > 1)
+    : 1 + Number(arrays.platform.rows > 1) + Number(arrays.platform.columns > 1);
+  return { rectangular, solveCount, savedLimits: toleranceDraft(arrays[fixture].tolerances) };
+}
+
+export function HoleRegistration({ lab, t, data, hole, saved, calibrate, open, setOpen, select }: Props) {
   const [draft, setDraft] = useState<Partial<Record<HoleFixture, HoleCapture[]>>>({});
-  const [draftPreview, setPreview] = useState<{ plan: HolePlan; captures: string[]; fixture: HoleFixture }>();
+  const [draftPreview, setPreview] = useState<{ plan: HolePlan; captures: string[]; fixture: HoleFixture; tolerances?: HoleTolerances }>();
+  const [limits, setLimits] = useState<Partial<Record<HoleFixture, ToleranceDraft>>>({});
+  const { rectangular, solveCount, savedLimits } = captureSettings(data.layout, hole.fixture);
+  const values = limits[hole.fixture] ?? savedLimits;
   const preview = draftPreview?.fixture === hole.fixture ? draftPreview : undefined;
   const key = ["at-hole-request", data.instance, data.layout.layout_id].join("/");
   const [pending, setPending] = useState(() => readPending(key));
@@ -45,7 +57,6 @@ export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props
   const [error, setError] = useState("");
   const version = data.layout.version;
   const selected = draft[hole.fixture] ?? [];
-  const samples = [...draft[HoleFixture.Platform] ?? [], ...draft[HoleFixture.Rack] ?? []];
   const identity = () => ({ service_instance_id: data.instance, request_id: crypto.randomUUID() });
   function run(work: () => Promise<void>) {
     if (busy) return;
@@ -84,19 +95,23 @@ export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props
   function review(captures: string[]) {
     setPreview(undefined);
     run(async () => {
-      const body = responseBody(await lab.previewHoles({ expected_layout_version: version, captures }), t);
+      const tolerances = readTolerances(values, rectangular, t);
+      const body = responseBody(await lab.previewHoles({ expected_layout_version: version, captures, ...(tolerances && { tolerances }) }), t);
       if (body.service_instance_id !== data.instance || !checkCatalog(HolePlanSchema, body.data)) throw new Error(t("invalid"));
-      setPreview({ plan: body.data, captures, fixture: hole.fixture });
+      setPreview({ plan: body.data, captures, fixture: hole.fixture, ...(tolerances && { tolerances }) });
     });
   }
   function save() {
     if (!preview?.plan.can_save) return;
-    submit({ ...identity(), expected_layout_version: version, captures: preview.captures, preview_hash: preview.plan.preview_hash });
+    submit({ ...identity(), expected_layout_version: version, captures: preview.captures, preview_hash: preview.plan.preview_hash,
+      ...(preview.tolerances && { tolerances: preview.tolerances }) });
   }
   return <section className="at-registered" aria-label={t("holeRegister")}>
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t("holeRegister")}</button>
     {open && <fieldset disabled={busy}>
       <p>{t("holeInstructions")}</p>
+      {solveCount > 1 && <ToleranceFields t={t} draft={values} rectangular={rectangular}
+        change={draft => { setLimits(current => ({ ...current, [hole.fixture]: draft })); setPreview(undefined); }}/>}
       <div className="at-fixture-actions">
         <button type="button" onClick={calibrate}>{t("calibration")}</button>
         <button type="button" disabled={!!pending} onClick={capture}>{t("holeCapture")} · {t(hole.fixture)} {label(hole)}</button>
@@ -104,15 +119,18 @@ export function HoleRegistration({ lab, t, data, hole, saved, calibrate }: Props
         {pending && <button type="button" onClick={() => submit(pending)}>{t("holeRetry")}</button>}
       </div>
       {pending && <p className="at-fixture-id">{t("holeRequest")} · {pending.request_id}</p>}
-      {samples.length > 0 && <table>
+      {selected.length > 0 && <table>
         <thead><tr><th>{t("position")}</th><th>XY (mm)</th><th>{t("calPulses")}</th><th>{t("remove")}</th></tr></thead>
-        <tbody>{samples.map(p => <tr key={p.request_id}><td>{t(p.hole.fixture)} {label(p.hole)}</td><td>{display(p.mm)}</td><td>{display(p.steps)}</td>
+        <tbody>{selected.map((p, i) => <tr key={p.request_id}><td>{t(i < solveCount ? "solveHole" : "checkHole")} · {label(p.hole)}</td><td>{display(p.mm)}</td><td>{display(p.steps)}</td>
           <td><button type="button" onClick={() => {
             setDraft({ ...draft, [p.hole.fixture]: draft[p.hole.fixture]?.filter(s => s !== p) ?? [] });
             setPreview(undefined);
           }}>{t("remove")}</button></td></tr>)}</tbody>
       </table>}
-      {preview && <><PreviewTable plan={preview.plan} t={t}/><button type="button" className="at-primary" disabled={!preview.plan.can_save || !!pending}
+      {preview && <><PreviewTable plan={preview.plan} t={t}/><GeometryProblems issues={preview.plan.issues} select={select} t={t}/>
+        {preview.plan.independent_available === false && <p>{t("noIndependent")}</p>}
+        {!preview.plan.can_save && !preview.plan.issues.length && <p role="alert">{t("holeUnreachable")} · {preview.plan.points.filter(p => p.required && !p.steps).map(p => p.label).join("、")}</p>}
+        <button type="button" className="at-primary" disabled={!preview.plan.can_save || !!pending}
         onClick={save}>{t("holeSave")}</button></>}
     </fieldset>}
     {busy && <p role="status">{t("loading")}</p>}

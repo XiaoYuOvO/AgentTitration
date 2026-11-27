@@ -39,7 +39,11 @@ export class ServiceHoleRegistration {
       const planned = this.prepare(ctx.principal, input);
       if (planned.status !== QueryStatus.Ok) return planned;
       if (planned.data.preview.preview_hash !== input.preview_hash) return error(ApiErrorCode.PreconditionFailed, "预览依据已变化，请重新预览。");
-      if (!planned.data.preview.can_save) return error(ApiErrorCode.PreconditionFailed, "有已登记工作位超出设备行程。");
+      if (!planned.data.preview.can_save) {
+        const { issues } = planned.data.preview;
+        return { status: QueryStatus.Rejected, error: { code: ApiErrorCode.PreconditionFailed,
+          message: issues[0]?.message ?? "请采集孔心并核对已登记工作位的设备行程。", details: { issues } } };
+      }
       return evaluateLabChanges(this.options, planned.data.edit, undefined, planned.data.layout);
     });
   }
@@ -57,7 +61,7 @@ export class ServiceHoleRegistration {
       const samples = this.samples(input);
       if (samples.some(p => !holeInLayout(current, p.hole))) throw new Error("所选孔已超出当前阵列。");
       const snapshot = this.options.resources().snapshot;
-      const planned = planHoleRegistration(current, snapshot, samples, catalog.sources.rows, catalog.layout.required_waste_ids);
+      const planned = planHoleRegistration(current, snapshot, samples, catalog.sources.rows, catalog.layout.required_waste_ids, input.tolerances);
       const hash = this.options.calibration?.holePreviewHash;
       if (!hash) throw new Error("设备暂不支持孔心预览。");
       const preview_hash = hash([snapshot.content_hash, planned]);

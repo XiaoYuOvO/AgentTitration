@@ -6,11 +6,14 @@ import { StateCertainty } from "../../../contracts/src/physical-state.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { StandaloneCleanRoute, type CleanStrategyConfiguration, type SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
+import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { adjustVolumeNl, nominalVolumeNl, type ExactRational } from "../domain/numeric.js";
 import { analyzeSimulationPlan, missingCleanInlets } from "../domain/plan-analysis.js";
 import { analyzeTaskAcceptanceResources } from "../domain/task-acceptance-resources.js";
 import { resolveTransferPosition, transferSourcePosition } from "../domain/transfer-location.js";
+import { HoleFixture, type FixtureHole, type GeometryIssue } from "../../../contracts/src/layout-fixtures.js";
+import { holeLabel, inspectFixture } from "../domain/fixture-geometry.js";
 import type { ServiceApplicationOptions } from "./service-application.js";
 
 const remedies: Readonly<Record<PreflightPage, string>> = {
@@ -47,16 +50,59 @@ export function fieldIssues(resources: readonly string[]) {
     ? { ...issue, state: PreflightState.Pending, depends_on: [limit.id] } : issue);
 }
 const zero = { numerator: "0", denominator: "1" };
+
+type LocationOf<K extends TransferLocationKind> = Extract<TransferPositionRequest, { kind: K }>;
+interface FixtureBinding { fixture: HoleFixture; hole: FixtureHole }
+abstract class PositionFixture<K extends TransferLocationKind> {
+  abstract find(request: LocationOf<K>, snapshot: SimulationSnapshot): FixtureBinding | undefined;
+}
+const platformBinding = (r: { x: number; y: number } | null | undefined): FixtureBinding | undefined => r
+  ? { fixture: HoleFixture.Platform, hole: { fixture: HoleFixture.Platform, row: r.x, column: r.y } } : undefined;
+class SourceFixture extends PositionFixture<TransferLocationKind.Source> {
+  override find(request: LocationOf<TransferLocationKind.Source>, snapshot: SimulationSnapshot) {
+    return platformBinding(snapshot.sources.find(s => s.source_id === request.source_id)?.grid);
+  }
+}
+class WasteFixture extends PositionFixture<TransferLocationKind.Waste> {
+  override find(request: LocationOf<TransferLocationKind.Waste>, snapshot: SimulationSnapshot) {
+    const a = snapshot.actions;
+    if (![a.pre_clean, a.post_clean, a.standalone_clean].some(c => c.waste_id.toLowerCase() === request.waste_id.toLowerCase())) return;
+    return platformBinding(snapshot.layout.fixture_use?.waste);
+  }
+}
+class TargetFixture extends PositionFixture<TransferLocationKind.Target> {
+  override find(request: LocationOf<TransferLocationKind.Target>, snapshot: SimulationSnapshot): FixtureBinding | undefined {
+    if (snapshot.layout.rack_grid) return { fixture: HoleFixture.Rack, hole: { fixture: HoleFixture.Rack, column: request.tube_id } };
+  }
+}
+const positionFixtures: { [K in TransferLocationKind]: PositionFixture<K> } = {
+  [TransferLocationKind.Source]: new SourceFixture(), [TransferLocationKind.Waste]: new WasteFixture(), [TransferLocationKind.Target]: new TargetFixture(),
+};
+class PlanGeometry {
+  private readonly checks = new Map<HoleFixture, GeometryIssue[]>();
+  constructor(private readonly snapshot: SimulationSnapshot) {}
+  issues<K extends TransferLocationKind>(request: LocationOf<K>, path: string) {
+    const location = positionFixtures[request.kind as K].find(request, this.snapshot);
+    if (!location) return [];
+    const { fixture, hole } = location, layout = this.snapshot.layout;
+    const issues = this.checks.get(fixture) ?? inspectFixture(layout, this.snapshot, fixture).issues;
+    this.checks.set(fixture, issues);
+    return issues.map((issue, i) => ({ ...preflightIssue(ApiErrorCode.DeviceNotReady, path,
+      `布局 v${layout.version}，步骤用孔 ${holeLabel(hole)}。 ${issue.message}`, PreflightPage.Layout, issue.remedy),
+      id: `geometry:${path}:${issue.reason}:${i}`, geometry: { ...issue, work_hole: hole, layout_version: layout.version } }));
+  }
+}
 class PlanRequirements {
   readonly issues: PreflightIssue[] = [];
   private readonly amounts = new Map<string, ExactRational>();
   readonly unbound: readonly CleanInlet[];
-  constructor(private readonly snapshot: SimulationSnapshot, plan: FixedPlan) {
+  constructor(private readonly snapshot: SimulationSnapshot, plan: FixedPlan, private readonly geometry?: PlanGeometry) {
     this.unbound = missingCleanInlets(plan, snapshot);
   }
   get sourceIds() { return [...this.amounts.keys()]; }
   volume(id: string, amount: ExactRational) { this.amounts.set(id, adjustVolumeNl(this.amounts.get(id) ?? zero, amount, 1)!); }
   private position(request: TransferPositionRequest, path: string) {
+    if (this.geometry) this.issues.push(...this.geometry.issues(request, path));
     try { resolveTransferPosition(this.snapshot, request); }
     catch { this.issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, path, "计划位置缺少有效坐标、液面或行程依据。", PreflightPage.Layout)); }
   }
@@ -102,9 +148,18 @@ export function occupiedSources(plan: FixedPlan, snapshot: SimulationSnapshot): 
   return new Set([...ids, ...requirements.sourceIds].map(id => id.toLowerCase()));
 }
 
+export function resumeGeometryIssue({ value }: SimulationTaskEntity) {
+  if (value.mock) return null;
+  const requirements = new PlanRequirements(value.snapshot, value.plan, new PlanGeometry(value.snapshot));
+  value.plan.move_list.slice(value.action_index).forEach((action, i) => requirements.step(action, i + value.action_index));
+  const issues = requirements.issues.filter(issue => issue.geometry);
+  return issues.length ? { code: ApiErrorCode.PreconditionFailed, message: issues[0]!.message + " 请处置原任务，用修正布局重新受理。",
+    details: { issues } } : null;
+}
+
 export function planResourceIssues(options: ServiceApplicationOptions, plan: FixedPlan,
-  { snapshot, resources }: ReturnType<ServiceApplicationOptions["resources"]>): PreflightIssue[] {
-  const requirements = new PlanRequirements(snapshot, plan);
+  { snapshot, resources }: ReturnType<ServiceApplicationOptions["resources"]>, field = Boolean(options.field_admission)): PreflightIssue[] {
+  const requirements = new PlanRequirements(snapshot, plan, field ? new PlanGeometry(snapshot) : undefined);
   plan.move_list.forEach((action, index) => requirements.step(action, index));
   for (const inlet of requirements.unbound) {
     const binding = preflightIssue(ApiErrorCode.DeviceNotReady, "bindings/" + inlet, "清洗入口 " + inlet + " 尚未绑定有效来源。",

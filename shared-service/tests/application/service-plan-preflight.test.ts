@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { ClientPurpose } from "../../../contracts/src/common.js";
 import { UNASSIGNED_SOURCE_ID } from "../../../contracts/src/layout.js";
+import { fieldHoleArrays, GeometryReason } from "../../../contracts/src/layout-fixtures.js";
 import { LabDataSchemaName } from "../../../contracts/src/lab-data.js";
 import { LabFileFormat, type LabExportDocument } from "../../../contracts/src/lab-data-export.js";
 import { ConcentrationUnit } from "../../../contracts/src/task-acceptance-resources.js";
@@ -25,12 +26,15 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
   try {
     const { snapshot: original, resources } = env.options.resources();
     const fixed = original.bindings.syringe_clean, source = original.sources.find(row => row.grid?.x === 0 && row.grid.y === 0)!;
-    let bound = false, calibrated = false, surface = false;
+    let bound = false, calibrated = false, surface = false, badGeometry = false;
     const snapshot = (): SimulationSnapshot => {
       const { content_hash: _hash, ...base } = original;
       const data = { ...base, bindings: { ...base.bindings, syringe_clean: bound ? fixed : UNASSIGNED_SOURCE_ID },
         z_geometry: { bottom_tip_mm: -1, lateral_max_steps: 0 }, z_mm_per_step: 0.01,
-        layout: { ...base.layout, fixture_use: { liquids: surface ? [{ x: 0, y: 0, source_id: source.source_id, surface_mm: 0 }] : [],
+        layout: { ...base.layout, hole_arrays: { ...fieldHoleArrays, platform: { ...fieldHoleArrays.platform,
+          tolerances: { pitch_mm: 0.1, center_mm: 0.1, angle_deg: 1 } } },
+          source_grid: { ...base.layout.source_grid, x_vector: { x: badGeometry ? 0.006143 : 30, y: 0 }, y_vector: { x: 0, y: badGeometry ? 0.006700 : 30 } },
+          fixture_use: { liquids: surface ? [{ x: 0, y: 0, source_id: source.source_id, surface_mm: 0 }] : [],
           waste: null, tube_notes: [] } } };
       return { ...data, content_hash: createHash("sha256").update(canonicalJson(data)).digest("hex") };
     };
@@ -72,6 +76,19 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
     expect(afterLimit.issues).toContainEqual(expect.objectContaining({ id: hole!.id, code: ApiErrorCode.DeviceNotReady }));
     surface = true;
     expect(await inspect()).toMatchObject({ ready: true, issues: [] });
+    badGeometry = true;
+    const bad = await inspect();
+    expect(bad.issues).toContainEqual(expect.objectContaining({ resource: "/move_list/1/source",
+      geometry: expect.objectContaining({ reason: GeometryReason.Overlap, minimum: 27.63 }) }));
+    const wait = await app.query(ServiceOperation.PlanPreflight, env.request(ClientPurpose.Mcp).principal,
+      { move_list: [{ action: ActionType.Wait, seconds: 0.01 }], initial_volumes_ml: {}, ...target });
+    expect(wait).toMatchObject({ status: QueryStatus.Ok, data: { ready: true } });
+    const boundary = env.writer.status().last_durable_boundary;
+    const denied = await app.submit(ServiceOperation.TaskSubmit, env.request(ClientPurpose.Mcp), { ...plan, revision: 3, mock: false, confirm: true });
+    expect(denied).toMatchObject({ request_registered: false, error: { details: { issues: bad.issues } } });
+    expect(env.writer.status().last_durable_boundary).toEqual(boundary);
+    expect(env.factory).not.toHaveBeenCalled();
+    badGeometry = false;
     const execution = await app.submit(ServiceOperation.TaskSubmit, env.request(ClientPurpose.Mcp), { ...plan, revision: 3, mock: false, confirm: true });
     expect(execution).toMatchObject({ status: AdmissionStatus.Accepted, record: { result: { status: TaskStatus.Accepted } } });
     await app.drain();

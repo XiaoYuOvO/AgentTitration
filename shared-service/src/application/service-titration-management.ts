@@ -1,4 +1,5 @@
 import { ManagementError, error, taskView, requireManagement, executionError } from "./service-management-result.js";
+import { resumeGeometryIssue } from "./plan-preflight.js";
 import { prepareResidueConfirmation } from "./service-residue-confirmation.js";
 import { disposeDropwiseResidue, requireDropwiseDispositionRequest } from "./tasks/transfer/dropwise/index.js";
 import { DropwiseResumeInputSchema, isDropwiseResume, type DropwiseResumeInput, type ManagementResumeInput } from "../../../contracts/src/titration-management.js";
@@ -129,6 +130,8 @@ export class ServiceTitrationManagement {
     const signal = shutdown_signal ?? new AbortController().signal;
     const deferred: { run?: () => void } = {};
     const result = await this.admit(context, operation, request, task => {
+      const geometry = resumeGeometryIssue(task);
+      if (geometry) throw new ManagementError(geometry);
       requireManagement(titration_factory !== undefined, ApiErrorCode.TaskStateConflict, "滴定恢复不可用。");
       const control_signal = this.options.next_titration_control_signal?.();
       const wait_for_control = this.options.wait_for_device_control;

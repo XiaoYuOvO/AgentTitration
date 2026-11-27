@@ -1,10 +1,11 @@
-import { defaultXyMmPerStep, fieldHoleArrays, gridPoint, candidateTube, HoleFixture, type HoleCapture, type FixtureHole } from "../../../contracts/src/layout-fixtures.js";
+import { defaultXyMmPerStep, fieldHoleArrays, gridPoint, candidateTube, HoleFixture, type HoleCapture, type FixtureHole, type HoleTolerances } from "../../../contracts/src/layout-fixtures.js";
 import type { Layout } from "../../../contracts/src/layout.js";
 import type { HolePlan } from "../../../contracts/src/hole-registration.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import type { SourceContainer } from "../../../contracts/src/sources.js";
 import { deriveLayoutPositions } from "./runtime-data-references.js";
-import { layoutAxes } from "./axis.js";
+import { inspectFixture, pulseLookup } from "./fixture-geometry.js";
+export { holeLabel } from "./fixture-geometry.js";
 
 type Point = { x: number; y: number };
 type Group = NonNullable<NonNullable<Layout["hole_center_calibration"]>["platform"]>;
@@ -14,7 +15,6 @@ const pair = (x: number, y: number) => ({ x: rounded(x), y: rounded(y) });
 const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const scale = (p: Point, k: number) => pair(p.x * k, p.y * k);
 const length = (p: Point) => Math.hypot(p.x, p.y);
-export const holeLabel = (hole: FixtureHole) => hole.fixture === HoleFixture.Rack ? String(hole.column) : `${hole.row},${hole.column}`;
 
 export function holeInLayout(layout: Layout, hole: FixtureHole) {
   const { platform, rack } = layout.hole_arrays ?? fieldHoleArrays;
@@ -24,16 +24,6 @@ export function holeInLayout(layout: Layout, hole: FixtureHole) {
 export function pulsesToMm(snapshot: SimulationSnapshot, steps: Point) {
   const { X, Y } = snapshot.xy_mm_per_step ?? defaultXyMmPerStep;
   return pair(steps.x * snapshot.resource_profiles.X.direction * X, steps.y * snapshot.resource_profiles.Y.direction * Y);
-}
-
-function pulseLookup(snapshot: SimulationSnapshot) {
-  const axes = layoutAxes(snapshot);
-  return (p: Point): Point | null => {
-    const x = axes.X.parseCoordinate(p.x), y = axes.Y.parseCoordinate(p.y);
-    if (!x.valid || !y.valid) return null;
-    const px = axes.X.validatePosition(x.value), py = axes.Y.validatePosition(y.value);
-    return px.valid && py.valid ? { x: Number(px.value.target_steps), y: Number(py.value.target_steps) } : null;
-  };
 }
 
 function gridFit(samples: HoleCapture[], rows: number, columns: number): [Layout["source_grid"], number] {
@@ -143,13 +133,18 @@ class RackFit extends FixtureFit {
 const fits = { [HoleFixture.Platform]: new PlatformFit(), [HoleFixture.Rack]: new RackFit() } satisfies Record<HoleFixture, FixtureFit>;
 
 export function planHoleRegistration(current: Layout, snapshot: SimulationSnapshot, samples: HoleCapture[],
-  sources: readonly SourceContainer[], wasteIds: readonly string[]): { layout: Layout; preview: Omit<HolePlan, "preview_hash"> } {
+  sources: readonly SourceContainer[], wasteIds: readonly string[], tolerances?: HoleTolerances): { layout: Layout; preview: Omit<HolePlan, "preview_hash"> } {
   const toPulses = pulseLookup(snapshot);
   const first = samples[0];
+  const arrays = current.hole_arrays ?? fieldHoleArrays;
+  const candidate = first && tolerances ? { ...current, hole_arrays: { ...arrays,
+    [first.hole.fixture]: { ...arrays[first.hole.fixture], tolerances } } } : current;
   const { layout: fitted, group, nominal, holes }: Fit = first
-    ? fits[first.hole.fixture].fit(current, samples)
+    ? fits[first.hole.fixture].fit(candidate, samples)
     : { layout: current, nominal: null, holes: [...platformPoints(current), ...rackPoints(current)] };
   const layout = deriveLayoutPositions(fitted, wasteIds);
+  const results = (first ? [first.hole.fixture] : Object.values(HoleFixture)).map(f => inspectFixture(layout, snapshot, f));
+  const issues = results.flatMap(result => result.issues);
   const previous = new Map(workingPoints(current, sources).map(row => [row.label, row.mm]));
   const required = workingPoints(layout, sources);
   const entries = new Map(holes.map(row => [row.label, { ...row, required: false }]));
@@ -157,5 +152,6 @@ export function planHoleRegistration(current: Layout, snapshot: SimulationSnapsh
   const points = [...entries.values()].map(row => ({ ...row, previous_mm: previous.get(row.label) ?? null, steps: toPulses(row.mm) }));
   return { layout, preview: { before_version: current.version, after_version: current.version + Number(samples.length > 0), points,
     pitch_mm: group?.pitch_mm ?? null, nominal_pitch_mm: nominal, deviations: group?.deviations ?? [],
-    can_save: samples.length > 0 && points.every(p => !p.required || p.steps !== null) } };
+    issues, independent_available: first ? results[0]!.independent_available : null,
+    can_save: samples.length > 0 && !issues.length && points.every(p => !p.required || p.steps !== null) } };
 }

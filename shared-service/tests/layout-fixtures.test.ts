@@ -5,7 +5,7 @@ import type { LabExportDocument } from "../../contracts/src/lab-data-export.js";
 import { QueryStatus } from "../../contracts/src/service-requests.js";
 import { deriveLayoutPositions } from "../src/domain/runtime-data-references.js";
 import { planHoleRegistration } from "../src/domain/hole-registration.js";
-import { HoleFixture, type FixtureHole, type HoleCapture } from "../../contracts/src/layout-fixtures.js";
+import { GeometryReason, HoleFixture, type FixtureHole, type HoleCapture } from "../../contracts/src/layout-fixtures.js";
 import { LabImportDiff } from "../src/domain/lab-import-diff.js";
 import { encodeLabWorkbook } from "../src/infrastructure/lab-workbook/export-workbook.js";
 import { decodeLabWorkbook } from "../src/infrastructure/lab-workbook/import-workbook.js";
@@ -47,6 +47,21 @@ describe("载物台与试管架几何", () => {
     expect(rackPlan.layout.targets[2]).toMatchObject({ x: 9, y: 20 });
     expect(rackPlan.preview.deviations[0]?.error_mm).toBe(0);
     expect(plan([rack(0, 500000, 0), rack(4, 500004, 40)]).preview.can_save).toBe(false);
+
+    const tolerances = { pitch_mm: 0.05, angle_deg: 0.5, center_mm: 0.1 };
+    const preview = (points: HoleCapture[]) => planHoleRegistration(layout, snapshot, points, [], [], tolerances).preview;
+    const tiny = preview([platform(0,0,0,0), platform(1,0,0.006417,0), platform(0,1,0,0.006292)]);
+    expect(tiny.can_save).toBe(false);
+    expect(tiny.issues).toContainEqual(expect.objectContaining({ reason: GeometryReason.Overlap, minimum: 27.63 }));
+    const rotated = [platform(0,0,120,10), platform(1,0,144,28), platform(0,1,102,34)];
+    expect(preview(rotated).issues).toContainEqual(expect.objectContaining({ reason: GeometryReason.CheckHoleMissing }));
+    expect(preview([...rotated, platform(1,1,130.49,52)]).issues).toEqual([expect.objectContaining({ reason: GeometryReason.CheckDeviation, maximum: 0.1 })]);
+    expect(preview([...rotated, platform(1,1,126,52)])).toMatchObject({ can_save: true, issues: [] });
+    const single = { ...layout, hole_arrays: { ...fieldHoleArrays, platform: { ...fieldHoleArrays.platform, rows: 1, columns: 1 } } };
+    expect(planHoleRegistration(single, snapshot, [platform(0,0,0,0)], [], []).preview).toMatchObject({ can_save: true, issues: [], independent_available: false });
+    const pair = { ...single, hole_arrays: { ...single.hole_arrays, platform: { ...single.hole_arrays.platform, columns: 2 } } };
+    expect(planHoleRegistration(pair, snapshot, [platform(0,0,0,0), platform(0,1,0,30)], [], [], tolerances).preview)
+      .toMatchObject({ can_save: true, issues: [], independent_available: false });
   });
   it("让新几何随 XLSX 往返，当前 JSON 文件修改目标时保留并发登记的几何", async () => {
     const saved = { ...doc, data: { layout: fitted } };

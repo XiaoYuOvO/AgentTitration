@@ -14,8 +14,8 @@ function arrayFields({ hole_arrays = fieldHoleArrays }: Layout): Field[] {
 export function arrayForm(layout: Layout): LayoutForm {
   function arrays(d: Draft): HoleArrays {
     return { ...(layout.hole_arrays ?? fieldHoleArrays),
-      platform: { rows: Number(d.platformRows), columns: Number(d.platformColumns), x_pitch_mm: Number(d.platformPitchX), y_pitch_mm: Number(d.platformPitchY), radius_mm: Number(d.platformRadius) },
-      rack: { holes: Number(d.rackHoles), pitch_mm: Number(d.rackPitch), radius_mm: Number(d.rackRadius) } };
+      platform: { ...layout.hole_arrays?.platform, rows: Number(d.platformRows), columns: Number(d.platformColumns), x_pitch_mm: Number(d.platformPitchX), y_pitch_mm: Number(d.platformPitchY), radius_mm: Number(d.platformRadius) },
+      rack: { ...layout.hole_arrays?.rack, holes: Number(d.rackHoles), pitch_mm: Number(d.rackPitch), radius_mm: Number(d.rackRadius) } };
   }
   return { title: "editArrays", fields: arrayFields(layout), existing: !!layout.hole_arrays, read: arrayFields,
     validate: d => arrayFields(layout).every(f => Number(d[f.label]) > 0) && validHoleArrays(arrays(d)),
