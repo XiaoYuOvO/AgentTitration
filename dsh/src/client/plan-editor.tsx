@@ -41,6 +41,7 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
     const list = [...steps];
     list.splice(index + delta, 0, ...list.splice(index, 1)); setSteps(list);
   }
+  const [unbound, setUnbound] = useState<readonly string[]>([]);
   async function submit(save: boolean) {
     setError(""); setBusy(true);
     try {
@@ -53,13 +54,13 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
         setBudget(undefined);
         const body = responseBody(await lab.previewPlan(plan), t);
         if (!Value.Check(PlanAnalysisSchema, body.data)) throw new Error(t("invalid"));
-        setBudget(body.data.target_totals);
+        setBudget(body.data.target_totals); setUnbound(body.data.missing_clean_inlets ?? []);
       }
     } catch (issue) { setError(issue instanceof Error ? issue.message : t("unavailable")); }
     finally { setBusy(false); }
   }
   return <><header><h1>{t(record ? "editPlan" : "newPlan")}</h1><button type="button" disabled={busy} onClick={close}>{t("discard")}</button></header>
-    <form onChange={changed} onSubmit={e => { e.preventDefault(); void submit(false); }}>
+    <form onChange={() => { changed(); setUnbound([]); }} onSubmit={e => { e.preventDefault(); void submit(false); }}>
     <fieldset disabled={busy}><label>{t("planName")}<input required maxLength={120} disabled={!!record} value={name} onChange={e => setName(e.target.value)}/></label>
       <label>{t("planNotes")}<textarea required maxLength={8000} value={notes} onChange={e => setNotes(e.target.value)}/></label>
       <h2>{t("initialVolumes")}</h2>{tubes.map(tube => <div className="at-tools" key={tube.key}>
@@ -79,6 +80,7 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
       {(["target_tube","initialMlTube","additionMl","maximumMl","capacity"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
       {budget.map(row => <tr key={row.tube_id}><td>{row.tube_id}</td>{[row.initial_nl,row.planned_nl,row.maximum_nl,row.capacity_nl].map((nl,i) =>
         <td key={i}>{Number(nl) / 1e6}</td>)}</tr>)}</tbody></table> : <p>{t("noTubeBudget")}</p>}</section>}
+    {unbound.length > 0 && <p role="status">{t("unboundInlets")} · {unbound.join("、")}</p>}
     <div className="at-tools"><button disabled={busy || !steps.length}>{t("previewPlan")}</button>
       <button type="button" className="at-primary" disabled={busy || !budget || !name.trim() || !notes.trim()} onClick={() => void submit(true)}>{t("savePlan")}</button></div></form></>;
 }

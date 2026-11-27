@@ -1,7 +1,14 @@
 import { calibrationEn, calibrationZh } from "./calibration-labels.js";
 import { fixtureEn, fixtureZh } from "./layout-terms.js";
 
-const zh = { ...fixtureZh,
+import { runEn, runZh } from "./run-labels.js";
+
+const zh = { ...fixtureZh, ...runZh,
+  serviceSettings: "服务配置", reloadSettings: "重载已保存的配置", configRevision: "配置修订", fieldPermission: "Agent 实机提交权限", enabledSetting: "已启用", disabledSetting: "已关闭", calibrationCases: "打开校准处置",
+  unboundInlets: "待绑定的清洗入口", preflight: "前置校验", issues: "问题处置", executionMode: "执行模式", executionPurpose: "执行身份", simulatedRun: "模拟", fieldRun: "实机",
+  operator: "现场人员", administrator: "管理员", agent: "Agent", pendingCheck: "待复检", conditionsMet: "当前执行条件已满足",
+  conditionsMissing: "有待处置的执行条件", recheckPlans: "复检已保存计划", checkingPlans: "正在校验计划…",
+  noCheckedPlans: "尚无校验结果", backToPlan: "返回原计划复检", openIssue: "查看处置",
   ...calibrationZh,
   fixedWater: "固定清洗水源", cleaningSource: "水源容器", unassignedSource: "未配置", editHole: "编辑孔位", emptyHole: "空孔", reagent: "试剂来源", newHoleSource: "新来源", surfaceMm: "液面相对孔内上表面（mm）",
   dispenseDepth: "出液深度（逻辑坐标）", immersion_mm: "浸入深度（mm，默认 1）", calGeometry: "载物台与横移",
@@ -40,7 +47,12 @@ const zh = { ...fixtureZh,
   filter: "筛选本页", noMatch: "本页没有匹配的记录。",
 };
 export type Translate = (key: keyof typeof zh) => string;
-export const dictionaries = { zh, en: { ...fixtureEn,
+export const dictionaries = { zh, en: { ...fixtureEn, ...runEn,
+  serviceSettings: "Service settings", reloadSettings: "Reload saved settings", configRevision: "Configuration revision", fieldPermission: "Agent field submissions", enabledSetting: "Enabled", disabledSetting: "Disabled", calibrationCases: "Open calibration recovery",
+  unboundInlets: "Unassigned cleaning inlets", preflight: "Preflight", issues: "Issue resolution", executionMode: "Mode", executionPurpose: "Run as", simulatedRun: "Simulation", fieldRun: "Field",
+  operator: "Operator", administrator: "Administrator", agent: "Agent", pendingCheck: "Recheck required", conditionsMet: "Ready to run",
+  conditionsMissing: "Action required", recheckPlans: "Check saved plans", checkingPlans: "Checking plans…",
+  noCheckedPlans: "No checks yet", backToPlan: "Return and recheck", openIssue: "Review issue",
   ...calibrationEn,
   fixedWater: "Fixed cleaning water", cleaningSource: "Water container", unassignedSource: "Unassigned", editHole: "Edit hole", emptyHole: "Empty hole", reagent: "Reagent source", newHoleSource: "New source", surfaceMm: "Liquid surface above inner plate face (mm)",
   dispenseDepth: "Dispense depth (logical coordinates)", immersion_mm: "Immersion (mm, default 1)", calGeometry: "Platform and clearance",

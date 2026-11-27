@@ -42,7 +42,8 @@ try {
   assert.ok(generated?.remote, "生成器未发现现场数据 Remote 方法");
   const methods = ["query", "previewChanges", "commitChanges", "previewImport", "commitImport", "exportData", "listCameras", "cameraFrame", "saveCamera",
     "readCalibration", "moveCalibration", "saveCalibration", "publishCalibration", "settingsCalibration", "reconnectCalibration",
-    "captureHole", "previewHoles", "commitHoles"];
+    "captureHole", "previewHoles", "commitHoles", "preflightPlan", "previewPlan", "queryPlans", "savePlan",
+    "runOperationQuery", "runOperationSubmit", "readServiceConfig", "reloadServiceConfig"];
   for (const method of methods) {
     assert.ok(generated.remote.js.includes(manifest.name + "#labData/" + method), "缺少生成的方法：" + method);
   }

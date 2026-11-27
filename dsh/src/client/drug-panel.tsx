@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { PanelProps } from "./response.js";
 import { readDrugs, type DrugPage, type BatchPage } from "./catalog-pages.js";
 import { CatalogList, type Baseline } from "./catalog-list.js";
@@ -12,14 +12,23 @@ import { FilesPanel } from "./files-panel.js";
 import { DrugEditor } from "./drug-editor.js";
 import type { Translate } from "./locale.js";
 
+import { PreflightPage } from "../../../contracts/src/plan-preflight.js";
+import { IssuesPanel, usePlanPreflight, type CheckedPlan, type OpenIssue } from "./plan-preflight.js";
+import { readStockDetail } from "./catalog-pages.js";
+import { ServiceSettings } from "./service-settings.js";
+import { ReconciliationPanel } from "./reconciliation-panel.js";
 import { PlanPanel } from "./plan-panel.js";
 import { CameraPanel } from "./camera-panel.js";
 import { CalibrationPanel } from "./calibration-panel.js";
 
-enum View { Plans = "plans", Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Calibration = "calibration", Files = "files", Cameras = "cameraSettings" }
+enum View { Issues = "issues", Plans = "plans", Drugs = "drugs", Batches = "batches", Sources = "sources", Layout = "layout", Calibration = "calibration", Files = "files", Cameras = "cameraSettings" }
 type Drug = DrugPage["items"][number];
 
 const styles = `
+.at-condition{display:grid;gap:.35rem;justify-items:start;margin:.65rem 0;padding:.85rem;border-inline-start:3px solid var(--at-accent)}
+.at-condition p{margin:0}.at-condition small{overflow-wrap:anywhere}.at-return{display:flex;align-items:center;gap:.75rem;margin:.5rem 0 1rem;flex-wrap:wrap}
+.at-lab-panel .at-tools label:has(select){display:grid;gap:.25rem;max-width:none}.at-lab-panel .at-tools select{font:inherit;color:inherit;padding:.35rem}
+
 .at-lab-panel{color:var(--dsw-alias-label-primary,inherit);font:inherit;overflow:auto;height:100%;box-sizing:border-box;padding:clamp(1rem,4vw,3rem)}
 .at-lab-panel h1{font-size:1.5rem;margin:0 0 1rem}.at-lab-panel header,.at-lab-panel nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
 .at-lab-panel header{justify-content:space-between}.at-lab-panel input,.at-lab-panel button{font:inherit;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l1,currentColor);padding:.4rem .7rem;border-radius:.4rem}
@@ -63,24 +72,50 @@ function DrugRows({ page, filter, edit, addBatch, t }: { page: DrugPage; filter:
 }
 
 export function DrugPanel({ lab, t }: PanelProps) {
+  const checks = usePlanPreflight({ lab, t });
+  const [origin, setOrigin] = useState<CheckedPlan>(), [resolutionError, setResolutionError] = useState("");
+  const navigation = useRef(0);
+  const [editTarget, setEditTarget] = useState<{ name: string; revision: number }>();
   const [view, setView] = useState(View.Drugs);
   const [batch, setBatch] = useState<Baseline<BatchPage["items"][number]>>();
   const [source, setSource] = useState<Baseline<SourceContainer>>();
   const [inventory, setInventory] = useState<Baseline<SourceContainer>>();
-  function navigate(next: View) { setBatch(undefined); setSource(undefined); setInventory(undefined); setView(next); }
+  function navigate(next: View) { navigation.current++; setEditTarget(undefined); setResolutionError(""); setBatch(undefined); setSource(undefined); setInventory(undefined); setView(next); }
+  const [settings, setSettings] = useState(false);
   const [visitedPlans, setVisitedPlans] = useState(false);
   const [visitedCalibration, setVisitedCalibration] = useState(false);
   const [visitedLayout, setVisitedLayout] = useState(false);
-  function openCalibration() { setVisitedCalibration(true); navigate(View.Calibration); }
+  const [focusDisposition, setFocusDisposition] = useState(false);
+  function openCalibration() { setFocusDisposition(true); setVisitedCalibration(true); navigate(View.Calibration); }
+  const destinations: Record<PreflightPage, View> = {
+    [PreflightPage.Plans]: View.Plans, [PreflightPage.Issues]: View.Issues, [PreflightPage.Calibration]: View.Calibration,
+    [PreflightPage.Layout]: View.Layout, [PreflightPage.Sources]: View.Sources, [PreflightPage.Cameras]: View.Cameras,
+  };
+  const resolve: OpenIssue = (issue, plan) => {
+    const next = destinations[issue.page];
+    setOrigin(plan); setResolutionError(""); navigate(next);
+    if (next === View.Calibration) { setFocusDisposition(true); setVisitedCalibration(true); }
+    if (next === View.Layout) setVisitedLayout(true);
+    if (next === View.Issues) setSettings(issue.resource.startsWith("permission/") || ["requests", "storage", "vision"].includes(issue.resource));
+    if (next === View.Plans) { setVisitedPlans(true); if (issue.resource !== "mode") setEditTarget({ name: plan.name, revision: plan.revision }); }
+    const generation = navigation.current;
+    if (next === View.Sources && issue.resource.startsWith("inventory/"))
+      void readStockDetail(lab, issue.resource.slice(10), plan.report.service_instance_id, t)
+        .then(data => { if (generation === navigation.current) setInventory({ record: data.source, instance: plan.report.service_instance_id }); })
+        .catch(failure => { if (generation === navigation.current) setResolutionError(String(failure)); });
+  };
   const tabs = Object.values(View).map(next =>
     <button type="button" key={next} aria-current={view === next ? "page" : undefined} onClick={() => {
       if (view === next && !inventory) return;
+      if (next === View.Issues) void checks.check();
       if (next === View.Plans) setVisitedPlans(true);
-      if (next === View.Calibration) setVisitedCalibration(true);
+      if (next === View.Calibration) { setFocusDisposition(false); setVisitedCalibration(true); }
       if (next === View.Layout) setVisitedLayout(true);
       navigate(next);
     }}>{t(next)}</button>);
   const pages = {
+    [View.Issues]: () => <><IssuesPanel checks={checks} open={resolve} t={t}/><div className="at-tools"><button type="button" onClick={openCalibration}>{t("calibrationCases")}</button>
+      <button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>{t("serviceSettings")}</button></div>{settings && <ServiceSettings lab={lab} t={t}/>}<ReconciliationPanel lab={lab} t={t} openCalibration={openCalibration}/></>,
     [View.Plans]: () => null,
     [View.Drugs]: () => <CatalogList lab={lab} t={t} load={readDrugs} title={t("drugs")} addLabel={t("add")}
       create={(): Drug => ({ drug_id: crypto.randomUUID(), version: 0, name: "", cas_number: null, description: null })}
@@ -96,8 +131,11 @@ export function DrugPanel({ lab, t }: PanelProps) {
     [View.Cameras]: () => <CameraPanel lab={lab} t={t}/>,
   };
   return <section className="at-lab-panel"><style>{styles}</style><nav className="at-sections" aria-label={t("panel")}>{tabs}</nav>
-    {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t}/></div>}
-    {visitedCalibration && <div hidden={view !== View.Calibration}><CalibrationPanel lab={lab} t={t} visible={view === View.Calibration}/></div>}
+    {origin && <div className="at-return"><span>{origin.name} · v{origin.revision}</span><button type="button" onClick={() => {
+      setVisitedPlans(true); navigate(View.Plans); void checks.check(origin); setOrigin(undefined); setResolutionError("");
+    }}>{t("backToPlan")}</button></div>}{resolutionError && <p role="alert">{resolutionError}</p>}
+    {visitedPlans && <div hidden={view !== View.Plans}><PlanPanel lab={lab} t={t} checks={checks} resolve={resolve} editTarget={editTarget} openCases={() => navigate(View.Issues)}/></div>}
+    {visitedCalibration && <div hidden={view !== View.Calibration}><CalibrationPanel lab={lab} t={t} visible={view === View.Calibration} focusDisposition={focusDisposition}/></div>}
     {visitedLayout && <div hidden={view !== View.Layout}><LayoutPanel lab={lab} t={t} calibrate={openCalibration}/></div>}{inventory ?
     <InventoryDetail lab={lab} t={t} source={inventory} back={() => navigate(View.Sources)}/> : pages[view]()}</section>;
 }

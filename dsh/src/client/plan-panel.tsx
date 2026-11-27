@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Value } from "@sinclair/typebox/value";
 import type { Static } from "@sinclair/typebox";
 import { PlanPageSchema, SavedPlanSchema } from "../plans/inputs.js";
 import { responseBody, type PanelProps } from "./response.js";
+import { PlanRunHistory } from "./run-operations.js";
 import { PlanEditor } from "./plan-editor.js";
 
-export function PlanPanel({ lab, t }: PanelProps) {
+import { PreflightResult, PreflightTarget, type PlanChecks, type OpenIssue } from "./plan-preflight.js";
+export function PlanPanel({ lab, t, checks, resolve, openCases, editTarget }: PanelProps & { checks: PlanChecks; resolve: OpenIssue; openCases(): void; editTarget?: { name: string; revision: number } | undefined }) {
   const [page, setPage] = useState<Static<typeof PlanPageSchema>>(), [cursors, setCursors] = useState<string[]>([]);
   const [record, setRecord] = useState<Static<typeof SavedPlanSchema>>(), [editing, setEditing] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [reload, setReload] = useState(0);
@@ -22,6 +24,17 @@ export function PlanPanel({ lab, t }: PanelProps) {
     }).catch(issue => { if (active) setError(String(issue)); });
     return () => { active = false; };
   }, [after, lab, reload, t]);
+  useEffect(() => {
+    if (!editTarget) return;
+    let active = true;
+    lab.queryPlans({ name: editTarget.name }).then(reply => {
+      if (!active) return;
+      const data = responseBody(reply, t).data;
+      if (!Value.Check(SavedPlanSchema, data) || data.revision !== editTarget.revision) throw new Error(t("version"));
+      setRecord(data); setEditing(true);
+    }).catch(failure => { if (active) setError(String(failure)); });
+    return () => { active = false; };
+  }, [editTarget, lab, t]);
   async function open(name: string) {
     setOpening(name); setError(""); setNotice("");
     try {
@@ -36,11 +49,15 @@ export function PlanPanel({ lab, t }: PanelProps) {
   return <><header><h1>{t("plans")}</h1><div className="at-tools">
     <button type="button" disabled={!!opening} onClick={refresh}>{t("refresh")}</button>
     <button className="at-primary" type="button" disabled={!!opening} onClick={() => { setNotice(""); setRecord(undefined); setEditing(true); }}>{t("newPlan")}</button>
-    </div></header>{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    </div></header><PreflightTarget checks={checks} t={t}/>{checks.error && <p role="alert">{checks.error}</p>}{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!page && !error && <p role="status">{t("loading")}</p>}{page && (page.items.length ? <table><thead><tr>
-      {(["planName","stepCount","version","updated"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
-      {page.items.map(row => <tr key={row.name}><td><button type="button" disabled={!!opening} onClick={() => void open(row.name)}>{row.name}</button></td>
-        <td>{row.step_count}</td><td>{row.revision}</td><td>{new Date(row.updated_at).toLocaleString()}</td></tr>)}</tbody></table> : <p role="status">{t("emptyPlans")}</p>)}
+      {(["planName","stepCount","version","updated","preflight"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
+      {page.items.map(row => {
+        const checked = checks.checked.find(item => item.name === row.name && item.revision === row.revision);
+        return <Fragment key={row.name}><tr><td><button type="button" disabled={!!opening} onClick={() => void open(row.name)}>{row.name}</button></td>
+        <td>{row.step_count}</td><td>{row.revision}</td><td>{new Date(row.updated_at).toLocaleString()}</td>
+        <td><button type="button" disabled={checks.busy} onClick={() => void checks.check(row)}>{t("preflight")}</button></td></tr>
+        {checked && <tr><td colSpan={5}><PreflightResult plan={checked} open={resolve} t={t}/></td></tr>}<tr><td colSpan={5}><PlanRunHistory lab={lab} t={t} name={row.name} revision={row.revision} openCases={openCases}/></td></tr></Fragment>; })}</tbody></table> : <p role="status">{t("emptyPlans")}</p>)}
     {(cursors.length > 0 || page?.next_after) && <nav><button disabled={!cursors.length || !!opening} onClick={() => setCursors(cursors.slice(0,-1))}>{t("previous")}</button>
       <button disabled={!page?.next_after || !!opening} onClick={() => { if (page?.next_after) setCursors([...cursors,page.next_after]); }}>{t("next")}</button></nav>}</>;
 }

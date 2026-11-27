@@ -59,15 +59,6 @@ export class RunLibrary {
       return { record, created: changes === 1 };
     });
   }
-  bind(request: string, task: string) {
-    this.use(db => {
-      db.exec("BEGIN IMMEDIATE");
-      db.prepare("UPDATE experiment_runs SET task_id=? WHERE request_id=? AND (task_id IS NULL OR task_id=?)").run(task, request, task);
-      db.prepare("DELETE FROM experiment_run_sends WHERE request_id=?").run(request);
-      db.exec("COMMIT");
-    });
-  }
-}
   beginSend(request: string, instance: string) {
     return this.use(db => {
       const result = db.prepare(`INSERT INTO experiment_run_sends(request_id,outstanding)
@@ -89,3 +80,12 @@ export class RunLibrary {
       db.exec("COMMIT");
     });
   }
+  bind(request: string, task: string) {
+    this.use(db => {
+      db.exec("BEGIN IMMEDIATE");
+      db.prepare("UPDATE experiment_runs SET task_id=? WHERE request_id=? AND (task_id IS NULL OR task_id=?)").run(task, request, task);
+      db.prepare("DELETE FROM experiment_run_sends WHERE request_id=?").run(request);
+      db.exec("COMMIT");
+    });
+  }
+}

@@ -18,9 +18,10 @@ export function planIssues(details: JsonValue) {
 
 const validateConditions = createValidator(Type.Array(PreflightIssueSchema));
 export function planningFailure(code: string, details: JsonValue) {
-  const fields = details && typeof details === "object" && !Array.isArray(details) ? details : null;
-  const checked = validateConditions(fields?.issues);
-  const missing = Array.isArray(fields?.missing) ? fields.missing.filter((item): item is string => typeof item === "string") : undefined;
+  const fields = details && typeof details === "object" ? details : null;
+  const checked = validateConditions(fields && "issues" in fields ? fields.issues : null);
+  const raw = fields && "missing" in fields ? fields.missing : null;
+  const missing = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : undefined;
   return new PlanningError(code, planIssues(details), missing, checked.valid ? checked.value : undefined);
 }
 
