@@ -56,9 +56,11 @@ export function PlanPanel({ lab, t, checks, resolve, openCases, editTarget }: Pa
       {(["planName","stepCount","version","updated","preflight"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
       {page.items.map(row => {
         const checked = checks.checked.find(item => item.name === row.name && item.revision === row.revision);
+        const failure = checks.failures.find(item => item.name === row.name && item.revision === row.revision);
         return <Fragment key={row.name}><tr><td><button type="button" disabled={!!opening} onClick={() => void open(row.name)}>{row.name}</button></td>
         <td>{row.step_count}</td><td>{row.revision}</td><td>{new Date(row.updated_at).toLocaleString()}</td>
         <td><button type="button" disabled={checks.busy} onClick={() => void checks.check(row)}>{t("preflight")}</button></td></tr>
+        {failure && <tr><td colSpan={5} role="alert">{failure.message}</td></tr>}
         {checked && <tr><td colSpan={5}><PreflightResult plan={checked} open={resolve} t={t}/></td></tr>}<tr><td colSpan={5}><PlanRunHistory lab={lab} t={t} name={row.name} revision={row.revision} openCases={openCases}/></td></tr></Fragment>; })}</tbody></table> : <p role="status">{t("emptyPlans")}</p>)}
     {(cursors.length > 0 || page?.next_after) && <nav><button disabled={!cursors.length || !!opening} onClick={() => setCursors(cursors.slice(0,-1))}>{t("previous")}</button>
       <button disabled={!page?.next_after || !!opening} onClick={() => { if (page?.next_after) setCursors([...cursors,page.next_after]); }}>{t("next")}</button></nav>}</>;

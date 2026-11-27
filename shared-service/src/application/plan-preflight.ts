@@ -1,14 +1,15 @@
 import { TransferLocationKind, type TransferPositionRequest } from "../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { CleanInlet } from "../../../contracts/src/plan-analysis.js";
-import { PreflightPage, PreflightRole, PreflightState, type PreflightIssue } from "../../../contracts/src/plan-preflight.js";
+import { PreflightPage, PreflightRole, PreflightState, type PreflightIssue, type SourceBudget } from "../../../contracts/src/plan-preflight.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
+import type { SimulationInventory } from "../../../contracts/src/inventory.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { StandaloneCleanRoute, type CleanStrategyConfiguration, type SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
 import type { FixedPlan } from "../../../contracts/src/simulation-task.js";
 import type { SimulationTaskEntity } from "../../../contracts/src/simulation-task.js";
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
-import { adjustVolumeNl, nominalVolumeNl, type ExactRational } from "../domain/numeric.js";
+import { adjustVolumeNl, nominalMlDisplay, nominalVolumeNl, type ExactRational } from "../domain/numeric.js";
 import { analyzeSimulationPlan, missingCleanInlets } from "../domain/plan-analysis.js";
 import { analyzeTaskAcceptanceResources } from "../domain/task-acceptance-resources.js";
 import { resolveTransferPosition, transferSourcePosition } from "../domain/transfer-location.js";
@@ -92,15 +93,33 @@ class PlanGeometry {
       id: `geometry:${path}:${issue.reason}:${i}`, geometry: { ...issue, work_hole: hole, layout_version: layout.version } }));
   }
 }
+function inventoryBalance(item: SimulationInventory | undefined, total: ExactRational) {
+  if (!item) return { remaining_ml: null, reserved_ml: null, shortage_ml: null, reason: "来源或批次绑定已变化" };
+  const reserved_ml = nominalMlDisplay(item.reserved);
+  if (item.knowledge !== StateCertainty.Known || item.unresolved_effects.length)
+    return { remaining_ml: null, reserved_ml, shortage_ml: null, reason: "可用库存待核对" };
+  const available = adjustVolumeNl(item.remaining, item.reserved, -1) ?? zero;
+  const shortage = adjustVolumeNl(total, available, -1) ?? zero;
+  const shortage_ml = nominalMlDisplay(shortage);
+  const reason = item.reserved.numerator !== "0" ? "存在库存预留"
+    : shortage.numerator !== "0" ? `库存缺口 ${shortage_ml} mL` : null;
+  return { remaining_ml: nominalMlDisplay(item.remaining), reserved_ml, shortage_ml, reason };
+}
 class PlanRequirements {
   readonly issues: PreflightIssue[] = [];
-  private readonly amounts = new Map<string, ExactRational>();
+  private readonly amounts = new Map<string, { total: ExactRational; cleaning: ExactRational; calibrations: Map<string, number> }>();
   readonly unbound: readonly CleanInlet[];
   constructor(private readonly snapshot: SimulationSnapshot, plan: FixedPlan, private readonly geometry?: PlanGeometry) {
     this.unbound = missingCleanInlets(plan, snapshot);
   }
   get sourceIds() { return [...this.amounts.keys()]; }
-  volume(id: string, amount: ExactRational) { this.amounts.set(id, adjustVolumeNl(this.amounts.get(id) ?? zero, amount, 1)!); }
+  volume(id: string, amount: ExactRational, calibration: { calibration_id: string; version: number }, cleaning = false) {
+    const row = this.amounts.get(id) ?? { total: zero, cleaning: zero, calibrations: new Map<string, number>() };
+    row.total = adjustVolumeNl(row.total, amount, 1)!;
+    if (cleaning) row.cleaning = adjustVolumeNl(row.cleaning, amount, 1)!;
+    row.calibrations.set(calibration.calibration_id, calibration.version);
+    this.amounts.set(id, row);
+  }
   private position(request: TransferPositionRequest, path: string) {
     if (this.geometry) this.issues.push(...this.geometry.issues(request, path));
     try { resolveTransferPosition(this.snapshot, request); }
@@ -111,9 +130,9 @@ class PlanRequirements {
     const { bindings, calibrations } = this.snapshot;
     this.position({ kind: TransferLocationKind.Waste, waste_id: strategy.waste_id }, path + "/waste");
     if (!this.unbound.includes(CleanInlet.SyringeClean))
-      this.volume(bindings.syringe_clean, nominalVolumeNl(BigInt(cycles) * BigInt(strategy.aspirate.delta_steps), calibrations.SYRINGE));
+      this.volume(bindings.syringe_clean, nominalVolumeNl(BigInt(cycles) * BigInt(strategy.aspirate.delta_steps), calibrations.SYRINGE), calibrations.SYRINGE, true);
     if (route !== StandaloneCleanRoute.SyringeOnly && !this.unbound.includes(CleanInlet.WaterPump))
-      this.volume(bindings.water_pump, nominalVolumeNl(BigInt(cycles) * BigInt(strategy.water_dispense.delta_steps), calibrations.WATER));
+      this.volume(bindings.water_pump, nominalVolumeNl(BigInt(cycles) * BigInt(strategy.water_dispense.delta_steps), calibrations.WATER), calibrations.WATER, true);
   }
   step(action: FixedPlan["move_list"][number], index: number) {
     const { actions, sources } = this.snapshot, path = "/move_list/" + index;
@@ -127,17 +146,29 @@ class PlanRequirements {
     if (action.action === ActionType.Add) this.cleaning(actions.pre_clean, actions.pre_clean.cycles, actions.attached_clean_route, path + "/pre_clean");
     if ("post_clean_count" in action) this.cleaning(actions.post_clean, action.post_clean_count, actions.attached_clean_route, path + "/post_clean");
   }
+  private sourceLabel(source: SimulationSnapshot["sources"][number] | undefined, id: string, catalog: ReturnType<NonNullable<ServiceApplicationOptions["catalog"]>> | undefined) {
+    const batch = catalog?.batches.rows.find(b => b.batch_id === source?.batch_id);
+    const drug = catalog?.drugs.rows.find(d => d.drug_id === batch?.drug_id);
+    if (source?.grid) return `${drug?.name ?? "试剂"} (${source.grid.x},${source.grid.y})`;
+    const labels: Record<keyof SimulationSnapshot["bindings"], string> =
+      { valve_water: "阀进水", syringe_clean: "注射泵清洗", water_pump: "水泵", uv_pump: "UV 泵" };
+    const inlet = (Object.keys(labels) as (keyof typeof labels)[]).filter(key => this.snapshot.bindings[key] === id).map(key => labels[key]).join("、");
+    return drug?.name || inlet || "固定来源";
+  }
   inventory(options: ServiceApplicationOptions) {
-    for (const [id, amount] of this.amounts) {
+    const budgets: SourceBudget[] = [];
+    const catalog = options.catalog?.();
+    for (const [id, { total, cleaning, calibrations }] of this.amounts) {
       const item = options.store.readInventory(id)?.value;
       const source = this.snapshot.sources.find(s => s.active && s.source_id === id);
-      if (!source || !item || item.batch_id !== source.batch_id || item.knowledge !== StateCertainty.Known || item.unresolved_effects.length
-        || item.reserved.numerator !== "0" || !adjustVolumeNl(item.remaining, amount, -1)) {
-        const inlet = Object.entries(this.snapshot.bindings).filter(([, value]) => value === id).map(([name]) => name).join("、");
-        this.issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, "inventory/" + id,
-          (inlet || "试剂来源") + " 缺少可用库存或来源绑定。", PreflightPage.Sources));
-      }
+      const label = this.sourceLabel(source, id, catalog);
+      const { reason, ...balance } = inventoryBalance(source && source.batch_id === item?.batch_id ? item : undefined, total);
+      budgets.push({ source_id: id, label, required_ml: nominalMlDisplay(total), cleaning_ml: nominalMlDisplay(cleaning), ...balance,
+        calibrations: [...calibrations].map(([calibration_id, version]) => ({ calibration_id, version })) });
+      if (reason) this.issues.push(preflightIssue(ApiErrorCode.DeviceNotReady, "inventory/" + id,
+        `${label}：${reason}。本计划需要 ${nominalMlDisplay(total)} mL。`, PreflightPage.Sources));
     }
+    return budgets;
   }
 }
 export function occupiedSources(plan: FixedPlan, snapshot: SimulationSnapshot): ReadonlySet<string> {
@@ -157,8 +188,8 @@ export function resumeGeometryIssue({ value }: SimulationTaskEntity) {
     details: { issues } } : null;
 }
 
-export function planResourceIssues(options: ServiceApplicationOptions, plan: FixedPlan,
-  { snapshot, resources }: ReturnType<ServiceApplicationOptions["resources"]>, field = Boolean(options.field_admission)): PreflightIssue[] {
+export function inspectPlanResources(options: ServiceApplicationOptions, plan: FixedPlan,
+  { snapshot, resources }: ReturnType<ServiceApplicationOptions["resources"]>, field = Boolean(options.field_admission)) {
   const requirements = new PlanRequirements(snapshot, plan, field ? new PlanGeometry(snapshot) : undefined);
   plan.move_list.forEach((action, index) => requirements.step(action, index));
   for (const inlet of requirements.unbound) {
@@ -168,7 +199,8 @@ export function planResourceIssues(options: ServiceApplicationOptions, plan: Fix
       "绑定来源后才能核对该清洗入口的库存。", PreflightPage.Layout, binding.remedy), state: PreflightState.Pending, depends_on: [binding.id] });
   }
   const result = analyzeTaskAcceptanceResources(plan, snapshot, resources, createDefaultPlanLimits(), liquids => {
-    for (const liquid of liquids) requirements.volume(liquid.source_id, liquid.nominal_volume_nl);
+    for (const liquid of liquids) requirements.volume(liquid.source_id, liquid.nominal_volume_nl, {
+      calibration_id: liquid.calibration_id, version: liquid.calibration_version });
   });
   if (!result.valid) {
     const positions = new Map(requirements.issues.filter(i => i.resource.startsWith("/move_list/")).map(i => [i.resource, i]));
@@ -182,6 +214,5 @@ export function planResourceIssues(options: ServiceApplicationOptions, plan: Fix
     requirements.issues.push({ ...preflightIssue(ApiErrorCode.PreconditionFailed, "plan/budget", "补齐所列依据后复检整份计划。", PreflightPage.Plans),
       state: PreflightState.Pending, depends_on: [...dependencies] });
   }
-  requirements.inventory(options);
-  return requirements.issues;
+  return { issues: requirements.issues, budgets: requirements.inventory(options) };
 }

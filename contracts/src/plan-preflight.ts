@@ -17,9 +17,17 @@ export const PreflightIssueSchema = Type.Object({
   page: Type.Enum(PreflightPage), role: Type.Enum(PreflightRole), state: Type.Enum(PreflightState), depends_on: Type.Array(Type.String()),
   geometry: Type.Optional(Type.Object({ layout_version: PositiveInteger, work_hole: HoleSchema, ...GeometryIssueSchema.properties }, { additionalProperties: false })),
 }, { additionalProperties: false });
+const displayMl = Type.String({ pattern: "^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$" });
+const optionalMl = Type.Union([displayMl, Type.Null()]);
+export const SourceBudgetSchema = Type.Object({
+  source_id: Uuid, label: Type.String(), required_ml: displayMl, cleaning_ml: displayMl,
+  remaining_ml: optionalMl, reserved_ml: optionalMl, shortage_ml: optionalMl,
+  calibrations: Type.Array(Type.Object({ calibration_id: Uuid, version: PositiveInteger }, { additionalProperties: false })),
+}, { additionalProperties: false });
+export type SourceBudget = Static<typeof SourceBudgetSchema>;
 export const PlanPreflightViewSchema = Type.Object({
   ...PreflightTargetSchema.properties, service_instance_id: Uuid, checked_at: Timestamp,
-  ready: Type.Boolean(), issues: Type.Array(PreflightIssueSchema),
+  ready: Type.Boolean(), issues: Type.Array(PreflightIssueSchema), source_budgets: Type.Optional(Type.Array(SourceBudgetSchema)),
 }, { additionalProperties: false });
 export type PlanPreflightInput = Static<typeof PlanPreflightInputSchema>;
 export type PreflightIssue = Static<typeof PreflightIssueSchema>;

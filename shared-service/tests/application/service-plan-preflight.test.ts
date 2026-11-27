@@ -75,7 +75,16 @@ it("管理端预检 MCP 与 MCP 自查按同一多步计划列出入口、排空
     expect(afterLimit.issues).toEqual(independent.filter(i => i.id !== limit!.id && !i.depends_on.includes(limit!.id)));
     expect(afterLimit.issues).toContainEqual(expect.objectContaining({ id: hole!.id, code: ApiErrorCode.DeviceNotReady }));
     surface = true;
-    expect(await inspect()).toMatchObject({ ready: true, issues: [] });
+    const ready = await inspect();
+    expect(ready).toMatchObject({ ready: true, issues: [] });
+    expect(ready.source_budgets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ required_ml: "0.0025", cleaning_ml: "0", shortage_ml: "0" }),
+      expect.objectContaining({ source_id: snapshot().bindings.syringe_clean, shortage_ml: "0" }),
+    ]));
+    const clean = ready.source_budgets!.find(b => b.source_id === snapshot().bindings.syringe_clean)!;
+    expect(Number(clean.cleaning_ml)).toBeGreaterThan(0);
+    expect(clean.cleaning_ml).toBe(clean.required_ml);
+    expect(clean.calibrations.length).toBeGreaterThan(0);
     badGeometry = true;
     const bad = await inspect();
     expect(bad.issues).toContainEqual(expect.objectContaining({ resource: "/move_list/1/source",

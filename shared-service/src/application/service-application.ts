@@ -1,5 +1,5 @@
 import { PreflightPage, PreflightRole, type PlanPreflightInput, type PlanPreflightView, type PreflightIssue } from "../../../contracts/src/plan-preflight.js";
-import { fieldIssue, fieldIssues, planResourceIssues, preflightIssue, resumeGeometryIssue } from "./plan-preflight.js";
+import { fieldIssue, fieldIssues, inspectPlanResources, preflightIssue, resumeGeometryIssue } from "./plan-preflight.js";
 import { publishedEntity } from "../domain/published-entity.js";
 import { ServiceCalibration, type CalibrationPort } from "./service-calibration.js";
 import { ServiceHoleRegistration } from "./service-hole-registration.js";
@@ -807,9 +807,11 @@ export class ServiceApplication implements ServiceApplicationPort {
     issues.push(...this.admissionIssues(context.principal, fixed, purpose, mock));
     let prepared: PreparedServiceTask | null = null;
     let primary: ApiErrorCode | undefined;
+    let sourceBudgets: PlanPreflightView["source_budgets"];
     try {
       const bindings = this.options.resources();
-      const resources = planResourceIssues(this.options, fixed, bindings, !mock);
+      const { issues: resources, budgets } = inspectPlanResources(this.options, fixed, bindings, !mock);
+      sourceBudgets = budgets;
       const vision = await this.visionIssues(fixed, bindings.resources, mock);
       resources.push(...vision);
       if (!mock) resources.push(...fieldIssues(this.options.field_admission?.(fixed, allowEmptyReadback) ?? []));
@@ -822,6 +824,7 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     const distinct = [...new Map(issues.map(i => [i.id, i])).values()];
     const report: PlanPreflightView = { purpose, mock, revision, ready: distinct.length === 0, issues: distinct,
+      ...(sourceBudgets && { source_budgets: sourceBudgets }),
       service_instance_id: this.options.service_instance_id, checked_at: new Date(this.options.clock.now()).toISOString() };
     return { report, prepared, errorCode: primary ?? distinct[0]?.code ?? ApiErrorCode.PreconditionFailed };
   }
