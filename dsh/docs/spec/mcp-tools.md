@@ -28,6 +28,7 @@ M1 工具复用共享服务的 HTTP 路由。
 | query_lab_data | drugs、batches、sources 查询[来源目录](../../../docs/spec/lab-data.md#来源目录查询)，inventory 查询[现场库存](../../../docs/spec/lab-data.md#来源库存查询)，layout 查询[现场布局](../../../docs/spec/lab-data.md#现场布局查询)，schemas 读取字段契约，vision_projects 与 vision_models 查询视觉项目和模型 | GET /lab-data/{section}、GET /lab-data/schema、GET /vision/capabilities、GET /vision/projects、GET /vision/projects/:project_id/versions/:version、GET /vision/models、GET /vision/models/:model_id |
 | save_vision_project | preview 校验项目，create 创建版本 1，new_version 按预期版本登记下一固定版本 | POST /vision/projects/preview、POST /vision/projects、POST /vision/projects/:project_id/versions |
 | view_camera | 按摄像头 ID 读取已开放的近期画面 | GET /cameras/:camera_id/frame |
+| analyze_standard_curve | 取一张九管同框画面，按固定 ROI 计算标曲并给出样品浓度，登记测量记录 | POST /measurements/standard-curve |
 | get_device_reconciliation | 读取已发布的核对案例及未决影响 | GET /reconciliations、GET /reconciliations/:reconciliation_id |
 | submit_device_reconciliation | 登记历史影响的人工处置或按[核对契约](../../../docs/spec/reconciliation.md)结案已结算的中断任务 | POST /reconciliations/:reconciliation_id/observations |
 
