@@ -8,6 +8,7 @@ import { RunQueryKind } from "../plans/run-operation-inputs.js";
 import type { PanelProps } from "./response.js";
 import { useRunRead, useRunWrite } from "./run-service.js";
 import { runStyles } from "./run-operations.js";
+import { OriginalStockIds, stockIdentity, useCaseDirectory } from "./reconciliation-stock.js";
 
 type Observation = Static<typeof ReconciliationObservationSchema>;
 type Entry = { checked?: boolean; volume?: string; effect?: HistoricalEffectDisposition; note?: string };
@@ -43,6 +44,7 @@ function CaseFields({ data, instance, refresh, ...props }: Props & { data: Recon
   const { t } = props;
   const [entries, setEntries] = useState<Record<string, Entry>>({}), [reason, setReason] = useState(""), [auth, setAuth] = useState("");
   const [confirmed, setConfirmed] = useState(false), write = useRunWrite(props, refresh, instance + "/" + data.reconciliation_id);
+  const directory = useCaseDirectory(props, instance, data.version, data.remaining_items.some(item => item.kind === Kind.SourceStock));
   useEffect(() => { setEntries({}); setConfirmed(false); }, [data.version, data.device_state_version, instance]);
   const items = data.remaining_items.map(item => {
     const identity = itemIdentity(item), key = item.kind + "/" + identity;
@@ -69,7 +71,10 @@ function CaseFields({ data, instance, refresh, ...props }: Props & { data: Recon
   return <><fieldset className="at-run-form" disabled={write.locked || data.status !== ReconciliationStatus.Open}>
     <legend>{t("runsRemaining")} · {items.length}</legend>
     {initial && <p>{t("runsObserveRemaining")}</p>}
-    {items.map(({ item, identity, key, entry }) => <fieldset key={key}><legend>{t(itemLabels[item.kind])} · <code>{identity}</code></legend>
+    {directory.feedback}
+    {items.map(({ item, identity, key, entry }) => <fieldset key={key}><legend>{t(itemLabels[item.kind])} · {item.kind === Kind.SourceStock
+      ? stockIdentity(item, directory.data, t) : <code>{identity}</code>}</legend>
+      {item.kind === Kind.SourceStock && <OriginalStockIds item={item} t={t}/>}
       {(item.kind === Kind.ValveState || item.kind === Kind.AxisReference) && <p>{t("runsDeferReference")}</p>}
       {item.kind === Kind.Stopped && !item.evidence_id ? <p>{t("runsEvidenceRequired")}</p> : <fieldset disabled={initial !== isInitial(item)} className="at-run-form">
         {item.kind === Kind.Stopped && <code>{item.evidence_id}</code>}

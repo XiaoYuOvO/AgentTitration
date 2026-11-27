@@ -24,12 +24,13 @@ const task = { schema_version: 1, task_id, mock: true, task_version: 3, plan_rev
     refill_stage: null, clean_progress: null, transfer_progress: null } };
 assert.equal(createValidator(TaskQueryViewSchema)(task).valid, true);
 const summary = { reconciliation_id, version: 4, device_id: device.device_id, device_state_version: 1, status: "open" };
-const incident = { ...summary, device, tasks: [], inventories: [], operations: [], observations: [],
-  remaining_items: [{ kind: "source_stock", source_id: randomUUID(), batch_id: null }] };
+const originalStock = { kind: "source_stock", source_id: randomUUID(), batch_id: randomUUID() };
+const incident = { ...summary, device, tasks: [], inventories: [], operations: [], observations: [], remaining_items: [originalStock] };
 const submissions = [];
 const queries = { runs: () => [{ run_number: 2, request_id: request, task_id, instance, mock: true }], task: () => task,
   devices: () => ({ devices: [{ locked: true, state: device }] }), cases: () => ({ items: [summary], next_cursor: null }), case: () => incident };
 const lab = {
+  query: async () => { throw new Error("目录读取超时"); },
   runOperationQuery: async input => reply(queries[input.kind]()),
   runOperationSubmit: async input => {
     assert.equal(createValidator(RunOperationSubmitSchema)(input).valid, true);
@@ -61,6 +62,8 @@ try {
   assert.ok(JSON.stringify(view.toJSON()).includes(submissions[0].body.request_id));
   await act(() => view.unmount());
   await act(() => { view = renderer.create(React.createElement(ReconciliationPanel, { lab, t })); });
+  assert.ok(JSON.stringify(view.toJSON()).includes("目录读取超时"));
+  assert.ok(JSON.stringify(view.toJSON()).includes(originalStock.batch_id));
   await fill("runsStock", "3.5"); await fill("runsNote", "核对当前批次"); await fill("runsConfirm", true);
   await fill("runsReason", "恢复库存"); await fill("runsAuthority", "现场实验负责人");
   assert.equal(button("runsFinalize").props.disabled, true);
@@ -71,6 +74,8 @@ try {
   assert.equal(submissions[1].body.finalize, true);
   assert.equal(submissions[1].body.expected_reconciliation_version, 4);
   assert.equal(submissions[1].body.observations[0].declared_volume_ml, 3.5);
+  assert.equal(submissions[1].body.observations[0].source_id, originalStock.source_id);
+  assert.equal(submissions[1].body.observations[0].batch_id, originalStock.batch_id);
   assert.ok(JSON.stringify(view.toJSON()).includes(submissions[1].body.request_id));
   console.log("已核对 DSH 终点余液恢复与现场库存结案。");
 } finally { if (view) await act(() => view.unmount()); }

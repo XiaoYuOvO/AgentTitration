@@ -4,13 +4,16 @@ import type { Static } from "@sinclair/typebox";
 import { ActionType } from "../../../contracts/src/plan.js";
 import { PlanAnalysisSchema } from "../../../contracts/src/plan-analysis.js";
 import { SavedPlanSchema } from "../plans/inputs.js";
-import { blankStep, buildPlan, readStep, stepFields, StepField, type Step, type Tube } from "./plan-fields.js";
+import { blankStep, buildPlan, readStep, StepField, type Step, type Tube } from "./plan-fields.js";
+import { choiceIssue, pair, planCatalog, readPlanChoices, type PlanChoices } from "./plan-directory.js";
+import { PlanSelect, StepInputs, usePlanChoices } from "./plan-choices.js";
+import { DirectoryReadError } from "./directory-read-error.js";
 import { responseBody, type PanelProps } from "./response.js";
 import type { Translate } from "./locale.js";
 
 type Budget = Static<typeof PlanAnalysisSchema>["target_totals"];
 type Saved = Static<typeof SavedPlanSchema>;
-function StepRow({ step, index, count, change, remove, shift, t }: { step: Step; index: number; count: number;
+function StepRow({ step, index, count, change, remove, shift, t, choices }: { step: Step; index: number; count: number; choices: PlanChoices | undefined;
   change(value: Step): void; remove(): void; shift(delta: number): void; t: Translate }) {
   const [expanded, setExpanded] = useState(step.expanded);
   const amount = step.fields[StepField.Volume], tube = step.fields[StepField.Target];
@@ -26,9 +29,7 @@ function StepRow({ step, index, count, change, remove, shift, t }: { step: Step;
       <div className="at-tools"><button type="button" disabled={!index} onClick={() => shift(-1)}>{t("moveUp")}</button>
       <button type="button" disabled={index === count - 1} onClick={() => shift(1)}>{t("moveDown")}</button>
       <button type="button" onClick={remove}>{t("remove")}</button></div></div>
-    <div className="at-fields">{stepFields[step.action].map(field => <label key={field}>{t(field)}
-      <input required={field !== StepField.Clean && field !== StepField.Depth && field !== StepField.Immersion} type={field === StepField.Project ? "text" : "number"} step="any"
-        value={step.fields[field] ?? ""} onChange={e => change({ ...step, fields: { ...step.fields, [field]: e.target.value } })}/></label>)}</div></fieldset></details>;
+    <StepInputs step={step} choices={choices} change={change} t={t}/></fieldset></details>;
 }
 
 export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { record?: Saved | undefined; close(): void; saved(name: string, rev: number): void }) {
@@ -36,6 +37,9 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
   const [steps, setSteps] = useState(() => record?.move_list.map(readStep) ?? [blankStep()]);
   const [tubes, setTubes] = useState<Tube[]>(() => Object.entries(record?.initial_volumes_ml ?? {}).map(([id, ml]) => ({ key: crypto.randomUUID(), id, ml: String(ml) })));
   const [budget, setBudget] = useState<Budget>(), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const scope = planCatalog(steps, tubes), choices = usePlanChoices({ lab, t }, scope);
+  const issue = choices.data && choiceIssue(steps, tubes, choices.data, t);
+  const blocked = busy || !choices.data || !!issue, warning = error || issue;
   function changed() { setBudget(undefined); setError(""); }
   function move(index: number, delta: number) {
     const list = [...steps];
@@ -45,6 +49,17 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
   async function submit(save: boolean) {
     setError(""); setBusy(true);
     try {
+      const current = await readPlanChoices({ lab, t }, scope);
+      const original = choices.data;
+      if (!original || original.instance !== current.instance || original.layoutVersion !== current.layoutVersion ||
+        steps.some(({ fields }) => {
+          const key = pair(fields[StepField.X], fields[StepField.Y]);
+          return original.sourceBindings.get(key) !== current.sourceBindings.get(key);
+        })) {
+        choices.refresh(); setBudget(undefined); throw new Error(t(original?.instance !== current.instance ? "instanceChanged" : "layoutChanged"));
+      }
+      const unavailable = choiceIssue(steps, tubes, current, t);
+      if (unavailable) { choices.refresh(); setBudget(undefined); throw new Error(unavailable); }
       const plan = buildPlan(steps, tubes, t);
       if (save) {
         const reply = await lab.savePlan({ name: name.trim(), notes: notes.trim(), ...plan, expected_revision: record?.revision ?? 0 });
@@ -67,25 +82,26 @@ export function PlanEditor({ lab, t, record, close, saved }: PanelProps & { reco
     </div>
     <section className="at-plan-section">
       <h2>{t("initialVolumes")}</h2>{tubes.map(tube => <div className="at-tools" key={tube.key}>
-        <label>{t("target_tube")}<input type="number" min="0" required value={tube.id} onChange={e =>
-          setTubes(tubes.map(row => row === tube ? { ...row, id: e.target.value } : row))}/></label>
+        <PlanSelect title={t("target_tube")} value={tube.id} options={choices.data?.tubes} t={t}
+          change={id => setTubes(tubes.map(row => row === tube ? { ...row, id } : row))}/>
         <label>{t("initialMlTube")}<input type="number" min="0" step="any" required value={tube.ml} onChange={e =>
           setTubes(tubes.map(row => row === tube ? { ...row, ml: e.target.value } : row))}/></label>
         <button type="button" onClick={() => { changed(); setTubes(tubes.filter(row => row !== tube)); }}>{t("remove")}</button></div>)}
       <button type="button" onClick={() => { changed(); setTubes([...tubes, { key: crypto.randomUUID(), id: "", ml: "" }]); }}>{t("addTube")}</button>
     </section>
     <section className="at-plan-section">
-      <h2>{t("planSteps")}</h2>{steps.map((step, i) => <StepRow key={step.key} step={step} index={i} count={steps.length} t={t}
+      <h2>{t("planSteps")}</h2>{steps.map((step, i) => <StepRow key={step.key} step={step} index={i} count={steps.length} t={t} choices={choices.data}
         change={value => { changed(); setSteps(steps.map(row => row.key === step.key ? value : row)); }}
         remove={() => { changed(); setSteps(steps.filter(row => row !== step)); }} shift={delta => { changed(); move(i, delta); }}/>)}
       <button type="button" onClick={() => { changed(); setSteps([...steps, blankStep()]); }}>{t("addStep")}</button>
     </section></fieldset>
-    {error && <p role="alert">{error}</p>}
+    {choices.error && <DirectoryReadError message={choices.error} retry={choices.refresh} t={t}/>}
+    {warning && <p role="alert">{warning}</p>}
     {budget && <section aria-live="polite"><h2>{t("planBudget")}</h2>{budget.length ? <table><thead><tr>
       {(["target_tube","initialMlTube","additionMl","maximumMl","capacity"] as const).map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
       {budget.map(row => <tr key={row.tube_id}><td>{row.tube_id}</td>{[row.initial_nl,row.planned_nl,row.maximum_nl,row.capacity_nl].map((nl,i) =>
         <td key={i}>{Number(nl) / 1e6}</td>)}</tr>)}</tbody></table> : <p>{t("noTubeBudget")}</p>}</section>}
     {unbound.length > 0 && <p role="status">{t("unboundInlets")} · {unbound.join("、")}</p>}
-    <div className="at-tools"><button disabled={busy || !steps.length}>{t("previewPlan")}</button>
-      <button type="button" className="at-primary" disabled={busy || !budget || !name.trim() || !notes.trim()} onClick={() => void submit(true)}>{t("savePlan")}</button></div></form></>;
+    <div className="at-tools"><button disabled={blocked || !steps.length}>{t("previewPlan")}</button>
+      <button type="button" className="at-primary" disabled={blocked || !budget || !name.trim() || !notes.trim()} onClick={() => void submit(true)}>{t("savePlan")}</button></div></form></>;
 }

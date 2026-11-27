@@ -6,7 +6,7 @@ import type { Translate } from "./locale.js";
 type Entry = { id: string; label: string };
 type Batch = BatchPage["items"][number];
 const join = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
-function distinguish(entries: Entry[]) {
+export function distinguish(entries: Entry[]) {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
     const key = entry.label.toLocaleLowerCase(), group = groups.get(key);
@@ -27,10 +27,13 @@ export function batchTitle(batch: Pick<Batch, "drug_id" | "concentration" | "pre
 }
 export function sourceTitle(s: SourceContainer, batches: ReadonlyMap<string, string>, layout: Layout, t: Translate) {
   const batch = s.batch_id ? batches.get(s.batch_id.toLowerCase()) ?? t("unknown") : null;
-  if (s.grid) return join([batch, t("position") + " (" + s.grid.x + ", " + s.grid.y + ")"]);
+  return join([batch, sourceLocation(s, layout, t)]);
+}
+export function sourceLocation(s: SourceContainer, layout: Layout, t: Translate) {
+  if (s.grid) return t("position") + " (" + s.grid.x + ", " + s.grid.y + ")";
   const bindings = layout.fixed_source_bindings, keys = Object.keys(bindings) as (keyof typeof bindings)[];
   const uses = keys.filter(k => bindings[k]?.toLowerCase() === s.source_id.toLowerCase()).map(k => t(k));
-  return join([batch, t("fixed"), ...uses, s.capacity_ml === null ? null : s.capacity_ml + " mL"]);
+  return join([t("fixed"), ...uses, s.capacity_ml === null ? null : s.capacity_ml + " mL"]);
 }
 export function batchCandidateName(batch: Batch, directory: { batches: Batch[]; drugNames: ReadonlyMap<string, string> }, t: Translate) {
   const others = directory.batches.filter(b => b.batch_id.toLowerCase() !== batch.batch_id.toLowerCase());
