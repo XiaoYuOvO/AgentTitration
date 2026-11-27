@@ -9,9 +9,11 @@ import { PanelCommitImportSchema, PanelCommitSchema, PanelExportSchema, PanelImp
 import type { PanelChanges, PanelCommit, PanelCommitImport, PanelExport, PanelExportResult,
   PanelImport, PanelQuery, PanelResult } from "./types.js";
 
-import { QueryPlansSchema, SavePlanSchema } from "../plans/inputs.js";
+import { ConfigReloadHttpSchema } from "../../../contracts/src/service-config.js";
+import type { PanelConfigReload } from "./types.js";
+import { CheckSavedPlanSchema, QueryPlansSchema, SavePlanSchema } from "../plans/inputs.js";
 import { PlanSchema } from "../../../contracts/src/plan.js";
-import type { PanelPlan, PanelSavePlan, PanelQueryPlans } from "./types.js";
+import type { PanelPlan, PanelPreflight, PanelSavePlan, PanelQueryPlans } from "./types.js";
 import { CameraIdSchema } from "../../../contracts/src/usb-camera.js";
 import { PanelCameraSettingsSchema } from "./inputs.js";
 import type { PanelCamera, PanelCameraSettings } from "./types.js";
@@ -98,6 +100,19 @@ class LabPanelRemote {
   @Remote
   savePlan(input: PanelSavePlan, signal: AbortSignal): Promise<PanelResult> {
     return checked(SavePlanSchema, input, value => this.lab.plans.save(value, signal));
+  }
+  @Remote
+  readServiceConfig(input: Record<string, never>, signal: AbortSignal): Promise<PanelResult> {
+    return checked(EmptyPanelInput, input, () => this.lab.plans.readConfig(signal));
+  }
+  @Remote
+  reloadServiceConfig(input: PanelConfigReload, signal: AbortSignal): Promise<PanelResult> {
+    return checked(ConfigReloadHttpSchema, input, ({ service_instance_id, request_id, expected_config_revision }) =>
+      this.lab.plans.reloadConfig(expected_config_revision, { service_instance_id, request_id }, signal));
+  }
+  @Remote
+  preflightPlan(input: PanelPreflight): Promise<PanelResult> {
+    return checked(CheckSavedPlanSchema, input, value => this.lab.plans.preflight(value));
   }
   @Remote
   queryPlans(input: PanelQueryPlans): Promise<PanelResult> {

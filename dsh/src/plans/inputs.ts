@@ -1,8 +1,12 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { PlanSchema } from "../../../contracts/src/plan.js";
 
+import { PreflightTargetSchema } from "../../../contracts/src/plan-preflight.js";
+
 const name = Type.String({ minLength: 1, maxLength: 120, pattern: "^\\S(?:[\\s\\S]*\\S)?$" });
 const closed = { additionalProperties: false } as const;
+export const CheckSavedPlanSchema = Type.Object({ name, ...PreflightTargetSchema.properties }, closed);
+export type CheckSavedPlan = Static<typeof CheckSavedPlanSchema>;
 export const SavePlanSchema = Type.Object({ name, notes: Type.String({ minLength: 1, maxLength: 8000 }),
   expected_revision: Type.Integer({ minimum: 0, description: "新计划填 0，更新时填写读取的 revision。" }), ...PlanSchema.properties }, closed);
 export const QueryPlansSchema = Type.Object({ name: Type.Optional(name), after: Type.Optional(name),

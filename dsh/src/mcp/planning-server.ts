@@ -1,12 +1,15 @@
+import type { ApiError } from "../../../contracts/src/runtime.js";
+import type { LocalServiceClientCode } from "../../../shared-service/src/infrastructure/client/local-service-client.js";
+import { DshClientCode } from "../service-client-error.js";
 import { Type, type Static } from "@sinclair/typebox";
 import { PlanSchema } from "../../../contracts/src/plan.js";
-import type { JsonValue } from "../../../contracts/src/runtime.js";
+import type { DiscoveryFailureCode } from "../../../shared-service/src/infrastructure/client/discovery.js";
 import { ClientFailureCode } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { clientError, type Connect, type OperationResult } from "../service-client.js";
 import { previewPlan, type PlanApplication } from "../plans/application.js";
 import { QueryPlansSchema, SavePlanSchema } from "../plans/inputs.js";
 import { PlanningResources, PlanningResourcesSchema } from "../plans/planning-resources.js";
-import { businessData, planIssues, planningBudget, PlanningError } from "../plans/planning-view.js";
+import { businessData, planningFailure, planningBudget, PlanningError } from "../plans/planning-view.js";
 import { ExperimentRuns, RunSchema, AnalysisSchema } from "../plans/experiment-run.js";
 import { Uuid } from "../../../contracts/src/common.js";
 import { TaskAllowedOperation } from "../../../contracts/src/task-state.js";
@@ -39,11 +42,11 @@ const EditSchema = Type.Object({ operation: Type.Enum(PlanOperation), ...planFie
   if: { properties: { operation: { const: PlanOperation.Save } } }, then: { properties: { name: {}, notes: {} }, required: ["name", "notes"] },
   else: { properties: { name: false, notes: false, expected_revision: false } } });
 
-function draftData(result: OperationResult<{ value?: { data?: object; error?: { code: string; details: JsonValue } };
-  code?: string; error?: { code: string } }>) {
+function draftData(result: OperationResult<{ value?: { data?: object; error?: Pick<ApiError, "code" | "details"> };
+  code?: ClientFailureCode; error?: { code: DshClientCode | DiscoveryFailureCode | LocalServiceClientCode } }>) {
   const value = result.value;
   if (result.ok && value.value?.data) return value.value.data;
-  if (value.value?.error) throw new PlanningError(value.value.error.code, planIssues(value.value.error.details));
+  if (value.value?.error) throw planningFailure(value.value.error.code, value.value.error.details);
   throw new PlanningError(value.error?.code ?? value.code ?? ClientFailureCode.InvalidResponse);
 }
 async function output(run: () => Promise<object>) {
@@ -51,7 +54,7 @@ async function output(run: () => Promise<object>) {
   catch (caught) {
     const error = caught instanceof PlanningError ? caught : new PlanningError(clientError(caught, null).error.code);
     return text({ error: { code: error.code, ...(error.issues?.length && { issues: error.issues }),
-      ...(error.missing?.length && { missing: error.missing }) } }, true);
+      ...(error.missing?.length && { missing: error.missing }), ...(error.conditions?.length && { conditions: error.conditions }) } }, true);
   }
 }
 class ResourceTool extends ToolHandler<typeof PlanningResourcesSchema> {
@@ -122,9 +125,9 @@ class DiscoverTool extends ToolHandler<typeof DiscoverSchema> {
   override execute({ area, tool, task_id }: Static<typeof DiscoverSchema>) {
     return output(async () => {
       const scope = await this.scope(area, task_id);
-      if (tool && !scope.candidates.includes(tool)) throw new PlanningError("OPERATION_UNAVAILABLE");
+      if (tool && !scope.candidates.includes(tool)) throw new PlanningError(DshClientCode.OperationUnavailable);
       const names = tool ? [tool] : (area === Area.Execution || area === Area.Results ? scope.candidates : []);
-      if (!await this.visible.reveal(names)) throw new PlanningError("TOOLS_REFRESH_PENDING");
+      if (!await this.visible.reveal(names)) throw new PlanningError(DshClientCode.ToolsRefreshPending);
       return { ...scope, available: names, candidates: scope.candidates.map(name => ({ name, purpose: this.available[name]!.description })) };
     });
   }

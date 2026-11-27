@@ -37,20 +37,25 @@ it("受理回复丢失后按原请求查回，服务实例更换时不重投", a
   try {
     const plan = { name: "短等待", expected_revision: 0, notes: "测试", move_list: [{ action: ActionType.Wait as const, seconds: 1 }] };
     new PlanLibrary(dir).save(plan);
-    const task = randomUUID(), submitted: string[] = [];
+    const instance = randomUUID(), task = randomUUID(), submitted: string[] = [];
     const ok = (data: object) => ({ kind: "response", status: 200, value: { data } });
+    let verified = false;
     const request = vi.fn(async (args: { path: string; request_id?: string }) => {
-      if (args.path === "/service") return ok({ device_mode: "simulated", capabilities: { task_submit: true } });
+      if (args.path === "/plans/preflight") return ok({ ready: true, issues: [] });
       if (args.path === "/plans/preview") return ok({ target_totals: [], liquid_actions: [] });
       if (args.path === "/tasks") { submitted.push(args.request_id!); return { kind: "failure", code: "TIMEOUT" }; }
-      if (args.path === "/requests/mcp/" + submitted[0]) return ok({ task_id: task });
+      if (args.path === "/requests/mcp/" + submitted[0]) return ok({ task_id: task, service_instance_id: instance,
+        status: verified ? "succeeded" : "unknown", result: verified ? { task_id: task, mock: true, status: "accepted",
+          task_version: 1, plan_revision: 1, progress_seq: 0, created_at: new Date().toISOString() } : null });
       throw Error(args.path);
     });
-    const connection = { client: { request }, service_instance_id: randomUUID() } as unknown as ServiceConnection;
+    const connection = { client: { request }, service_instance_id: instance } as unknown as ServiceConnection;
     const input = { name: plan.name, revision: 1 }, signal = new AbortController().signal;
     await expect(new ExperimentRuns(dir).submit(connection, input, signal)).rejects.toMatchObject({ code: "TIMEOUT" });
     const runs = new ExperimentRuns(dir);
-    await expect(runs.submit({ ...connection, service_instance_id: randomUUID() }, input, signal)).rejects.toMatchObject({ code: DshClientCode.InstanceMismatch });
+    await expect(runs.submit({ client: { request: async () => ({ kind: "response", status: 404, value: {} }) }, service_instance_id: randomUUID() } as unknown as ServiceConnection, input, signal)).rejects.toMatchObject({ code: DshClientCode.InstanceMismatch });
+    await expect(runs.submit(connection, input, signal)).rejects.toMatchObject({ code: DshClientCode.RunOutcomePending });
+    verified = true;
     expect(await runs.submit(connection, input, signal)).toMatchObject({ task_id: task, reused: true });
     expect(submitted).toHaveLength(1);
   } finally { await rm(dir, { recursive: true, force: true }); }

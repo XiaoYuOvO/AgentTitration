@@ -1,11 +1,14 @@
+import { createValidator } from "../../../contracts/src/validation.js";
+import { Type } from "@sinclair/typebox";
+import { PreflightIssueSchema, type PreflightIssue } from "../../../contracts/src/plan-preflight.js";
 import type { PlanAnalysis } from "../../../contracts/src/plan-analysis.js";
 import { ActionType } from "../../../contracts/src/plan.js";
-import type { JsonValue } from "../../../contracts/src/runtime.js";
+import type { ApiError, JsonValue } from "../../../contracts/src/runtime.js";
 import { nominalMlDisplay } from "../../../shared-service/src/domain/numeric.js";
 import { ClientFailureCode, ClientResultKind, type ClientResult } from "../../../shared-service/src/infrastructure/client/http-client.js";
 
 export class PlanningError extends Error {
-  constructor(readonly code: string, readonly issues?: { path: string; code: string }[], readonly missing?: string[]) { super(code); }
+  constructor(readonly code: string, readonly issues?: { path: string; code: string }[], readonly missing?: string[], readonly conditions?: PreflightIssue[]) { super(code); }
 }
 
 export function planIssues(details: JsonValue) {
@@ -13,14 +16,20 @@ export function planIssues(details: JsonValue) {
     issue && typeof issue.path === "string" && typeof issue.code === "string" ? [{ path: issue.path, code: issue.code }] : []) : [];
 }
 
-export function businessData<T>(result: ClientResult<{ data?: T; error?: { code: string; details: JsonValue } }>): T {
+const validateConditions = createValidator(Type.Array(PreflightIssueSchema));
+export function planningFailure(code: string, details: JsonValue) {
+  const fields = details && typeof details === "object" && !Array.isArray(details) ? details : null;
+  const checked = validateConditions(fields?.issues);
+  const missing = Array.isArray(fields?.missing) ? fields.missing.filter((item): item is string => typeof item === "string") : undefined;
+  return new PlanningError(code, planIssues(details), missing, checked.valid ? checked.value : undefined);
+}
+
+export function businessData<T>(result: ClientResult<{ data?: T; error?: Pick<ApiError, "code" | "details"> }>): T {
   if (result.kind === ClientResultKind.Failure) throw new PlanningError(result.code);
   const { data, error } = result.value;
   if (data !== undefined && result.status < 400) return data;
   const details = error?.details ?? null;
-  const missing = details && typeof details === "object" && "missing" in details && Array.isArray(details.missing)
-    ? details.missing.filter((item): item is string => typeof item === "string") : undefined;
-  throw new PlanningError(error?.code ?? ClientFailureCode.InvalidResponse, planIssues(details), missing);
+  throw planningFailure(error?.code ?? ClientFailureCode.InvalidResponse, details);
 }
 
 function ml(nl: string | bigint) {
@@ -29,7 +38,7 @@ function ml(nl: string | bigint) {
 
 export function planningBudget(analysis: PlanAnalysis) {
   const water = analysis.liquid_actions.filter(item => item.action === ActionType.Water);
-  return { tubes: analysis.target_totals.map(tube => ({ tube: tube.tube_id, initial_ml: ml(tube.initial_nl),
+  return { ...(analysis.missing_clean_inlets?.length && { missing_clean_inlets: [...analysis.missing_clean_inlets] }), tubes: analysis.target_totals.map(tube => ({ tube: tube.tube_id, initial_ml: ml(tube.initial_nl),
     added_ml: ml(tube.planned_nl), maximum_ml: ml(tube.maximum_nl), capacity_ml: ml(tube.capacity_nl) })),
     ...(water.length > 0 && { water_to_tubes_ml: ml(water.reduce((total, item) => total + BigInt(item.requested_nl), 0n)) }) };
 }

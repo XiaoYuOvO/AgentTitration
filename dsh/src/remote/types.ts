@@ -23,7 +23,7 @@ export type PanelCamera = Static<typeof CameraIdSchema> & JsonObject;
 export type PanelCameraSettings = Static<typeof PanelCameraSettingsSchema> & JsonObject;
 
 import type { Plan } from "../../../contracts/src/plan.js";
-import type { SavePlan, QueryPlans } from "../plans/inputs.js";
+import type { CheckSavedPlan, SavePlan, QueryPlans } from "../plans/inputs.js";
 import type { HoleCaptureHttpSchema, HolePlanInputSchema, HolePlanCommitSchema } from "../../../contracts/src/hole-registration.js";
 export type PanelHoleCapture = Static<typeof HoleCaptureHttpSchema> & JsonObject;
 export type PanelHolePreview = Static<typeof HolePlanInputSchema> & JsonObject;
@@ -33,6 +33,7 @@ export type PanelSavePlan = SavePlan & JsonObject;
 export type PanelQueryPlans = QueryPlans & JsonObject;
 
 export type PanelQuery = Static<typeof QueryLabDataSchema> & JsonObject;
+export type PanelPreflight = CheckSavedPlan & JsonObject;
 export type PanelChanges = Static<typeof LabChangesInputSchema> & JsonObject;
 export type PanelCommit = Static<typeof PanelCommitSchema> & JsonObject;
 export type PanelImport = Static<typeof PanelImportSchema> & JsonObject;
@@ -58,3 +59,5 @@ type PanelValue = {
 };
 export type PanelResult = { ok: boolean; value: PanelValue };
 export type PanelExportResult = { ok: boolean; value: PanelValue & { bytes?: Uint8Array; file_error?: ExportFileError | ClientFailureCode } };
+
+export type PanelConfigReload = { service_instance_id: string; request_id: string; expected_config_revision: number };

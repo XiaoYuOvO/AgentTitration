@@ -2,15 +2,16 @@ import { Type, type Static } from "@sinclair/typebox";
 import { ClientPurpose, PositiveInteger, Uuid } from "../../../contracts/src/common.js";
 import { ApiErrorCode } from "../../../contracts/src/runtime.js";
 import { DeviceMode } from "../../../contracts/src/simulation.js";
-import { ApiWriteResponseSchema, RequestResponseSchema, ServiceResponseSchema } from "../../../contracts/src/service-http.js";
+import { ApiWriteResponseSchema, RequestResponseSchema } from "../../../contracts/src/service-http.js";
 import { ClientResultKind, HttpMethod } from "../../../shared-service/src/infrastructure/client/http-client.js";
 import { DshClientCode, DshClientError } from "../service-client-error.js";
 import type { ServiceConnection } from "../service-client.js";
 import { waitForTask } from "../mcp/task-wait.js";
-import { previewPlan } from "./application.js";
+import { preflightPlan, previewPlan } from "./application.js";
 import { PlanLibrary } from "./library.js";
 import { SavePlanSchema } from "./inputs.js";
-import { businessData, planningBudget, PlanningError } from "./planning-view.js";
+import { businessData, planningBudget, planningFailure, PlanningError } from "./planning-view.js";
+import { acceptedTaskId } from "./accepted-task.js";
 import { RunLibrary, type RunKey } from "./run-library.js";
 
 export const RunSchema = Type.Object({ name: SavePlanSchema.properties.name, revision: PositiveInteger,
@@ -30,13 +31,39 @@ export class ExperimentRuns {
     if (existing) return { record: existing, created: false };
     const plan = new PlanLibrary(this.directory).query({ name: key.name });
     if (!("revision" in plan) || plan.revision !== key.revision) throw new DshClientError(DshClientCode.PlanRevisionConflict);
-    const service = businessData(await connection.client.request({ method: HttpMethod.Get, path: "/service", response_schema: ServiceResponseSchema, timeout_ms: 10000 }));
-    const matches = mock ? service.device_mode === DeviceMode.Simulated || service.device_mode === DeviceMode.PicoBench
-      : service.device_mode === DeviceMode.PicoField;
-    if (!matches) throw new PlanningError(ApiErrorCode.UnsupportedMode);
-    if (!service.capabilities.task_submit) throw new PlanningError(ApiErrorCode.DeviceNotReady);
+    const report = businessData(await preflightPlan(connection, plan, { revision: key.revision, mock, purpose: ClientPurpose.Mcp }));
+    if (!report.ready) throw new PlanningError(report.issues[0]?.code ?? ApiErrorCode.PreconditionFailed, undefined,
+      report.issues.map(issue => issue.resource), report.issues);
     const budget = planningBudget(businessData(await previewPlan(connection, plan)));
     return this.runs.reserve(key, connection.service_instance_id, plan, budget, mock);
+  }
+  private async locate(connection: ServiceConnection, id: string, instance: string) {
+    const prior = await connection.client.request({ method: HttpMethod.Get, path: `/requests/${ClientPurpose.Mcp}/${id}`,
+      response_schema: RequestResponseSchema, timeout_ms: 10000 });
+    if (prior.kind === ClientResultKind.Response && prior.status === 404) {
+      if (instance !== connection.service_instance_id) throw new PlanningError(DshClientCode.InstanceMismatch);
+      return null;
+    }
+    const recovered = businessData(prior);
+    if (recovered.service_instance_id !== instance)
+      throw new PlanningError(DshClientCode.InstanceMismatch);
+    const task = acceptedTaskId(recovered);
+    if (!task) throw planningFailure(recovered.error?.code ?? DshClientCode.RunOutcomePending, recovered.error?.details ?? null);
+    return task;
+  }
+  private async send(connection: ServiceConnection, record: NonNullable<ReturnType<RunLibrary["find"]>>, signal: AbortSignal) {
+    if (signal.aborted) throw new DshClientError(DshClientCode.Cancelled);
+    const known = this.runs.beginSend(record.request_id, record.instance);
+    if (known) return known;
+    const reply = await connection.client.request({ method: HttpMethod.Post, path: "/tasks",
+      body: { move_list: record.plan.move_list, initial_volumes_ml: record.plan.initial_volumes_ml ?? {}, confirm: true, mock: record.mock, revision: record.plan.revision },
+      request_id: record.request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 15000 });
+    if (reply.kind === ClientResultKind.Response && reply.value.request_registered === false && reply.value.error)
+      this.runs.unregistered(record.request_id, record.instance);
+    const accepted = businessData(reply);
+    const task = acceptedTaskId(accepted);
+    if (!task) throw planningFailure(accepted.error?.code ?? DshClientCode.RunOutcomePending, accepted.error?.details ?? null);
+    return task;
   }
   async submit(connection: ServiceConnection, input: Static<typeof RunSchema>, signal: AbortSignal) {
     const { name, revision, run_number = 1 } = input, key = { name, revision, run_number };
@@ -44,25 +71,8 @@ export class ExperimentRuns {
     if (!mock && !input.confirm_field) throw new PlanningError(ApiErrorCode.PreconditionFailed);
     const { record, created } = await this.reserve(connection, key, mock);
     if (record.mock !== mock) throw new PlanningError(ApiErrorCode.RequestConflict);
-    let task = record.task_id;
-    if (!task && record.instance !== connection.service_instance_id) throw new PlanningError(DshClientCode.InstanceMismatch);
-    if (!task && !created) {
-      const prior = await connection.client.request({ method: HttpMethod.Get, path: `/requests/${ClientPurpose.Mcp}/${record.request_id}`,
-        response_schema: RequestResponseSchema, timeout_ms: 10000 });
-      if (!(prior.kind === ClientResultKind.Response && prior.status === 404)) {
-        const recovered = businessData(prior);
-        if (!recovered.task_id) throw new PlanningError(recovered.error?.code ?? "RUN_OUTCOME_PENDING");
-        task = recovered.task_id;
-      }
-    }
-    if (!task) {
-      if (signal.aborted) throw new DshClientError(DshClientCode.Cancelled);
-      const accepted = businessData(await connection.client.request({ method: HttpMethod.Post, path: "/tasks",
-        body: { move_list: record.plan.move_list, initial_volumes_ml: record.plan.initial_volumes_ml ?? {}, confirm: true, mock: record.mock },
-        request_id: record.request_id, response_schema: ApiWriteResponseSchema, timeout_ms: 10000 }));
-      if (!accepted.task_id) throw new PlanningError(accepted.error?.code ?? "RUN_OUTCOME_PENDING");
-      task = accepted.task_id;
-    }
+    const prior = record.task_id ?? (created ? null : await this.locate(connection, record.request_id, record.instance));
+    const task = prior ?? await this.send(connection, record, signal);
     this.runs.bind(record.request_id, task);
     return { ...key, task_id: task, simulated: record.mock, reused: !created };
   }

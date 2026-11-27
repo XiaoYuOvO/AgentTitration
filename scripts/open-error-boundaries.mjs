@@ -1,4 +1,9 @@
 export const openErrorBoundaries = {
+  "dsh/src/plans/planning-view.ts": {
+    "PlanningError.constructor.code": "向模型保留共享服务的开放 API 错误码；DSH 本地产生的错误引用枚举。",
+    "PlanningError.constructor.issues.code": "计划字段诊断透传共享服务的 SchemaIssue.code。",
+    "planningFailure.code": "适配来自 HTTP 或已登记请求回执的开放服务错误码。",
+  },
   "contracts/src/runtime.ts": {
     "ApiError.code": "公共响应接收扩展服务错误码。",
     "ApiErrorSchema.code": "公共响应 Schema 接收扩展服务错误码。",
