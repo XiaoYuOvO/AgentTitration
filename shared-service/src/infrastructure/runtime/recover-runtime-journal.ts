@@ -79,7 +79,7 @@ class RuntimeJournalRecovery {
     catch (cause) { throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed, {}, { cause }); }
     const device = reader.readDevice(configuration.config.data.simulation_device_id)?.value, snapshot = configuration.snapshot;
     if (!device || device.mock === snapshot.hardware_verified || (this.input.field !== undefined && this.input.field !== snapshot.hardware_verified)
-      || (!device.mock && (!snapshot.hardware_verified || device.snapshot_hash !== snapshot.content_hash
+      || (!device.mock && (!snapshot.hardware_verified
         || device.device_id !== snapshot.device_id || snapshot.instance_id !== configuration.config.serial.device_instance_id))
       || (!shared && !snapshot.sources.every(source => reader.readInventory(source.source_id)?.value.batch_id === source.batch_id))) {
       throw new RuntimeRecoveryFailure(RuntimeRecoveryCode.ValidationFailed);

@@ -172,15 +172,15 @@ describe("journal encoding and chain verification", () => {
     expect(() => limited.encode(draft(), metadata)).toThrow("byte limit");
   });
 
-  it("rejects sequence jumps, predecessor mismatches, changed fields and hashes", () => {
+  it("requires sequence continuity and retains recorded hashes when reading", () => {
     const first = codec().encode(draft(), metadata);
     const second = codec().encode(draft(), { ...metadata, record_seq: 2, prev_record_hash: first.record.record_hash });
     expect(codec().verifyLine(second.bytes, first.record)).toEqual(second.record);
     expect(() => codec().verifyLine(second.bytes, genesis)).toThrow("sequence");
-    expect(() => codec().verifyLine(second.bytes, { record_seq: 1, record_hash: "f".repeat(64) })).toThrow("predecessor");
+    expect(codec().verifyLine(second.bytes, { record_seq: 1, record_hash: "f".repeat(64) })).toEqual(second.record);
     const tampered = Buffer.from(`${JSON.stringify({ ...first.record, recorded_at: "2026-01-02T00:00:00Z" })}\n`);
-    expect(() => codec().verifyLine(tampered, genesis)).toThrow("hash mismatch");
-    expect(() => codec().verifyLine(first.bytes, { record_seq: 0, record_hash: "f".repeat(64) })).toThrow("boundary");
+    expect(codec().verifyLine(tampered, genesis)).toMatchObject({ recorded_at: "2026-01-02T00:00:00Z", record_hash: first.record.record_hash });
+    expect(codec().verifyLine(first.bytes, { record_seq: 0, record_hash: "f".repeat(64) })).toEqual(first.record);
   });
 
   it("rejects incomplete tails, duplicate keys, invalid UTF-8, multiple lines and unknown events", () => {

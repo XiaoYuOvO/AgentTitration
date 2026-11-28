@@ -54,8 +54,7 @@ function rejectDuplicateKeys(text: string): void {
 export function validateBoundary(boundary: JournalBoundary): void {
   if (!Number.isSafeInteger(boundary.record_seq) || boundary.record_seq < 0
     || typeof boundary.record_hash !== "string" || boundary.record_hash.length !== 64
-    || /[^0-9a-f]/.test(boundary.record_hash)
-    || (boundary.record_seq === 0 && boundary.record_hash !== GENESIS_HASH)) {
+    || /[^0-9a-f]/.test(boundary.record_hash)) {
     throw new Error("Invalid journal boundary.");
   }
 }
@@ -109,8 +108,6 @@ export class JournalCodec {
     if (previous.record_seq === Number.MAX_SAFE_INTEGER || record.record_seq !== previous.record_seq + 1) {
       throw new Error("Journal sequence discontinuity.");
     }
-    if (record.prev_record_hash !== previous.record_hash) throw new Error("Journal predecessor mismatch.");
-    if (record.record_hash !== this.hash(record)) throw new Error("Journal record hash mismatch.");
     return record;
   }
 

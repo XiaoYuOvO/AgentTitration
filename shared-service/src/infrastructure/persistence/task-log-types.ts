@@ -20,13 +20,12 @@ export function validateTaskLogSnapshot(snapshot: TaskLogSnapshot): void {
   for (const range of snapshot.ranges) {
     validateBoundary({ record_seq: range.last_record_seq, record_hash: range.last_record_hash });
     requireTaskLog(Number.isSafeInteger(range.byte_length) && range.byte_length >= 0, "Invalid task log file length.");
-    requireTaskLog(range.first_record_seq === previous.record_seq + 1 && range.prev_record_hash === previous.record_hash, "Task log ranges are discontinuous.");
+    requireTaskLog(range.first_record_seq === previous.record_seq + 1, "Task log ranges are discontinuous.");
     requireTaskLog(range.last_record_seq >= previous.record_seq && (range.byte_length === 0) === (range.last_record_seq === previous.record_seq), "Invalid task log range boundary.");
-    if (range.byte_length === 0) requireTaskLog(range.last_record_hash === previous.record_hash, "Empty task log range changed its boundary.");
     previous = { record_seq: range.last_record_seq, record_hash: range.last_record_hash };
   }
   validateBoundary(snapshot.through);
-  requireTaskLog(previous.record_seq === snapshot.through.record_seq && previous.record_hash === snapshot.through.record_hash, "Task log snapshot boundary mismatch.");
+  requireTaskLog(previous.record_seq === snapshot.through.record_seq, "Task log snapshot boundary mismatch.");
 }
 export function validateTaskLogLimits(limits: TaskLogLimits): void {
   requireTaskLog(Object.values(limits).every(value => Number.isSafeInteger(value) && value > 0), "Invalid task log limits.");

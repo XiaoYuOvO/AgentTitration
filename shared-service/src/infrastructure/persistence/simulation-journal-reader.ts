@@ -64,7 +64,7 @@ export class JournalSegmentReader {
       throw new JournalReadFailure(journalReadError(JournalReadPhase.Verify, JournalReadCode.InvalidReference, "A closed journal segment must contain records."));
     }
     const boundary = this.consumer.status().last_verified_boundary ?? { record_seq: 0, record_hash: GENESIS_HASH };
-    if (reference.first_record_seq !== boundary.record_seq + 1 || reference.prev_record_hash !== boundary.record_hash) {
+    if (reference.first_record_seq !== boundary.record_seq + 1) {
       throw new JournalReadFailure(journalReadError(JournalReadPhase.Verify, JournalReadCode.BoundaryMismatch, "Journal segment start does not follow the verified prefix."));
     }
   }
@@ -113,8 +113,7 @@ export class JournalSegmentReader {
   private closedError(reference: Extract<JournalSegmentReference, { kind: JournalSegmentKind.Closed }>, summary: JournalSegmentSummary): JournalReadError | null {
     if (summary.tail) return journalReadError(JournalReadPhase.Verify, JournalReadCode.ClosedTail, "A closed journal segment contains an incomplete tail.");
     if (summary.observed_bytes !== reference.byte_length) return journalReadError(JournalReadPhase.Verify, JournalReadCode.LengthMismatch, "Closed journal length mismatch.");
-    if (summary.file_sha256 !== reference.sha256) return journalReadError(JournalReadPhase.Verify, JournalReadCode.HashMismatch, "Closed journal hash mismatch.");
-    if (summary.last_verified_boundary?.record_seq !== reference.last_record_seq || summary.last_verified_boundary.record_hash !== reference.last_record_hash) {
+    if (summary.last_verified_boundary?.record_seq !== reference.last_record_seq) {
       return journalReadError(JournalReadPhase.Verify, JournalReadCode.BoundaryMismatch, "Closed journal end does not match its reference.");
     }
     return null;

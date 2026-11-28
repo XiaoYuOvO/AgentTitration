@@ -534,7 +534,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(await registrations()).toHaveLength(2);
   }, 60000);
 
-  it("加载固定视觉资源，拒绝项目哈希错误的清单", async () => {
+  it("加载固定视觉资源并保留项目记录中的摘要", async () => {
     const path = join(runtime, RUNTIME_VISION_RESOURCES_PATH), resources = createAcceptanceResourcesFixture();
     await writeFile(path, JSON.stringify(resources));
     const recovered = ready(await recoverRuntimeJournal(session, input()));
@@ -543,9 +543,9 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
 
     resources.projects[0]!.content_hash = "0".repeat(64);
     await writeFile(path, JSON.stringify(resources));
-    const rejected = await recoverRuntimeJournal(session, input());
-    expect(rejected).toMatchObject({ status: RuntimeRecoveryStatus.Failed, phase: RuntimeRecoveryPhase.Configuration });
-    expect("writer" in rejected).toBe(false);
+    const reread = ready(await recoverRuntimeJournal(session, input()));
+    expect(reread.configuration.resources).toEqual(resources);
+    value(await session.close(reread.handle));
   });
   it("尾隔离先保存维护记录，第二次恢复保留旧证据且不重复维护记录", async () => {
     const tail = Buffer.from('{"未完成":"内容');

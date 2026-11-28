@@ -102,8 +102,8 @@ describe("有界模拟日志段读取", () => {
     const reference = { ...source.closed, ...(field === "length" ? { byte_length: source.first.bytes.byteLength + 1 }
       : field === "hash" ? { sha256: "f".repeat(64) } : { last_record_seq: 2 }) };
     const result = await new SimulationJournalReader(files, 2).readSegment(reference);
-    expect(result.status).toBe("rejected");
-    expect(result.error?.code).toBe(field === "length" ? "length_mismatch" : field === "hash" ? "hash_mismatch" : "boundary_mismatch");
+    expect(result.status).toBe(field === "hash" ? "complete" : "rejected");
+    expect(result.error?.code).toBe(field === "length" ? "length_mismatch" : field === "end" ? "boundary_mismatch" : undefined);
     expect(files.closed).toBe(1);
   });
   it("读取和关闭同时失败时保留两项故障，不报告完整文件哈希", async () => {

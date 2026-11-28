@@ -21,7 +21,7 @@ async function manifestFromRuntime(files, instanceId) {
   const log = await reader.read();
   if (log.status !== PublicationReadStatus.VerifiedPrefix) throw new Error(log.error?.message ?? "源日志尾部待恢复。");
   const device = reader.readDevice(initial.device_id)?.value;
-  if (!initial.hardware_verified || device?.snapshot_hash !== initial.content_hash ||
+  if (!initial.hardware_verified || !device || device.mock || device.device_id !== initial.device_id ||
       initial.instance_id !== config.serial.device_instance_id || initial.device_id !== config.data.simulation_device_id) {
     throw new Error("源运行目录的设备绑定与现场快照不符。");
   }

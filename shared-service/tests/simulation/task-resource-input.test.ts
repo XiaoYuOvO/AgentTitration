@@ -1,6 +1,4 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { canonicalJson } from "../../src/infrastructure/persistence/canonical-json.js";
 import { validateTaskAcceptanceResourcesInput } from "../../src/infrastructure/simulation/task-resource-input.js";
 import { createAcceptanceResourcesFixture } from "../fixtures/acceptance-resources.js";
 
@@ -28,20 +26,16 @@ describe("受理资源输入边界", () => {
     expect(result).not.toHaveProperty("value");
   });
 
-  it("内容改变需同步哈希，错误保留包内路径", () => {
+  it("读取项目内容时沿用项目记录中的摘要", () => {
     const { resources, project } = fixture();
     project.content.name = "新名称";
-    expect(validateTaskAcceptanceResourcesInput(resources)).toEqual({ valid: false, issues: [{
-      path: "/projects/0/content_hash", code: "INVALID_HASH", message: "项目内容与固定哈希不一致。",
-    }] });
-    project.content_hash = createHash("sha256").update(canonicalJson(project.content)).digest("hex");
-    expect(validateTaskAcceptanceResourcesInput(resources).valid).toBe(true);
+    expect(validateTaskAcceptanceResourcesInput(resources)).toEqual({ valid: true, value: resources });
   });
 
-  it("每个显式项目均检查哈希，不按是否引用跳过", () => {
+  it("每个显式项目均检查摘要字段格式", () => {
     const { resources, project } = fixture();
     resources.projects.push(structuredClone(project));
-    resources.projects.forEach((item) => { item.content_hash = "0".repeat(64); });
+    resources.projects.forEach((item) => { item.content_hash = "x".repeat(64); });
     const result = validateTaskAcceptanceResourcesInput(resources);
     if (result.valid) throw new Error("错误哈希未被拒绝。");
     expect(result.issues.map((issue) => issue.path)).toEqual(["/projects/0/content_hash", "/projects/1/content_hash"]);

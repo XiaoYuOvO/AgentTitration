@@ -38,18 +38,16 @@ describe("模拟快照的结构、哈希与语义检查", () => {
     });
     if (result.valid) throw new Error("未知字段应被拒绝。");
     expect(result.issues).toContainEqual(expect.objectContaining({ path: "/extra", code: "additionalProperties" }));
-    expect(result.issues.some((issue) => issue.code === "INVALID_HASH" || issue.code === "INVALID_REFERENCE")).toBe(false);
+    expect(result.issues.some((issue) => issue.code === "INVALID_REFERENCE")).toBe(false);
   });
 
-  it("哈希不一致时先报告哈希错误", () => {
+  it("读取快照时保留原摘要并接受有效的字段修改", () => {
     const snapshot = createSimulationSnapshot();
-    const invalid = { ...snapshot, bindings: { ...snapshot.bindings, water_pump: missingId } };
-    expect(validateSimulationSnapshotInput(invalid)).toEqual({
-      valid: false, issues: [{ path: "/content_hash", code: "INVALID_HASH", message: "模拟快照内容与哈希不一致。" }],
-    });
+    const edited = { ...snapshot, config_version: snapshot.config_version + 1 };
+    expect(validateSimulationSnapshotInput(edited)).toEqual({ valid: true, value: edited });
   });
 
-  it("未配对 Unicode 代理项返回哈希错误而不抛出", () => {
+  it("未配对 Unicode 代理项返回配置错误而不抛出", () => {
     const snapshot = createSimulationSnapshot();
     const input = {
       ...snapshot,
@@ -59,17 +57,17 @@ describe("模拟快照的结构、哈希与语义检查", () => {
       },
     };
     expect(validateSimulationSnapshotInput(input)).toEqual({
-      valid: false, issues: [{ path: "/content_hash", code: "INVALID_HASH", message: "模拟快照内容无法按规范编码。" }],
+      valid: false, issues: [{ path: "", code: "INVALID_CONFIGURATION", message: "模拟快照内容无法按规范编码。" }],
     });
   });
 
-  it("超过权威编码字节上限时返回哈希错误", () => {
+  it("超过权威编码字节上限时返回配置错误", () => {
     const snapshot = createSimulationSnapshot();
     const source = snapshot.sources[0];
     if (!source) throw new Error("夹具来源缺失。");
     const input = { ...snapshot, sources: Array.from({ length: 10_000 }, () => source) };
     expect(validateSimulationSnapshotInput(input)).toEqual({
-      valid: false, issues: [{ path: "/content_hash", code: "INVALID_HASH", message: "模拟快照内容无法按规范编码。" }],
+      valid: false, issues: [{ path: "", code: "INVALID_CONFIGURATION", message: "模拟快照内容无法按规范编码。" }],
     });
   });
 

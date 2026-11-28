@@ -2,20 +2,6 @@ export type JsonLimits = Readonly<{ max_bytes: number; max_depth: number }>;
 export const DEFAULT_JSON_LIMITS: JsonLimits = { max_bytes: 1_048_576, max_depth: 64 };
 
 export function canonicalJson(input: unknown, limits: JsonLimits = DEFAULT_JSON_LIMITS): string {
-  return canonicalJsonParts(input, limits).join("");
-}
-
-export function canonicalJsonFragments(input: unknown, objects: readonly object[]): readonly string[] {
-  const fragments = new Map<object, string | undefined>(objects.map((object) => [object, undefined]));
-  canonicalJsonParts(input, DEFAULT_JSON_LIMITS, fragments);
-  return objects.map((object) => {
-    const encoded = fragments.get(object);
-    if (encoded === undefined) throw new Error("JSON fragment is outside the input.");
-    return encoded;
-  });
-}
-
-function canonicalJsonParts(input: unknown, limits: JsonLimits, fragments?: Map<object, string | undefined>): string[] {
   if (!Number.isSafeInteger(limits.max_bytes) || limits.max_bytes < 1
     || !Number.isSafeInteger(limits.max_depth) || limits.max_depth < 1) {
     throw new Error("JSON limits must be positive safe integers.");
@@ -83,10 +69,8 @@ function canonicalJsonParts(input: unknown, limits: JsonLimits, fragments?: Map<
     if (emitScalar(value)) return;
     if (value === null || typeof value !== "object") throw new Error("Unsupported JSON value.");
     if (ancestors.has(value)) throw new Error("Cyclic JSON value.");
-    const start = parts.length;
     emitContainer(value, depth);
-    if (fragments?.has(value)) fragments.set(value, parts.slice(start).join(""));
   }
   visit(input, 0);
-  return parts;
+  return parts.join("");
 }

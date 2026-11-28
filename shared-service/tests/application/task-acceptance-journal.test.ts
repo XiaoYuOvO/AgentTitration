@@ -107,7 +107,7 @@ describe("原始等待计划到权威任务日志", () => {
     await expect(submit({ move_list: [{ action: ActionType.Wait, seconds: 0.0001 }, { action: ActionType.Wait, seconds: 1 }] }))
       .rejects.toMatchObject({ code: "INVALID_PLAN" });
     await expect(submit({ move_list: [{ action: ActionType.Start }, { action: ActionType.Wait, seconds: 1 }] })).rejects.toMatchObject({ code: "UNSUPPORTED_ACTION" });
-    await expect(submit(original, { ...selected, content_hash: "0".repeat(64) })).rejects.toMatchObject({ code: "INVALID_SNAPSHOT" });
+    await expect(submit(original, { ...selected, content_hash: "invalid" })).rejects.toMatchObject({ code: "INVALID_SNAPSHOT" });
     expect(h.files.calls).toEqual([]);
     expect(h.writer.readTask(fixtureId(203))).toBeNull();
   });

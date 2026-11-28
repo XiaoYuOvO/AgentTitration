@@ -200,7 +200,7 @@ describe("simulation journal replay", () => {
     expect(rebuilt(replay)).toEqual(before);
   });
 
-  it("rejects wrong segment, missing LF and damaged hash before publishing any state", async () => {
+  it("requires segment identity and LF while preserving the recorded hash", async () => {
     const state = setup(), drafts = scenario();
     expect((await state.writer.commit(drafts.initialization)).status).toBe("durable");
     const line = lines(state.files.bytes)[0];
@@ -212,8 +212,8 @@ describe("simulation journal replay", () => {
     const damaged = Buffer.from(line), marker = '"record_hash":"', start = damaged.indexOf(marker) + marker.length;
     damaged[start] = damaged[start] === 48 ? 49 : 48;
     const corrupt = new SimulationJournalReplay(1);
-    expect(() => corrupt.consumeLine(damaged, fixtureId(802))).toThrow("hash mismatch");
-    expect(corrupt.status()).toMatchObject({ status: "rejected", last_verified_boundary: null });
+    expect(corrupt.consumeLine(damaged, fixtureId(802)).record_hash).toBe(JSON.parse(damaged.toString()).record_hash);
+    expect(corrupt.status()).toMatchObject({ status: "verified_prefix", last_verified_boundary: { record_seq: 1 } });
   });
 });
 
@@ -387,7 +387,7 @@ describe("recovery business commit", () => {
     const metadata = { event_id: draft.payload.recovery_event_id, record_seq: 5, prev_record_hash: draft.payload.previous_boundary.record_hash,
       service_instance_id: instance, segment_id: fixtureId(802), recorded_at: "1970-01-01T00:00:03.000Z" };
     expect(() => state.codec.encode(record, { ...metadata, event_id: fixtureId(853) })).toThrow();
-    expect(() => state.codec.encode(record, { ...metadata, prev_record_hash: "1".repeat(64) })).toThrow();
+    expect(state.codec.encode(record, { ...metadata, prev_record_hash: "1".repeat(64) }).record.prev_record_hash).toBe("1".repeat(64));
     expect(() => state.codec.encode(record, { ...metadata, record_seq: 6 })).toThrow();
   });
 

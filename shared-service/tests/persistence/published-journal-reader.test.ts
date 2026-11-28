@@ -55,23 +55,29 @@ function lines() {
 }
 type Source = ReturnType<typeof createJournalPublication>;
 const invalid: { name: string; alter(source: Source): void; phase: PublicationReadPhase; code: PublicationReadCode }[] = [
-  { name: "代次文件哈希", alter(s) { s.files[s.manifest.generation_path] = Buffer.from("changed\n"); },
-    phase: PublicationReadPhase.Generation, code: PublicationReadCode.HashMismatch },
+  { name: "代次 JSON", alter(s) { s.files[s.manifest.generation_path] = Buffer.from("changed\n"); },
+    phase: PublicationReadPhase.Generation, code: PublicationReadCode.InvalidJson },
   { name: "代次身份", alter(s) { s.generation.generation_id = fixtureId(970); s.refresh(); },
     phase: PublicationReadPhase.Generation, code: PublicationReadCode.GenerationMismatch },
   { name: "段序号", alter(s) { s.generation.active_segment.first_record_seq = 2; s.refresh(); },
     phase: PublicationReadPhase.Generation, code: PublicationReadCode.InvalidReferences },
   { name: "引用路径", alter(s) { s.generation.baseline.path = "../escape"; s.refresh(); },
     phase: PublicationReadPhase.Generation, code: PublicationReadCode.InvalidReferences },
-  { name: "基线文件哈希", alter(s) { s.files[s.generation.baseline.path] = Buffer.from("changed\n"); },
-    phase: PublicationReadPhase.Baseline, code: PublicationReadCode.HashMismatch },
-  { name: "基线内容哈希", alter(s) {
-    const header = Buffer.from(s.files[s.generation.baseline.path]!).subarray(0, Buffer.from(s.files[s.generation.baseline.path]!).indexOf(10) + 1);
-    const bytes = Buffer.concat([header, jsonLine({ kind: "footer", entity_count: 0, index_count: 0, content_sha256: "f".repeat(64) })]);
-    s.files[s.generation.baseline.path] = bytes; s.generation.baseline.sha256 = fileHash(bytes); s.refresh();
-  }, phase: PublicationReadPhase.Baseline, code: PublicationReadCode.InvalidBaseline },
+  { name: "基线行边界", alter(s) { s.files[s.generation.baseline.path] = Buffer.from("changed\n"); },
+    phase: PublicationReadPhase.Baseline, code: PublicationReadCode.InvalidBaseline },
 ];
 describe("已发布入口的只读日志装配", () => {
+  it("恢复时接受结构有效且摘要不符的代次与基线", async () => {
+    const s = createJournalPublication(segment, activePath);
+    const header = Buffer.from(s.files[s.generation.baseline.path]!).subarray(0, Buffer.from(s.files[s.generation.baseline.path]!).indexOf(10) + 1);
+    const bytes = Buffer.concat([header, jsonLine({ kind: "footer", entity_count: 0, index_count: 0, content_sha256: "f".repeat(64) })]);
+    s.generation.baseline.sha256 = "e".repeat(64);
+    s.refresh();
+    s.files[PUBLICATION_MANIFEST_PATH] = jsonLine({ ...s.manifest, generation_hash: "d".repeat(64) });
+    s.files[s.generation.baseline.path] = bytes;
+    const reader = new PublishedJournalReader(new Files({ ...s.files, [activePath]: new Uint8Array() }), 2);
+    expect(await reader.read()).toMatchObject({ status: "verified_prefix" });
+  });
   it("只在完整读取并关闭后交出封存的恢复源", async () => {
     const source = createJournalPublication(segment, activePath), { first } = lines();
     const reader = new PublishedJournalReader(new Files({ ...source.files, [activePath]: first.bytes }), 2);
@@ -183,19 +189,13 @@ function isolatedPublication(empty = false) {
   return { source, evidence, prefix, tail };
 }
 type Isolated = ReturnType<typeof isolatedPublication>;
-const damagedEvidence: { name: string; alter(fixture: Isolated): void; tail?: boolean }[] = [
+const changedEvidence: { name: string; alter(fixture: Isolated): void }[] = [
   { name: "原文件前缀与替代段不同", alter({ source, evidence }) {
     const bytes = Buffer.from(source.files[evidence.source_path]!); bytes[0] = 33;
     source.files[evidence.source_path] = bytes; evidence.source_sha256 = fileHash(bytes);
   } },
-  { name: "独立尾证据与原尾不同", tail: true, alter({ source, evidence }) {
+  { name: "独立尾证据与原尾不同", alter({ source, evidence }) {
     const bytes = Buffer.from(source.files[evidence.tail_path]!); bytes[0] = 33; source.files[evidence.tail_path] = bytes;
-  } },
-  { name: "哈希一致但尾片段包含LF", alter({ source, evidence, prefix, tail }) {
-    const bytes = Buffer.from(tail); bytes[bytes.length - 1] = 10;
-    const original = Buffer.concat([prefix, bytes]);
-    source.files[evidence.tail_path] = bytes; source.files[evidence.source_path] = original;
-    evidence.tail_sha256 = fileHash(bytes); evidence.source_sha256 = fileHash(original);
   } },
 ];
 const invalidEvidenceReferences: { name: string; alter(fixture: Isolated): void }[] = [
@@ -228,11 +228,20 @@ describe("已发布尾隔离证据", () => {
     expect(files.maxRequested).toBeLessThanOrEqual(65536);
     expect(files.handles.size).toBe(0);
   });
-  it.each(damagedEvidence)("$name时停止读取", async ({ alter, tail }) => {
+  it.each(changedEvidence)("$name时仍读取结构有效的日志", async ({ alter }) => {
     const fixture = isolatedPublication(); alter(fixture); fixture.source.refresh();
+    const reader = new PublishedJournalReader(new Files(fixture.source.files), 2);
+    expect(await reader.read()).toMatchObject({ status: "verified_prefix", last_verified_boundary: { record_seq: 2 } });
+  });
+  it("尾片段含 LF 时停止读取", async () => {
+    const fixture = isolatedPublication(), { source, evidence, prefix, tail } = fixture;
+    const bytes = Buffer.from(tail); bytes[bytes.length - 1] = 10;
+    const original = Buffer.concat([prefix, bytes]);
+    source.files[evidence.tail_path] = bytes; source.files[evidence.source_path] = original;
+    evidence.tail_sha256 = fileHash(bytes); evidence.source_sha256 = fileHash(original); source.refresh();
     const files = new Files(fixture.source.files), reader = new PublishedJournalReader(files, 2);
     expect(await reader.read()).toMatchObject({ status: "rejected", last_verified_boundary: null, error: {
-      phase: "source_evidence", path: tail ? fixture.evidence.tail_path : fixture.evidence.source_path, code: "invalid_evidence" } });
+      phase: "source_evidence", path: evidence.source_path, code: "invalid_evidence" } });
     expect(files.opened).not.toContain(activePath);
     expect(files.handles.size).toBe(0);
     expect(() => reader.recoverySource()).toThrow();

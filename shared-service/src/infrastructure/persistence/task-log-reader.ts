@@ -65,15 +65,15 @@ export class TaskLogReader {
     check(Number.isSafeInteger(position.byte_offset) && position.byte_offset >= 0, "Invalid task log byte position."); validateBoundary(position.previous);
     const range = this.snapshot.ranges[position.range_index];
     if (!range) {
-      check(position.byte_offset === 0 && position.previous.record_seq === this.snapshot.through.record_seq && position.previous.record_hash === this.snapshot.through.record_hash, "Invalid task log end position.");
+      check(position.byte_offset === 0 && position.previous.record_seq === this.snapshot.through.record_seq, "Invalid task log end position.");
       return;
     }
     check(position.byte_offset <= range.byte_length && position.previous.record_seq >= range.first_record_seq - 1 && position.previous.record_seq <= range.last_record_seq, "Task log position is outside its range.");
-    if (position.byte_offset === 0) check(position.previous.record_seq === range.first_record_seq - 1 && position.previous.record_hash === range.prev_record_hash, "Task log starting boundary mismatch.");
+    if (position.byte_offset === 0) check(position.previous.record_seq === range.first_record_seq - 1, "Task log starting boundary mismatch.");
   }
   private full<T>(page: Page<T>, limit: number): boolean { return page.stopped || page.items.length >= limit || page.scanned >= this.limits.scan_records || page.scanned_bytes >= this.limits.scan_bytes; }
   private advance<T>(page: Page<T>, range: TaskLogRange): void {
-    check(page.position.previous.record_seq === range.last_record_seq && page.position.previous.record_hash === range.last_record_hash,
+    check(page.position.previous.record_seq === range.last_record_seq,
       "Task log range end mismatch.", JournalReadPhase.Verify, JournalReadCode.BoundaryMismatch);
     page.position.range_index++; page.position.byte_offset = 0;
   }

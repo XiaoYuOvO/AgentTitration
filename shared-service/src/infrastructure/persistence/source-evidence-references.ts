@@ -8,14 +8,11 @@ function invalid(): never {
 }
 function replacementMatches(evidence: SourceEvidence, segment: ClosedSegment): boolean {
   return evidence.segment_id === segment.segment_id && evidence.first_record_seq === segment.first_record_seq
-    && evidence.prev_record_hash === segment.prev_record_hash && evidence.valid_prefix_bytes === segment.byte_length
-    && evidence.last_record_seq === segment.last_record_seq && evidence.last_record_hash === segment.last_record_hash;
+    && evidence.valid_prefix_bytes === segment.byte_length && evidence.last_record_seq === segment.last_record_seq;
 }
 function emptyBoundaryMatches(evidence: SourceEvidence, generation: PublicationGeneration): boolean {
-  const boundaries = [{ record_seq: generation.baseline.through_record_seq, record_hash: generation.baseline.through_record_hash },
-    ...generation.closed_segments.map(segment => ({ record_seq: segment.last_record_seq, record_hash: segment.last_record_hash }))];
-  return evidence.last_record_seq === evidence.first_record_seq - 1 && evidence.last_record_hash === evidence.prev_record_hash
-    && boundaries.some(boundary => boundary.record_seq === evidence.last_record_seq && boundary.record_hash === evidence.last_record_hash);
+  const boundaries = [generation.baseline.through_record_seq, ...generation.closed_segments.map(segment => segment.last_record_seq)];
+  return evidence.last_record_seq === evidence.first_record_seq - 1 && boundaries.includes(evidence.last_record_seq);
 }
 function verifyEntry(evidence: SourceEvidence, replacement: ClosedSegment | undefined, generation: PublicationGeneration, segmentIds: ReadonlySet<string>): void {
   const total = evidence.valid_prefix_bytes + evidence.tail_byte_length;

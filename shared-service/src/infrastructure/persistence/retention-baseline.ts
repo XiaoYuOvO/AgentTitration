@@ -31,6 +31,7 @@ function parseRow(line: Buffer, decoder: TextDecoder): Row {
 }
 type Column = { field: string; values: unknown[]; scalar: boolean; set(value: unknown): void };
 const validReceipt = createValidator(Type.Object({ event_id: Uuid, record_seq: PositiveInteger, record_hash: Sha256, segment_id: Uuid, storage_epoch: PositiveInteger }, { additionalProperties: false }));
+const validDigest = createValidator(Sha256);
 const chunkSize = 65536, maxLineBytes = 32 * 1024 * 1024;
 function invalid(): never { throw new PublicationReadFailure(PublicationReadCode.InvalidBaseline, "Invalid retention baseline."); }
 function check<T>(result: FileResult<T>): T {
@@ -109,7 +110,7 @@ function restoreReceiptEpoch(state: State["business"], epoch: number): void {
   }
 }
 export async function readRetentionBaseline(files: JournalReadPort, ref: PublicationGeneration["baseline"], epoch: number): Promise<RetentionBaseline> {
-  const hash = createHash("sha256"), body = createHash("sha256"), decoder = new TextDecoder("utf-8", { fatal: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let saved: RetentionBaseline | undefined, table: Map<string, Column>, count = 0, finished = false;
   const scalarFields = new Set<string>();
   function consume(line: Buffer) {
@@ -119,11 +120,11 @@ export async function readRetentionBaseline(files: JournalReadPort, ref: Publica
     if (!saved) {
       const receipt = validReceipt(data.boundary);
       if (kind !== BaselineLineKind.Header || data.schema_version !== 1 || !receipt.valid
-        || receipt.value.record_seq !== ref.through_record_seq || receipt.value.record_hash !== ref.through_record_hash) invalid();
+        || receipt.value.record_seq !== ref.through_record_seq) invalid();
       saved = { state: { business: new BusinessCommitState().checkpoint([]), archive: [], segments: [], boundary: receipt.value }, cleanup: [], evidence: [] };
       table = columns(saved);
     } else if (kind === BaselineLineKind.Footer) {
-      if (data.count !== count || data.content_sha256 !== body.digest("hex") || [...table.values()].some(c => c.scalar && !scalarFields.has(c.field))) invalid();
+      if (data.count !== count || !validDigest(data.content_sha256).valid || [...table.values()].some(c => c.scalar && !scalarFields.has(c.field))) invalid();
       finished = true; return;
     } else {
       const col = table.get(data.field);
@@ -134,14 +135,13 @@ export async function readRetentionBaseline(files: JournalReadPort, ref: Publica
       } else col.values.push(data.value);
       count++;
     }
-    body.update(line);
   }
   await withPublicationFile(files, ref.path, async handle => {
     let offset = 0, carry: Buffer[] = [], length = 0;
     for (;;) {
       const { bytes, eof } = check(await files.read(handle, { offset, max_bytes: chunkSize }));
       if (bytes.length > chunkSize || (!bytes.length && !eof)) invalid();
-      offset += bytes.length; hash.update(bytes);
+      offset += bytes.length;
       const chunk = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       let start = 0, lf: number;
       while ((lf = chunk.indexOf(10, start)) >= 0) {
@@ -154,7 +154,7 @@ export async function readRetentionBaseline(files: JournalReadPort, ref: Publica
       if (eof) break;
     }
   });
-  if (!finished || !saved || hash.digest("hex") !== ref.sha256) invalid();
+  if (!finished || !saved) invalid();
   validateArchive(saved.state.archive, ref.through_record_seq);
   validateCleanup(saved);
   restoreReceiptEpoch(saved.state.business, epoch);

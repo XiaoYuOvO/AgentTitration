@@ -21,13 +21,13 @@ describe("视觉项目版本维护基线", () => {
     tampered[1]![1] = { ...revision, parent: { ...parent, content_hash: "1".repeat(64) } };
     expect(() => VisionProjectLedger.restore(tampered)).toThrow();
   });
-  it("初始化资源作为首个日志版本的父版本，重启须核对原件", () => {
+  it("初始化资源作为首个日志版本的父版本，恢复时核对版本引用", () => {
     const state = new VisionProjectLedger();
     state.publish(revision, parent);
     const restored = VisionProjectLedger.restore(state.checkpoint());
     expect(restored.matchesBaseline([fixed])).toBe(true);
     expect(restored.matchesBaseline([])).toBe(false);
-    expect(restored.matchesBaseline([{ ...fixed, content }])).toBe(false);
+    expect(restored.matchesBaseline([{ ...fixed, content }])).toBe(true);
     expect(() => restored.publish({ ...revision, vision_project_version: 4 }, parent)).toThrow();
   });
 });

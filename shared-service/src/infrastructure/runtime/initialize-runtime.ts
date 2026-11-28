@@ -69,7 +69,7 @@ class RuntimeInitialization {
     if (started.status === FileStatus.Fault) throw new RuntimeInitializationFailure(RuntimeInitializationCode.FileSessionFailed, { platform_fault: started.error });
     this.session = started.value;
     const manifest = this.fieldManifest ? await readFieldBundle(this.fieldManifest) : undefined;
-    const initialized = await inspectInitializedRuntime(started.value, undefined, Boolean(manifest), manifest?.snapshot.content_hash);
+    const initialized = await inspectInitializedRuntime(started.value, undefined, Boolean(manifest), manifest?.snapshot);
     this.status = initialized ? RuntimeInitializationStatus.AlreadyInitialized : RuntimeInitializationStatus.RecoveryRequired;
     this.code = initialized ? RuntimeInitializationCode.Ok : RuntimeInitializationCode.RecoveryRequired;
   }

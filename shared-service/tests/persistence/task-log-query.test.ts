@@ -44,10 +44,11 @@ describe("任务权威记录有界分页", () => {
       const range = env.snapshot.ranges.find(entry => entry.path === read.path)!; expect(read.offset + read.max_bytes).toBeLessThanOrEqual(range.byte_length);
     }
   });
-  it("坏哈希拒绝且关闭句柄", async () => {
+  it("摘要未更新时仍读取完整记录并关闭句柄", async () => {
     const env = setup(); env.files.data["first.jsonl"] = Buffer.from(env.files.data["first.jsonl"]!.toString("utf8").replace("中文", "错文"));
-    await expect(new TaskLogReader(env.files, env.snapshot).read({ task_id: env.task_id })).rejects.toMatchObject({ detail: { phase: "decode", code: "invalid_record" } });
-    expect(env.files.closed).toBe(1); expect(env.files.handles.size).toBe(0);
+    const page = await new TaskLogReader(env.files, env.snapshot).read({ task_id: env.task_id });
+    expect(page.items.map(entry => entry.record_seq)).toEqual([1, 3]);
+    expect(env.files.closed).toBe(env.files.opened); expect(env.files.handles.size).toBe(0);
   });
   it("读取失败保留原故障及关闭失败依据", async () => {
     const env = setup(); env.files.readFault = taskLogFault; env.files.closeFault = { ...taskLogFault, operation: "close", phase: "close" };

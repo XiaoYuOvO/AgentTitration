@@ -97,10 +97,10 @@ describe("顺序文件链解析与日志装配", () => {
       expect(files.opened).not.toContain(env.generations[2]!.baseline.path);
     }
   });
-  it("坏记录、代次哈希、前代与保留路径错误均拒绝且保留前缀", async () => {
+  it("坏记录、代次 JSON、前代与保留路径错误均拒绝且保留前缀", async () => {
     const cases = [
       { change(env: ReturnType<typeof fixture>) { env.data[publicationRecordPath(2)] = Buffer.from("broken\n"); }, code: PublicationReadCode.InvalidJson },
-      { change(env: ReturnType<typeof fixture>) { env.data[env.manifests[2]!.generation_path] = Buffer.from("changed\n"); }, code: PublicationReadCode.HashMismatch },
+      { change(env: ReturnType<typeof fixture>) { env.data[env.manifests[2]!.generation_path] = Buffer.from("changed\n"); }, code: PublicationReadCode.InvalidJson },
       { change(env: ReturnType<typeof fixture>) { env.generations[2]!.previous_generation_id = fixtureId(1399); env.refreshLast(); }, code: PublicationReadCode.GenerationMismatch },
       { change(env: ReturnType<typeof fixture>) { env.generations[2]!.baseline.path = "JOURNAL\\PUBLICATIONS\\data.bin"; env.refreshLast(); }, code: PublicationReadCode.InvalidReferences },
     ];

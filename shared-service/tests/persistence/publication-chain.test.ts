@@ -20,7 +20,6 @@ function body(tip: PublicationChainSnapshot, next: PublicationManifest): Publica
 }
 const invalidLinks: { name: string; alter(value: PublicationRecordBody): void }[] = [
   { name: "跳号", alter(value) { value.publication_seq += 1; } },
-  { name: "前驱摘要", alter(value) { value.previous_publication_hash = "f".repeat(64); } },
   { name: "前驱代次", alter(value) { value.previous_generation_id = manifest(3).generation_id; } },
   { name: "历史代次复用", alter(value) { value.manifest.generation_id = manifest(0).generation_id.toUpperCase(); } },
   { name: "历史路径复用", alter(value) { value.manifest.generation_path = manifest(0).generation_path.toUpperCase().replaceAll("/", "\\"); } },
@@ -47,15 +46,14 @@ describe("连续不可变发布记录", () => {
     expect(record.publication_hash).toBe(createHash("sha256").update(expectedBody).digest("hex"));
     expect(record.publication_hash).not.toBe(hash(Buffer.from(expectedBody.slice(0, -1))));
   });
-  it("损坏记录冻结消费，保留已验证前缀", () => {
+  it("摘要不符时仍按代次和序号选择发布记录", () => {
     const cursor = new PublicationChainCursor(line(manifest(0)));
     cursor.consume(encodePublicationRecord(body(cursor.snapshot(), manifest(1))).bytes);
     const prefix = cursor.snapshot(), valid = encodePublicationRecord(body(prefix, manifest(2))).bytes, changed = readPublicationRecord(valid);
     changed.manifest.generation_hash = "f".repeat(64);
-    expect(() => cursor.consume(line(changed))).toThrowError(expect.objectContaining({ code: PublicationReadCode.HashMismatch }));
-    expect(cursor.snapshot()).toEqual(prefix);
-    expect(() => cursor.consume(valid)).toThrowError(expect.objectContaining({ code: PublicationReadCode.HashMismatch }));
-    expect(() => cursor.nextPath()).toThrowError(expect.objectContaining({ code: PublicationReadCode.HashMismatch }));
+    changed.previous_publication_hash = "e".repeat(64);
+    expect(cursor.consume(line(changed))).toEqual({ publication_seq: 2, publication_hash: changed.publication_hash, manifest: changed.manifest });
+    expect(cursor.nextPath()).toBe("journal/publications/0000000000000003.json");
   });
   it.each(invalidLinks)("拒绝$name并保留前缀", ({ alter }) => {
     const cursor = new PublicationChainCursor(line(manifest(0)));

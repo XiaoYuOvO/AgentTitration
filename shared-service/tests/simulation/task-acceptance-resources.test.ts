@@ -51,9 +51,9 @@ describe("完整受理资源组合入口", () => {
     expect(result.issues.every((issue) => !issue.path.startsWith("/snapshot") && !issue.path.startsWith("/resources"))).toBe(true);
   });
 
-  it.each(["structure", "hash", "domain"])("快照%s错误只加一次前缀", (kind) => {
+  it.each(["structure", "hash-format", "domain"])("快照%s错误只加一次前缀", (kind) => {
     const value = fixture();
-    let snapshot: unknown = kind === "structure" ? { ...value.snapshot, extra: true } : { ...value.snapshot, content_hash: "0".repeat(64) };
+    let snapshot: unknown = kind === "structure" ? { ...value.snapshot, extra: true } : { ...value.snapshot, content_hash: "invalid" };
     if (kind === "domain") {
       const content = Object.fromEntries(Object.entries(value.snapshot).filter(([key]) => key !== "content_hash"));
       content["bindings"] = { ...value.snapshot.bindings, uv_pump: fixtureId(999) };
@@ -61,20 +61,16 @@ describe("完整受理资源组合入口", () => {
     }
     const result = prepareTaskAcceptanceResources({ ...value, snapshot, resources: null });
     if (result.valid) throw new Error("错误快照被接受。");
-    expect(result.issues.every((issue) => issue.path.startsWith("/snapshot/"))).toBe(true);
+    expect(result.issues.every((issue) => /^\/snapshot(?:\/|$)/.test(issue.path) && !issue.path.startsWith("/snapshot/snapshot"))).toBe(true);
     expect(result.issues.some((issue) => issue.path.startsWith("/resources"))).toBe(false);
   });
 
-  it("资源哈希错误先于语义错误，重算后仍拒绝悬空标签", () => {
+  it("原摘要随资源读取，悬空标签仍被拒绝", () => {
     const value = fixture(); value.endpoint.end_point_label_id = "missing";
-    const first = prepareTaskAcceptanceResources(value);
-    if (first.valid) throw new Error("错误哈希被接受。");
-    expect(first.issues).toEqual([expect.objectContaining({ path: "/resources/projects/0/content_hash", code: "INVALID_HASH" })]);
-    rehash(value);
-    const second = prepareTaskAcceptanceResources(value);
-    if (second.valid) throw new Error("悬空标签被接受。");
-    expect(second.issues).toContainEqual(expect.objectContaining({ path: "/resources/projects/0/content/end_points/0/end_point_label_id", code: "INVALID_REFERENCE" }));
-    expect(second).not.toHaveProperty("value");
+    const result = prepareTaskAcceptanceResources(value);
+    if (result.valid) throw new Error("悬空标签被接受。");
+    expect(result.issues).toContainEqual(expect.objectContaining({ path: "/resources/projects/0/content/end_points/0/end_point_label_id", code: "INVALID_REFERENCE" }));
+    expect(result).not.toHaveProperty("value");
   });
 
   it("正确哈希仍检查批次版本适用声明", () => {

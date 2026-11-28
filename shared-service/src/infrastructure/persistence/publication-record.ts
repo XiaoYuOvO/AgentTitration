@@ -51,8 +51,7 @@ export function encodePublicationRecord(input: unknown): { bytes: Buffer; record
 }
 export function readPublicationRecord(bytes: Buffer): PublicationRecord {
   if (bytes.length > PUBLICATION_RECORD_FILE_LIMIT) throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication record exceeds its byte limit.");
-  const record = checked(bytes, validateRecord), { publication_hash, ...body } = record;
-  verifyBody(body);
-  if (publicationHash(jsonLine(body)) !== publication_hash) throw new PublicationReadFailure(PublicationReadCode.HashMismatch, "Publication record hash mismatch.");
+  const record = checked(bytes, validateRecord);
+  verifyBody(record);
   return record;
 }

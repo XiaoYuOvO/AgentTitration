@@ -111,7 +111,7 @@ describe("tail isolation maintenance journal", () => {
   it.each([false, true])("rejects undeclared or changed replay evidence (changed=%s)", async changed => {
     const s = await scenario(); await s.writer.recordTailQuarantine(evidenceId);
     const replay = new SimulationJournalReplay(3);
-    replay.configureTailQuarantineEvidence(changed ? [{ ...s.evidence, source_sha256: "f".repeat(64) }] : []);
+    replay.configureTailQuarantineEvidence(changed ? [{ ...s.evidence, segment_id: fixtureId(1199) }] : []);
     replay.consumeLine(s.oldFiles.bytes, segment);
     expect(() => replay.consumeLine(s.files.bytes, target)).toThrow("undeclared, changed or already recorded");
     expect(replay.status()).toMatchObject({ status: "rejected", error: { code: "invalid_maintenance" }, last_verified_boundary: { record_seq: 1 } });
@@ -131,8 +131,8 @@ describe("tail isolation maintenance journal", () => {
   it("snapshots the evidence context and transfers replayed receipts to the next writer", async () => {
     const s = await scenario(), saved = await s.writer.recordTailQuarantine(evidenceId);
     if (saved.status !== WriteStatus.Durable) throw new Error("Isolation did not complete.");
-    const input = [{ ...s.evidence }], replay = new SimulationJournalReplay(3);
-    replay.configureTailQuarantineEvidence(input); input[0]!.tail_sha256 = "f".repeat(64);
+    const input = [{ ...s.evidence, tail_sha256: "f".repeat(64) }], replay = new SimulationJournalReplay(3);
+    replay.configureTailQuarantineEvidence(input); input[0]!.segment_id = fixtureId(1199);
     expect(() => replay.configureTailQuarantineEvidence([])).toThrow("once before replay");
     replay.consumeLine(s.oldFiles.bytes, segment); replay.consumeLine(s.files.bytes, target);
     const files = new MemoryJournalFiles(), writer = recoveredWriter(replay, files, 3, fixtureId(1120));

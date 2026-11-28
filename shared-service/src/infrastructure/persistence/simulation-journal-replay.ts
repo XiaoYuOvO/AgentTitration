@@ -52,7 +52,7 @@ abstract class BusinessReplayHandler<E extends BusinessEvent> extends ReplayHand
     const identity = snapshot.record_identity;
     if (identity && identity.event_id !== receipt.event_id)
       throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Saved event does not match its business identity.");
-    if (identity?.previous && (identity.previous.record_seq !== receipt.record_seq - 1 || identity.previous.record_hash !== record.prev_record_hash))
+    if (identity?.previous && identity.previous.record_seq !== receipt.record_seq - 1)
       throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, "Saved recovery boundary does not match the journal predecessor.");
     const rejected = business.replay(snapshot, receipt);
     if (rejected) throw new JournalReplayError(JournalReplayErrorCode.InvalidCommit, rejected.message);

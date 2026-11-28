@@ -70,7 +70,7 @@ function initialMetadata(generation_id: string, segment_id: string) {
   const generationBytes = jsonLine(generation);
   const manifestBytes = jsonLine({ schema_version: 1, generation_id, generation_path: generationPath, generation_hash: publicationHash(generationBytes) });
   const manifest = readManifest(manifestBytes), publication = { manifest, generation: readGeneration(generationBytes, manifest) };
-  verifyEmptyBaseline(baseline, publication.generation);
+  verifyEmptyBaseline(baseline);
   return { publication, baseline, generationBytes, manifestBytes };
 }
 

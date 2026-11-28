@@ -18,7 +18,7 @@ export async function readDiagnosticJournal(files: JournalReadPort, accept: (rec
   if (!chain.ok) throw new Error(`日志发布链验证失败 ${chain.error.path} · ${chain.error.code}。`);
   const { generation } = chain.publication, baseline = generation.baseline;
   let receipt: DurableReceipt | null = null;
-  if (baseline.through_record_seq === 0) verifyEmptyBaseline(await readPublicationFile(files, baseline.path), generation);
+  if (baseline.through_record_seq === 0) verifyEmptyBaseline(await readPublicationFile(files, baseline.path));
   else receipt = (await readRetentionBaseline(files, baseline, 1)).state.boundary;
   const reader = new JournalSegmentReader(files, { status: () => ({ last_verified_boundary: receipt }), consumeLine(line, segment_id) {
     const r = codec.verifyLine(line, receipt ?? { record_seq: 0, record_hash: GENESIS_HASH });

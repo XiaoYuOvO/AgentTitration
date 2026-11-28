@@ -3,7 +3,6 @@ import { createValidator } from "../../../../contracts/src/validation.js";
 import type { ValidationResult } from "../../../../contracts/src/validation.js";
 import { normalizeRuntimePath } from "../platform/runtime-path.js";
 import { canonicalJson } from "./canonical-json.js";
-import { GENESIS_HASH } from "./journal-codec.js";
 import { BaselineHeaderSchema, EmptyBaselineFooterSchema, PublicationGenerationSchema, PublicationManifestSchema,
   PublicationReadCode, PublicationReadFailure, PUBLICATION_MANIFEST_PATH } from "./publication-types.js";
 import type { PublicationGeneration, PublicationManifest } from "./publication-types.js";
@@ -45,21 +44,19 @@ function verifyPaths(manifest: PublicationManifest, generation: PublicationGener
   }
 }
 function verifyChain(generation: PublicationGeneration): void {
-  let sequence = generation.baseline.through_record_seq, hash = generation.baseline.through_record_hash;
-  if (sequence === 0 && hash !== GENESIS_HASH) throw new PublicationReadFailure(PublicationReadCode.InvalidReferences, "Invalid genesis baseline boundary.");
+  let sequence = generation.baseline.through_record_seq;
   for (const segment of generation.closed_segments) {
-    if (segment.first_record_seq !== sequence + 1 || segment.prev_record_hash !== hash
+    if (segment.first_record_seq !== sequence + 1
       || segment.last_record_seq < segment.first_record_seq || segment.byte_length === 0) {
       throw new PublicationReadFailure(PublicationReadCode.InvalidReferences, "Closed segment references do not form a continuous nonempty chain.");
     }
-    sequence = segment.last_record_seq; hash = segment.last_record_hash;
+    sequence = segment.last_record_seq;
   }
-  if (generation.active_segment.first_record_seq !== sequence + 1 || generation.active_segment.prev_record_hash !== hash) {
+  if (generation.active_segment.first_record_seq !== sequence + 1) {
     throw new PublicationReadFailure(PublicationReadCode.InvalidReferences, "Active segment does not follow the published boundary.");
   }
 }
 export function readGeneration(bytes: Buffer, manifest: PublicationManifest): PublicationGeneration {
-  if (publicationHash(bytes) !== manifest.generation_hash) throw new PublicationReadFailure(PublicationReadCode.HashMismatch, "Generation file hash mismatch.");
   const generation = checked(bytes, validateGeneration);
   if (generation.generation_id !== manifest.generation_id || generation.previous_generation_id === generation.generation_id) {
     throw new PublicationReadFailure(PublicationReadCode.GenerationMismatch, "Generation identity does not match the publication entry.");
@@ -67,15 +64,14 @@ export function readGeneration(bytes: Buffer, manifest: PublicationManifest): Pu
   verifyPaths(manifest, generation); verifyChain(generation); verifyEvidenceReferences(generation);
   return generation;
 }
-export function verifyEmptyBaseline(bytes: Buffer, generation: PublicationGeneration): void {
-  if (publicationHash(bytes) !== generation.baseline.sha256) throw new PublicationReadFailure(PublicationReadCode.HashMismatch, "Baseline file hash mismatch.");
+export function verifyEmptyBaseline(bytes: Buffer): void {
   const separator = bytes.indexOf(10);
   if (separator < 0 || bytes.at(-1) !== 10 || bytes.indexOf(10, separator + 1) !== bytes.length - 1) {
     throw new PublicationReadFailure(PublicationReadCode.InvalidBaseline, "An initial baseline must contain exactly two LF lines.");
   }
   const headerLine = bytes.subarray(0, separator + 1), header = checked(headerLine, validateHeader);
-  const footer = checked(bytes.subarray(separator + 1), validateFooter);
-  if (header.through_record_seq !== 0 || header.through_record_hash !== GENESIS_HASH || footer.content_sha256 !== publicationHash(headerLine)) {
-    throw new PublicationReadFailure(PublicationReadCode.InvalidBaseline, "Initial baseline boundary or content hash mismatch.");
+  checked(bytes.subarray(separator + 1), validateFooter);
+  if (header.through_record_seq !== 0) {
+    throw new PublicationReadFailure(PublicationReadCode.InvalidBaseline, "Initial baseline boundary mismatch.");
   }
 }

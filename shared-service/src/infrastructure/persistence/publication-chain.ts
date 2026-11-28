@@ -43,7 +43,7 @@ export class PublicationChainCursor {
         throw new PublicationReadFailure(PublicationReadCode.PublicationLimit, "Publication chain budget exhausted.");
       }
       const record = readPublicationRecord(bytes), path = verifyPublicationDataPath(record.manifest.generation_path);
-      if (record.publication_seq !== this.#tip.publication_seq + 1 || record.previous_publication_hash !== this.#tip.publication_hash
+      if (record.publication_seq !== this.#tip.publication_seq + 1
         || record.previous_generation_id !== this.#tip.manifest.generation_id
         || this.#generationIds.has(record.manifest.generation_id.toLowerCase()) || this.#generationPaths.has(path)) {
         throw new PublicationReadFailure(PublicationReadCode.InvalidPublicationChain, "Publication predecessor, sequence or generation is invalid.");

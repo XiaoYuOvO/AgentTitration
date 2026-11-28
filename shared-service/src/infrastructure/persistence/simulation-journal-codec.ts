@@ -225,8 +225,7 @@ class RecoveryCommittedEventValidator extends JournalEventValidator<JournalEvent
     const checked = this.validator(input);
     if (!checked.valid) return checked;
     const record = checked.value, payload = record.payload;
-    if (record.event_id !== payload.recovery_event_id || record.record_seq !== payload.previous_boundary.record_seq + 1
-      || record.prev_record_hash !== payload.previous_boundary.record_hash) {
+    if (record.event_id !== payload.recovery_event_id || record.record_seq !== payload.previous_boundary.record_seq + 1) {
       return { valid: false as const, issues: [{ path: "/payload", code: RecoveryRecordIssueCode.BindingMismatch,
         message: "Recovery event identity or predecessor does not match its record." }] };
     }
@@ -241,7 +240,7 @@ class TailIsolatedEventValidator extends JournalEventValidator<JournalEventType.
     const checked = this.validator(input);
     if (!checked.valid) return checked;
     const record = checked.value, previous = record.payload.previous_boundary;
-    if (record.record_seq !== previous.record_seq + 1 || record.prev_record_hash !== previous.record_hash) {
+    if (record.record_seq !== previous.record_seq + 1) {
       return { valid: false as const, issues: [{ path: "/payload/previous_boundary", code: TailQuarantineRecordIssueCode.BindingMismatch,
         message: "Tail isolation predecessor does not match its record." }] };
     }

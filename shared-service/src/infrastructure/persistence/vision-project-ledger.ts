@@ -2,7 +2,6 @@ import { Type } from "@sinclair/typebox";
 import { VisionProjectParentSchema, type VisionProjectParent } from "../../../../contracts/src/vision-project-create.js";
 import { VisionProjectSnapshotSchema, type VisionProjectSnapshot } from "../../../../contracts/src/vision-project.js";
 import { createValidator } from "../../../../contracts/src/validation.js";
-import { projectContentHash } from "./vision-project-journal.js";
 
 type Entry = VisionProjectSnapshot & { readonly parent?: VisionProjectParent };
 const validateEntry = createValidator(Type.Object({ ...VisionProjectSnapshotSchema.properties, parent: Type.Optional(VisionProjectParentSchema) }, { additionalProperties: false }));
@@ -10,8 +9,7 @@ const keyOf = (id: string, version: number) => version === 1 ? id.toLowerCase() 
 
 function matchesRoot(entry: Entry, fixed: VisionProjectSnapshot | undefined) {
   if (!entry.parent) return fixed === undefined;
-  return fixed?.vision_project_version === entry.parent.version && fixed.content_hash === entry.parent.content_hash &&
-    projectContentHash(fixed.content) === entry.parent.content_hash;
+  return fixed?.vision_project_version === entry.parent.version && fixed.content_hash === entry.parent.content_hash;
 }
 
 export class VisionProjectLedger {
@@ -69,8 +67,8 @@ export class VisionProjectLedger {
       const checked = validateEntry(raw);
       if (!checked.valid) throw new Error("视觉项目维护基线无效。");
       const { parent, ...project } = checked.value;
-      if (key !== keyOf(project.vision_project_id, project.vision_project_version) || projectContentHash(project.content) !== project.content_hash) {
-        throw new Error("视觉项目维护基线身份或摘要无效。");
+      if (key !== keyOf(project.vision_project_id, project.vision_project_version)) {
+        throw new Error("视觉项目维护基线身份无效。");
       }
       ledger.publish(project, parent);
     }

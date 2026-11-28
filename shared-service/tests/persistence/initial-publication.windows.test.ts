@@ -159,7 +159,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("真实�
     expect(await initializeSimulationPublication(forbidden, randomUUID(), draft)).toMatchObject({
       status: InitializationStatus.Failed, phase: "validate", write_outcome: WriteOutcome.NotStarted, candidates: [] });
     const damaged = initialization().draft;
-    damaged.payload.snapshot = { ...damaged.payload.snapshot, content_hash: "0".repeat(64) };
+    damaged.payload.snapshot = { ...damaged.payload.snapshot, content_hash: "invalid" };
     expect(await initializeSimulationPublication(forbidden, randomUUID(), damaged)).toMatchObject({
       status: InitializationStatus.Failed, phase: "validate", write_outcome: WriteOutcome.NotStarted, candidates: [] });
     expect(calls).toBe(0);

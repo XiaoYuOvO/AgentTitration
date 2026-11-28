@@ -7,7 +7,9 @@ import { verifyRuntimeCredentials } from "./initial-credentials.js";
 
 import type { CredentialAuthority } from "../../service/credentials.js";
 
-export async function inspectInitializedRuntime(files: JournalReadPort, authority?: CredentialAuthority, expectedField?: boolean, expectedHash?: string): Promise<boolean> {
+type FieldBinding = Readonly<{ device_id: string; instance_id: string }>;
+export async function inspectInitializedRuntime(files: JournalReadPort, authority?: CredentialAuthority, expectedField?: boolean,
+  expectedBinding?: FieldBinding): Promise<boolean> {
   try {
     const { config: settings, snapshot, catalog } = await loadRuntimeConfiguration(files);
     if (!authority) await verifyRuntimeCredentials(files);
@@ -15,7 +17,9 @@ export async function inspectInitializedRuntime(files: JournalReadPort, authorit
     const device = reader.readDevice(settings.data.simulation_device_id)?.value;
     if (loaded.status !== PublicationReadStatus.VerifiedPrefix || !device || device.mock === snapshot.hardware_verified
       || (expectedField !== undefined && expectedField !== snapshot.hardware_verified)
-      || (!device.mock && (device.snapshot_hash !== snapshot.content_hash || (expectedHash !== undefined && expectedHash !== device.snapshot_hash)))) return false;
+      || (!device.mock && (!snapshot.hardware_verified || device.device_id !== snapshot.device_id
+        || snapshot.instance_id !== settings.serial.device_instance_id
+        || (expectedBinding !== undefined && (snapshot.device_id !== expectedBinding.device_id || snapshot.instance_id !== expectedBinding.instance_id))))) return false;
     if (snapshot.layout.layout_id.toLowerCase() === catalog.layout.record.layout_id.toLowerCase()) {
       publishedLabCatalog(catalog, reader.readLabCatalog(), id => reader.readInventory(id));
       return true;

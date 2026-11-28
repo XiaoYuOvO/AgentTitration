@@ -6,7 +6,7 @@ import { JournalReadFailure, JournalSegmentKind, JournalSegmentStatus } from "./
 import type { JournalReadPort, JournalSegmentSummary } from "./journal-segment-types.js";
 import { PUBLICATION_MANIFEST_PATH, PublicationReadCode, PublicationReadFailure, PublicationReadPhase, PublicationReadStatus } from "./publication-types.js";
 import type { PublicationGeneration, PublicationReadError, PublicationReadResult, PublicationView } from "./publication-types.js";
-import { publicationHash, publicationPath, verifyEmptyBaseline } from "./publication-validation.js";
+import { publicationPath, verifyEmptyBaseline } from "./publication-validation.js";
 import { readPublicationChain } from "./read-publication-chain.js";
 import { readPublicationFile } from "./read-publication-file.js";
 import { SimulationJournalReader } from "./simulation-journal-reader.js";
@@ -141,7 +141,7 @@ export class PublishedJournalReader {
     const publication = selected.publication, generation = publication.generation;
     this.enter(PublicationReadPhase.Baseline, generation.baseline.path);
     this.journal.configureTailQuarantineEvidence(generation.source_evidence.map(tailIsolationEvidence));
-    if (generation.baseline.through_record_seq === 0) verifyEmptyBaseline(await readPublicationFile(this.files, this.path), generation);
+    if (generation.baseline.through_record_seq === 0) verifyEmptyBaseline(await readPublicationFile(this.files, this.path));
     else {
       this.retention = await readRetentionBaseline(this.files, generation.baseline, this.storage_epoch);
       const live = new Set([generation.baseline.path, generation.active_segment.path, ...generation.closed_segments.map(s => s.path),
@@ -179,13 +179,9 @@ export class PublishedJournalReader {
       last_verified_boundary: this.journal.status().last_verified_boundary, error: null };
   }
   private async verifyEvidence(generation: PublicationGeneration): Promise<void> {
-    const prefixes = new Map<string, string>();
-    for (const segment of generation.closed_segments) {
-      if (segment.source_evidence_id !== undefined) prefixes.set(segment.source_evidence_id, segment.sha256);
-    }
     for (const evidence of generation.source_evidence) {
       this.enter(PublicationReadPhase.SourceEvidence, evidence.source_path);
-      await verifySourceFile(this.files, evidence, prefixes.get(evidence.evidence_id) ?? publicationHash(new Uint8Array()));
+      await verifySourceFile(this.files, evidence);
       this.enter(PublicationReadPhase.SourceEvidence, evidence.tail_path);
       await verifyTailFile(this.files, evidence);
     }
