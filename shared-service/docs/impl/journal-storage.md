@@ -10,13 +10,13 @@
 
 `appendFull` 以预期偏移写入整行。返回的起止偏移都吻合后才执行 `sync`。同步成功更新偏移和刷盘回执，随后发布内存变更。业务拒绝返回对应原因；追加失败、偏移异常或同步失败会锁存存储故障，增加存储世代并触发故障信号。回执保留最后确认的边界、尝试写入的事件及写入结果；同步失败时磁盘结果标为不确定。设备停止后尚待落盘的事实由设备策略有界保留。[写入器](<../../src/infrastructure/persistence/journal-writer.ts>)、[设备日志策略](<../../src/infrastructure/device/journal-device-policy.ts>)
 
-业务记录先验证完整的领域载荷，再按权威实体的当前版本编码更新。更新条目保存实体种类、身份、预期版本和 `edits`。每项的首元素是相对实体 `value` 的字段路径。只有路径表示删除，有第二个元素表示设置为该值，含显式 `null`。[增量记录契约](<../../../contracts/src/journal-entity-delta.ts>)。哈希覆盖实际存储的载荷。重放先验证哈希链，再按 JSON 值复制前一版本，逐项编辑指定路径。前一版本中共用内存对象的字段在副本中各自独立。恢复完整替换后执行事件校验与幂等检查。分页查询按存储记录的关联字段和实体身份筛选，保留基线保存当前完整实体。自动保活的窗口与异常通过同一写入队列刷盘，独立于业务事实索引。
+业务记录先验证完整的领域载荷，再按权威实体的当前版本编码更新。更新条目保存实体种类、身份、预期版本和 `edits`。每项的首元素是相对实体 `value` 的字段路径。只有路径表示删除，有第二个元素表示设置为该值，含显式 `null`。[增量记录契约](<../../../contracts/src/journal-entity-delta.ts>)。写入摘要覆盖实际存储的载荷。重放检查连续序号，再按 JSON 值复制前一版本并逐项编辑指定路径。前一版本中共用内存对象的字段在副本中各自独立。恢复完整替换后执行事件校验与幂等检查。分页查询按存储记录的关联字段和实体身份筛选，保留基线保存当前完整实体。自动保活的窗口与异常通过同一写入队列刷盘，独立于业务事实索引。
 
 ## 提交身份与索引
 
 `commit_id` 与草稿的规范内容哈希组成幂等依据。排在队列中的重试先查已发布提交。内容相同返回原刷盘回执，已有 ID 对应其他内容则返回身份冲突。新提交检查结算键、实体身份、事件依赖、具体业务条件及存储版本。创建要求实体缺失且版本从 0 变为 1，更新从当前版本增加 1。同一实体在一次提交中只能替换一次。任务的固定定义另按[固定定义与发布视图](<validated-domain.md#固定定义与发布视图>)核对。[提交准备与发布](<../../src/infrastructure/persistence/business-commit-state.ts>)
 
-发布函数同时更新按种类和 ID 寻址的实体、在途任务集合、提交摘要及结算键。设备事实按事件 ID 保存，同时按操作 ID 分组。定位依据、启动依据、视觉窗口、滴定有限段和补取分别保存自己的关联索引。进程重启时，重放处理器按记录核对哈希、身份、实体版本、历史事实与各业务不变式。通过后，`BusinessCommitState.replay` 将记录中的替换实体和刷盘回执应用到同一组索引。[重放处理器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)、[实体与索引](<../../src/infrastructure/persistence/business-commit-state.ts>)
+发布函数同时更新按种类和 ID 寻址的实体、在途任务集合、提交摘要及结算键。设备事实按事件 ID 保存，同时按操作 ID 分组。定位依据、启动依据、视觉窗口、滴定有限段和补取分别保存自己的关联索引。进程重启时，重放处理器按记录核对序号、身份、实体版本、历史事实与各业务不变式。通过后，`BusinessCommitState.replay` 将记录中的替换实体和刷盘回执应用到同一组索引。[重放处理器](<../../src/infrastructure/persistence/simulation-journal-replay.ts>)、[实体与索引](<../../src/infrastructure/persistence/business-commit-state.ts>)
 
 ## 预留与原始证据
 
@@ -32,7 +32,7 @@
 
 ## 任务日志分页
 
-首个请求固定末次序号、哈希、活动段 ID 与刷盘偏移。运行层把各闭段和捕获时的活动段范围交给 `TaskLogReader`。读取器从游标的段下标、字节偏移和前驱继续，逐行校验后按 `correlation.task_id` 或任务实体变更筛选。返回记录标识、类型、时间、实例、段、关联和哈希等元数据。扫描达到记录数或字节数限制时可以返回空页，调用方按继续游标翻页。[运行时查询](<../../src/infrastructure/runtime/runtime-task-logs.ts>)、[分页读取器](<../../src/infrastructure/persistence/task-log-reader.ts>)
+首个请求固定末次序号、哈希、活动段 ID 与刷盘偏移。运行层把各闭段和捕获时的活动段范围交给 `TaskLogReader`。读取器从游标的段下标、字节偏移和记录序号继续，逐行校验后按 `correlation.task_id` 或任务实体变更筛选。返回记录标识、类型、时间、实例、段、关联和哈希等元数据。扫描达到记录数或字节数限制时可以返回空页，调用方按继续游标翻页。[运行时查询](<../../src/infrastructure/runtime/runtime-task-logs.ts>)、[分页读取器](<../../src/infrastructure/persistence/task-log-reader.ts>)
 
 默认每页 50 条，上限 200 条。返回数据为 1 MiB 上限预留响应开销，每次最多扫描 1000 条或 4 MiB。游标用本实例密钥计算 HMAC-SHA256，绑定任务、用途、凭据版本及固定范围。恢复、服务实例切换或查询身份变化后，调用方可从首页取得本实例的新范围。[读取限制](<../../src/infrastructure/persistence/task-log-types.ts>)、[签名游标](<../../src/infrastructure/persistence/task-log-cursor.ts>)
 

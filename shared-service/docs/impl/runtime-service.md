@@ -67,13 +67,13 @@ Windows 共享服务直连 COM9 上持续供电的 RP2040 Pico。板端从已部
 
 服务按[AT1 PROBE 结果](../../../docs/spec/pico-protocol.md)检查板名、静止状态与前四路电机计数。B1 的第五项为未知；B2 可返回第五路计数，四路回放也可返回未知。第五项保留在板级结果，设备状态只更新已映射资源的停止观察。机构归属、位置参考和运动许可分别按现场依据判定。
 
-在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定初始化基线，`remaining_nl` 按来源 ID 给出整数纳升字符串、精确分数或 null，`evidence_id` 标识库存登记依据。现场初始化日志包含一个设备实体及每个已登记来源的库存实体。空目录以空来源列表、空余量对象和只有设备实体的初始化日志启动，可先校准，再登记来源。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要，恢复时先校验设备、运行模式和初始化快照再写日志。同一套设备换电脑时，停止源服务后执行 `node scripts/migrate-field-runtime.mjs <源运行目录> <新交接目录>`，输入目标 USB 实例 ID。脚本在新交接目录生成 `field-manifest.json` 并初始化 `run/`。清单保存当前目录、精确库存和校准记录，初始化器用新基础快照摘要保存校准。新目录单独生成凭据。更换接线、初始归零策略或现场验收依据时使用相应的新清单和新目录。
+在独立目录执行 `init --runtime <目录> --field-manifest <清单>`。清单的 `config`、`layout`、`catalog` 和 `snapshot` 固定初始化基线，`remaining_nl` 按来源 ID 给出整数纳升字符串、精确分数或 null，`evidence_id` 标识库存登记依据。现场初始化日志包含一个设备实体及每个已登记来源的库存实体。空目录以空来源列表、空余量对象和只有设备实体的初始化日志启动，可先校准，再登记来源。快照的 `acceptance` 按已验收资源填写证据的 SHA-256。快照摘要为去除 `content_hash` 后的规范 JSON 的 SHA-256。设备实体保存初始化时的摘要。恢复时核对设备、运行模式、运行快照结构及业务数据。同一套设备换电脑时，停止源服务后执行 `node scripts/migrate-field-runtime.mjs <源运行目录> <新交接目录>`，输入目标 USB 实例 ID。脚本在新交接目录生成 `field-manifest.json` 并初始化 `run/`。清单保存当前目录、精确库存和校准记录，初始化器用新基础快照摘要保存校准。新目录单独生成凭据。更换接线、初始归零策略或现场验收依据时使用相应的新清单和新目录。
 
 ## 现场轴配置启用
 
 设备空闲时，停止共享服务，编辑 `run/config/service.json` 的 `devices.resources`，再启动共享服务。X、Y、Z 和 SYRINGE 支持更新 `min_position`、`max_position`、`max_delta`、`min_speed`、`max_speed` 和 `speed_raw`。清洗速度取同一文件中 actions.pre_clean、post_clean 和 standalone_clean 各自的 aspirate.speed_raw 与 syringe_dispense.speed_raw。首次编辑可省略 `devices.profile_version`，沿用初始化版本。Pico 的 `field.profile_version` 变化时在这里填入同一版号。只收紧主机范围时可保留原版号。扩大范围须受 Pico CAPS 的边界约束。更新 SYRINGE 上界后需按新配置人工对准上端。
 
-服务按原初始化快照及日志摘要恢复，在已恢复的布局、库存和校准上生成候选执行快照。更改须在无未完任务、库存占用和未决设备影响时启用，并通过整份快照校验、Pico SYNC 版本核对和四轴 CAPS 核对。服务以原子文件追加启用记录，记录初始化摘要、现场配置版本、轴范围及执行配置摘要，同一配置重启复用最近一条记录。通过后再提供业务操作。校准文件沿用初始化摘要定位，历史任务沿用各自的快照。启动发现不通过的条件时报告失败原因，改正配置后可用同一目录重启。
+服务加载初始化快照并按日志顺序恢复，在已恢复的布局、库存和校准上生成候选执行快照。更改须在无未完任务、库存占用和未决设备影响时启用，并通过整份快照校验、Pico SYNC 版本核对和四轴 CAPS 核对。服务以原子文件追加启用记录，记录初始化摘要、现场配置版本、轴范围及执行配置摘要，同一配置重启复用最近一条记录。通过后再提供业务操作。校准文件沿用初始化摘要定位，历史任务沿用各自的快照。启动发现不通过的条件时报告失败原因，改正配置后可用同一目录重启。
 
 本机独立清洗清单可由 `node scripts/m3-field-clean-manifest.mjs <Windows 设备实例 ID> <验收证据文件> <清水库存 nL> <清单路径>` 生成。快照固定归零配置、两个工作位、清洗策略、称量标定和已验循环数。按[四轴现场入口](../../../firmware/docs/impl/README.md#四轴现场入口)写入交接声明后，使用完整清单初始化并执行 `service run --pico-field --runtime <目录>`。接管复核同一会话内的前后两次 PROBE、XYZ 的 HOME 参考、双 X 两侧计数、空筒和出口阀。管理端从 `start` 开始提交现场清洗计划，服务按每个已确认吸程结算库存。
 
