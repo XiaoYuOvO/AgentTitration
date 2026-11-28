@@ -1,6 +1,6 @@
 {
   "name": "agent-titration",
-  "version": "0.1.0-dev.0",
+  "version": "0.2.0",
   "description": "AgentTitration shared titration service and clients",
   "type": "module",
   "engines": {

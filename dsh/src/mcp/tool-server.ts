@@ -90,7 +90,7 @@ export function registerTools(handlers: ToolTable, disclosure?: Disclosure) {
     name: handler.name, description: handler.description, inputSchema: modelInputSchema(handler.schema),
   }));
   const closed = new AbortController();
-  const server = new Server({ name: "agent-titration", version: "0.1.0-dev.0" }, { capabilities: { tools: disclosure ? { listChanged: true } : {} } });
+  const server = new Server({ name: "agent-titration", version: "0.2.0" }, { capabilities: { tools: disclosure ? { listChanged: true } : {} } });
   if (disclosure) {
     disclosure.notify = () => server.sendToolListChanged();
     disclosure.confirm = () => server.ping();
