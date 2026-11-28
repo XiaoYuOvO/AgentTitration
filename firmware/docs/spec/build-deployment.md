@@ -2,7 +2,7 @@
 
 ## 目标与交付物
 
-正式固件支持 Raspberry Pi Pico / Pico H、RP2040、MicroPython 1.24.1。源码 ZIP 包含应用、默认配置、AT1 版本、Git 提交、目标板型以及各文件的字节数和 SHA-256。主机工具及其固定版本依赖随仓库交付。[三种工作模式](firmware-rewrite-plan.md)
+正式固件支持 Raspberry Pi Pico / Pico H、RP2040、MicroPython 1.24.1。源码 ZIP 的根目录对应 Pico 的 MicroPython 文件系统根目录。包内包含应用、默认配置和 manifest.json。清单的 version 取自构建提交的 firmware/VERSION，以主、次、修订三个数字标识软件发布。清单另存 AT1 协议标识、Git 提交、目标板型以及各文件的字节数和 SHA-256。早期提交缺少 VERSION 时保留原清单格式。主机工具及其固定版本依赖随仓库交付。[三种工作模式](firmware-rewrite-plan.md)
 
 ## 构建
 
