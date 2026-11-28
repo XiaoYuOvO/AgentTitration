@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
@@ -37,7 +38,13 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build(files, revision, destination):
+def checked_version(value):
+    if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", value):
+        raise ValueError("Invalid firmware release version")
+    return value
+
+
+def build(files, revision, destination, version=None):
     members = {}
     for name, data in sorted(files.items()):
         if not application_path(name):
@@ -58,6 +65,8 @@ def build(files, revision, destination):
         "micropython": [1, 24, 1],
         "files": members,
     }
+    if version is not None:
+        manifest["version"] = checked_version(version)
     with ZipFile(destination, "x") as out:
         for name, data in sorted(files.items()):
             out.writestr(ZipInfo(name), data)
@@ -68,6 +77,8 @@ def build(files, revision, destination):
 def read(path):
     with ZipFile(path) as z:
         manifest = json.loads(z.read("manifest.json"))
+        if "version" in manifest:
+            checked_version(manifest["version"])
         if manifest["format"] != "at-runtime.1" or len(z.namelist()) != len(set(z.namelist())):
             raise ValueError("Invalid firmware archive")
         if (
@@ -103,13 +114,16 @@ def from_git(revision, path):
         git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
     )
     files = {}
+    version = None
     for source in (
         git("ls-tree", "-r", "--name-only", commit, "--", "firmware").decode().splitlines()
     ):
         name = source[len("firmware/") :]
-        if application_path(name):
+        if name == "VERSION":
+            version = git("show", commit + ":" + source).decode("ascii").strip()
+        elif application_path(name):
             files[name] = git("show", commit + ":" + source)
-    return build(files, commit, path)
+    return build(files, commit, path, version)
 
 
 if __name__ == "__main__":
