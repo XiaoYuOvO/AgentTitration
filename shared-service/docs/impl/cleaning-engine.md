@@ -2,7 +2,7 @@
 
 ## 包边界
 
-清洗任务根入口向服务、移液驱动与重放提供具体驱动、控制边界、独立清洗受理与完成、添加前置交接及滴定循环复核。四个子包各以自己的 `index.ts` 公开接口，包内直接引用实现。事务测试和夹具从所属子包读取预留、结算或草稿接口。
+清洗任务根入口向服务、移液驱动与重放提供具体驱动、控制边界、独立清洗受理与完成、前置清洗交接及滴定循环复核。四个子包各以自己的 `index.ts` 公开接口，包内直接引用实现。事务测试和夹具从所属子包读取预留、结算或草稿接口。
 
 | 子包 | 职责 |
 |---|---|
@@ -15,7 +15,7 @@
 
 ## 策略与入口
 
-`CleanDriver` 以 `clean_progress.stage` 选择阶段处理器。添加前置、添加后置和独立清洗分别装配所属上下文。滴加与滴定在交付完成后共享[后置清洗策略](../../src/application/tasks/cleaning/delivered-post/delivered-post-clean-driver-scope.ts)，均按原动作身份、废液位和清洗节点执行。滴定的设备执行请求同时核对视觉会话。前置清洗成功后进入药品来源准备，后置清洗成功后返回所属动作收尾，独立清洗由自己的完成提交结束动作。[清洗驱动](../../src/application/tasks/cleaning/shared/clean-driver.ts) · [策略接口](../../src/application/tasks/cleaning/shared/clean-driver-scope.ts) · [液路与清洗规格](../spec/liquid-path-and-cleaning.md)
+`CleanDriver` 以 `clean_progress.stage` 选择阶段处理器。添加与加水共用前置清洗上下文，按父动作身份交回药品来源准备或加水取排液。添加后置和独立清洗分别装配所属上下文。滴加与滴定在交付完成后共享[后置清洗策略](../../src/application/tasks/cleaning/delivered-post/delivered-post-clean-driver-scope.ts)，均按原动作身份、废液位和清洗节点执行。滴定的设备执行请求同时核对视觉会话。后置清洗成功后返回所属动作收尾，独立清洗由自己的完成提交结束动作。[清洗驱动](../../src/application/tasks/cleaning/shared/clean-driver.ts) · [策略接口](../../src/application/tasks/cleaning/shared/clean-driver-scope.ts) · [液路与清洗规格](../spec/liquid-path-and-cleaning.md)
 
 添加后置清洗的取液阀、取液泵、排液阀和双泵执行器共用任务版本、动作身份与清洗节点的匹配，每个执行器指定本阶段。前置清洗与独立清洗在后续轮次的取液阀或取液阶段共用已捕获来源和当前配置的复核，各自核对循环数、策略及废液位。
 
