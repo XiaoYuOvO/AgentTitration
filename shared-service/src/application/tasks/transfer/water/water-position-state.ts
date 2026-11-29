@@ -1,3 +1,4 @@
+import { waterSourceId } from "../../../../domain/water-route.js";
 import {
   runningWaterProgress, WaterLifecycleContext, WaterLifecycleError, WaterLifecycleErrorCode,
 } from "../../../actions/water/index.js";
@@ -79,7 +80,7 @@ const handlers: Readonly<Record<TransferDirection, WaterPositionHandler>> = Obje
 export function waterPositionProgress(task: SimulationTaskEntity, definition: ValidatedTaskDefinition): PositionState {
   const { actionProgress } = runningWaterProgress(task, definition, check);
   const transfer = actionProgress.transfer_progress; check(transfer !== null && transfer.pending_unit_id === null);
-  const sources = definition.snapshot.sources.filter(source => source.source_id === definition.snapshot.bindings.valve_water), source = sources[0];
+  const sources = definition.snapshot.sources.filter(source => source.source_id === waterSourceId(definition.snapshot)), source = sources[0];
   const calibration = definition.snapshot.calibrations.SYRINGE;
   check(sources.length === 1 && source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
   check(transfer.source_id === source.source_id && transfer.batch_id === source.batch_id

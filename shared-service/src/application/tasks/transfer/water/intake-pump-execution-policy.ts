@@ -1,3 +1,4 @@
+import { waterSourceId } from "../../../../domain/water-route.js";
 import { WaterIntakePumpReservation } from "./water-intake-pump-transition.js";
 import { ActionType } from "../../../../../../contracts/src/plan.js";
 import type { SimulationTaskEntity } from "../../../../../../contracts/src/simulation-task.js";
@@ -11,7 +12,7 @@ class WaterIntakePumpPolicy extends IntakePumpExecutionPolicy<ActionType.Water> 
       && progress.action_id === request.identity.action_id && progress.action_index === request.identity.action_index
       && progress.transfer_progress?.node_id === request.identity.node_id;
   }
-  override inventoryId(task: SimulationTaskEntity): string { return task.value.snapshot.bindings.valve_water; }
+  override inventoryId(task: SimulationTaskEntity): string { return waterSourceId(task.value.snapshot); }
 }
 
 export const waterIntakePumpPolicy = Object.freeze(new WaterIntakePumpPolicy());

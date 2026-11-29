@@ -103,7 +103,7 @@ export class PlanningResources {
     if (![Need.Water, Need.Wash, Need.Uv].some(need => needs.has(need))) return {};
     const [first, field] = await Promise.all([cursor ? this.layout("/layout") : page, this.layout("/lab-data/layout")]);
     return {
-      ...(needs.has(Need.Water) && { water: await this.supply(first, field, "valve_water") }),
+      ...(needs.has(Need.Water) && { water: await this.supply(first, field, "syringe_clean") }),
       ...(needs.has(Need.Uv) && { uv_supply: await this.supply(first, field, "uv_pump") }),
       ...(needs.has(Need.Wash) && { wash: await this.supply(first, field, "syringe_clean"), rinse: await this.supply(first, field, "water_pump") }),
     };

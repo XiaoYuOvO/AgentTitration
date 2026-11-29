@@ -1,3 +1,4 @@
+import { completedTransferTarget } from "../../../../domain/water-route.js";
 import { WaterStage } from "../../../../../../contracts/src/action-progress.js";
 import { ActionResultSchema } from "../../../../../../contracts/src/action-decision.js";
 import { EntityKind, Uuid } from "../../../../../../contracts/src/common.js";
@@ -36,7 +37,7 @@ export function completeWaterTask(input: WaterLifecycleInput, completion_event_i
   requireSafeTarget(context); check(actionProgress.delivered_steps === actionProgress.total_steps);
   const liquidVersion = next(path.version), deviceVersion = next(device.value.device_state_version);
   const updatedDevice = { ...device, version: next(device.version), value: { ...device.value, device_state_version: deviceVersion,
-    liquid_path: { ...path, version: liquidVersion, last_completed_action: { action: ActionType.Water, action_id: actionProgress.action_id, event_id: completion_event_id },
+    liquid_path: { ...path, version: liquidVersion, last_completed_action: { action: ActionType.Water, action_id: actionProgress.action_id, event_id: completion_event_id, ...completedTransferTarget(task.value, liquidVersion) },
       skip_basis: { kind: CleanSkipBasisKind.WaterCompleted, liquid_path_version: liquidVersion, evidence_ids: [completion_event_id], source_id: null, batch_id: null, action: ActionType.Water },
       invalidated_by: null, evidence_ids: [...new Set([...path.evidence_ids, completion_event_id])] } } };
   const checkedDevice = validDevice(updatedDevice); check(checkedDevice.valid);

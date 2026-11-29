@@ -29,6 +29,13 @@ const hash = (value: object) => createHash("sha256").update(canonicalJson(value)
 export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
   config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations),
 });
+export function withCleaningWaterRoute(base: SimulationSnapshot): SimulationSnapshot {
+  if (base.actions.water_uses_cleaning) return base;
+  const { content_hash, ...original } = base;
+  const content = { ...original, actions: { ...base.actions, water_uses_cleaning: true as const },
+    calibration_base_hash: original.calibration_base_hash ?? content_hash };
+  return immutableCopy({ ...content, content_hash: hash(content) });
+}
 export function withSyringeSpeedSettings<T extends SimulationSnapshot>(base: T, settings: SimulationSnapshot["calibrations"]["SYRINGE"]): T {
   const current = base.calibrations.SYRINGE;
   const syringe = { ...current, ...(settings.motor && { motor: settings.motor }),

@@ -1,3 +1,4 @@
+import { completedTransferTarget } from "../../../../domain/water-route.js";
 import { DropwiseCompletionDraftSchema, DropwiseLifecycleOperation } from "../../../../../../contracts/src/dropwise-lifecycle-commit.js";
 import type { DropwiseCompletionDraft } from "../../../../../../contracts/src/dropwise-lifecycle-commit.js";
 import { DropwiseStage } from "../../../../../../contracts/src/action-progress.js";
@@ -21,10 +22,10 @@ export type DropwiseCompletionIdentity = Readonly<{ commit_id: string; operation
 const validId = createValidator(Uuid), validDevice = createValidator(SimulationDeviceEntitySchema), validTask = createValidator(SimulationTaskEntitySchema);
 const validResult = createValidator(ActionResultSchema), validCommit = createValidator(DropwiseCompletionDraftSchema);
 function completedDevice(context: DropwiseCompletionContext, event_id: string) {
-  const { device, path, actionProgress } = context, version = next(path.version);
+  const { task, device, path, actionProgress } = context, version = next(path.version);
   const skip_basis = path.skip_basis?.kind === CleanSkipBasisKind.SameSource ? { ...path.skip_basis, liquid_path_version: version } : null;
   const checked = validDevice({ ...device, version: next(device.version), value: { ...device.value, device_state_version: next(device.value.device_state_version),
-    liquid_path: { ...path, version, ...(actionProgress.clean_progress && { invalidated_by: null, last_source: null }), last_completed_action: { action: ActionType.Dropwise, action_id: actionProgress.action_id, event_id }, skip_basis,
+    liquid_path: { ...path, version, ...(actionProgress.clean_progress && { invalidated_by: null, last_source: null }), last_completed_action: { action: ActionType.Dropwise, action_id: actionProgress.action_id, event_id, ...completedTransferTarget(task.value, version) }, skip_basis,
       evidence_ids: [...new Set([...path.evidence_ids, event_id])] } } });
   check(checked.valid); return checked.value;
 }

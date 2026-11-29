@@ -1,3 +1,4 @@
+import { waterPreCleanSatisfied } from "../../../../domain/water-route.js";
 import type { ActiveWaterProgress } from "../../../../domain/active-action-progress.js";
 import { WaterStage } from "../../../../../../contracts/src/action-progress.js";
 import { Uuid } from "../../../../../../contracts/src/common.js";
@@ -20,6 +21,7 @@ export class WaterContext {
     const context = WaterContext.read(options, request, captured.definition, captured.task);
     check(context.task.value.task_version === request.expected_task_version && (context.actionProgress === null
       || (context.actionProgress.stage === WaterStage.Inspect && context.actionProgress.transfer_progress === null)));
+    check(waterPreCleanSatisfied(context.task.value, context.device.value));
     return context;
   }
   static read(options: WaterExecutorOptions, request: WaterExecutionRequest, definition: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): WaterContext {

@@ -5,7 +5,7 @@ import type { ServiceConnection } from "../src/service-client.js";
 
 const service = { device_mode: "simulated", capabilities: { supported_actions: [ActionType.Water, ActionType.Wait], plan_preview: true } };
 const layout = (id: string, active: boolean, next_cursor: string | null = null) => ({
-  layout: { fixed_source_bindings: { valve_water: id }, targets: [{ tube_id: 0, capacity_ml: 3 }] },
+  layout: { fixed_source_bindings: { valve_water: null, syringe_clean: id }, targets: [{ tube_id: 0, capacity_ml: 3 }] },
   sources: next_cursor ? [] : [{ kind: "fixed", source_id: id, active }], next_cursor,
 });
 function fixture(fieldActive = true, stockError = false) {

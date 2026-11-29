@@ -47,6 +47,7 @@ export const CleanStrategyConfigurationSchema = Type.Object({
   aspirate: pumpStep, syringe_dispense: pumpStep, water_dispense: pumpStep,
 }, { additionalProperties: false });
 export const SimulationActionsSchema = Type.Object({
+  water_uses_cleaning: Type.Optional(Type.Literal(true)),
   transfer_valve: Type.Optional(Type.Object({ intake_us: Type.Integer({ minimum: 500, maximum: 2500 }),
     dispense_us: Type.Integer({ minimum: 500, maximum: 2500 }), settle_ms: Type.Integer({ minimum: 0, maximum: 60000 }) }, { additionalProperties: false })),
   needle_transfer_valve: Type.Optional(Type.Object({ output_us: Type.Integer({ minimum: 500, maximum: 2500 }),

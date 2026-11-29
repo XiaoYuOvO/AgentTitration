@@ -12,6 +12,7 @@ import type { PlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { SourceContainerKind } from "../../../contracts/src/sources.js";
 import { AxisValidationCode, ZAxis } from "./axis.js";
 import { liquidSurfaceSteps, TransferLocationError, TransferLocationErrorCode } from "./transfer-location.js";
+import { waterSourceId } from "./water-route.js";
 import { fillPlanDefaults } from "./fixed-plan.js";
 import { NumericError, minimumRequestNl, nominalVolumeNl, quantizeVolumeNl, secondsToMs, volumeMlToNl } from "./numeric.js";
 import { NumericErrorCode } from "./numeric-primitives.js";
@@ -100,7 +101,7 @@ class PlanAnalysisContext {
   }
 
   waterLiquid(volume_ml: number, target_tube: number, action_index: number): LiquidCommon | null {
-    return this.boundLiquid(volume_ml, target_tube, this.snapshot.bindings.valve_water, DeviceResource.Syringe, action_index);
+    return this.boundLiquid(volume_ml, target_tube, waterSourceId(this.snapshot), DeviceResource.Syringe, action_index);
   }
 
   uvLiquid(volume_ml: number, action_index: number): LiquidCommon | null {

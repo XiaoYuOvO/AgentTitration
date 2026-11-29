@@ -1,3 +1,4 @@
+import { waterSourceId } from "../../../../domain/water-route.js";
 import { matchesPublishedEntity } from "../../../../domain/published-entity.js";
 import { WaterStage } from "../../../../../../contracts/src/action-progress.js";
 import { TransferStage } from "../../../../../../contracts/src/action-subprogress.js";
@@ -142,7 +143,7 @@ export class WaterDriver {
       const identity = { ...this.identity(session), parent_node_id: session.request.identity.node_id, transfer_node_id: this.options.next_id() };
       const batch = prepareWaterBatchCommit(context, identity);
       if (batch.kind === WaterBatchDecisionKind.IntakeRequired) {
-        const inventory = this.options.store.readInventory(context.task.value.snapshot.bindings.valve_water); check(inventory !== null);
+        const inventory = this.options.store.readInventory(waterSourceId(context.definition.snapshot)); check(inventory !== null);
         const draft = prepareWaterIntakeCommit({ ...context, inventories: [inventory] }, identity);
         await this.publish(context, session, draft, inventory); context = this.read(context, session, 1, 0); this.stage = WaterStage.Source;
         const intake = await this.intake(context, session);

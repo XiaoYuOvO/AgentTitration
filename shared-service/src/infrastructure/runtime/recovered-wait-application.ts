@@ -26,7 +26,7 @@ import { SocketVisionPort } from "../../service/socket-vision-port.js";
 import { ExternalVisionProcess } from "../../service/external-vision-process.js";
 import { RuntimeSimulatedDevice, type RuntimeSimulatedDeviceOptions } from "./runtime-simulated-device.js";
 import { RuntimeFailureLog } from "../../domain/runtime-failures.js";
-import { RuntimeCalibrationRecords, calibrationSnapshotRefs, fixtureSnapshot, withSyringeSpeedSettings } from "./runtime-calibration-records.js";
+import { RuntimeCalibrationRecords, calibrationSnapshotRefs, fixtureSnapshot, withCleaningWaterRoute, withSyringeSpeedSettings } from "./runtime-calibration-records.js";
 import { RuntimeFieldDevice } from "./field-device.js";
 import { PicoOwnership } from "../platform/pico-ownership.js";
 import { RequestAdmission } from "../../service/request-admission.js";
@@ -142,7 +142,7 @@ class RecoveredServiceApplicationHost extends RuntimeApplicationHost {
     const usesLabSources = configuration.snapshot.layout.layout_id.toLowerCase() === configuration.catalog.layout.record.layout_id.toLowerCase();
     const executionSnapshot = () => {
       const catalog = labCatalog.read();
-      return fixtureSnapshot(calibrationRecords.snapshot, catalog.layout.record, catalog.sources.rows);
+      return withCleaningWaterRoute(fixtureSnapshot(calibrationRecords.snapshot, catalog.layout.record, catalog.sources.rows));
     };
     const artifacts = new RuntimeArtifactContent(context.files, id => writer.peekVisionArtifact(id));
     const visionProjects = new RuntimeVisionProjects(configuration.resources, writer);

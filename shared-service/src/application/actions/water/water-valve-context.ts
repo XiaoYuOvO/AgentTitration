@@ -3,6 +3,7 @@ import {
   waterSourceDependencyMatches, ValveContextError, ValveContextErrorCode, requireValve, valveReady,
   isAxisAtPosition, isZReadyForLateralTravel, positionDependencyVersions, intakeDependencyVersions, valveDependencyVersions,
 } from "../transfer/index.js";
+import { waterSourceId, waterValve } from "../../../domain/water-route.js";
 import type { ActiveWaterProgress } from "../../../domain/active-action-progress.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
@@ -32,7 +33,7 @@ function actionProgressState(task: SimulationTaskEntity, definition: ValidatedTa
   return { actionProgress, transfer };
 }
 function checkSource(definition: ValidatedTaskDefinition, transfer: TransferProgress): void {
-  const snapshot = definition.snapshot, sources = snapshot.sources.filter(source => source.source_id === snapshot.bindings.valve_water), source = sources[0];
+  const snapshot = definition.snapshot, sources = snapshot.sources.filter(source => source.source_id === waterSourceId(snapshot)), source = sources[0];
   requireValve(sources.length === 1 && source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
   requireValve(transfer.source_id === source.source_id && transfer.batch_id === source.batch_id
     && transfer.calibration_id === snapshot.calibrations.SYRINGE.calibration_id && transfer.calibration_version === snapshot.calibrations.SYRINGE.version);
@@ -44,7 +45,7 @@ export class WaterValveContext {
     const definition = fixed ?? ValidatedTaskDefinition.create(input.task); requireValve(definition instanceof ValidatedTaskDefinition);
     const task = definition.current(input.task); requireValve(task !== undefined);
     requireValve(validateDevice(input.device).valid && input.device.entity_id === input.device.value.device_id);
-    const before = immutableCopy({ task, device: input.device, now_ms: input.now_ms }), state = actionProgressState(before.task, definition), configuration = definition.snapshot.actions.transfer_valve;
+    const before = immutableCopy({ task, device: input.device, now_ms: input.now_ms }), state = actionProgressState(before.task, definition), configuration = waterValve(definition.snapshot);
     const { actionProgress, transfer } = state, handler = directions[transfer.direction]; handler.validate(before, definition, state);
     requireValve(configuration !== undefined && configuration.intake_us !== configuration.dispense_us, ValveContextErrorCode.PreconditionFailed);
     requireValve(sameValue(actionProgress.dependency_versions, handler.expected(before.device, actionProgress)), ValveContextErrorCode.PreconditionFailed);
@@ -61,7 +62,7 @@ export class WaterValveContext {
   at(resource: DeviceResource.X | DeviceResource.Y | DeviceResource.Z, position: number): boolean { return isAxisAtPosition(this.device, resource, position); }
 }
 type ValveState = ReturnType<typeof actionProgressState>;
-type ValveConfiguration = NonNullable<ValidatedTaskDefinition["snapshot"]["actions"]["transfer_valve"]>;
+type ValveConfiguration = NonNullable<ReturnType<typeof waterValve>>;
 abstract class ValveDirectionHandler {
   abstract readonly nextStage: WaterStage.Aspirate | WaterStage.Dispense;
   abstract validate(input: WaterValveInput, definition: ValidatedTaskDefinition, state: ValveState): void;

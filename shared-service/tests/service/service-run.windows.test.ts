@@ -70,7 +70,7 @@ function cli(args: string[], controlled = false, preload?: string, timeout_ms = 
       clearTimeout(timer); children.delete(child);
       try {
         const stderr = Buffer.concat(errors).toString("utf8");
-        if (code === 0) expect(stderr).toBe("");
+        if (code === 0 && !(args[0] === "task" && stderr.startsWith("任务已登记。"))) expect(stderr).toBe("");
         const text = Buffer.concat(output).toString("utf8").trim();
         done({ code, value: JSON.parse(text), text, stderr });
       } catch (cause) { reject(cause); }
@@ -593,7 +593,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(await task(found, token, task_id, TaskStatus.Paused)).toMatchObject({ action_index: 0, budgets: [{ used_steps: "0" }] });
     await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
     const completed = await task(found, token, task_id, TaskStatus.Succeeded);
-    expect(completed).toMatchObject({ action_index: 2, progress: { action: ActionType.Wait, completed: true },
+    expect(completed).toMatchObject({ action_index: 3, progress: { action: ActionType.Wait, completed: true },
       budgets: [{ used_steps: "100", reserved_steps: "0" }] });
     const logs = await allTaskLogs(runtime, task_id);
     expect(logs.items.filter(entry => entry.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
@@ -601,11 +601,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await controlTask(runtime, found, "cancel", await task(found, token, second_id, TaskStatus.Running), TaskStatus.Cancelled);
     expect(await task(found, token, second_id, TaskStatus.Cancelled)).toMatchObject({ action_index: 0, budgets: [{ used_steps: "0" }] });
     await stopped(running);
-    const args = [runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water] as const;
+    const args = [runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean] as const;
     const saved = await state(...args, task_id);
-    expect(saved.task?.value.action_ids).toHaveLength(3);
+    expect(saved.task?.value.action_ids).toHaveLength(4);
     expect(saved.task?.value.status).toBe(TaskStatus.Succeeded);
-    expect(saved.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "93247500", denominator: "1" });
     expect(saved.device.value.resources.Z.position.value).toBe(0);
     expect(saved.intents.some(record => record.correlation.task_id === second_id)).toBe(false);
     expect((await state(...args, second_id)).task?.value.status).toBe(TaskStatus.Cancelled);
@@ -616,7 +616,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const credentials = createValidator(CredentialsSchema)(JSON.parse(before[5]!.toString("utf8"))), config = createValidator(ServiceConfigSchema)(JSON.parse(before[0]!.toString("utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(before[4]!.toString("utf8")));
     if (!credentials.valid || !config.valid || !snapshot.valid) throw new Error("Invalid initialized fixture.");
-    const token = credentials.value.entries.management.token!, device_id = config.value.data.simulation_device_id, source_id = snapshot.value.bindings.valve_water;
+    const token = credentials.value.entries.management.token!, device_id = config.value.data.simulation_device_id, source_id = snapshot.value.bindings.syringe_clean;
     const plan = join(runtime, "water-plan.json"), request_id = randomUUID();
     await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }));
     const submit = (instance: string, request: string) => cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm",
@@ -627,14 +627,14 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(completed.progress).toMatchObject({ action: ActionType.Water, completed: true, delivered_steps: "100" });
     expect(acceptedTaskId(await submit(found.service_instance_id, request_id))).toBe(task_id);
     await stopped(running); const first = await state(runtime, device_id, source_id, task_id);
-    expect(first.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
+    expect(first.inventory.value.remaining).toEqual({ numerator: "93247500", denominator: "1" });
     const restarted = cli(["service", "run", "--runtime", runtime], true), next = await discovery(runtime, restarted); await ready(next, token);
     expect(next.service_instance_id).not.toBe(found.service_instance_id);
     expect((await task(next, token, task_id, TaskStatus.Succeeded)).budgets).toEqual(completed.budgets);
     const next_task = acceptedTaskId(await submit(next.service_instance_id, randomUUID()));
     expect((await task(next, token, next_task, TaskStatus.Succeeded)).budgets[0]).toMatchObject({ used_steps: "100", reserved_steps: "0" });
     await stopped(restarted); const second = await state(runtime, device_id, source_id, next_task);
-    expect(second.inventory.value.remaining).toEqual({ numerator: "99995000", denominator: "1" });
+    expect(second.inventory.value.remaining).toEqual({ numerator: "86495000", denominator: "1" });
     for (const [index, saved] of [first, second].entries()) {
       expect(saved.device.value.resources).toMatchObject({ SYRINGE: { position: { value: 0 } }, Z: { position: { value: 0 } } });
       expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
@@ -1986,10 +1986,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const dispense = mode.startsWith("dispense-");
     const controlled = mode !== "shutdown";
     const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-after-clean", "");
     if (dispense) preload.searchParams.set("water-dispense", "");
     const running = cli(["service", "run", "--runtime", runtime], controlled, preload.href), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
-    const registered = controlled ? once(running.child, "message", { signal: AbortSignal.timeout(30000) }) : null;
+    const registered = controlled ? once(running.child, "message", { signal: AbortSignal.timeout(75000) }) : null;
     const response = await fetch(`http://127.0.0.1:${found.port}/v1/tasks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ service_instance_id: found.service_instance_id, request_id: randomUUID(), confirm: true, mock: true,
         move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }), signal: AbortSignal.timeout(10000) });
@@ -2019,13 +2020,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       expect(result.code, result.text).toBe(0);
       expect(result.value).toMatchObject({ status: "stopped", code: "ok" });
     }
-    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
     expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
     expect(saved.task?.value.budgets[0]).toMatchObject({ used_steps: cancel && !dispense ? "0" : "100", reserved_steps: "0" });
-    expect(saved.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "93247500", denominator: "1" });
     expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: cancel && !dispense ? "2500" : "0", denominator: "1" });
     const taskIntents = saved.intents.filter(record => record.correlation.task_id === task_id);
-    const pumps = taskIntents.filter(record => record.payload.command.operation === NativeOperation.PumpMove);
+    const pumps = taskIntents.filter(record => record.correlation.action_id === saved.task?.value.action_ids[1] && record.payload.command.operation === NativeOperation.PumpMove);
     expect(pumps.map(record => record.payload.command.params)).toEqual((cancel && !dispense ? [100] : [100, -100])
       .map(delta_steps => expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
     if (cancel) expect(taskIntents.at(-1)).toEqual(pumps.at(-1));
@@ -2040,12 +2041,13 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       credentials = createValidator(CredentialsSchema)(JSON.parse(await readFile(join(runtime, "credentials/access.json"), "utf8")));
     if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
     const cancel = mode === "dispense-cancel";
-    const valveOutput = snapshot.value.actions.transfer_valve!;
+    const valveOutput = snapshot.value.actions.standalone_clean;
     const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-after-clean", "");
     preload.searchParams.set("water-valve", String(cancel ? valveOutput.dispense_us : valveOutput.intake_us));
     const running = cli(["service", "run", "--runtime", runtime], true, preload.href), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
-    const registered = once(running.child, "message", { signal: AbortSignal.timeout(45000) });
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(75000) });
     const plan = join(runtime, "water-valve-plan.json");
     await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }));
     const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
@@ -2063,12 +2065,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       await task(found, token, task_id, TaskStatus.Succeeded, 45000);
     }
     await stopped(running);
-    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
     expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
-    expect(saved.inventory.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
+    expect(saved.inventory.value.remaining).toEqual({ numerator: "93247500", denominator: "1" });
     expect(saved.device.value.liquid_path.valve.output_us.value).toBe(valveOutput.dispense_us);
     const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
-    const pumps = intents.filter(record => record.payload.command.operation === NativeOperation.PumpMove);
+    const pumps = intents.filter(record => record.correlation.action_id === saved.task?.value.action_ids[1] && record.payload.command.operation === NativeOperation.PumpMove);
     expect(pumps.map(record => record.payload.command.params)).toEqual((cancel ? [100] : [100, -100])
       .map(delta_steps => expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
     if (cancel) expect(intents.at(-1)?.payload.command.operation).toBe(NativeOperation.Valve);
@@ -2081,10 +2083,11 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     if (!config.valid || !snapshot.valid || !credentials.valid) throw new Error("Invalid runtime fixture.");
     const cancel = mode === "move", operation = cancel ? NativeOperation.MoveXy : NativeOperation.MoveZ;
     const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
+    preload.searchParams.set("water-after-clean", "");
     preload.searchParams.set("water-position", mode);
     const running = cli(["service", "run", "--runtime", runtime], true, preload.href), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
-    const registered = once(running.child, "message", { signal: AbortSignal.timeout(45000) });
+    const registered = once(running.child, "message", { signal: AbortSignal.timeout(75000) });
     const plan = join(runtime, "water-position-plan.json");
     await writeFile(plan, JSON.stringify({ move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 } }));
     const task_id = acceptedTaskId(await cli(["task", "submit", "--runtime", runtime, "--plan", plan, "--confirm", "--service-instance-id", found.service_instance_id]).result);
@@ -2102,7 +2105,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
       await task(found, token, task_id, TaskStatus.Succeeded);
     }
     await stopped(running);
-    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.valve_water, task_id);
+    const saved = await state(runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean, task_id);
     expect(saved.task?.value.status).toBe(cancel ? TaskStatus.Cancelled : TaskStatus.Succeeded);
     const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
     expect(intents.filter(record => record.correlation.operation_id === active.inflight_unit?.operation_id)).toHaveLength(1);

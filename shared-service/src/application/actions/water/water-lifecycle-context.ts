@@ -1,3 +1,4 @@
+import { waterSourceId } from "../../../domain/water-route.js";
 import type { ActiveWaterProgress } from "../../../domain/active-action-progress.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { Uuid } from "../../../../../contracts/src/common.js";
@@ -31,7 +32,7 @@ function actionProgressState(task: SimulationTaskEntity, definition: ValidatedTa
 }
 function sourceBudget(task: SimulationTaskEntity, actionProgress: ActiveWaterProgress, requested: bigint) {
   const snapshot = task.value.snapshot, calibration = snapshot.calibrations.SYRINGE;
-  const source = findUnique(snapshot.sources, value => value.source_id === snapshot.bindings.valve_water);
+  const source = findUnique(snapshot.sources, value => value.source_id === waterSourceId(snapshot));
   check(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed);
   check(actionProgress.total_steps === quantizeVolumeNl(requested, calibration).toString() && BigInt(actionProgress.delivered_steps) <= BigInt(actionProgress.total_steps));
   const budget = findUnique(task.value.budgets, value => value.action_id === actionProgress.action_id && value.action_index === actionProgress.action_index);

@@ -8,6 +8,7 @@ if (isMainThread) {
   const params = new URL(import.meta.url).searchParams;
   const observeDispense = params.has("water-dispense"), valveOutput = params.get("water-valve"), position = params.get("water-position");
   const valveAfterClean = params.has("water-valve-after-clean"), cleanIntake = params.has("clean-intake");
+  const waterAfterClean = params.has("water-after-clean");
   registerHooks({ load(url, context, next) {
     if (url === journal && process.send) {
       const original = `${journal}?original`;
@@ -57,8 +58,9 @@ if (isMainThread) {
           const position = ${JSON.stringify(position)};
           let dispensed = false, cleanGroupSeen = false, positionSelected = false;
           device.submit = input => {
+            const waterReady = !${waterAfterClean} || cleanGroupSeen;
             if (input.correlation.task_id && input.command.operation === 'PAR') cleanGroupSeen = true;
-            if (process.send && position && !positionSelected && input.correlation.task_id && (!${valveAfterClean} || cleanGroupSeen)) {
+            if (process.send && position && !positionSelected && input.correlation.task_id && waterReady && (!${valveAfterClean} || cleanGroupSeen)) {
               const { operation, params } = input.command;
               if (operation === 'PMOVE' && params.pump === 'SYRINGE' && params.delta_steps < 0) dispensed = true;
               if ((position === 'move' && operation === 'MXY')
@@ -70,7 +72,7 @@ if (isMainThread) {
               }
             }
             if (process.send && ${JSON.stringify(valveOutput)} !== null && input.correlation.task_id
-              && (!${valveAfterClean} || cleanGroupSeen) && input.command.operation === 'VALVE'
+              && waterReady && (!${valveAfterClean} || cleanGroupSeen) && input.command.operation === 'VALVE'
               && String(input.command.params.pulse_width_us) === ${JSON.stringify(valveOutput)}) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'water_valve_registered');
@@ -80,7 +82,7 @@ if (isMainThread) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'clean_intake_registered');
             }
-            if (process.send && !${cleanIntake} && !position && ${JSON.stringify(valveOutput)} === null && ['PMOVE', 'RMOVE', 'PAR'].includes(input.command.operation)) {
+            if (process.send && waterReady && !${cleanIntake} && !position && ${JSON.stringify(valveOutput)} === null && ['PMOVE', 'RMOVE', 'PAR'].includes(input.command.operation)) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               const notice = input.command.operation === 'PAR' ? 'clean_group_registered'
                 : input.command.operation === 'RMOVE' ? 'shake_half_registered'
@@ -89,7 +91,7 @@ if (isMainThread) {
                 globalThis.atFixtureRegistrationNotices.set(input.operation_id, notice);
               }
             }
-            if (input.command.operation === 'PMOVE' && !process.send) {
+            if (input.command.operation === 'PMOVE' && waterReady && !process.send) {
               const unsubscribe = device.observe(evidence => {
                 if (evidence.operation_id === input.operation_id && evidence.observation.kind === 'transport'
                   && evidence.observation.phase === 'write_started') {

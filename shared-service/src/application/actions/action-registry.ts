@@ -35,8 +35,8 @@ export class ActionRegistry {
     if (!action || !this.supportedActions.includes(action.action)) throw new WaterLifecycleError(WaterLifecycleErrorCode.InvalidState);
     return actionDrivers[action.action].prepare(this.options, prepared, task);
   }
-  prepare(context: RequestContext, plan: Plan, fixed = this.options.resources()): PreparedServiceTask {
-    const prepared = prepareTask(this.options, context, plan, fixed), initial = prepared.draft.changes[0].replacement;
+  prepare(context: RequestContext, plan: Plan, fixed = this.options.resources(), execution = plan): PreparedServiceTask {
+    const prepared = prepareTask(this.options, context, plan, fixed, execution), initial = prepared.draft.changes[0].replacement;
     const first = this.forTask(prepared, initial);
     return { ...prepared, ...first, drive: (...runtime) => this.drive(prepared, initial, first, runtime) };
   }

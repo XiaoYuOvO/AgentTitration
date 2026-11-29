@@ -219,7 +219,7 @@ class CompleteMatcher extends TitrationLifecycleMatcher<TitrationLifecycleOperat
     if (!endpoint || lift?.receipt.event_id !== lift_event_id) return false;
     const { actionProgress, dependencies, count } = completionBasis({ task, device }, endpoint, lift, now_ms);
     const completed = draft.changes[1].replacement, events = [endpoint_event_id, lift_event_id];
-    if (!sameValue(completed, completeDevice(device, actionProgress.action_id, draft.commit_id, count > 0))
+    if (!sameValue(completed, completeDevice(device, task, actionProgress.action_id, draft.commit_id, count > 0))
       || !sameValue(events, draft.input_event_ids) || !sameValue(draft.correlation, { ...endpoint.commit.correlation, operation_id: draft.correlation.operation_id })) return false;
     const progress = { ...actionProgress, stage: TitrationStage.Done as const, completed: true as const, node_index: actionProgress.node_index + 1,
       dependency_versions: dependencies(completed, actionProgress.dependency_versions.sources) };

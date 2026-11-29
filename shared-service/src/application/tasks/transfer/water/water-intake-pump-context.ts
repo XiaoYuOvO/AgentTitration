@@ -1,3 +1,4 @@
+import { waterValve } from "../../../../domain/water-route.js";
 import { knownIntakeInventory } from "../../core/index.js";
 import { WaterStage } from "../../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../../contracts/src/action-subprogress.js";
@@ -44,7 +45,7 @@ function inventoryFor(input: WaterIntakePumpInput, context: WaterLifecycleContex
   return inventory;
 }
 function commandFor(context: WaterLifecycleContext, steps: bigint): NativeCommandOf<NativeOperation.PumpMove> {
-  const { device, definition, position, path } = context, profile = definition.snapshot.resource_profiles.SYRINGE, valve = definition.snapshot.actions.transfer_valve;
+  const { device, definition, position, path } = context, profile = definition.snapshot.resource_profiles.SYRINGE, valve = waterValve(definition.snapshot);
   const version = device.value.resources.SYRINGE.resource_version;
   check(isZReadyForLateralTravel(device, definition.snapshot), Code.PreconditionFailed);
   check(version !== null && valve !== undefined && path.valve.valve_version !== null && path.valve.output_us.value === valve.intake_us, Code.PreconditionFailed);

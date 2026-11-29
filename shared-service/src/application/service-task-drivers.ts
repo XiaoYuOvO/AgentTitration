@@ -73,11 +73,11 @@ export type PreparedServiceTask = PreparedTaskData & Readonly<{
   wait?: ServiceWaitRun;
   drive: SequenceStep;
 }>;
-export function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan, fixed = options.resources()): PreparedTaskData {
-  const task_id = options.uuid(), action_ids = submitted_plan.move_list.map(() => options.uuid());
+export function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan, fixed = options.resources(), execution_plan = submitted_plan): PreparedTaskData {
+  const task_id = options.uuid(), action_ids = execution_plan.move_list.map(() => options.uuid());
   const correlation = { purpose: context.principal.purpose, session_id: context.principal.session_id,
     request_id: context.request_id.toLowerCase(), task_id, operation_id: options.uuid() };
-  const draft = buildResourceTaskAcceptance({ submitted_plan, ...fixed,
+  const draft = buildResourceTaskAcceptance({ submitted_plan, ...fixed, ...(execution_plan !== submitted_plan && { execution_plan }),
     context: { task_id, action_ids, commit_id: options.uuid(), now_ms: options.clock.now(), correlation } });
   return { draft, definition: ValidatedTaskDefinition.create(draft.changes[0].replacement)!, node_ids: action_ids.map(() => options.uuid()) };
 }

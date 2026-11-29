@@ -1,4 +1,5 @@
 import { runningWaterProgress } from "./water-progress.js";
+import { waterSourceId } from "../../../domain/water-route.js";
 import type { ActiveWaterProgress } from "../../../domain/active-action-progress.js";
 import { WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { TransferDirection, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
@@ -44,7 +45,7 @@ function selectedAmount(task: SimulationTaskEntity, actionProgress: ActiveWaterP
 function remainingContents(task: SimulationTaskEntity, device: SimulationDeviceEntity, transfer: TargetTransfer, amount: NonNegativeRationalValue): Readonly<{
   remaining: NonNegativeRationalValue; path: Extract<LiquidPath, { knowledge: StateCertainty.Known }>;
 }> {
-  const snapshot = task.value.snapshot, source = findUnique(snapshot.sources, item => item.source_id === snapshot.bindings.valve_water), path = device.value.liquid_path;
+  const snapshot = task.value.snapshot, source = findUnique(snapshot.sources, item => item.source_id === waterSourceId(snapshot)), path = device.value.liquid_path;
   requirePump(source !== undefined && source.active && source.kind === SourceContainerKind.Fixed && transfer.source_id === source.source_id && transfer.batch_id === source.batch_id);
   requirePump(path.knowledge === StateCertainty.Known, PumpContextErrorCode.PreconditionFailed);
   const contents = path.syringe_contents.value;

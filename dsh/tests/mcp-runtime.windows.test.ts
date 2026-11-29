@@ -1091,17 +1091,25 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("MCP通�
     expect(second.device?.value.communication_generation).not.toBe(first.device?.value.communication_generation);
     expect(second.reset_records[0]!.event_id).not.toBe(first.reset_records[0]!.event_id); await env.unchanged();
   }, 180000);
-  it("MCP通过正式准备的空针筒完成单加水，去重与权威库存一致", async () => {
-    const env = current(), running = await env.start(), client = await env.connect(); await ready(client);
+  it("MCP单加水首轮清洗、同管复做免洗，去重与权威库存一致", async () => {
+    const env = current(), running = await env.start(undefined, { delayed_motion: false }), client = await env.connect(); await ready(client);
     const request_id = randomUUID(), request = { move_list: [{ action: ActionType.Water, volume_ml: 0.0025, target_tube: 0 }], initial_volumes_ml: { "0": 0 },
       confirm: true, async_exec: true, service_instance_id: running.found.service_instance_id, request_id };
     const task_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body);
     expect(taskId((await callMcp(client, McpToolName.ExecuteMoves, request)).body)).toBe(task_id);
-    await expect.poll(async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id })).body).data,
-      { timeout: 90000, interval: 200 }).toMatchObject({ status: "succeeded", budgets: [{ used_steps: "100", reserved_steps: "0" }],
-      progress: { action: "water", completed: true, delivered_steps: "100" } });
-    await env.stop(running); const saved = await persisted(env.runtime, task_id);
-    expect(saved.water_inventory?.value.remaining).toEqual({ numerator: "99997500", denominator: "1" });
+    const completed = (id: string, action_index: number) => expect.poll(
+      async () => retainedTask((await callMcp(client, McpToolName.GetExecutionStatus, { task_id: id })).body).data,
+      { timeout: 45000, interval: 200 }).toMatchObject({ status: "succeeded", action_index,
+      budgets: [{ used_steps: "100", reserved_steps: "0" }], progress: { action: "water", completed: true, delivered_steps: "100" } });
+    await completed(task_id, 1);
+    const repeated_id = taskId((await callMcp(client, McpToolName.ExecuteMoves, {
+      ...request, request_id: randomUUID(), initial_volumes_ml: { "0": 0.0025 },
+    })).body);
+    await completed(repeated_id, 0);
+    await env.stop(running); const first = await persisted(env.runtime, task_id), saved = await persisted(env.runtime, repeated_id);
+    expect(first.task?.value.plan.move_list.map(step => step.action)).toEqual([ActionType.Clean, ActionType.Water]);
+    expect(saved.task?.value.plan.move_list.map(step => step.action)).toEqual([ActionType.Water]);
+    expect(saved.clean_inventory?.value.remaining).toEqual({ numerator: "93245000", denominator: "1" });
     expect(saved.task?.value.status).toBe("succeeded"); expect(saved.device?.value.hardware_verified).toBe(false);
     expect(saved.device?.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: "0", denominator: "1" });
     expect(saved.device?.value.resources.Z.position.value).toBe(0); await env.unchanged();

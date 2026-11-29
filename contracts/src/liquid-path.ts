@@ -29,6 +29,9 @@ export const SyringeContentsSchema = createPhysicalStateSchema(Type.Object({
   volume_nl: NonNegativeRationalSchema, source_id: nullableId, batch_id: nullableId,
 }, { additionalProperties: false }));
 export const ValveOutputSchema = createPhysicalStateSchema(NonNegativeInteger);
+const transferTarget = Type.Object({ layout_id: Uuid, layout_version: PositiveInteger, tube_id: NonNegativeInteger, liquid_path_version: PositiveInteger },
+  { additionalProperties: false });
+export type TransferTarget = DeepReadonly<Static<typeof transferTarget>>;
 const valveVersion = Type.Union([ProtocolVersion, Type.Null()]);
 const fields = {
   version: PositiveInteger,
@@ -37,6 +40,9 @@ const fields = {
   }, { additionalProperties: false }), Type.Null()]),
   last_completed_action: Type.Union([Type.Object({
     action: actionName, action_id: Uuid, event_id: Uuid,
+  }, { additionalProperties: false }), Type.Object({
+    action: Type.Union([Type.Literal(ActionType.Add), Type.Literal(ActionType.Dropwise), Type.Literal(ActionType.Titrate), Type.Literal(ActionType.Water)]),
+    action_id: Uuid, event_id: Uuid, target: transferTarget,
   }, { additionalProperties: false }), Type.Null()]),
   skip_basis: Type.Union([
     Type.Object({
