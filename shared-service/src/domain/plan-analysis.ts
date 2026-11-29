@@ -273,9 +273,9 @@ function analyzeAction<A extends ActionType>(kind: A, action: FixedActionMap[A],
   analyzers[kind].analyze(action, action_index, context);
 }
 
-export function missingCleanInlets(plan: FixedPlan, snapshot: SimulationSnapshot): CleanInlet[] {
+export function missingCleanInlets(plan: FixedPlan, snapshot: SimulationSnapshot, waterPreClean = false): CleanInlet[] {
   const standalone = plan.move_list.some(a => a.action === ActionType.Clean);
-  const attached = plan.move_list.some(a => a.action === ActionType.Add || ("post_clean_count" in a && a.post_clean_count > 0));
+  const attached = waterPreClean || plan.move_list.some(a => a.action === ActionType.Add || ("post_clean_count" in a && a.post_clean_count > 0));
   if (!standalone && !attached) return [];
   const inlets = [CleanInlet.SyringeClean];
   if ((standalone && snapshot.actions.standalone_clean_route !== StandaloneCleanRoute.SyringeOnly)

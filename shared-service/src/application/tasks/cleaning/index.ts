@@ -1,5 +1,5 @@
 export { isCleanBoundaryStage, CleanDriverCode, type CleanDriverFailure, CleanDriverStatus } from "./shared/index.js";
-export { addActiveCleanBoundary, addPausedCleanBoundary, PreCleanDriver, PostCleanDriver } from "./add/index.js";
+export { addActiveCleanBoundary, addPausedCleanBoundary, preCleanActiveBoundary, preCleanPausedBoundary, PreCleanDriver, PostCleanDriver } from "./add/index.js";
 export {
   cleanActiveBoundary, cleanPausedBoundary, completeStandaloneCleanTaskCommit, prepareStandaloneCleanControl,
   prepareStandaloneCleanPositionAdvance, standaloneCleanBoundary, StandaloneCleanDriver,

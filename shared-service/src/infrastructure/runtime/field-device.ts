@@ -13,6 +13,7 @@ import { StandaloneCleanRoute, type SimulationSnapshot } from "../../../../contr
 import { createValidator } from "../../../../contracts/src/validation.js";
 import { requiredActionResources } from "../../domain/startup-resources.js";
 import { needleTransferValve } from "../../domain/needle-transfer-valve.js";
+import { waterPreCleanSteps } from "../../domain/water-route.js";
 import { startupResourceReady } from "../../application/actions/basic/index.js";
 import type { AuthoritativeJournalStore } from "../persistence/journal-writer.js";
 import { buildFieldHandover } from "../persistence/field-handover.js";
@@ -230,8 +231,10 @@ export class RuntimeFieldDevice {
     if (!draft || (await this.writer.commit(draft)).status !== WriteStatus.Durable) throw new Error("现场交接证据未提交。");
   }
   missing(plan: FixedPlan, execution: SimulationSnapshot, referenceReady = false, allowEmptyReadback = false): string[] {
-    const d = this.device.value, needed = requiredActionResources(plan.move_list, execution.actions.standalone_clean_route, execution.actions.attached_clean_route, execution.device_mode), missing: string[] = [];
-    this.checkSyringeRoute(plan, execution, missing);
+    const d = this.device.value, waterPreClean = waterPreCleanSteps(plan, execution, d).size > 0;
+    const needed = requiredActionResources(plan.move_list, execution.actions.standalone_clean_route, execution.actions.attached_clean_route,
+      execution.device_mode, waterPreClean), missing: string[] = [];
+    this.checkSyringeRoute(plan, execution, missing, waterPreClean);
     if (needed.length && (d.mode !== MotionMode.Idle || d.armed.value !== true) && plan.move_list[0]?.action !== ActionType.Start)
       missing.push("permit/" + d.mode + "/" + [...new Set(needed.map(r => execution.resource_profiles[r].board))].join("+"));
     if (d.unresolved_effects.length || needed.some(r => !this.stopped.has(execution.resource_profiles[r].board))) missing.push("stop");
@@ -262,14 +265,15 @@ export class RuntimeFieldDevice {
       }
     }
   }
-  private checkSyringeRoute(plan: FixedPlan, execution: SimulationSnapshot, missing: string[]): void {
+  private checkSyringeRoute(plan: FixedPlan, execution: SimulationSnapshot, missing: string[], waterPreClean: boolean): void {
     const { actions } = execution;
     const standalone = actions.standalone_clean_route === StandaloneCleanRoute.SyringeOnly && plan.move_list.some(a => a.action === ActionType.Clean && a.cycles > 0);
     const needleTransfer = actions.attached_clean_route === StandaloneCleanRoute.SyringeOnly
       && plan.move_list.some(a => a.action === ActionType.Add || a.action === ActionType.Dropwise || a.action === ActionType.Titrate);
-    if (standalone || needleTransfer) this.checkHomeReference(missing);
+    if (standalone || needleTransfer || waterPreClean) this.checkHomeReference(missing);
     if (standalone) this.checkCleanReadiness(actions.standalone_clean.dispense_us, execution, missing);
     if (needleTransfer) this.checkCleanReadiness(needleTransferValve(execution)?.dispense_us, execution, missing);
+    if (waterPreClean) this.checkCleanReadiness(actions.pre_clean.dispense_us, execution, missing);
   }
   private checkHomeReference(missing: string[]): void {
     const { snapshot } = this, d = this.device.value;

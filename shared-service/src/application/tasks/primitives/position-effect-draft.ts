@@ -1,5 +1,5 @@
 import { TransferPositionDecisionKind, type PositionMotionDecision, parallelPumpDependencyVersions } from "../../actions/transfer/index.js";
-import { AddStage } from "../../../../../contracts/src/action-progress.js";
+import { AddStage, WaterStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
 import { nextPositionVersion as next } from "./position-transition-support.js";
@@ -26,13 +26,20 @@ export function positionEffectDraft(transition: PositionTransition, commit_id: s
   return immutableCopy(checked.value);
 }
 const validateAdvance = createValidator(SimulationPositionAdvanceDraftSchema);
+function completesPreClean(previous: ActionProgress | null, progress: ActionProgress): boolean {
+  if (previous?.action === ActionType.Add && progress.action === ActionType.Add)
+    return previous.stage === AddStage.PreClean && previous.clean_progress?.stage === CleanStage.Done
+      && progress.stage === AddStage.Source && progress.clean_progress === null;
+  return previous?.action === ActionType.Water && progress.action === ActionType.Water
+    && previous.stage === WaterStage.PreClean && previous.clean_progress?.stage === CleanStage.Done
+    && progress.stage === WaterStage.Inspect && progress.clean_progress?.stage === CleanStage.Done;
+}
+
 export function positionAdvanceDraft(input: PositionTransitionInput, progress: ActionProgress, commit_id: string, correlation: Correlation): SimulationPositionAdvanceDraft {
   const { unit_id: _unit, communication_generation: _generation, pico_request_id: _pico, ...trace } = correlation;
   const previous = input.task.value.progress, before = input.device;
-  const cleanDone = previous?.action === ActionType.Add && previous.stage === AddStage.PreClean && previous.clean_progress?.stage === CleanStage.Done
-    && progress.action === ActionType.Add && progress.stage === AddStage.Source && progress.clean_progress === null;
   const path = before.value.liquid_path;
-  const device = cleanDone ? { ...before, version: next(before.version), value: { ...before.value, device_state_version: next(before.value.device_state_version),
+  const device = completesPreClean(previous, progress) ? { ...before, version: next(before.version), value: { ...before.value, device_state_version: next(before.value.device_state_version),
     liquid_path: { ...path, version: next(path.version), invalidated_by: null, last_source: null, skip_basis: null } } } : null;
   const settled = device ? { ...progress, dependency_versions: parallelPumpDependencyVersions(device, progress.dependency_versions.sources) } : progress;
   const checked = validateAdvance({ event_type: JournalEventType.EffectCommitted, commit_id,

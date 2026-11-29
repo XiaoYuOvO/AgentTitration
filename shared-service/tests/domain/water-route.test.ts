@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ActionType, type Plan } from "../../../contracts/src/plan.js";
 import { PhysicalBasis, StateCertainty } from "../../../contracts/src/physical-state.js";
 import type { SimulationDevice } from "../../../contracts/src/simulation-device.js";
-import { planWaterPreClean, waterSourceId, waterValve } from "../../src/domain/water-route.js";
+import { waterPreCleanSteps, waterSourceId, waterValve } from "../../src/domain/water-route.js";
+import { fillPlanDefaults } from "../../src/domain/fixed-plan.js";
 import { withCleaningWaterRoute } from "../../src/infrastructure/runtime/runtime-calibration-records.js";
 import { createInitialSimulationDevice } from "../../src/infrastructure/simulation/initial-device.js";
 import { createSimulationSnapshot } from "../../src/infrastructure/simulation/snapshot-fixture.js";
@@ -32,12 +33,12 @@ function completedTransfer(pathVersion: number): SimulationDevice {
 describe("加水前置清洗", () => {
   it("从已有移液记录识别同管免洗，换管仍清洗", () => {
     const plan: Plan = { move_list: [dispense(0), dispense(0), dispense(1)] };
-    expect(planWaterPreClean(plan, snapshot, completedTransfer(2)).move_list).toEqual([dispense(0), dispense(0), clean, dispense(1)]);
+    expect([...waterPreCleanSteps(fillPlanDefaults(plan), snapshot, completedTransfer(2))]).toEqual([2]);
   });
 
   it("此前移液的液路已变化时重新清洗，并复用计划已有的足量清洗", () => {
     const plan: Plan = { move_list: [dispense(0), clean, dispense(1)] };
-    expect(planWaterPreClean(plan, snapshot, completedTransfer(3)).move_list).toEqual([clean, dispense(0), clean, dispense(1)]);
+    expect([...waterPreCleanSteps(fillPlanDefaults(plan), snapshot, completedTransfer(3))]).toEqual([0]);
   });
 
   it("以清洗水源和实机清洗阀位取水", () => {

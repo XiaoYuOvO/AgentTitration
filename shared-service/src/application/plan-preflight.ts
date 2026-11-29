@@ -116,8 +116,9 @@ class PlanRequirements {
   readonly locations: PositionPreview["locations"] = [];
   private readonly amounts = new Map<string, { total: ExactRational; cleaning: ExactRational; calibrations: Map<string, number> }>();
   readonly unbound: readonly CleanInlet[];
-  constructor(private readonly snapshot: SimulationSnapshot, plan: FixedPlan, private readonly geometry?: PlanGeometry) {
-    this.unbound = missingCleanInlets(plan, snapshot);
+  constructor(private readonly snapshot: SimulationSnapshot, plan: FixedPlan, private readonly geometry?: PlanGeometry,
+    private readonly waterPreClean = waterPreCleanSteps(plan, snapshot, undefined)) {
+    this.unbound = missingCleanInlets(plan, snapshot, waterPreClean.size > 0);
   }
   get sourceIds() { return [...this.amounts.keys()]; }
   volume(id: string, amount: ExactRational, calibration: { calibration_id: string; version: number }, cleaning = false) {
@@ -161,7 +162,8 @@ class PlanRequirements {
       if (source) this.position(transferSourcePosition(source.source_id, action.source), path + "/source");
     }
     if (action.action === ActionType.Clean) this.cleaning(actions.standalone_clean, action.cycles, actions.standalone_clean_route, path);
-    if (action.action === ActionType.Add) this.cleaning(actions.pre_clean, actions.pre_clean.cycles, actions.attached_clean_route, path + "/pre_clean");
+    if (action.action === ActionType.Add || this.waterPreClean.has(index))
+      this.cleaning(actions.pre_clean, actions.pre_clean.cycles, actions.attached_clean_route, path + "/pre_clean");
     if (action.action === ActionType.Titrate && "residue_policy" in action && action.residue_policy === ResiduePolicy.DiscardToWaste && !action.post_clean_count)
       this.position({ kind: TransferLocationKind.Waste, waste_id: actions.post_clean.waste_id }, path + "/residue_policy/waste");
     if ("post_clean_count" in action) this.cleaning(actions.post_clean, action.post_clean_count, actions.attached_clean_route, path + "/post_clean");
@@ -220,7 +222,10 @@ function positionPreview(options: ServiceApplicationOptions, snapshot: Simulatio
 }
 export function inspectPlanResources(options: ServiceApplicationOptions, plan: FixedPlan,
   { snapshot, resources }: ReturnType<ServiceApplicationOptions["resources"]>, field = Boolean(options.field_admission)) {
-  const requirements = new PlanRequirements(snapshot, plan, field ? new PlanGeometry(snapshot) : undefined);
+  const id = options.simulation_device_id;
+  const device = id && snapshot.actions.water_pre_clean_in_action && plan.move_list.some(action => action.action === ActionType.Water)
+    ? options.store.readDevice(id)?.value : undefined;
+  const requirements = new PlanRequirements(snapshot, plan, field ? new PlanGeometry(snapshot) : undefined, waterPreCleanSteps(plan, snapshot, device));
   plan.move_list.forEach((action, index) => requirements.step(action, index));
   for (const inlet of requirements.unbound) {
     const binding = preflightIssue(ApiErrorCode.DeviceNotReady, "bindings/" + inlet, "清洗入口 " + inlet + " 尚未绑定有效来源。",
@@ -246,3 +251,4 @@ export function inspectPlanResources(options: ServiceApplicationOptions, plan: F
   }
   return { issues: requirements.issues, budgets: requirements.inventory(options), positions: positionPreview(options, snapshot, requirements.locations) };
 }
+import { waterPreCleanSteps } from "../domain/water-route.js";

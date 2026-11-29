@@ -73,11 +73,11 @@ export type PreparedServiceTask = PreparedTaskData & Readonly<{
   wait?: ServiceWaitRun;
   drive: SequenceStep;
 }>;
-export function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan, fixed = options.resources(), execution_plan = submitted_plan): PreparedTaskData {
-  const task_id = options.uuid(), action_ids = execution_plan.move_list.map(() => options.uuid());
+export function prepareTask(options: ServiceApplicationOptions, context: RequestContext, submitted_plan: Plan, fixed = options.resources()): PreparedTaskData {
+  const task_id = options.uuid(), action_ids = submitted_plan.move_list.map(() => options.uuid());
   const correlation = { purpose: context.principal.purpose, session_id: context.principal.session_id,
     request_id: context.request_id.toLowerCase(), task_id, operation_id: options.uuid() };
-  const draft = buildResourceTaskAcceptance({ submitted_plan, ...fixed, ...(execution_plan !== submitted_plan && { execution_plan }),
+  const draft = buildResourceTaskAcceptance({ submitted_plan, ...fixed,
     context: { task_id, action_ids, commit_id: options.uuid(), now_ms: options.clock.now(), correlation } });
   return { draft, definition: ValidatedTaskDefinition.create(draft.changes[0].replacement)!, node_ids: action_ids.map(() => options.uuid()) };
 }
@@ -117,12 +117,15 @@ function waterAction(options: ServiceApplicationOptions, prepared: PreparedTaskD
   if (!factory) throw new WaterLifecycleError(WaterLifecycleErrorCode.PreconditionFailed);
   const { action_index, action_ids, task_version } = task.value;
   const node_id = prepared.node_ids[action_index]!, correlation = prepared.draft.correlation;
-  const input = { ...options.context(task), task, now_ms: options.clock.now() };
-  const identity = { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: node_id, transfer_node_id: options.uuid(), correlation };
-  if (prepareWaterBatchCommit(input, identity).kind === WaterBatchDecisionKind.IntakeRequired) prepareWaterIntakeCommit(input, identity);
+  if (!task.value.snapshot.actions.water_pre_clean_in_action) {
+    const input = { ...options.context(task), task, now_ms: options.clock.now() };
+    const identity = { commit_id: options.uuid(), operation_id: options.uuid(), parent_node_id: node_id, transfer_node_id: options.uuid(), correlation };
+    if (prepareWaterBatchCommit(input, identity).kind === WaterBatchDecisionKind.IntakeRequired) prepareWaterIntakeCommit(input, identity);
+  }
   return async (store: SimulationBusinessPort) => {
     const result = await factory({ store, snapshot: task.value.snapshot }).execute({ task_id: task.entity_id, expected_task_version: task_version,
-      identity: { action_id: action_ids[action_index]!, action_index, node_id }, correlation }, options.wait_for_device_control);
+      identity: { action_id: action_ids[action_index]!, action_index, node_id }, correlation }, options.wait_for_device_control,
+      delay => options.clock.sleep(delay, options.shutdown_signal));
     return "code" in result ? result.code : null;
   };
 }

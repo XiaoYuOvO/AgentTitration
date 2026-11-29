@@ -1,18 +1,18 @@
-import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { ActionDecisionKind } from "../../../../../contracts/src/action-decision.js";
-import { AddProgressSchema, AddStage } from "../../../../../contracts/src/action-progress.js";
-import type { AddProgress } from "../../../../../contracts/src/action-progress.js";
+import { AddProgressSchema, AddStage, WaterProgressSchema, WaterStage } from "../../../../../contracts/src/action-progress.js";
+import type { AddProgress, WaterProgress } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, TransferLocationKind, TransferStage } from "../../../../../contracts/src/action-subprogress.js";
 import type { CleanProgress, DependencyVersions } from "../../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../contracts/src/simulation-device.js";
 import type { SimulationTaskEntity } from "../../../../../contracts/src/simulation-task.js";
+import { ActionType } from "../../../../../contracts/src/plan.js";
 import { PauseReason } from "../../../../../contracts/src/task-state.js";
 import { createValidator } from "../../../../../contracts/src/validation.js";
 import { findUnique, immutableCopy, sameValue } from "../../../domain/collections.js";
 import { TransferLocationError } from "../../../domain/transfer-location.js";
 import type { ValidatedTaskDefinition } from "../../../domain/validated-task.js";
-import { AddPreCleanContext, requirePreClean as check } from "./pre-clean-context.js";
+import { AddPreCleanContext, requirePreClean as check, type NestedCleanProgress } from "./pre-clean-context.js";
 import type { ActionContext } from "../core/index.js";
 import { decideCleanMotion } from "./clean-position-motion.js";
 import {
@@ -20,14 +20,14 @@ import {
   intakeDependencyVersions, parallelPumpDependencyVersions,
 } from "../transfer/index.js";
 
-export type CleanPositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddProgress }>;
+export type CleanPositionDecision = PositionMotionDecision & Readonly<{ next_progress: AddProgress | WaterProgress }>;
 export type CleanPositionInput = Pick<ActionContext, "task" | "device">;
 type Stage = CleanStage.Inspect | CleanStage.Lift | CleanStage.Waste | CleanStage.Lower | CleanStage.PostLift | CleanStage.Done;
-const validProgress = createValidator(AddProgressSchema);
+const validate = { [ActionType.Add]: createValidator(AddProgressSchema), [ActionType.Water]: createValidator(WaterProgressSchema) };
 function isStage(stage: CleanStage): stage is Stage { return Object.hasOwn(handlers, stage); }
 export class AddCleanPositionContext {
   protected constructor(readonly definition: ValidatedTaskDefinition, readonly task: SimulationTaskEntity, readonly device: SimulationDeviceEntity,
-    readonly progress: ActiveAddProgress, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
+    readonly progress: NestedCleanProgress, readonly clean: CleanProgress, readonly stage: Stage) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddCleanPositionContext {
     return this.fromParent(AddPreCleanContext.create(input, fixed));
   }
@@ -44,7 +44,7 @@ export class AddCleanPositionContext {
     return immutableCopy({ kind: ActionDecisionKind.Pause, next_progress: this.progress, ...state });
   }
   success(decision: Exclude<PositionMotionDecision, { kind: ActionDecisionKind.Pause }>, stage: CleanStage): CleanPositionDecision {
-    const dependencies = this.dependencies(), checked = validProgress({ ...this.progress, node_index: this.progress.node_index + 1,
+    const dependencies = this.dependencies(), checked = validate[this.progress.action]({ ...this.progress, node_index: this.progress.node_index + 1,
       dependency_versions: dependencies, clean_progress: { ...this.clean, stage } });
     check(checked.valid); return immutableCopy({ ...decision, dependency_versions: dependencies, next_progress: checked.value });
   }
@@ -118,8 +118,10 @@ class DoneHandler extends CleanPositionHandler {
     const z = context.device.value.resources.Z;
     if (!context.canPostLift || context.clean.deadline_at !== null || !cleanLiftSourcesMatch(context) || z.position.value === null || z.position.value > (context.definition.snapshot.z_geometry?.lateral_max_steps ?? 0)
       || z.stopped.value !== true || cleanPumps(context).some(pump => pump.stopped.value !== true)) return context.pause(PauseReason.PreconditionFailed);
-    const dependencies = context.dependencies(), checked = validProgress({ ...context.progress, stage: AddStage.Source, node_index: context.progress.node_index + 1,
-      clean_progress: null, dependency_versions: dependencies });
+    const dependencies = context.dependencies(), progress = context.progress;
+    const handoff = progress.action === ActionType.Add ? { stage: AddStage.Source, clean_progress: null }
+      : { stage: WaterStage.Inspect, clean_progress: context.clean };
+    const checked = validate[progress.action]({ ...progress, ...handoff, node_index: progress.node_index + 1, dependency_versions: dependencies });
     check(checked.valid); return immutableCopy({ kind: TransferPositionDecisionKind.Advance, next_progress: checked.value, dependency_versions: dependencies });
   }
 }

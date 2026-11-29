@@ -54,7 +54,9 @@ import { TaskBusinessDraftSchema, TaskBusinessRecordSchema, TaskEntityChangeSche
 import { TaskPositionRefreshDraftSchema, TaskPositionRefreshRecordSchema } from "../dist/contracts/src/task-position-refresh.js";
 import { DeviceStateDraftSchema, DeviceStateRecordSchema } from "../dist/contracts/src/device-state-commit.js";
 import { SimulationLiquidResetDraftSchema, SimulationLiquidResetRecordSchema } from "../dist/contracts/src/simulation-liquid-reset.js";
-import { WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema, WaterLifecycleDraftSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
+import { WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema, WaterBatchRecordSchema, WaterIntakeRecordSchema, WaterCompletionRecordSchema,
+  WaterBeginPreCleanDraftSchema, WaterBeginPreCleanRecordSchema, WaterContinuePreCleanDraftSchema, WaterContinuePreCleanRecordSchema,
+  WaterLifecycleDraftSchema, WaterLifecycleRecordSchema } from "../dist/contracts/src/water-lifecycle-commit.js";
 import { ShakeCompletionDraftSchema, ShakeCompletionRecordSchema } from "../dist/contracts/src/shake-completion-commit.js";
 import { createValidator } from "../dist/contracts/src/validation.js";
 import { DropwiseDispositionDraftSchema, DropwiseDispositionRecordSchema, DropwiseInspectionDraftSchema, DropwiseInspectionRecordSchema, DropwiseIntakeDraftSchema, DropwiseIntakeRecordSchema, DropwiseTargetDraftSchema, DropwiseTargetRecordSchema, DropwiseBatchFinishDraftSchema, DropwiseBatchFinishRecordSchema, DropwiseNextPortionDraftSchema, DropwiseNextPortionRecordSchema, DropwisePostCleanCycleDraftSchema, DropwisePostCleanCycleRecordSchema, DropwiseCompletionDraftSchema, DropwiseCompletionRecordSchema, DropwiseLifecycleDraftSchema, DropwiseLifecycleRecordSchema } from "../dist/contracts/src/dropwise-lifecycle-commit.js";
@@ -210,6 +212,10 @@ const schemas = {
   WaterCompletionDraft: WaterCompletionDraftSchema,
   WaterBatchRecord: WaterBatchRecordSchema,
   WaterCompletionRecord: WaterCompletionRecordSchema,
+  WaterBeginPreCleanDraft: WaterBeginPreCleanDraftSchema,
+  WaterBeginPreCleanRecord: WaterBeginPreCleanRecordSchema,
+  WaterContinuePreCleanDraft: WaterContinuePreCleanDraftSchema,
+  WaterContinuePreCleanRecord: WaterContinuePreCleanRecordSchema,
   WaterLifecycleDraft: WaterLifecycleDraftSchema,
   WaterLifecycleRecord: WaterLifecycleRecordSchema,
   SimulationIntakePumpDraft: SimulationIntakePumpDraftSchema,

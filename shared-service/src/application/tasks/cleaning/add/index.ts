@@ -1,4 +1,4 @@
-export { addActiveCleanBoundary, addPausedCleanBoundary } from "./add-clean-boundary.js";
+export { addActiveCleanBoundary, addPausedCleanBoundary, preCleanActiveBoundary, preCleanPausedBoundary } from "./add-clean-boundary.js";
 export { prepareCleanWait, preparePostCleanWait } from "./add-clean-wait.js";
 export { PostCleanDriver, PreCleanDriver } from "./clean-drivers.js";
 export { CleanIntakePumpContext } from "./clean-intake-pump-context.js";

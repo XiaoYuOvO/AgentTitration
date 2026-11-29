@@ -15,7 +15,7 @@ import { nextPumpVersion, updatedSyringeTask } from "./water-syringe-motion.js";
 import type { SyringeIntakeCurrent, SyringeIntakeTransition } from "./water-syringe-motion.js";
 
 type KnownInventory = SimulationInventoryEntity & { readonly value: Extract<SimulationInventoryEntity["value"], { knowledge: StateCertainty.Known }> };
-type PumpProgress = Extract<ActionProgress, { action: ActionType.Add | ActionType.Dropwise | ActionType.Titrate | ActionType.Clean; completed: false }>;
+type PumpProgress = Extract<ActionProgress, { action: ActionType.Add | ActionType.Water | ActionType.Dropwise | ActionType.Titrate | ActionType.Clean; completed: false }>;
 export type PumpInventoryCharge = Readonly<{
   amount: NonNegativeRationalValue;
   remaining_after: NonNegativeRationalValue;

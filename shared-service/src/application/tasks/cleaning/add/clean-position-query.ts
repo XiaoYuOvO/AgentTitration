@@ -1,4 +1,4 @@
-import type { ActiveAddProgress } from "../../../../domain/active-action-progress.js";
+import type { NestedCleanProgress } from "../../../actions/cleaning/index.js";
 import { CleanStage } from "../../../../../../contracts/src/action-subprogress.js";
 import { StateCertainty } from "../../../../../../contracts/src/physical-state.js";
 import type { SimulationDeviceEntity } from "../../../../../../contracts/src/simulation-device.js";
@@ -15,8 +15,8 @@ const selectors: Readonly<Record<QueryStage, PositionQuerySelector>> = Object.fr
   [CleanStage.Lift]: new ZQuerySelector(), [CleanStage.Waste]: new PlatformQuerySelector(), [CleanStage.Lower]: new ZQuerySelector(),
 });
 function queryStage(stage: CleanStage): stage is QueryStage { return Object.hasOwn(selectors, stage); }
-export class CleanPositionQueryContext extends PositionQueryContext<ActiveAddProgress> {
-  private constructor(input: PositionTransitionInput, actionProgress: ActiveAddProgress, selector: PositionQuerySelector) { super(input, actionProgress, selector); }
+export class CleanPositionQueryContext extends PositionQueryContext<NestedCleanProgress> {
+  private constructor(input: PositionTransitionInput, actionProgress: NestedCleanProgress, selector: PositionQuerySelector) { super(input, actionProgress, selector); }
   protected override dependencies(device: SimulationDeviceEntity) { return intakeDependencyVersions(device, this.actionProgress.dependency_versions.sources); }
   static create(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, AddCleanPositionContext.create(input)); }
   static createPost(input: PositionTransitionInput): CleanPositionQueryContext { return CleanPositionQueryContext.capture(input, PostCleanPositionContext.create(input)); }

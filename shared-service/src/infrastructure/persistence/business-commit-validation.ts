@@ -14,7 +14,7 @@ import { AddInspectionDraftSchema, AddIntakeDraftSchema, AddTargetDraftSchema, A
 import { createAddLifecycleValidator } from "./add-lifecycle-validation.js";
 import { JournalEventType } from "../../../../contracts/src/journal-schema.js";
 import { TaskPositionRefreshDraftSchema } from "../../../../contracts/src/task-position-refresh.js";
-import { WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema } from "../../../../contracts/src/water-lifecycle-commit.js";
+import { WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema, WaterBeginPreCleanDraftSchema, WaterContinuePreCleanDraftSchema } from "../../../../contracts/src/water-lifecycle-commit.js";
 import { createWaterLifecycleValidator } from "./water-lifecycle-validation.js";
 import { DeviceStateDraftSchema } from "../../../../contracts/src/device-state-commit.js";
 import { SimulationLiquidResetDraftSchema } from "../../../../contracts/src/simulation-liquid-reset.js";
@@ -88,7 +88,7 @@ class ShakeCompletionValidator extends CommitValidator<JournalEventType.ShakeLif
 }
 class WaterLifecycleValidator extends CommitValidator<JournalEventType.WaterLifecycleCommitted> {
   override readonly event_type = JournalEventType.WaterLifecycleCommitted;
-  private readonly validator = createWaterLifecycleValidator(WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema);
+  private readonly validator = createWaterLifecycleValidator(WaterBatchDraftSchema, WaterIntakeDraftSchema, WaterCompletionDraftSchema, WaterBeginPreCleanDraftSchema, WaterContinuePreCleanDraftSchema);
   override validate(input: unknown) { return this.validator(input); }
 }
 class AddLifecycleValidator extends CommitValidator<JournalEventType.AddLifecycleCommitted> {

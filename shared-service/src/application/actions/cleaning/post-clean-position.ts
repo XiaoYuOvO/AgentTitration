@@ -1,3 +1,4 @@
+import type { ActiveAddProgress } from "../../../domain/active-action-progress.js";
 import { AddStage } from "../../../../../contracts/src/action-progress.js";
 import { CleanStage, CleanStrategy } from "../../../../../contracts/src/action-subprogress.js";
 import { ActionType } from "../../../../../contracts/src/plan.js";
@@ -45,7 +46,7 @@ function currentClean(definition: ValidatedTaskDefinition, { actionProgress, act
 }
 export class AddPostCleanContext {
   private constructor(readonly definition: ValidatedTaskDefinition, readonly task: Task, readonly device: SimulationDeviceEntity,
-    readonly progress: AddCleanPositionContext["progress"], readonly clean: AddCleanPositionContext["clean"]) { Object.freeze(this); }
+    readonly progress: ActiveAddProgress, readonly clean: AddCleanPositionContext["clean"]) { Object.freeze(this); }
   static create(input: CleanPositionInput, fixed?: ValidatedTaskDefinition): AddPostCleanContext {
     const context = AddPostCleanContext.capture(input, fixed); requireSource(context.definition, currentState(context.task, context.definition));
     check(context.clean.cycle_index === 0 && context.clean.deadline_at === null); return context;

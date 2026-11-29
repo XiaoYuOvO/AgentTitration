@@ -15,6 +15,12 @@ class PrepareValidator<S extends TSchema> extends LifecycleOperationValidator<S>
 class PrepareIntakeValidator<S extends TSchema> extends LifecycleOperationValidator<S> {
   override readonly operation = WaterLifecycleOperation.PrepareIntake;
 }
+class BeginPreCleanValidator<S extends TSchema> extends LifecycleOperationValidator<S> {
+  override readonly operation = WaterLifecycleOperation.BeginPreClean;
+}
+class ContinuePreCleanValidator<S extends TSchema> extends LifecycleOperationValidator<S> {
+  override readonly operation = WaterLifecycleOperation.ContinuePreClean;
+}
 class CompleteValidator<S extends TSchema> extends LifecycleOperationValidator<S> {
   override readonly operation = WaterLifecycleOperation.Complete;
 }
@@ -25,15 +31,17 @@ function operationOf(input: unknown): string | undefined {
   if (payload === null || typeof payload !== "object" || !("operation" in payload) || typeof payload.operation !== "string") return undefined;
   return payload.operation;
 }
-export function createWaterLifecycleValidator<P extends TSchema, I extends TSchema, C extends TSchema>(prepare: P, intake: I, complete: C) {
+export function createWaterLifecycleValidator<P extends TSchema, I extends TSchema, C extends TSchema, B extends TSchema, N extends TSchema>(prepare: P, intake: I, complete: C, begin: B, next: N) {
   const branches = Object.freeze({
+    [WaterLifecycleOperation.BeginPreClean]: new BeginPreCleanValidator(begin),
+    [WaterLifecycleOperation.ContinuePreClean]: new ContinuePreCleanValidator(next),
     [WaterLifecycleOperation.Prepare]: new PrepareValidator(prepare),
     [WaterLifecycleOperation.PrepareIntake]: new PrepareIntakeValidator(intake),
     [WaterLifecycleOperation.Complete]: new CompleteValidator(complete),
-  } satisfies Record<WaterLifecycleOperation, LifecycleOperationValidator<P> | LifecycleOperationValidator<I> | LifecycleOperationValidator<C>>);
-  const validators: ReadonlyMap<string, LifecycleOperationValidator<P> | LifecycleOperationValidator<I> | LifecycleOperationValidator<C>> = new Map(
+  } satisfies Record<WaterLifecycleOperation, LifecycleOperationValidator<P> | LifecycleOperationValidator<I> | LifecycleOperationValidator<C> | LifecycleOperationValidator<B> | LifecycleOperationValidator<N>>);
+  const validators: ReadonlyMap<string, LifecycleOperationValidator<P> | LifecycleOperationValidator<I> | LifecycleOperationValidator<C> | LifecycleOperationValidator<B> | LifecycleOperationValidator<N>> = new Map(
     Object.values(branches).map(branch => [branch.operation, branch]));
-  return (input: unknown): ValidationResult<Static<P> | Static<I> | Static<C>> => {
+  return (input: unknown): ValidationResult<Static<P> | Static<I> | Static<C> | Static<B> | Static<N>> => {
     const operation = operationOf(input), validator = operation === undefined ? undefined : validators.get(operation);
     return validator ? validator.validate(input) : { valid: false, issues: [{ path: "/payload/operation",
       code: LifecycleValidationIssue.UnsupportedOperation, message: "Unsupported water lifecycle operation." }] };

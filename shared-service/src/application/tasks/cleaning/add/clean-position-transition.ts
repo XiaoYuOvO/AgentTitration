@@ -1,4 +1,4 @@
-import type { ActiveAddProgress } from "../../../../domain/active-action-progress.js";
+import type { NestedCleanProgress } from "../../../actions/cleaning/index.js";
 import { ExecutionUnitKind } from "../../../../../../contracts/src/execution-unit.js";
 import { EffectCommitPhase } from "../../../../../../contracts/src/simulation-commit.js";
 import {
@@ -11,7 +11,7 @@ import type { ValidatedTaskDefinition } from "../../../../domain/validated-task.
 import { AddCleanPositionContext, PostCleanPositionContext, PostCleanPostLiftContext } from "../../../actions/cleaning/index.js";
 
 export class CleanPositionReservation {
-  private constructor(private readonly before: AddCleanPositionContext, readonly unit: PositionUnit<ActiveAddProgress>, readonly reservation: PositionTransition) { Object.freeze(this); }
+  private constructor(private readonly before: AddCleanPositionContext, readonly unit: PositionUnit<NestedCleanProgress>, readonly reservation: PositionTransition) { Object.freeze(this); }
   get resources() { return positionResources(this.unit.command); }
   static create(input: PositionTransitionInput, fixed?: ValidatedTaskDefinition): CleanPositionReservation {
     return CleanPositionReservation.capture(AddCleanPositionContext.create(input, fixed), input);
@@ -28,7 +28,7 @@ export class CleanPositionReservation {
     const next = decision.next_progress; requirePosition(!next.completed && next.clean_progress !== null);
     const unit = createPositionUnit(context.task, next, context.clean.node_id, decision.command, decision.dependency_versions, identity);
     const before = context;
-    const pending: ActiveAddProgress = { ...context.progress, pending_unit_id: unit.unit_id, dependency_versions: unit.dependency_versions,
+    const pending: NestedCleanProgress = { ...context.progress, pending_unit_id: unit.unit_id, dependency_versions: unit.dependency_versions,
       clean_progress: { ...context.clean, pending_unit_id: unit.unit_id } };
     return new CleanPositionReservation(before, unit, positionTransition(EffectCommitPhase.Reserve, unit, before,
       updatedPositionTask(before.task, pending, unit, input.now_ms), reservePositionDevice(before.device, unit.command), []));

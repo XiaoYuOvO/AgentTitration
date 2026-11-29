@@ -15,7 +15,7 @@ export enum CleanDriverCode {
 }
 export type CleanDriverFailure = CleanDriverCode | WaterPositionBlockedCode | WaterPositionRejectedCode | WaterValveBlockedCode | WaterValveRejectedCode
   | WaterPumpBlockedCode | WaterPumpRejectedCode | CleanWaitCode | PauseReason.DeviceNotReady | PauseReason.DeviceUnknown | PauseReason.PreconditionFailed;
-export type CleanDriverAction = ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate;
+export type CleanDriverAction = ActionType.Water | ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate;
 export type CleanDriverRequest<A extends CleanDriverAction = ActionType.Add> = Pick<PositionExecutionRequest<A>, "task_id" | "expected_task_version" | "identity" | "correlation">;
 export type CleanDriverOptions = PositionDriverOptions;
 export type CleanDriverResult = Readonly<{ status: CleanDriverStatus.Succeeded; task: SimulationTaskEntity; position_anchor: PositionAnchor }>

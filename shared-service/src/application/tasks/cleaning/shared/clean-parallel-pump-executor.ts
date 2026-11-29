@@ -23,11 +23,11 @@ export interface CleanParallelReservationLike {
   readonly resources: DeviceDescriptor["resources"];
   settle(current: SyringeIntakeCurrent, binding: PumpDispatchBinding, facts: CleanParallelFacts, commit_id: string): CleanParallelTransition;
 }
-export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> = IntakePumpExecutionRequest<A>;
+export type CleanParallelPumpExecutionRequest<A extends ActionType.Add | ActionType.Water | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> = IntakePumpExecutionRequest<A>;
 type Failure = Exclude<WaterPumpExecutionResult, { status: Status.Succeeded }>;
-type PreparedExecution<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; transaction: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
+type PreparedExecution<A extends ActionType.Add | ActionType.Water | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate> = Readonly<{ request: CleanParallelPumpExecutionRequest<A>; transaction: CleanParallelReservationLike; draft: SimulationCleanParallelDraft; epoch: number; generation: string }>;
 class ParallelGenerationChanged extends Error {}
-export abstract class CleanParallelPumpExecutorBase<A extends ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> {
+export abstract class CleanParallelPumpExecutorBase<A extends ActionType.Add | ActionType.Water | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate = ActionType.Add> {
   private readonly options: WaterPumpExecutorOptions;
   private active = false;
   private blocked: WaterPumpBlockedCode | null = null;

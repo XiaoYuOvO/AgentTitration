@@ -1,3 +1,4 @@
+import type { PreCleanAction } from "../../../actions/cleaning/index.js";
 import type { ActionType } from "../../../../../../contracts/src/plan.js";
 import {
   type PositionExecutionRequest, type PositionAdvanceRequest, PositionExecutor,
@@ -9,15 +10,15 @@ import {
 
 export type CleanPositionExecutionRequest = PositionExecutionRequest<ActionType.Add>;
 
-export type CleanPositionAdvanceRequest = PositionAdvanceRequest<ActionType.Add>;
+export type CleanPositionAdvanceRequest = PositionAdvanceRequest<PreCleanAction>;
 
-export class CleanPositionExecutor extends PositionExecutor<ActionType.Add> {
+export class CleanPositionExecutor extends PositionExecutor<PreCleanAction> {
   constructor(options: WaterPositionExecutorOptions) { super(options, preCleanPositionPolicy); }
 }
 
 export type CleanPositionQueryRequest = PositionQueryRequest<ActionType.Add>;
 
-export class CleanPositionQueryExecutor extends PositionQueryExecutor<ActionType.Add> {
+export class CleanPositionQueryExecutor extends PositionQueryExecutor<PreCleanAction> {
   constructor(options: WaterPositionExecutorOptions) { super(options, preCleanPositionPolicy); }
 }
 

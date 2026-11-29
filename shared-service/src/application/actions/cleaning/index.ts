@@ -8,7 +8,7 @@ export { DeliveredPostCleanPostLiftContext } from "./delivered-post-clean-lift-a
 export { DeliveredPostCleanPositionContext } from "./delivered-post-clean-position.js";
 export { PostCleanPostLiftContext } from "./post-clean-lift-after.js";
 export { AddPostCleanContext, PostCleanPositionContext } from "./post-clean-position.js";
-export { AddPreCleanContext, CleanPositionError, type PreCleanInput, requireCleanContents, requirePreClean } from "./pre-clean-context.js";
+export { AddPreCleanContext, CleanPositionError, type PreCleanInput, type PreCleanAction, type NestedCleanProgress, preCleanProgress, requireCleanContents, requirePreClean } from "./pre-clean-context.js";
 export { requireStandaloneClean, StandaloneCleanContext, StandaloneCleanError } from "./standalone-clean-context.js";
 export { StandaloneCleanDispenseValveContext } from "./standalone-clean-dispense-valve-context.js";
 export { StandaloneCleanIntakeValveContext } from "./standalone-clean-intake-valve-context.js";

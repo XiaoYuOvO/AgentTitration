@@ -30,9 +30,9 @@ export const calibrationSnapshotRefs = (snapshot: SimulationSnapshot) => ({
   config_hash: snapshot.content_hash, layout_hash: hash(snapshot.layout), calibration_hash: hash(snapshot.calibrations),
 });
 export function withCleaningWaterRoute(base: SimulationSnapshot): SimulationSnapshot {
-  if (base.actions.water_uses_cleaning) return base;
+  if (base.actions.water_uses_cleaning && base.actions.water_pre_clean_in_action) return base;
   const { content_hash, ...original } = base;
-  const content = { ...original, actions: { ...base.actions, water_uses_cleaning: true as const },
+  const content = { ...original, actions: { ...base.actions, water_uses_cleaning: true as const, water_pre_clean_in_action: true as const },
     calibration_base_hash: original.calibration_base_hash ?? content_hash };
   return immutableCopy({ ...content, content_hash: hash(content) });
 }

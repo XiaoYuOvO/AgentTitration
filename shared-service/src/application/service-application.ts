@@ -51,7 +51,6 @@ import type { TaskAcceptanceResources } from "../../../contracts/src/task-accept
 import { createDefaultPlanLimits } from "../../../contracts/src/snapshot-validation.js";
 import { createValidator } from "../../../contracts/src/validation.js";
 import { fillPlanDefaults } from "../domain/fixed-plan.js";
-import { planWaterPreClean } from "../domain/water-route.js";
 import { requiredActionResources } from "../domain/startup-resources.js";
 import { RuntimeFailureLog, technicalFailureCode } from "../domain/runtime-failures.js";
 import { RuntimeFailureKind } from "../../../contracts/src/runtime-failures.js";
@@ -810,33 +809,25 @@ export class ServiceApplication implements ServiceApplicationPort {
     }
     return result;
   }
-  private executionPlan(plan: Plan, snapshot: SimulationSnapshot): Plan {
-    const id = this.options.simulation_device_id;
-    const current = id && plan.move_list.some(action => action.action === ActionType.Water)
-      ? this.options.store.readDevice(id) : null;
-    return planWaterPreClean(plan, snapshot, current?.value);
-  }
   private async inspectPlan(context: RequestContext, plan: Plan, target: Pick<PlanPreflightInput, "revision" | "mock" | "purpose">,
     allowEmptyReadback = true, readbackFailure?: PreflightIssue) {
-    const issues: PreflightIssue[] = [];
+    const fixed = fillPlanDefaults(plan), issues: PreflightIssue[] = [];
     if (readbackFailure) issues.push(readbackFailure);
     const { purpose, mock, revision } = target;
+    issues.push(...this.admissionIssues(context.principal, fixed, purpose, mock));
     let prepared: PreparedServiceTask | null = null;
     let primary: ApiErrorCode | undefined;
     let sourceBudgets: PlanPreflightView["source_budgets"];
     let positionPreview: PlanPreflightView["position_preview"];
     try {
       const bindings = this.options.resources();
-      const execution = this.executionPlan(plan, bindings.snapshot);
-      const fixed = fillPlanDefaults(execution);
-      issues.push(...this.admissionIssues(context.principal, fixed, purpose, mock));
       const { issues: resources, budgets, positions } = inspectPlanResources(this.options, fixed, bindings, !mock);
       sourceBudgets = budgets;
       positionPreview = positions;
       const vision = await this.visionIssues(fixed, bindings.resources, mock);
       resources.push(...vision);
       if (!mock) resources.push(...fieldIssues(this.options.field_admission?.(fixed, allowEmptyReadback) ?? []));
-      if (!issues.length && !resources.length) prepared = this.actionRegistry.prepare(context, plan, bindings, execution);
+      if (!issues.length && !resources.length) prepared = this.actionRegistry.prepare(context, plan, bindings);
       primary = issues[0]?.code ?? (resources.some(i => i.code === ApiErrorCode.InvalidPlan) ? ApiErrorCode.InvalidPlan : resources[0]?.code);
       issues.push(...resources);
     } catch (failure) {

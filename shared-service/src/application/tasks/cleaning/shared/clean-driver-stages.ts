@@ -87,7 +87,8 @@ export function createCleanStages<A extends CleanDriverAction = ActionType.Add>(
     [CleanStage.DispenseValve]: new DispenseValveHandler<A>(), [CleanStage.ParallelDispense]: new DispenseHandler<A>(), [CleanStage.PostLift]: lift, [CleanStage.Done]: new DoneHandler<A>() });
 }
 
-type CycleDraft = AddPreCleanCycleDraft | AddPostCleanCycleDraft | DropwisePostCleanCycleDraft | TitrationCleanCycleDraft | SimulationCleanCycleDraft;
+type CycleDraft = AddPreCleanCycleDraft | AddPostCleanCycleDraft | DropwisePostCleanCycleDraft | TitrationCleanCycleDraft | SimulationCleanCycleDraft
+  | import("../../../../../../contracts/src/water-lifecycle-commit.js").WaterContinuePreCleanDraft;
 type CycleIdentity = Readonly<{ commit_id: string; operation_id: string; parent_node_id: string; clean_node_id: string; correlation: Correlation }>;
 
 export class CleanCycleLiftHandler<A extends CleanDriverAction = ActionType.Add> extends CleanPositionStageHandler<A> {

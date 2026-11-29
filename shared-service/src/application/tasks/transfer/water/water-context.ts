@@ -21,7 +21,7 @@ export class WaterContext {
     const context = WaterContext.read(options, request, captured.definition, captured.task);
     check(context.task.value.task_version === request.expected_task_version && (context.actionProgress === null
       || (context.actionProgress.stage === WaterStage.Inspect && context.actionProgress.transfer_progress === null)));
-    check(waterPreCleanSatisfied(context.task.value, context.device.value));
+    check(context.definition.snapshot.actions.water_pre_clean_in_action === true || waterPreCleanSatisfied(context.task.value, context.device.value));
     return context;
   }
   static read(options: WaterExecutorOptions, request: WaterExecutionRequest, definition: ValidatedTaskDefinition, source = options.store.readTask(request.task_id)): WaterContext {

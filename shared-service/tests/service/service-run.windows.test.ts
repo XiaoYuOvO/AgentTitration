@@ -593,7 +593,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(await task(found, token, task_id, TaskStatus.Paused)).toMatchObject({ action_index: 0, budgets: [{ used_steps: "0" }] });
     await controlTask(runtime, found, "resume", paused, TaskStatus.Running);
     const completed = await task(found, token, task_id, TaskStatus.Succeeded);
-    expect(completed).toMatchObject({ action_index: 3, progress: { action: ActionType.Wait, completed: true },
+    expect(completed).toMatchObject({ action_index: 2, progress: { action: ActionType.Wait, completed: true },
       budgets: [{ used_steps: "100", reserved_steps: "0" }] });
     const logs = await allTaskLogs(runtime, task_id);
     expect(logs.items.filter(entry => entry.event_type === JournalEventType.TaskAccepted)).toHaveLength(1);
@@ -603,7 +603,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     await stopped(running);
     const args = [runtime, config.value.data.simulation_device_id, snapshot.value.bindings.syringe_clean] as const;
     const saved = await state(...args, task_id);
-    expect(saved.task?.value.action_ids).toHaveLength(4);
+    expect(saved.task?.value.action_ids).toHaveLength(3);
     expect(saved.task?.value.status).toBe(TaskStatus.Succeeded);
     expect(saved.inventory.value.remaining).toEqual({ numerator: "93247500", denominator: "1" });
     expect(saved.device.value.resources.Z.position.value).toBe(0);
@@ -1975,7 +1975,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(final.device.value.resources.UV.position.value).toBe(500);
     await expect(readFile(join(runtime, "discovery", "service.json"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 90000);
-  it.each(["shutdown", "cancel", "pause-resume", "pause-cancel", "dispense-cancel", "dispense-pause-resume"] as const)("加水针筒泵在途结算（%s）", async mode => {
+  it.each(["shutdown", "cancel", "pause-resume", "pause-cancel", "dispense-cancel", "dispense-pause-resume", "pre-clean-pause-resume"] as const)("加水针筒泵在途结算（%s）", async mode => {
     expect((await cli(["init", "--runtime", runtime]).result).code).toBe(0);
     const config = createValidator(ServiceConfigSchema)(JSON.parse(await readFile(join(runtime, "config/service.json"), "utf8"))),
       snapshot = createValidator(SimulationSnapshotSchema)(JSON.parse(await readFile(join(runtime, "config/simulation.json"), "utf8"))),
@@ -1984,10 +1984,12 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const pausedControl = mode.includes("pause");
     const cancel = mode.endsWith("cancel");
     const dispense = mode.startsWith("dispense-");
+    const preClean = mode.startsWith("pre-clean-");
     const controlled = mode !== "shutdown";
     const preload = new URL("../fixtures/service-run-uv-drain.mjs", import.meta.url);
     preload.searchParams.set("water-after-clean", "");
     if (dispense) preload.searchParams.set("water-dispense", "");
+    if (preClean) preload.searchParams.set("clean-intake", "");
     const running = cli(["service", "run", "--runtime", runtime], controlled, preload.href), found = await discovery(runtime, running);
     const token = credentials.value.entries.management.token!; await ready(found, token);
     const registered = controlled ? once(running.child, "message", { signal: AbortSignal.timeout(75000) }) : null;
@@ -1999,14 +2001,17 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     const task_id = accepted.value.data.task_id;
     if (registered) {
       const [notice] = await registered;
-      expect(notice).toBe("water_pump_registered");
+      expect(notice).toBe(preClean ? "clean_intake_registered" : "water_pump_registered");
       const active = await task(found, token, task_id, TaskStatus.Running);
       if (pausedControl) {
         await controlTask(runtime, found, "pause", active, TaskStatus.Pausing);
+        if (preClean) running.child.send("clean_intake_control_committed");
         const paused = await task(found, token, task_id, TaskStatus.Paused);
+        const phase = preClean ? { stage: WaterStage.PreClean, clean_progress: { stage: CleanStage.Settle } }
+          : { stage: dispense ? WaterStage.Dispense : WaterStage.Aspirate,
+            transfer_progress: { stage: dispense ? TransferStage.PostLift : TransferStage.Done, confirmed_steps: "100" } };
         expect(paused).toMatchObject({ inflight_unit: null, budgets: [{ used_steps: dispense ? "100" : "0", reserved_steps: "0" }],
-          progress: { action: ActionType.Water, stage: dispense ? WaterStage.Dispense : WaterStage.Aspirate,
-            transfer_progress: { stage: dispense ? TransferStage.PostLift : TransferStage.Done, confirmed_steps: "100" } } });
+          progress: { action: ActionType.Water, ...phase } });
         await controlTask(runtime, found, cancel ? "cancel" : "resume", paused, cancel ? TaskStatus.Cancelled : TaskStatus.Running);
       } else {
         await controlTask(runtime, found, "cancel", active, TaskStatus.Cancelling);
@@ -2026,7 +2031,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.inventory.value.remaining).toEqual({ numerator: "93247500", denominator: "1" });
     expect(saved.device.value.liquid_path.syringe_contents.value?.volume_nl).toEqual({ numerator: cancel && !dispense ? "2500" : "0", denominator: "1" });
     const taskIntents = saved.intents.filter(record => record.correlation.task_id === task_id);
-    const pumps = taskIntents.filter(record => record.correlation.action_id === saved.task?.value.action_ids[1] && record.payload.command.operation === NativeOperation.PumpMove);
+    const pumps = taskIntents.filter(record => record.payload.command.operation === NativeOperation.PumpMove && Math.abs(record.payload.command.params.delta_steps) === 100);
     expect(pumps.map(record => record.payload.command.params)).toEqual((cancel && !dispense ? [100] : [100, -100])
       .map(delta_steps => expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
     if (cancel) expect(taskIntents.at(-1)).toEqual(pumps.at(-1));
@@ -2070,7 +2075,7 @@ describe.skipIf(process.platform !== "win32" || process.arch !== "x64")("恢复�
     expect(saved.inventory.value.remaining).toEqual({ numerator: "93247500", denominator: "1" });
     expect(saved.device.value.liquid_path.valve.output_us.value).toBe(valveOutput.dispense_us);
     const intents = saved.intents.filter(record => record.correlation.task_id === task_id);
-    const pumps = intents.filter(record => record.correlation.action_id === saved.task?.value.action_ids[1] && record.payload.command.operation === NativeOperation.PumpMove);
+    const pumps = intents.filter(record => record.payload.command.operation === NativeOperation.PumpMove && Math.abs(record.payload.command.params.delta_steps) === 100);
     expect(pumps.map(record => record.payload.command.params)).toEqual((cancel ? [100] : [100, -100])
       .map(delta_steps => expect.objectContaining({ pump: DeviceResource.Syringe, delta_steps })));
     if (cancel) expect(intents.at(-1)?.payload.command.operation).toBe(NativeOperation.Valve);

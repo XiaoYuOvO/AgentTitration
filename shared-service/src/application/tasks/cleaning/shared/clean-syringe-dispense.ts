@@ -32,7 +32,7 @@ class SingleDispensePolicy<A extends CleanDriverAction> extends PumpExecutionPol
     const p = task.value.progress;
     if (!p || p.completed || task.value.task_version !== request.expected_task_version || p.action_id !== request.identity.action_id
       || p.action_index !== request.identity.action_index) return false;
-    if (p.action !== ActionType.Clean && p.action !== ActionType.Add && !isDeliveredCleanProgress(p, request.identity)) return false;
+    if (p.action !== ActionType.Clean && p.action !== ActionType.Add && p.action !== ActionType.Water && !isDeliveredCleanProgress(p, request.identity)) return false;
     const clean = p.action === ActionType.Clean ? p : p.clean_progress;
     return clean?.strategy === this.strategy && clean.stage === CleanStage.ParallelDispense && clean.node_id === request.identity.node_id;
   }

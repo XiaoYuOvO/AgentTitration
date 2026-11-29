@@ -17,7 +17,7 @@ export enum CleanWaitStatus { Waiting = "waiting", Succeeded = "succeeded", Reje
 export enum CleanWaitCode { InvalidState = "invalid_state", ExecutorBusy = "executor_busy", ExecutorBlocked = "executor_blocked",
   StorageUnavailable = "storage_unavailable", CommitNotDurable = "commit_not_durable", StorageEpochChanged = "storage_epoch_changed", ExecutionFailed = "execution_failed" }
 type BlockedCode = CleanWaitCode.StorageUnavailable | CleanWaitCode.CommitNotDurable | CleanWaitCode.StorageEpochChanged | CleanWaitCode.ExecutionFailed;
-export type CleanWaitAction = ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate;
+export type CleanWaitAction = ActionType.Water | ActionType.Add | ActionType.Clean | ActionType.Dropwise | ActionType.Titrate;
 export type CleanWaitRequest<A extends CleanWaitAction = ActionType.Add> = Readonly<{ task_id: string; expected_task_version: number; identity: ActionIdentity<A>;
   commit_id: string; operation_id: string; correlation: Correlation }>;
 export type CleanWaitResult = Readonly<{ status: CleanWaitStatus.Waiting; deadline_at: string; remaining_ms: number }>

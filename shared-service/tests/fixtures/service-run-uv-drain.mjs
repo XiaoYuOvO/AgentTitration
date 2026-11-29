@@ -77,7 +77,7 @@ if (isMainThread) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'water_valve_registered');
             }
-            if (process.send && ${cleanIntake} && input.correlation.task_id && input.command.operation === 'PMOVE'
+            if (process.send && ${cleanIntake} && (!${waterAfterClean} || !cleanGroupSeen) && input.correlation.task_id && input.command.operation === 'PMOVE'
               && input.command.params.pump === 'SYRINGE' && input.command.params.delta_steps > 0) {
               globalThis.atFixtureRegistrationNotices ??= new Map();
               globalThis.atFixtureRegistrationNotices.set(input.operation_id, 'clean_intake_registered');

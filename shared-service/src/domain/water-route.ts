@@ -1,9 +1,10 @@
 import type { LiquidPath, TransferTarget } from "../../../contracts/src/liquid-path.js";
 import { StateCertainty } from "../../../contracts/src/physical-state.js";
-import { ActionType, type Plan } from "../../../contracts/src/plan.js";
+import { ActionType } from "../../../contracts/src/plan.js";
 import type { SimulationDevice } from "../../../contracts/src/simulation-device.js";
 import type { SimulationSnapshot } from "../../../contracts/src/simulation-snapshot.js";
-import type { SimulationTask } from "../../../contracts/src/simulation-task.js";
+import { sameValue } from "./collections.js";
+import type { FixedPlan, SimulationTask } from "../../../contracts/src/simulation-task.js";
 
 export function waterSourceId({ actions, bindings }: SimulationSnapshot): string {
   return actions.water_uses_cleaning ? bindings.syringe_clean : bindings.valve_water;
@@ -39,26 +40,31 @@ function lastProvenAction(device: SimulationDevice | undefined): LiquidPath["las
 function sameTarget(previous: TargetPosition | undefined, snapshot: SimulationSnapshot, tube: number) {
   return previous?.tube_id === tube && previous.layout_version === snapshot.layout.version && previous.layout_id === snapshot.layout.layout_id;
 }
+function compatibleStandaloneClean({ actions }: SimulationSnapshot): boolean {
+  const { cycles: _cycles, ...pre } = actions.pre_clean;
+  return actions.attached_clean_route === actions.standalone_clean_route && sameValue(pre, actions.standalone_clean);
+}
 
-export function planWaterPreClean(plan: Plan, snapshot: SimulationSnapshot, device: SimulationDevice | undefined): Plan {
-  if (!snapshot.actions.water_uses_cleaning || !plan.move_list.some(action => action.action === ActionType.Water)) return plan;
-  const cycles = snapshot.actions.pre_clean.cycles, move_list: Plan["move_list"] = [];
+export function waterPreCleanSteps(plan: FixedPlan, snapshot: SimulationSnapshot,
+  device: SimulationDevice | undefined): ReadonlySet<number> {
+  const steps = new Set<number>();
+  if (!snapshot.actions.water_pre_clean_in_action) return steps;
+  const cycles = snapshot.actions.pre_clean.cycles;
   const last = lastProvenAction(device);
   let previousTarget: TargetPosition | undefined = last && "target" in last ? last.target : undefined, cleanCycles = 0;
-  for (const action of plan.move_list) {
+  for (const [index, action] of plan.move_list.entries()) {
     if (action.action === ActionType.Water && !sameTarget(previousTarget, snapshot, action.target_tube) && cleanCycles < cycles) {
-      move_list.push({ action: ActionType.Clean, cycles });
+      steps.add(index);
     }
-    move_list.push(action);
     if ("target_tube" in action) {
       previousTarget = transferTarget(snapshot, action.target_tube);
       cleanCycles = 0;
     } else if (action.action === ActionType.Clean) {
       previousTarget = undefined;
-      cleanCycles = action.cycles;
+      cleanCycles = compatibleStandaloneClean(snapshot) ? action.cycles : 0;
     }
   }
-  return { ...plan, move_list };
+  return steps;
 }
 
 export function waterPreCleanSatisfied({ snapshot, plan, action_index, action_ids }: SimulationTask, device: SimulationDevice): boolean {
@@ -68,6 +74,6 @@ export function waterPreCleanSatisfied({ snapshot, plan, action_index, action_id
   if ("target" in last && sameTarget(last.target, snapshot, action.target_tube)) return true;
   const previous = plan.move_list.slice(0, action_index).findLastIndex(item => "target_tube" in item || item.action === ActionType.Clean);
   const clean = plan.move_list[previous];
-  return last.action === ActionType.Clean && last.action_id === action_ids[previous] && clean?.action === ActionType.Clean
+  return (!snapshot.actions.water_pre_clean_in_action || compatibleStandaloneClean(snapshot)) && last.action === ActionType.Clean && last.action_id === action_ids[previous] && clean?.action === ActionType.Clean
     && clean.cycles >= snapshot.actions.pre_clean.cycles;
 }

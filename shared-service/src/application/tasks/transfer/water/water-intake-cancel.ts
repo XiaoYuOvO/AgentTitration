@@ -20,6 +20,7 @@ import type { TaskControlOperation } from "../../../../../../contracts/src/task-
 import { immutableCopy } from "../../../../domain/collections.js";
 import { checkLocal, LocalTaskTransitionErrorCode as Code, validLocalTime } from "../../actions/index.js";
 import { nextPumpVersion as next } from "../../primitives/index.js";
+import { preCleanActiveBoundary, preCleanPausedBoundary } from "../../cleaning/index.js";
 
 type Control = Extract<TaskBusinessDraft, { event_type: JournalEventType.TaskControlCommitted }>;
 function waterVerticalMotion(stage: WaterProgress["stage"], transfer: TransferStage): boolean {
@@ -29,7 +30,9 @@ function waterVerticalMotion(stage: WaterProgress["stage"], transfer: TransferSt
 }
 export function waterControlUnit(task: SimulationTaskEntity) {
   const { progress, inflight_unit: unit } = task.value;
-  if (progress?.action !== ActionType.Water || unit?.kind !== ExecutionUnitKind.Device) return null;
+  if (progress?.action !== ActionType.Water) return null;
+  if (progress.stage === WaterStage.PreClean) return preCleanActiveBoundary(task);
+  if (unit?.kind !== ExecutionUnitKind.Device) return null;
   const transfer = progress.transfer_progress;
   if (!transfer || progress.pending_unit_id !== unit.unit_id || transfer.pending_unit_id !== unit.unit_id) return null;
   return matchesWaterBoundaryCommand(unit.command, progress.stage, transfer.stage) ? unit : null;
@@ -45,6 +48,7 @@ export function settledWaterBoundaryPause(task: SimulationTaskEntity): boolean {
   const { progress, pause, inflight_unit, status, cancel_intent } = task.value;
   if (status !== TaskStatus.Paused || inflight_unit !== null || cancel_intent || progress?.action !== ActionType.Water
     || progress.pending_unit_id !== null || pause?.reason !== PauseReason.ManualPause || pause.locked || pause.action_id !== progress.action_id) return false;
+  if (progress.stage === WaterStage.PreClean) return preCleanPausedBoundary(task);
   const transfer = progress.transfer_progress;
   if (!transfer || transfer.pending_unit_id !== null) return false;
   return resumeWaterPhase(progress.stage, transfer);

@@ -1,5 +1,5 @@
 import { AddPreCleanContext, AddPostCleanContext } from "../../../actions/cleaning/index.js";
-import type { ActiveAddProgress } from "../../../../domain/active-action-progress.js";
+import type { NestedCleanProgress } from "../../../actions/cleaning/index.js";
 import { CleanStage } from "../../../../../../contracts/src/action-subprogress.js";
 import { Uuid } from "../../../../../../contracts/src/common.js";
 import { DeviceResource } from "../../../../../../contracts/src/device.js";
@@ -33,10 +33,10 @@ export class CleanParallelReservation {
   private static capture(input: CleanParallelInput, context: CleanParallelContext): CleanParallelReservation {
     const { before: { task, device, progress: actionProgress, clean }, water_inventory: inventory } = context, identity = input.execution_identity;
     check(identity !== undefined && [identity.unit_id, identity.operation_id].every(id => validId(id).valid), Code.InvalidIdentity);
-    const dependencies = context.dependencies(), nextProgress: ActiveAddProgress = { ...actionProgress, node_index: next(actionProgress.node_index), pending_unit_id: null,
+    const dependencies = context.dependencies(), nextProgress: NestedCleanProgress = { ...actionProgress, node_index: next(actionProgress.node_index), pending_unit_id: null,
       dependency_versions: dependencies, clean_progress: { ...clean, stage: CleanStage.PostLift, pending_unit_id: null } };
     const unit = context.unit(identity, nextProgress, dependencies);
-    const pending: ActiveAddProgress = { ...actionProgress, dependency_versions: dependencies, pending_unit_id: unit.unit_id, clean_progress: { ...clean, pending_unit_id: unit.unit_id } };
+    const pending: NestedCleanProgress = { ...actionProgress, dependency_versions: dependencies, pending_unit_id: unit.unit_id, clean_progress: { ...clean, pending_unit_id: unit.unit_id } };
     const path = device.value.liquid_path; check(path.knowledge === StateCertainty.Known);
     const reserved = reservedSyringeDevice(device, path), reservedDevice = { ...reserved, value: { ...reserved.value,
       resources: { ...reserved.value.resources, WATER: reservedPumpResource(device.value.resources.WATER, reserved.value.device_state_version) } } };

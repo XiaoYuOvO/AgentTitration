@@ -1,4 +1,4 @@
-import type { ActiveAddProgress } from "../../../../domain/active-action-progress.js";
+import type { ActiveAddProgress, ActiveWaterProgress } from "../../../../domain/active-action-progress.js";
 import type { ActionContext } from "../../../actions/core/index.js";
 import type { StandaloneCleanContext, DeliveredPostCleanContext } from "../../../actions/cleaning/index.js";
 import type { ParallelUnit } from "../../../../../../contracts/src/execution-unit.js";
@@ -26,8 +26,8 @@ export type CleanPump = DeviceResource.Syringe | DeviceResource.Water;
 export type CleanPumpCommand<P extends CleanPump> = NativeCommandOf<NativeOperation.PumpMove> & Readonly<{ params: NativeCommandOf<NativeOperation.PumpMove>["params"] & { pump: P } }>;
 export type CleanPumpPair = readonly [CleanPumpCommand<DeviceResource.Syringe>, CleanPumpCommand<DeviceResource.Water>];
 export type CleanParallelCommand = NativeCommandOf<NativeOperation.Parallel> & Readonly<{ params: { count: 2; members: CleanPumpPair } }>;
-export type CleanParallelProgress = ActiveAddProgress | StandaloneCleanContext["progress"] | DeliveredPostCleanContext["progress"];
-export type CleanParallelUnit<P extends CleanParallelProgress = ActiveAddProgress> = ParallelUnit & Readonly<{ command: CleanParallelCommand; next_progress: P }>;
+export type CleanParallelProgress = ActiveAddProgress | ActiveWaterProgress | StandaloneCleanContext["progress"] | DeliveredPostCleanContext["progress"];
+export type CleanParallelUnit<P extends CleanParallelProgress = ActiveAddProgress | ActiveWaterProgress> = ParallelUnit & Readonly<{ command: CleanParallelCommand; next_progress: P }>;
 export type CleanParallelInput = Pick<ActionContext, "task" | "device" | "inventories" | "now_ms"> & Readonly<{ execution_identity?: Readonly<{ unit_id: string; operation_id: string }> }>;
 export type CleanParallelFacts = Readonly<{ members: readonly [SavedPumpObservation, SavedPumpObservation]; group: SavedPumpObservation }>;
 export type CleanParallelTransition = Readonly<{ phase: EffectCommitPhase; action_result: null; input_event_ids: readonly string[]; settlement_keys: readonly [string, string];

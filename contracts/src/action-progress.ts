@@ -32,6 +32,7 @@ export enum AddStage {
 }
 export enum WaterStage {
   Inspect = "inspect",
+  PreClean = "pre_clean",
   Source = "source",
   Aspirate = "aspirate",
   Target = "target",
@@ -106,7 +107,9 @@ export const CleanActionProgressSchema = progress(ActionType.Clean, cleanStages,
 export const UvProgressSchema = progress(ActionType.Uv, [UvStage.Inspect, UvStage.Pump], UvStage.Done, {
   total_steps: NonNegativeDecimalInteger, confirmed_steps: NonNegativeDecimalInteger,
 });
-export const WaterProgressSchema = progress(ActionType.Water, [WaterStage.Inspect, WaterStage.Source, WaterStage.Aspirate, WaterStage.Target, WaterStage.Dispense], WaterStage.Done, batchFields);
+export const WaterProgressSchema = progress(ActionType.Water, [WaterStage.Inspect, WaterStage.PreClean, WaterStage.Source, WaterStage.Aspirate, WaterStage.Target, WaterStage.Dispense], WaterStage.Done, {
+  ...batchFields, clean_progress: Type.Optional(Type.Union([CleanProgressSchema, Type.Null()])),
+});
 export type CleanActionProgress = DeepReadonly<Static<typeof CleanActionProgressSchema>>;
 export type UvProgress = DeepReadonly<Static<typeof UvProgressSchema>>;
 export type WaterProgress = DeepReadonly<Static<typeof WaterProgressSchema>>;

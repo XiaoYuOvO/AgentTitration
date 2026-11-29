@@ -96,13 +96,11 @@ export function buildTaskAcceptance(input: TaskAcceptanceInput): AcceptedDraft {
   return assembleAcceptance(input, plan, context, analysis.value, createEmptyTaskAcceptanceResources());
 }
 
-export function buildResourceTaskAcceptance(input: TaskAcceptanceInput & { resources: TaskAcceptanceResources; execution_plan?: Plan }): AcceptedDraft {
-  const { plan, context } = validateAcceptanceInput({ ...input, submitted_plan: input.execution_plan ?? input.submitted_plan });
-  const submitted = input.execution_plan ? validatePlan(input.submitted_plan) : { valid: true as const, value: plan };
-  if (!submitted.valid) throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidPlan, submitted.issues);
+export function buildResourceTaskAcceptance(input: TaskAcceptanceInput & { resources: TaskAcceptanceResources }): AcceptedDraft {
+  const { plan, context } = validateAcceptanceInput(input);
   const preflight = analyzeTaskAcceptanceResources(plan, input.snapshot, input.resources, input.limits ?? createDefaultPlanLimits());
   if (!preflight.valid) throw new TaskAcceptanceError(TaskAcceptanceErrorCode.InvalidPreflight, preflight.issues);
-  return assembleAcceptance(input, submitted.value, context, preflight.value.analysis, preflight.value.resources);
+  return assembleAcceptance(input, plan, context, preflight.value.analysis, preflight.value.resources);
 }
 
 function assembleAcceptance(
