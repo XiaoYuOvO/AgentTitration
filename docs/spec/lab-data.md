@@ -105,7 +105,7 @@ inventory 的 remaining、reserved 使用[记录规格](<../../shared-service/do
 
 `targets` 各项保存 `tube_id`、`x`、`y`、`depth_z`、`capacity_ml` 与 `camera_position_id`。`waste_positions` 各项保存 `waste_id`、`x`、`y` 与 `depth_z`。按阵列定位的目标由服务随布局变更派生 XY，未登记阵列定位时可使用独立的工作位坐标。`camera_positions` 各项保存 `camera_position_id` 与独立滑台的逻辑目标 `position`。`depth_z` 与相机滑台位置使用各自的单位。[坐标单位](numeric-contract.md#来源与轴位置)。实体身份唯一，引用须能解析。
 
-fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 各取活跃来源的 ID 或 null。注射泵清洗水源 `syringe_clean` 使用活跃的固定容器，预览、保存和执行检查同一条件。null 表示入口待配置，依赖该入口的动作须先通过来源检查。同一来源可绑定多个入口，共用同一库存。空目录允许四个入口均为 null。
+fixed_source_bindings 为严格对象。valve_water、syringe_clean、water_pump、uv_pump 各取活跃来源的 ID 或 null。注射泵清洗与加水共用 `syringe_clean` 的活跃固定容器和库存。历史布局可保留 `valve_water`，该绑定供历史快照使用。null 表示入口待配置，依赖该入口的动作须先通过来源检查。同一来源可绑定多个入口，共用同一库存。空目录允许四个入口均为 null。
 
 ## 库存修改与液源约束
 
